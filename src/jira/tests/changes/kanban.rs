@@ -236,7 +236,8 @@ async fn a_colleague_is_noticed_although_the_lists_lag() {
         let change = async {
             if is_rank {
                 let ranked = reader.jira.rank(&up).await;
-                let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked.";
+                let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked. \
+                    Look at the story in Jira.";
                 assert_eq!(ranked, refused(text));
             } else {
                 let planned = reader.jira.set_sprint(&back).await;
@@ -320,7 +321,8 @@ async fn an_old_backlog_does_not_tell_that_a_story_is_on_the_board() {
 
     let (ranked, ()) = tokio::join!(reader.jira.rank(&up), someone_else);
 
-    let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked.";
+    let text = "Jira's list of the board doesn't show PAY-2, so it can't be ranked. \
+        Look at the story in Jira.";
     assert_eq!(ranked, refused(text));
     assert_eq!(reader.changes(), Vec::<Value>::new());
 }

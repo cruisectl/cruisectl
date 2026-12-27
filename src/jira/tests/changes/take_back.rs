@@ -153,7 +153,8 @@ async fn what_jira_noted_while_it_created_the_story_is_no_change() {
 #[tokio::test(start_paused = true)]
 async fn only_the_story_with_our_mark_can_go() {
     let reader = created().await;
-    let text = "PAY-5 isn't the story any more that cruisectl created, so it stays.";
+    let text = "PAY-5 isn't the story any more that cruisectl created, so it stays. Look at it in \
+        Jira.";
     let other = Uuid::from_u128(8);
     assert_eq!(
         reader.jira.take_back(&key(5), other, true).await,

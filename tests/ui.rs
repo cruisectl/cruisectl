@@ -117,6 +117,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_setup;
     mod sub_tasks;
     mod support;
     mod terminal_keys;

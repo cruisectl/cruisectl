@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::changed::{added_lines, change};
+use super::changed::{added_lines, change, lines_changed};
 use super::*;
 use crate::domain::ChangeBody;
 use crate::domain::weakened::{FilePair, Text};
@@ -112,4 +112,23 @@ fn as_few_lines_as_possible_are_new() {
 
     // At most 239 can be the same, found by trying all.
     assert_eq!((change.added, change.removed), (361, 361));
+}
+
+#[test]
+fn changed_lines_are_counted_only_if_all_can_be_read() {
+    let count = |was, now| lines_changed(&file(was, now));
+    let (was, now) = (whole("a\nb\n"), whole("a\nc\nd\n"));
+    assert_eq!(count(Some(was), Some(now)), Some(3));
+    assert_eq!(count(None, Some(whole("a\n"))), Some(1));
+    assert_eq!(count(Some(whole("a\n")), None), Some(1));
+    for other in [
+        Text::NotText("a1".into()),
+        Text::TooLarge("a1".into()),
+        Text::Link("b".into()),
+        Text::Submodule("a1".into()),
+    ] {
+        let (was, now) = (Some(other.clone()), Some(whole("a\n")));
+        assert_eq!(count(was.clone(), now.clone()), None, "{other:?}");
+        assert_eq!(count(now, was), None, "{other:?}");
+    }
 }

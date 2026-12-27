@@ -29,6 +29,7 @@ mod markers;
 mod missed;
 mod moves;
 mod names;
+mod old_tests;
 mod pairs;
 mod python;
 mod rare;

@@ -10,7 +10,7 @@ use crate::domain::{Content, StoryDetails, StoryKey, Unread};
 use crate::ports::no_connection;
 use crate::protocol::ToEngine;
 use crate::ui::browser;
-use crate::ui::hits::{RowId, Target};
+use crate::ui::hits::Target;
 use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
 
@@ -31,6 +31,7 @@ impl App {
         let form = self.go_on_with_form();
         let offered = self.make_offer();
         let moved = self.move_for_agent();
+        let set_up = self.go_on_after_setup();
         let asked = self.ask_engine(now);
         let seen = self.tell_seen();
         let on_screen = self.tell_on_screen();
@@ -39,7 +40,7 @@ impl App {
         let post = self.keep_post(now);
         let file = self.view_code();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
-        let all = all.chain(form).chain(offered).chain(moved);
+        let all = all.chain(form).chain(offered).chain(moved).chain(set_up);
         all.chain(told)
             .chain(panes)
             .chain(seen)
@@ -366,35 +367,35 @@ impl App {
     }
 
     /// The links in the row with the cursor, each with its text.
-    pub(super) fn links_at_cursor(&self) -> Option<(RowId, Vec<(String, Link)>)> {
+    pub(super) fn links_at_cursor(&self) -> Option<Vec<(String, Link)>> {
         let detail = self.detail.as_ref();
         detail?.links(self.snapshot.as_ref()?)
     }
 
     pub(super) fn has_link_at_cursor(&self) -> bool {
         let found = self.links_at_cursor();
-        found.is_some_and(|(_, links)| !links.is_empty())
+        found.is_some_and(|links| !links.is_empty())
     }
 
     /// Opens the link in the row with the cursor. With several, the user says
     /// which one.
     pub(super) fn open_links(&mut self) -> Vec<Effect> {
-        let Some((row, links)) = self.links_at_cursor() else {
+        let Some(links) = self.links_at_cursor() else {
             return Vec::new();
         };
         if let [(_, link)] = &links[..] {
             return self.open_link(link);
         }
-        let entry = |(number, (text, link)): (usize, (String, Link))| {
-            let text = match link {
-                Link::Web(address) if !text.contains(&clean(&address)) => {
-                    format!("{text} ({})", clean(&address))
+        let entry = |(text, link): (String, Link)| {
+            let text = match &link {
+                Link::Web(address) if !text.contains(&clean(address)) => {
+                    format!("{text} ({})", clean(address))
                 }
                 _ => text,
             };
-            (text, Target::Row(row.clone(), Some(number)))
+            (text, Target::Link(link))
         };
-        let entries = links.into_iter().enumerate().map(entry).collect();
+        let entries = links.into_iter().map(entry).collect();
         let menu = Menu::new("Which link?", entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
         Vec::new()

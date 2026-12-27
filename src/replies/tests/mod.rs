@@ -29,6 +29,7 @@ fn remark(id: &str, who: &str, text: &str) -> Remark {
         is_bot: false,
         kind: RemarkKind::Thread,
         at: Timestamp::UNIX_EPOCH,
+        sent: None,
         edited: None,
         edited_by: None,
         text: text.into(),

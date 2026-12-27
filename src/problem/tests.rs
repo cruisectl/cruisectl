@@ -31,6 +31,10 @@ pub(super) fn sources_with(variables: &[(&str, &str)]) -> Sources {
     }
 }
 
+fn whole(sources: &Sources) -> String {
+    report(sources).expect("nobody stopped it")
+}
+
 pub(super) fn paths(home: &Path) -> Paths {
     let folders = Folders {
         config: home.join("config"),
@@ -105,7 +109,7 @@ fn every_part_that_fails_is_named_and_the_rest_stays() {
     let mut sources = sources_with(&[("PATH", &path)]);
     sources.paths = Ok(paths);
 
-    let report = report(&sources);
+    let report = whole(&sources);
 
     assert_eq!(titles(&report), PARTS);
     let cases = [
@@ -131,7 +135,7 @@ fn every_part_that_fails_is_named_and_the_rest_stays() {
 
 #[test]
 fn without_a_home_folder_the_rest_stays() {
-    let report = report(&sources_with(&[("TERM", "xterm")]));
+    let report = whole(&sources_with(&[("TERM", "xterm")]));
 
     assert_eq!(titles(&report), PARTS);
     for title in ["Settings", "Engine", "Data", "Last errors of the engine"] {
@@ -151,7 +155,7 @@ fn a_part_that_hangs_or_crashes_is_named() {
     hang(&paths.config_file);
     sources.paths = Ok(paths);
 
-    let report = report_within(Duration::from_secs(4), &sources);
+    let report = report_within(Duration::from_secs(4), &sources).expect("not stopped");
 
     assert_eq!(titles(&report), PARTS);
     let line = "- couldn't be read: there was no answer in time";
@@ -164,6 +168,15 @@ fn a_part_that_hangs_or_crashes_is_named() {
     let part = crashes.end(Instant::now() + Duration::from_secs(30));
     let line = "\n## Data\n\n- couldn't be read: something went wrong in cruisectl\n";
     assert_eq!(part.to_string(), line);
+}
+
+/// What a program that was ended would have said is missing in it.
+#[test]
+fn a_report_that_was_stopped_is_none() {
+    let sources = sources_with(&[]);
+    sources.started.end_all();
+
+    assert_eq!(report(&sources), None);
 }
 
 /// Not even one that comes to life after everybody has stopped waiting for it.
@@ -213,7 +226,7 @@ fn a_profile_with_a_name_is_not_named() {
             profile,
             ..sources_with(&[])
         };
-        below(&report(&sources), "cruisectl").to_string()
+        below(&whole(&sources), "cruisectl").to_string()
     };
     let version = VERSION;
     let expected = |name| format!("- Version: {version}\n- Profile: {name}");
