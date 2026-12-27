@@ -15,14 +15,14 @@ expression: ui.text()
    ! PAY-157                     5 pts │   ● PAY-151                      3 pts │                                       │
      Improve errors                    │     Add rate limit                     │   ○ PAY-133                #83  5 pts │
      unclear                           │     claude works                       │     Audit log endpoint                │
-                                       │                                        │     waits too long: 5d · not proven   │
-   ○ PAY-158                     2 pts │   ● PAY-148                 #90  2 pts │     waiting for Lena                  │
-     Update API docs                   │     Fix date parsing                   │                                       │
-     nobody has it                     │     not clean: checks failed           │   ! PAY-129                #91  3 pts │
-                                       │     copilot works                      │     Token refresh                     │
- ▌ ○ not saved …                 3 pts │                                        │     Lena · your review, 2h            │
-     Pay by card                       │                                        │     not proven                        │
-     nobody has it · saving            │                                        │                                       │
+                                       │                                        │     waits too long: 5d                │
+   ○ PAY-158                     2 pts │   ● PAY-148                 #90  2 pts │     not proven: checks missing        │
+     Update API docs                   │     Fix date parsing                   │     waiting for Lena                  │
+     nobody has it                     │     not clean: checks failed           │                                       │
+                                       │     copilot works                      │   ! PAY-129                #91  3 pts │
+ ▌ ○ not saved …                 3 pts │                                        │     Token refresh                     │
+     Pay by card                       │                                        │     Lena · your review, 2h            │
+     nobody has it · saving            │                                        │     not proven: checks missing        │
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │

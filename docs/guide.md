@@ -46,7 +46,7 @@ A column with a limit shows `3/4`. With `! 5/4` it has too many stories, and wit
 
 ## Pull requests and their stories
 
-The sign on a card says whose turn it is, or else how the work stands. The [reference](reference.md#colors-and-signs) lists all signs. Below the title stands why, and whose story it is if it isn't yours.
+The sign on a card says whose turn it is, or else how the work stands. The [reference](reference.md#colors-and-signs) lists all signs. Below the title stands why, if anything is going on, and whose story it is if it isn't yours.
 
 The board shows the open pull requests of a story, and `:work` those that wait for you. For each repo, cruisectl reads at most 100.
 
