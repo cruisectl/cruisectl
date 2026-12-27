@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::Told;
+use crate::ai;
 use crate::domain::{Actor, How, JiraAccount, Limit, Session, SessionState, Shell, StoryKey, Why};
 use crate::engine::state::State;
 use crate::engine::text::{self, Label};
@@ -17,6 +18,9 @@ use crate::store::{Program, SavedSession, Store};
 
 /// How many ended ones stay, of agents and of shells.
 const MAX_ENDED: [usize; 2] = [100, 20];
+
+/// The only program whose conversations can go on in a terminal so far.
+const GOES_ON: ai::Program = ai::Program::Claude;
 
 const BESIDE_AN_AGENT: &str = "An agent works in this folder. Don't switch branches or commit here \
      before it has ended, or cruisectl stops it.";
@@ -81,7 +85,10 @@ impl OwnSession {
     }
 
     fn can_resume(&self) -> bool {
-        self.saved.state.is_over() && self.saved.conversation.is_some() && !self.is_claimed
+        let goes_on = |agent: &str| agent == GOES_ON.command();
+        let is_one = matches!(&self.saved.program, Program::Agent { agent, .. } if goes_on(agent));
+        let has_ended = self.saved.state.is_over() && !self.is_claimed;
+        is_one && has_ended && self.saved.conversation.is_some()
     }
 
     /// What the program said about itself isn't saved.
@@ -156,6 +163,19 @@ impl Own {
     pub fn news_of(&self, id: Uuid) -> Option<watch::Receiver<Told>> {
         let session = self.0.iter().find(|x| x.saved.id == id)?;
         session.news.clone()
+    }
+
+    /// The agent of this session, if it still runs.
+    pub fn agent_at_work(&self, id: Uuid) -> Option<SavedSession> {
+        let is_it = |x: &&OwnSession| x.saved.id == id && x.news.is_some();
+        let found = self.0.iter().find(is_it)?;
+        (found.saved.program != Program::Shell).then(|| found.saved.clone())
+    }
+
+    /// An ended session with a conversation that can go on.
+    pub fn resumable(&self, id: Uuid) -> Option<SavedSession> {
+        let found = self.0.iter().find(|x| x.saved.id == id)?;
+        found.can_resume().then(|| found.saved.clone())
     }
 
     /// All agents that have ended, the newest first.

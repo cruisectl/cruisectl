@@ -104,7 +104,8 @@ fn the_choice_stays_with_its_session() {
     ui.keys("j");
     let chosen = |ui: &mut Ui| {
         let effects = ui.keys("x");
-        assert_eq!(effects, [], "it asks first");
+        let stops = |x: &Effect| matches!(x, Effect::Send(ToEngine::StopSession { .. }));
+        assert!(!effects.iter().any(stops), "it asks first");
         let text = ui.text();
         ui.key(ESC);
         let line = text.lines().find(|line| line.contains("Stop "));

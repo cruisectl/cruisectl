@@ -1,0 +1,25 @@
+---
+source: tests/ui/going_on.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            5 need you   1 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ Needs you  0
+   Nothing waits for you.
+
+ Running  ┌ Please confirm ──────────────────────────────────────────┐
+   ●  clau│ Stop claude on PAY-151?                                  │
+          │ Everything that it has started ends as well.             │
+ Ended  0 │                                                          │
+   Nothing│ Not committed: 3 changes.                                │
+          │ Not pushed: 2 commits.                                   │
+          │ It also has commits on other branches or in a stash.     │
+          │ This stays in its work folder.                           │
+          │ It has further worktrees or submodules. Nobody has       │
+          │ looked into them, and they only stay if they are in its  │
+          │ work folder.                                             │
+          │                                                          │
+          │ y Yes   n No                                             │
+          └──────────────────────────────────────────────────────────┘

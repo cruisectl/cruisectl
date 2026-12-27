@@ -56,6 +56,7 @@ struct Row<'a> {
     state: &'a SessionState,
     since: Timestamp,
     notes: &'a [String],
+    can_resume: bool,
 }
 
 impl Entry for Row<'_> {
@@ -87,6 +88,7 @@ impl<'a> Row<'a> {
             state: &session.state,
             since: session.since,
             notes: &session.notes,
+            can_resume: session.can_resume,
         }
     }
 
@@ -99,6 +101,7 @@ impl<'a> Row<'a> {
             state: &shell.state,
             since: shell.since,
             notes: &shell.notes,
+            can_resume: false,
         }
     }
 
@@ -180,6 +183,7 @@ impl Screen for Agents {
             (Cmd::Open, row.is_some()),
             (Cmd::Shell, true),
             (Cmd::Stop, runs),
+            (Cmd::Rerun, row.is_some_and(|row| row.can_resume)),
             (Cmd::Story, has_story),
         ];
         let own = own
