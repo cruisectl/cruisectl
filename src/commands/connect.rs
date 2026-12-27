@@ -33,6 +33,8 @@ const INTRO: &str = "This connects your Jira account. To look around first: crui
     You need an API token from https://id.atlassian.com/manage-profile/security/api-tokens\n";
 
 const NO_TOKEN_SAVED: &str = "Your Jira token is not saved.";
+const ISSUES_UNCHECKED: &str = "Setup doesn't check yet whether GitHub has what [issues] names, \
+    so look at the spelling yourself.";
 const NOT_CONNECTED: &str = "Jira isn't connected";
 
 /// This file beside the data says that the user doesn't want to be asked.
@@ -183,6 +185,7 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
 /// The rest of the setup for stories that are issues of GitHub.
 fn without_jira(context: &mut Context) -> Result<(), String> {
     say(context, NOT_YET)?;
+    say(context, ISSUES_UNCHECKED)?;
     say(context, &no_jira(&context.flags))?;
     let token = TokenIs::Skipped;
     if context.interactive {
@@ -365,9 +368,9 @@ fn saved_so_far(context: &Context, account: Option<&JiraConfig>, token: TokenIs)
     }
     if settings.issues.is_some() {
         return match count {
-            0 => "Your settings have no repo yet.".into(),
-            1 => "Your settings have 1 repo.".into(),
-            count => format!("Your settings have {count} repos."),
+            0 => "Your settings name no folder of a repo yet.".into(),
+            1 => "Your settings name the folder of 1 repo.".into(),
+            count => format!("Your settings name the folders of {count} repos."),
         };
     }
     let Some(jira) = settings.jira.filter(|_| token != TokenIs::Skipped) else {

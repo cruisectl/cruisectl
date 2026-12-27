@@ -8,6 +8,9 @@ const ISSUES: &str = "[issues]\nrepos = [\"shop/pay\"]\n";
 const NO_JIRA: &str = "Your settings take the stories from [issues], not from Jira. To connect \
     Jira instead, remove that table and run: cruisectl setup";
 
+const NOT_CHECKED: &str = "Setup doesn't check yet whether GitHub has what [issues] names, so \
+    look at the spelling yourself.";
+
 /// Together they are a mistake, so an account of Jira couldn't be saved.
 #[test]
 fn nobody_with_issues_of_github_is_asked_for_jira() {
@@ -18,7 +21,7 @@ fn nobody_with_issues_of_github_is_asked_for_jira() {
 
     let setup = world.run(&["setup", "--profile", "work"], "\n");
     assert_eq!((setup.result, setup.hidden_reads), (Ok(()), 0));
-    let start = format!("{NOT_YET}\n{NO_JIRA} --profile work\nFolder to search");
+    let start = format!("{NOT_YET}\n{NOT_CHECKED}\n{NO_JIRA} --profile work\nFolder to search");
     assert!(setup.output.starts_with(&start), "{}", setup.output);
     assert!(
         !setup.output.contains("isn't connected"),
@@ -40,7 +43,10 @@ fn a_setup_with_issues_needs_no_terminal() {
     let setup = world.run(&["setup"], "");
 
     assert_eq!(setup.result, Ok(()));
-    assert_eq!(setup.output, format!("{NOT_YET}\n{NO_JIRA}\n"));
+    assert_eq!(
+        setup.output,
+        format!("{NOT_YET}\n{NOT_CHECKED}\n{NO_JIRA}\n")
+    );
 }
 
 #[test]
@@ -71,9 +77,12 @@ fn a_cancelled_setup_does_not_speak_of_jira() {
     let repo = "\n[[repos]]\npath = \"~/work/web\"\n";
     let other = "\n[[repos]]\npath = \"~/work/api\"\n";
     let cases = [
-        (ISSUES.to_string(), "have no repo yet"),
-        (format!("{ISSUES}{repo}"), "have 1 repo"),
-        (format!("{ISSUES}{repo}{other}"), "have 2 repos"),
+        (ISSUES.to_string(), "name no folder of a repo yet"),
+        (format!("{ISSUES}{repo}"), "name the folder of 1 repo"),
+        (
+            format!("{ISSUES}{repo}{other}"),
+            "name the folders of 2 repos",
+        ),
     ];
     for (settings, saved) in cases {
         let world = with_settings(&settings);
