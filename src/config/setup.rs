@@ -194,7 +194,7 @@ pub(super) fn shorten(path: &Path, home: Option<&Path>) -> String {
     }
 }
 
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     toml::Value::String(text.to_string()).to_string()
 }
 
