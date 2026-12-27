@@ -47,6 +47,7 @@ mod run;
 mod run_index;
 mod running;
 mod session;
+pub mod slides;
 mod snapshot;
 mod spot;
 pub mod sprint_name;
