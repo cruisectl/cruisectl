@@ -79,7 +79,7 @@ impl Engine {
         // It can have waited for long: the story and the settings may be others by now.
         let story = unless_stopped(cancel, read()).await?;
         let choice = match unless_stopped(cancel, choose()).await? {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
         let template = self.template_for(account, &story);

@@ -285,6 +285,29 @@ async fn nobody_waits_for_ollama_after_a_stop() {
     assert_eq!(result.expect_err("too late"), late);
 }
 
+/// It can be slow without anything being wrong, but a service can't.
+#[tokio::test]
+async fn only_a_model_that_surely_runs_here_has_a_time_of_its_own() {
+    for kind in KINDS {
+        let mut fake = Fake::new(kind);
+        // So whoever gets this time has none.
+        fake.limits.here = Duration::ZERO;
+        let result = send(&fake, &fake.choice()).await;
+        let late = AiError::TooSlow(Program::OpenCode);
+        assert_eq!(result.expect_err("too late"), late, "{kind:?}");
+
+        for place in [cloud(), LocalError::Off(OLLAMA_PORT)] {
+            fake.ollama.say(&[Err(place.clone())]);
+            let (choice, _) = agreed_to(&fake).await;
+            fake.ollama.say(&[Err(place)]);
+            send(&fake, &choice).await.expect("should answer");
+        }
+    }
+    let mut fake = Fake::new(Kind::Claude);
+    fake.limits.here = Duration::ZERO;
+    send(&fake, &fake.choice()).await.expect("should answer");
+}
+
 #[tokio::test]
 async fn no_proxy_gets_a_text_for_this_computer() {
     for kind in KINDS {

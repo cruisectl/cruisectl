@@ -140,7 +140,7 @@ impl Engine {
             .choose(account, (&project, Purpose::Write), &rules, agreed)
             .await?
         {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => {
                 return Ok(Start::Ask(StoryAnswer::NeedsAiConsent {
                     question: first.text(),
