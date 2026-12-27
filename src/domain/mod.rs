@@ -73,7 +73,7 @@ pub use attention::{
 pub use checks::{Check, CheckState, Need, Required, Sha, newest};
 pub use clean::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
-    RemarkId, RemarkKind, Repeat, ResolvedThread, cleanliness, same_as, settles,
+    RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
 };
 pub use closing::closes_nothing;
 pub use code_file::{FileWish, FoundFile};

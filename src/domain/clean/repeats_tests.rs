@@ -220,13 +220,15 @@ fn an_answer_to_one_of_them_is_one_to_all_that_say_the_same() {
         ("D", "", &["other"], 0),
         ("nobody", "", &[], 0),
     ] {
-        let (repeats, id) = (talk.repeats(), id(name));
-        let mut known: Vec<&str> = same_as(&repeats, &id).iter().map(|id| &*id.0).collect();
-        known.sort_unstable();
-        assert_eq!(known.concat(), same, "{name}");
-        let found = talk.answers_to(&id).into_iter();
+        let (known, id) = (Same::of(&talk.repeats()), id(name));
+        let others = ["A", "B", "C", "D"]
+            .into_iter()
+            .filter(|other| *other != name);
+        let others = others.filter(|other| known.are(&id, &RemarkId((*other).into())));
+        assert_eq!(others.collect::<String>(), same, "{name}");
+        let found = talk.answers().to(&id).into_iter();
         let found: Vec<&str> = found.map(|one| &*one.id.0).collect();
         assert_eq!(found, answers, "{name}");
-        assert_eq!(talk.unread_answers_to(&id), unread, "{name}");
+        assert_eq!(talk.answers().unread(&id), unread, "{name}");
     }
 }

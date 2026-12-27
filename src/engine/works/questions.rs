@@ -17,7 +17,7 @@ use crate::domain::review::{About, AiFinding, FindingState, LONGEST_WORDS, Place
 use crate::domain::work::{
     Answerer, AskedPoint, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
 };
-use crate::domain::{Remark, RemarkId, SeenRemark, Sha, Talk};
+use crate::domain::{Remark, RemarkId, Same, SeenRemark, Sha, Talk, TalkAnswers};
 use crate::ports::GitHub;
 use crate::store::SavedWork;
 
@@ -41,13 +41,19 @@ pub(super) struct Question {
 
 impl Question {
     /// `None` if the comment isn't in there.
-    fn new(id: &RemarkId, talk: &Talk, words: &Words, people: &People) -> Option<Self> {
+    fn new(
+        id: &RemarkId,
+        talk: &Talk,
+        known: &TalkAnswers,
+        words: &Words,
+        people: &People,
+    ) -> Option<Self> {
         let mut threads = talk.threads.iter();
         let (thread, comment) = threads.find_map(|thread| {
             let comment = thread.remarks.iter().find(|one| one.id == *id)?;
             Some((thread, comment))
         })?;
-        let answers = talk.answers_to(id);
+        let answers = known.to(id);
         let of = |answer: &&Remark| (answer.as_seen(), people.who(&answer.author));
         Some(Self {
             seen: comment.as_seen(),
@@ -55,7 +61,7 @@ impl Question {
             place: place_of(thread, &words.hidden),
             heard: answers.iter().map(of).collect(),
             answers: PersonsAnswers {
-                unread: talk.unread_answers_to(id),
+                unread: known.unread(id),
                 ..shown(answers, words, people)
             },
         })
@@ -191,14 +197,18 @@ impl Words {
             let talk = talk.map_err(|error| github_failed(&error))?;
             let now = Below {
                 heads: &talk.heads(),
-                repeats: &talk.repeats(),
+                same: &Same::of(&talk.repeats()),
                 me: below.me,
             };
-            let people = self.people(github, &work.repo, &now, &new).await;
+            // Otherwise somebody could be a stranger here and unknown there, and the two looks
+            // would never come to the same result.
+            let people = self.people(github, &work.repo, &now, &new, people.clone());
+            let people = people.await;
             let people = people.map_err(|error| github_failed(&error))?;
             let asked = now.asked(&new, findings.heard(), &people);
+            let answers = talk.answers();
             for comment in new {
-                let question = Question::new(&comment, &talk, self, &people);
+                let question = Question::new(&comment, &talk, &answers, self, &people);
                 let question = question.filter(|_| asked.contains(&comment));
                 let question = question.ok_or_else(|| Failure {
                     why: CHANGED.into(),

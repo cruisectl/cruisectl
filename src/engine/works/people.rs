@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::words::Words;
 use crate::domain::work::{Answerer, Open};
-use crate::domain::{Person, RemarkHead, RemarkId, Repeat, SeenRemark, Talk, ThreadHead, same_as};
+use crate::domain::{Person, RemarkHead, RemarkId, Same, SeenRemark, Talk, ThreadId};
 use crate::ports::{GitHub, PortError};
 
 /// So many people hardly ever write below the open comments of one pull request. Each one
@@ -23,46 +23,38 @@ const MOST_PEOPLE: usize = 20;
 pub(super) struct Below<'a> {
     pub heads: &'a [RemarkHead],
     /// An AI says the same again in a new thread, and what was answered to it still counts.
-    pub repeats: &'a [Repeat],
+    pub same: &'a Same,
     /// The ID of the user, if it is known.
     pub me: Option<&'a str>,
 }
 
 impl<'a> Below<'a> {
-    /// The comments that say the same as this one, and itself, each with its thread. A comment
-    /// without a thread has no answers.
-    fn threads(&self, comment: &RemarkId) -> Vec<(usize, &'a ThreadHead)> {
-        let mut same = same_as(self.repeats, comment);
-        same.insert(comment);
-        let known = self.heads.iter().enumerate();
-        let known = known.filter(|(_, head)| same.contains(&head.id));
-        let known = known.filter_map(|(at, head)| Some((at, head.thread.as_ref()?)));
-        known.collect()
-    }
-
     /// What people have written below this comment of an AI and below those that say the same,
     /// the oldest first.
     fn answers(&self, comment: &RemarkId) -> Vec<&'a RemarkHead> {
-        let answers = self.threads(comment).into_iter().flat_map(|(at, thread)| {
-            // What a person has written before the comment doesn't answer it.
-            let below = self.heads.iter().skip(at + 1);
-            let is_in = |head: &&RemarkHead| {
-                let its = head.thread.as_ref();
-                its.is_some_and(|its| its.id == thread.id) && !head.from_ai
+        let mut threads: HashSet<&ThreadId> = HashSet::new();
+        let mut answers = Vec::new();
+        for head in self.heads {
+            let Some(thread) = &head.thread else {
+                continue;
             };
-            below.filter(is_in)
-        });
-        let mut answers: Vec<_> = answers.collect();
+            if self.same.are(comment, &head.id) {
+                threads.insert(&thread.id);
+            } else if !head.from_ai && threads.contains(&thread.id) {
+                // What a person has written before the comment doesn't answer it.
+                answers.push(head);
+            }
+        }
         answers.sort_by_key(|head| head.at);
         answers
     }
 
     /// How many more answers there can be that nobody has read.
     pub fn unread(&self, comment: &RemarkId) -> usize {
-        self.threads(comment)
-            .iter()
-            .map(|(_, thread)| thread.unread)
-            .sum()
+        let heads = self.heads.iter();
+        let same = heads.filter(|head| self.same.are(comment, &head.id));
+        let threads = same.filter_map(|head| head.thread.as_ref());
+        threads.map(|thread| thread.unread).sum()
     }
 
     /// The comment and its answers, each with its author. `None` if it isn't there.
@@ -81,23 +73,33 @@ impl<'a> Below<'a> {
     }
 
     /// Those that the user hasn't heard of. What was there before the user has written
-    /// something below the comment is known to them. `heard` has what they have read when
-    /// they decided about it.
+    /// something in the same thread is known to them: it stands right above. `heard` has what
+    /// they have read when they decided about the comment.
     fn unheard(&self, comment: &RemarkId, heard: &[SeenRemark]) -> Vec<&'a RemarkHead> {
         let mut answers = self.answers(comment);
-        let mine = answers.iter().filter(|head| self.is_me(&head.author));
-        let last = mine.map(|head| head.at).max();
-        let is_new = |head: &RemarkHead| last.is_none_or(|last| newest(head) >= last);
+        let mut last: HashMap<Option<&ThreadId>, Timestamp> = HashMap::new();
+        let thread = |head: &'a RemarkHead| head.thread.as_ref().map(|thread| &thread.id);
+        for head in answers.iter().filter(|head| self.is_me(&head.author)) {
+            // The newest one comes last.
+            last.insert(thread(head), head.at);
+        }
+        let is_new = |head: &'a RemarkHead| {
+            let last = last.get(&thread(head));
+            last.is_none_or(|last| newest(head) >= *last)
+        };
         answers.retain(|head| !self.is_me(&head.author) && is_new(head));
         answers.retain(|head| !heard.contains(&as_seen(head)));
         answers
     }
 
-    /// Everybody but the user who has written below these comments.
-    fn others(&self, comments: &[RemarkId]) -> Vec<&'a Person> {
-        let mut known = HashSet::new();
+    /// Everybody but the user who has written below these comments, in the order of the pull
+    /// request: whoever is among the first ones of all comments is it of a part of them too.
+    pub fn others(&self, comments: &[RemarkId]) -> Vec<&'a Person> {
         let answers = comments.iter().flat_map(|comment| self.answers(comment));
-        let authors = answers.map(|head| &head.author);
+        let answers: HashSet<&RemarkId> = answers.map(|head| &head.id).collect();
+        let mut known = HashSet::new();
+        let heads = self.heads.iter().filter(|head| answers.contains(&head.id));
+        let authors = heads.map(|head| &head.author);
         authors
             .filter(|person| !self.is_me(person) && known.insert(person.id.as_str()))
             .collect()
@@ -147,10 +149,11 @@ fn as_seen(head: &RemarkHead) -> SeenRemark {
 }
 
 /// Who may change the repo, as GitHub has said just now.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct People {
     me: Option<String>,
-    known: HashMap<String, bool>,
+    /// `None` if GitHub hasn't told, or if there were too many to ask.
+    known: HashMap<String, Option<bool>>,
 }
 
 impl People {
@@ -159,9 +162,9 @@ impl People {
             return Answerer::User;
         }
         match self.known.get(&person.id) {
-            Some(true) => Answerer::Writer,
-            Some(false) => Answerer::Reader,
-            None => Answerer::Unknown,
+            Some(Some(true)) => Answerer::Writer,
+            Some(Some(false)) => Answerer::Reader,
+            Some(None) | None => Answerer::Unknown,
         }
     }
 }
@@ -184,10 +187,11 @@ pub(super) fn without_strangers(
     people: &People,
 ) -> (Talk, Vec<Withheld>) {
     let counts = |person: &Person| matches!(people.who(person), Answerer::User | Answerer::Writer);
+    let known = talk.answers();
     let of_talk = talk.threads.iter().flat_map(|thread| &thread.remarks);
     let told = of_talk.filter(|one| comments.contains(&one.id));
     let withheld = told.flat_map(|comment| {
-        let answers = talk.answers_to(&comment.id).into_iter();
+        let answers = known.to(&comment.id).into_iter();
         let strange = answers.filter(|answer| !counts(&answer.author));
         strange.map(|answer| Withheld {
             point: Open::Remark(comment.id.clone()),
@@ -205,24 +209,30 @@ pub(super) fn without_strangers(
 }
 
 impl Words {
-    /// Asks GitHub about everybody who has written below these comments. An error says nothing
-    /// about them, but another try may help.
+    /// Asks GitHub about everybody who has written below these comments and isn't in `known`.
+    /// An error says nothing about them, but another try may help.
     pub(super) async fn people(
         &self,
         github: &dyn GitHub,
         repo: &str,
         below: &Below<'_>,
         comments: &[RemarkId],
+        known: People,
     ) -> Result<People, PortError> {
-        let mut known = HashMap::new();
-        for person in below.others(comments).into_iter().take(MOST_PEOPLE) {
-            match github.may_write(repo, person).await {
-                Ok(may_write) => {
-                    known.insert(person.id.clone(), may_write);
+        let mut known = known.known;
+        let mut others = below.others(comments);
+        others.retain(|person| !known.contains_key(&person.id));
+        for (number, person) in others.into_iter().enumerate() {
+            let may_write = if number < MOST_PEOPLE {
+                match github.may_write(repo, person).await {
+                    Ok(may_write) => Some(may_write),
+                    Err(PortError::Refused(_)) => None,
+                    Err(error) => return Err(error),
                 }
-                Err(PortError::Refused(_)) => {}
-                Err(error) => return Err(error),
-            }
+            } else {
+                None
+            };
+            known.insert(person.id.clone(), may_write);
         }
         let me = below.me.map(Into::into);
         Ok(People { me, known })

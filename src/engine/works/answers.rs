@@ -14,12 +14,12 @@ use jiff::Timestamp;
 use super::deeds::github_failed;
 use super::findings::{Findings, Standing, answers_note, questions_note};
 use super::outside::{AnswerChange, Failure};
-use super::people::Below;
+use super::people::{Below, People};
 use super::words::{Words, unread};
 use crate::domain::work::{Open, Work};
 use crate::domain::{
-    AiRemark, Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, SeenRemark, Sha, Talk,
-    settles,
+    AiRemark, Answered, Evidence, OwnAnswer, Pr, PrId, RemarkId, Repeat, Same, SeenRemark, Sha,
+    Talk, settles,
 };
 use crate::ports::GitHub;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
@@ -242,11 +242,12 @@ impl Words {
 
         let below = Below {
             heads: remarks,
-            repeats: &pr.repeats,
+            same: &Same::of(&pr.repeats),
             me: saved.beside.me.as_deref(),
         };
         let open = open_in(&with(&own));
-        let people = self.people(github, &work.repo, &below, &open).await;
+        let people = self.people(github, &work.repo, &below, &open, People::default());
+        let people = people.await;
         let people = people.map_err(|error| github_failed(&error))?;
         let asked = below.asked(&open, findings.heard(), &people);
 

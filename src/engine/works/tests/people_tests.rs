@@ -10,7 +10,7 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::review::Decision;
 use crate::domain::work::{Answerer, PersonsAnswer};
-use crate::domain::{Answered, Remark};
+use crate::domain::{Answered, Remark, Same};
 use crate::secrets::Secret;
 
 const LEAVE: &str = "Leave it as it is.";
@@ -422,6 +422,63 @@ async fn the_user_decides_if_very_many_people_have_answered() {
     assert!(!stage.world.truth().rights.contains(&"m20".into()));
 }
 
+/// Twenty strangers below one comment, and one more below another. GitHub is only asked about
+/// the first ones, and that has to stay so at each look, or the work would never go on.
+#[tokio::test(start_paused = true)]
+async fn very_many_strangers_never_stop_a_work() {
+    let names: Vec<String> = (0..21).map(|number| format!("m{number}")).collect();
+    let mut plan = with(
+        People {
+            strangers: names.clone(),
+            ..People::default()
+        },
+        answered(names[..20].iter().map(|name| by(name, LEAVE))),
+    );
+    let again = [Turn::fixes("+tax"), says("gone")];
+    let turns = fixed().into_iter().chain(again);
+    let talk = plan.talk.as_mut().expect("a talk");
+    let mut other = talk.threads[0].clone();
+    other.id = crate::domain::ThreadId("r2".into());
+    other.remarks = vec![remark("r2", "Forgets the tax."), by("m20", LEAVE)];
+    talk.threads.push(other);
+    let (stage, id) = office_in(plan, turns).await;
+    let again = Open::Remark(RemarkId("r2".into()));
+    let hold = stage.until_held(id).await;
+    assert_eq!(hold, Hold::Needs(Need::Disputed(vec![again.clone()])));
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked), [answer("m20", Answerer::Unknown, LEAVE)]);
+
+    // The other comment is fixed by now.
+    let before = jobs(&stage).len();
+    let wants = stage.works.decide(id, again, Decision::Wants).await;
+    assert_eq!(wants, Ok(()));
+    let is_told = |_: &WorkState| jobs(&stage).len() > before;
+    stage.until(id, "the fix", is_told).await;
+    assert_eq!(jobs(&stage)[before].data["comments"][0]["user_wants"], true);
+}
+
+/// Whichever comments a look is about, the same people have to be among the first ones.
+#[test]
+fn the_first_people_stay_the_first_ones_for_fewer_comments() {
+    let mut plan = answered([by("a", LEAVE), by("b", LEAVE)]);
+    let talk = plan.talk.as_mut().expect("a talk");
+    let mut other = talk.threads[0].clone();
+    other.id = crate::domain::ThreadId("r2".into());
+    other.remarks = vec![remark("r2", "Forgets the tax."), by("c", LEAVE)];
+    talk.threads.push(other);
+    let below = Below {
+        heads: &talk.heads(),
+        same: &Same::default(),
+        me: None,
+    };
+    let [one, two] = ["r1", "r2"].map(|id| RemarkId(id.into()));
+    for comments in [[one.clone(), two.clone()], [two, one]] {
+        let others = below.others(&comments).into_iter();
+        let others: String = others.map(|person| &*person.id).collect();
+        assert_eq!(others, "abc");
+    }
+}
+
 /// The user has not read these words when they wrote their own.
 #[tokio::test(start_paused = true)]
 async fn an_answer_that_was_changed_after_that_of_the_user_is_asked_about() {
@@ -593,6 +650,27 @@ async fn the_word_of_the_user_counts_for_what_the_ai_says_again_too() {
     assert!(words.contains(both), "{words}");
 }
 
+/// Only what stands above their words in the same thread is surely known to them.
+#[tokio::test(start_paused = true)]
+async fn the_word_of_the_user_in_another_thread_leaves_the_question() {
+    let mine = Remark {
+        at: fixtures::at(5),
+        ..by(ME, "Thanks, I will look.")
+    };
+    let mut plan = said_twice([mine]);
+    let talk = plan.talk.as_mut().expect("a talk");
+    talk.threads[1].remarks.push(Remark {
+        at: fixtures::at(4),
+        ..by("lena", LEAVE)
+    });
+    let (stage, id) = office_in(plan, fixed()).await;
+    let hold = stage.until_held(id).await;
+    assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+    let again = Open::Remark(RemarkId("r2".into()));
+    let both = Hold::Needs(Need::Disputed(vec![comment(), again]));
+    assert_eq!(hold, both);
+}
+
 /// Otherwise a question would never count as new enough.
 #[test]
 fn the_pull_request_names_the_same_answers_as_its_talk() {
@@ -607,13 +685,13 @@ fn the_pull_request_names_the_same_answers_as_its_talk() {
     });
     let below = Below {
         heads: &talk.heads(),
-        repeats: &talk.repeats(),
+        same: &Same::of(&talk.repeats()),
         me: None,
     };
     for id in ["r1", "r2"].map(|id| RemarkId(id.into())) {
         let (_, answers) = below.all_of(&id).expect("the comment");
         let answers: Vec<_> = answers.into_iter().map(|(seen, _)| seen).collect();
-        let whole = talk.answers_to(&id).into_iter();
+        let whole = talk.answers().to(&id).into_iter();
         assert_eq!(answers, whole.map(Remark::as_seen).collect::<Vec<_>>());
         assert_eq!(answers[0].id.0, "of-nina");
     }
@@ -771,7 +849,7 @@ async fn nobody_is_asked_about_an_answer_that_is_gone_by_now() {
     heads[0].edited = Some(fixtures::at(5));
     let below = Below {
         heads: &heads,
-        repeats: &[],
+        same: &Same::default(),
         me: None,
     };
     let (comments, people) = ([RemarkId("r1".into())], people::People::default());

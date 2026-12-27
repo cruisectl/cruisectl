@@ -3,11 +3,11 @@
 
 use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
-use super::people::{Below, Withheld, without_strangers};
+use super::people::{Below, People, Withheld, without_strangers};
 use super::words::Words;
 use crate::domain::work::{MOST_CHECKS, MOST_JOBS, Open, Work};
 use crate::domain::{
-    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, RemarkId, Sha,
+    Check, CheckState, Content, Failure as WhyFailed, Log, Pr, PrId, PrState, RemarkId, Same, Sha,
     Subject, Talk, newest,
 };
 use crate::ports::PortError;
@@ -65,9 +65,10 @@ impl OnGitHub {
     /// The comments that the user has answered, each with the newest answer that the agent gets.
     pub fn answered(&self) -> Vec<(Open, [String; 2])> {
         let answered = self.talk.iter().flat_map(|talk| {
+            let known = talk.answers();
             let remarks = talk.threads.iter().flat_map(|thread| &thread.remarks);
-            remarks.filter_map(|remark| {
-                let mut answers = talk.answers_to(&remark.id).into_iter().rev();
+            remarks.filter_map(move |remark| {
+                let mut answers = known.to(&remark.id).into_iter().rev();
                 let answer = answers.find(|one| one.has_words())?;
                 let texts = [remark.text.clone(), answer.text.clone()];
                 Some((Open::Remark(remark.id.clone()), texts))
@@ -132,10 +133,16 @@ impl Words {
         let comments: Vec<RemarkId> = comments.collect();
         let below = Below {
             heads: &talk.heads(),
-            repeats: &talk.repeats(),
+            same: &Same::of(&talk.repeats()),
             me: saved.beside.me.as_deref(),
         };
-        let people = self.people(&*self.github, &work.repo, &below, &comments);
+        let people = self.people(
+            &*self.github,
+            &work.repo,
+            &below,
+            &comments,
+            People::default(),
+        );
         let people = people.await.map_err(|error| no_job(&error))?;
         // A colleague can have written something since the last look.
         let findings = self.findings(work).await?;
