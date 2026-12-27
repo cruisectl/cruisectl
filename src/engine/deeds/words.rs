@@ -402,6 +402,30 @@ mod tests {
     }
 
     #[test]
+    fn a_result_tells_whether_the_end_is_open() {
+        let label = label(&deeds()[3]);
+        let made = |made| result(&End::Made(made), &label);
+        for open in [
+            result(&End::Unclear, &label),
+            result(&End::OneOf(Made::Done), &label),
+            made(Made::Queued),
+            made(Made::Pending(None)),
+            UNCLEAR_AT_STOP.into(),
+            LogEntry::UNKNOWN_ON_GITHUB.into(),
+        ] {
+            assert!(is_open_end(&open), "{open}");
+        }
+        for known in [
+            made(Made::Done),
+            made(Made::DoneOver),
+            result(&End::Not(PortError::Offline), &label),
+            result(&End::Absent("It isn't there.".into()), &label),
+        ] {
+            assert!(!is_open_end(&known), "{known}");
+        }
+    }
+
+    #[test]
     fn an_unclear_end_never_reads_like_a_known_one() {
         let label = label(&deeds()[3]);
         for text in [UNCLEAR, UNCLEAR_AT_STOP] {

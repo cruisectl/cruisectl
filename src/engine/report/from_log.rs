@@ -77,7 +77,7 @@ pub fn read(log: &[LogEntry], board: &Board, time: &Range<Timestamp>) -> Logged 
     let mut moves = Moves::default();
     for entry in log {
         if let Some(what) = on_github(&entry.what) {
-            logged.add_deed(what, entry, board, time);
+            logged.add_deed(what, entry, time);
             continue;
         }
         let Some(act) = Act::of(&entry.what) else {
@@ -135,10 +135,9 @@ impl<'a> Act<'a> {
             let is_undo = true;
             return Some(Self::Move { place, is_undo });
         }
-        // No program has a space in its name, but "start a sprint" does.
-        let agent = |name: Option<&'a str>| name.filter(|name| !name.contains(' '));
-        let start = agent(after("start ")).or(agent(after("resume ")));
-        let end = || agent(after("end ")).or(agent(after("stop ")));
+        // "a sprint" isn't an agent, but its target isn't a story either.
+        let start = after("start ").or_else(|| after("resume "));
+        let end = || after("end ").or_else(|| after("stop "));
         start.map(Self::Start).or_else(|| end().map(Self::End))
     }
 
@@ -302,8 +301,8 @@ impl Logged {
     }
 
     /// `what` is without the word that it was on GitHub.
-    fn add_deed(&mut self, what: &str, entry: &LogEntry, board: &Board, time: &Range<Timestamp>) {
-        let Some((done, missing)) = deed(what, entry, board) else {
+    fn add_deed(&mut self, what: &str, entry: &LogEntry, time: &Range<Timestamp>) {
+        let Some((done, missing)) = deed(what, entry) else {
             return;
         };
         let end = match (&done, end(entry)) {
@@ -332,20 +331,16 @@ impl Logged {
     }
 }
 
-/// What a deed was, and what a report lacks if nobody knows how it ended.
-fn deed(what: &str, entry: &LogEntry, board: &Board) -> Option<(Option<Done>, Missing)> {
+/// What a deed was, and what a report lacks if nobody knows how it ended. The log has no
+/// titles.
+fn deed(what: &str, entry: &LogEntry) -> Option<(Option<Done>, Missing)> {
     let target = entry.target.as_deref()?;
-    let title = |pr: &PrId| {
-        board
-            .prs
-            .get(pr)
-            .map_or(String::new(), |(title, _)| title.clone())
-    };
+    let title = String::new();
     // The commit behind it says nothing new.
     let pr = || read_pr(target.split_once(" at ").map_or(target, |(pr, _)| pr));
     let review = |verdict| {
         let done = pr().map(|pr| Done::Reviewed {
-            title: title(&pr),
+            title: title.clone(),
             pr,
             verdict,
         });
@@ -357,10 +352,7 @@ fn deed(what: &str, entry: &LogEntry, board: &Board) -> Option<(Option<Done>, Mi
             Some((done, Missing::Answers))
         }
         "merge" => {
-            let done = pr().map(|pr| Done::Merged {
-                title: title(&pr),
-                pr,
-            });
+            let done = pr().map(|pr| Done::Merged { title, pr });
             Some((done, Missing::PullRequests))
         }
         "approve" => review(Verdict::Approved),
@@ -369,10 +361,7 @@ fn deed(what: &str, entry: &LogEntry, board: &Board) -> Option<(Option<Done>, Mi
         "open a draft" | "open a pull request" => {
             let opened = entry.result.strip_prefix("Opened ");
             let opened = opened.and_then(|pr| read_pr(pr.trim_end_matches('.')));
-            let done = opened.map(|pr| Done::Opened {
-                title: title(&pr),
-                pr,
-            });
+            let done = opened.map(|pr| Done::Opened { title, pr });
             Some((done, Missing::PullRequests))
         }
         _ => {

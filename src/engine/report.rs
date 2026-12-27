@@ -31,6 +31,8 @@ mod from_log;
 mod from_works;
 mod past;
 mod same_repo;
+#[cfg(test)]
+pub mod tests;
 
 const NOT_STARTED: &str = "This sprint hasn't started yet, so there is nothing to tell about it.";
 const NO_END: &str = "Jira doesn't say when this sprint ended. Choose the days instead.";
@@ -387,7 +389,7 @@ fn is_same_pr(one: &PrId, other: &PrId) -> bool {
     one.number == other.number && one.repo.eq_ignore_ascii_case(&other.repo)
 }
 
-/// Our log has none.
+/// What is from here has none.
 fn set_title(done: &mut Done, known: &str) {
     if let Done::Opened { title, .. } | Done::Merged { title, .. } | Done::Reviewed { title, .. } =
         done

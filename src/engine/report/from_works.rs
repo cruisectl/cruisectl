@@ -67,7 +67,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
             pr: work.pr.clone(),
             commits: HashSet::new(),
         };
-        works.add(trace, steps(past, work.id), board, time);
+        works.add(trace, steps(past, work.id), time);
     }
     for (farewell, site) in &past.farewells {
         let trace = Trace {
@@ -78,7 +78,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
             pr: farewell.pr.clone(),
             commits: HashSet::new(),
         };
-        works.add(trace, steps(past, farewell.work), board, time);
+        works.add(trace, steps(past, farewell.work), time);
     }
     for work in &past.lost {
         let steps = steps(past, *work);
@@ -91,7 +91,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
             agent: SOME_AGENT.into(),
             ..Trace::default()
         };
-        works.add(trace, steps, board, time);
+        works.add(trace, steps, time);
     }
     works
 }
@@ -112,13 +112,7 @@ fn moment(line: &StepLine) -> Timestamp {
 }
 
 impl Works {
-    fn add(
-        &mut self,
-        mut trace: Trace,
-        steps: &[StepLine],
-        board: &Board,
-        time: &Range<Timestamp>,
-    ) {
+    fn add(&mut self, mut trace: Trace, steps: &[StepLine], time: &Range<Timestamp>) {
         let mut open: HashMap<_, &StepRecord> = HashMap::new();
         for line in steps {
             let (result, spent, at) = match &line.part {
@@ -135,7 +129,7 @@ impl Works {
                         trace.commits.insert(commit.clone());
                     }
                     Yield::Opened(pr) if time.contains(&at) => {
-                        self.items.push(opened(pr, &trace, at, board));
+                        self.items.push(opened(pr, &trace, at));
                     }
                     _ => {}
                 },
@@ -176,15 +170,14 @@ fn is_run(record: &StepRecord, time: &Range<Timestamp>) -> bool {
     record.step.needs_agent() && record.attempt > 0 && time.contains(&record.began)
 }
 
-fn opened(pr: &PrId, trace: &Trace, at: Timestamp, board: &Board) -> Item {
-    let known = board.prs.get(pr);
+fn opened(pr: &PrId, trace: &Trace, at: Timestamp) -> Item {
     Item {
         at: Some(at),
         who: Who::Agent(trace.agent.clone()),
         story: trace.story.clone(),
         done: Done::Opened {
             pr: pr.clone(),
-            title: known.map_or(String::new(), |(title, _)| title.clone()),
+            title: String::new(),
         },
         link: None,
         source: Source::Log,

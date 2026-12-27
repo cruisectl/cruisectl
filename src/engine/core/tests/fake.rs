@@ -142,6 +142,8 @@ pub struct Fake {
     look: Mutex<Duration>,
     /// What the user did in Jira and on GitHub, after this time.
     pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
+    /// The stories that somebody has read.
+    pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
     /// Changes when a sprint was.
@@ -239,6 +241,7 @@ impl Fake {
             github: Mutex::default(),
             look: Mutex::default(),
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
+            details_of: Mutex::default(),
             new_key: Mutex::default(),
             sprint_dates: Mutex::new(|_| ()),
             github_did: Mutex::new((Duration::ZERO, Ok(GitHubActivity::default()))),
@@ -731,6 +734,7 @@ impl Jira for Fake {
     }
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        self.details_of.lock().expect("lock").push(key.clone());
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);

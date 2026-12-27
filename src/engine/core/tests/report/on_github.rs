@@ -1,0 +1,275 @@
+//! What the user did on GitHub, from here or elsewhere.
+
+use super::*;
+
+#[tokio::test(start_paused = true)]
+async fn deeds_from_here_count_once() {
+    let t = synced_engine().await;
+    let deed = |minute, what: &str, target: &str| line(later(minute), what, target);
+    t.write_log(&[
+        LogEntry {
+            result: "Opened shop/pay#7.".into(),
+            ..deed(
+                0,
+                "GitHub: open a draft",
+                "shop/pay: feat/pay-142 into main",
+            )
+        },
+        deed(10, "GitHub: approve", "shop/pay#7 at abc1234"),
+        deed(20, "GitHub: answer", "shop/pay#7"),
+        deed(30, "GitHub: merge", "shop/pay#7 at abc1234"),
+        deed(40, "GitHub: comment", "shop/pay#7"),
+    ]);
+    let title = || "Add card form".to_string();
+    let reviewed = Did::Reviewed {
+        pr: pr_of(REPO),
+        title: title(),
+        verdict: Verdict::Approved,
+    };
+    let merged = Did::Merged {
+        pr: pr_of(REPO),
+        title: title(),
+    };
+    let all = [
+        opened(later(0), REPO),
+        item(later(10), None, reviewed),
+        item(later(20), None, Did::Answered(Place::Pr(pr_of(REPO)))),
+        item(later(30), None, merged),
+    ];
+    t.fake.did_on_github(github(REPO, BRANCH, all.clone()));
+    let with_github = t.report().await;
+
+    t.fake.did_on_github(GitHubActivity::default());
+    let alone = t.report().await;
+
+    let known = all.clone().map(|item| Item {
+        story: Some(key(STORY)),
+        ..item
+    });
+    assert_eq!(with_github.items, known);
+    let times = |facts: &Facts| facts.items.iter().map(|item| item.at).collect::<Vec<_>>();
+    assert_eq!(times(&alone), times(&with_github));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_knows_best_which_story_it_is() {
+    let t = synced_engine().await;
+    t.save_work(&work(None), &steps());
+    let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("PAY-155")];
+    let mut found = Vec::new();
+
+    for said in [None, Some(Some(key("PAY-160"))), Some(None)] {
+        if let Some(story) = said {
+            let link = PrLink {
+                pr: pr_of(REPO),
+                story,
+            };
+            t.engine.change(|state| state.links.load([link]));
+        }
+        t.fake.did_on_github(did.clone());
+        let facts = t.report().await;
+        let commit = facts.items.iter().find(|item| item.at == Some(later(30)));
+        found.push(commit.expect("a commit").story.clone());
+    }
+
+    assert_eq!(found, [Some(key(STORY)), Some(key("PAY-160")), None]);
+}
+
+/// Such as one in its description.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_can_name_its_story_anywhere() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("PAY-155")];
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    assert_eq!(
+        (who(&facts), stories(&facts)),
+        (vec![Who::Me], vec![Some(key("PAY-155"))])
+    );
+}
+
+fn approval(repo: &str, names: &[&str]) -> Item {
+    let done = Did::Deployed {
+        repo: repo.into(),
+        run: 9,
+        environments: names.iter().map(|&name| name.into()).collect(),
+    };
+    Item {
+        at: None,
+        ..item(later(0), None, done)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_approval_gets_its_time_from_the_log() {
+    let t = synced_engine().await;
+    let names = ["eu, west", "test"];
+    let what = "GitHub: approve test, eu, west";
+    t.write_log(&[line(later(5), what, "run 9 of shop/pay, attempt 1")]);
+    t.fake
+        .did_on_github(github(REPO, BRANCH, [approval(REPO, &names)]));
+
+    let facts = t.report().await;
+
+    let known = Item {
+        at: Some(later(5)),
+        ..approval(REPO, &names)
+    };
+    assert_eq!(facts.items, [known]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_approval_from_before_the_period_is_left_out() {
+    let t = synced_engine().await;
+    let before = at("2026-12-01T12:00:00Z");
+    let what = "GitHub: approve production";
+    t.write_log(&[line(before, what, "run 9 of shop/pay, attempt 1")]);
+    let approved = [approval(REPO, &["production"])];
+    t.fake.did_on_github(github(REPO, BRANCH, approved));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_renamed_repo_is_the_same() {
+    let t = synced_engine().await;
+    t.save_work(&work(None), &steps());
+    t.write_log(&[
+        line(later(30), "GitHub: merge", "shop/pay#7 at abc1234"),
+        line(
+            later(35),
+            "GitHub: approve test",
+            "run 9 of shop/pay, attempt 1",
+        ),
+    ]);
+    let new = "store/payments";
+    let merged = Did::Merged {
+        pr: pr_of(new),
+        title: "Add card form".into(),
+    };
+    let all = [
+        opened(later(20), new),
+        item(later(30), None, merged),
+        approval(new, &["test"]),
+    ];
+    t.fake.did_on_github(github(new, BRANCH, all));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items.len(), 3, "{:?}", facts.items);
+    assert_eq!(who(&facts), [claude(), Who::Me, Who::Me]);
+    assert_eq!(facts.items[2].at, Some(later(35)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_in_two_pull_requests_has_the_story_of_either() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "patch-1", [commit(later(0), REPO, "c3")]);
+    let mut second = did.prs[0].clone();
+    second.id.number = 8;
+    second.branch = BRANCH.into();
+    did.prs.push(second);
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    assert_eq!(stories(&facts), [Some(key(STORY))]);
+}
+
+/// GitHub's list can lack what was done a moment ago.
+#[tokio::test(start_paused = true)]
+async fn what_only_the_log_has_gets_its_title_and_its_story() {
+    let t = synced_engine().await;
+    let board = t.now().prs.iter().find(|pr| pr.story.is_some()).cloned();
+    let board = board.expect("one with a story");
+    t.write_log(&[
+        line(later(0), "GitHub: approve", "Shop/Pay#7 at abc1234"),
+        line(
+            later(1),
+            "GitHub: approve",
+            &format!("{} at abc1234", board.id),
+        ),
+    ]);
+    let mut did = github(REPO, "patch-1", []);
+    did.prs[0].title = "PAY-155: Add card form".into();
+    // Another one with the same number.
+    let mut other = did.prs[0].clone();
+    other.id.repo = "shop/web".into();
+    other.title = "Another one".into();
+    let mut next = other.clone();
+    next.id = PrId {
+        number: 8,
+        ..pr_of(REPO)
+    };
+    did.prs.splice(0..0, [other, next]);
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    let titles = facts.items.iter().map(|item| match &item.done {
+        Did::Reviewed { title, .. } => title.as_str(),
+        other => panic!("{other:?}"),
+    });
+    let titles: Vec<_> = titles.collect();
+    assert_eq!(titles, ["PAY-155: Add card form", &board.title]);
+    assert_eq!(stories(&facts), [Some(key("PAY-155")), board.story]);
+}
+
+/// The board can be older than what GitHub has just told.
+#[tokio::test(start_paused = true)]
+async fn the_newest_title_counts() {
+    let t = synced_engine().await;
+    let board = t.now().prs[0].id.clone();
+    t.write_log(&[line(
+        later(0),
+        "GitHub: merge",
+        &format!("{board} at abc1234"),
+    )]);
+    let mut did = github(&board.repo, "patch-1", []);
+    did.prs[0].id = board.clone();
+    did.prs[0].title = "Newest".into();
+    t.fake.did_on_github(did);
+
+    let facts = t.report().await;
+
+    let merged = Did::Merged {
+        pr: board,
+        title: "Newest".into(),
+    };
+    assert_eq!(facts.items[0].done, merged);
+}
+
+/// Their names have been put into one text, and any of them can have a comma.
+#[tokio::test(start_paused = true)]
+async fn an_approval_belongs_to_the_run_with_the_same_environments() {
+    let t = synced_engine().await;
+    let names = ["eu,\twest", "qa"];
+    let what = "GitHub: approve eu, west, qa";
+    t.write_log(&[line(later(5), what, "run 9 of shop/pay, attempt 1")]);
+    let mut of_another_run = approval(REPO, &["eu", "west", "qa"]);
+    if let Did::Deployed { run, .. } = &mut of_another_run.done {
+        *run = 8;
+    }
+    let all = [
+        of_another_run,
+        approval(REPO, &["qa"]),
+        approval(REPO, &["eu, west, xx"]),
+        approval(REPO, &names),
+    ];
+    t.fake.did_on_github(github(REPO, BRANCH, all));
+
+    let facts = t.report().await;
+
+    assert_eq!(facts.items.len(), 4);
+    let known = Item {
+        at: Some(later(5)),
+        ..approval(REPO, &names)
+    };
+    assert_eq!(facts.items[0], known);
+}

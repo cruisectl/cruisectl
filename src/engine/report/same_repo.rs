@@ -26,7 +26,7 @@ impl Names {
         let mut names = Self(HashMap::new());
         let mut note = |old: &str, new: &str| {
             let old = old.to_lowercase();
-            if !old.is_empty() && !now.contains(&old) {
+            if !now.contains(&old) {
                 names.0.entry(old).or_insert_with(|| new.into());
             }
         };

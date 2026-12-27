@@ -15,6 +15,8 @@ use crate::store::{SavedWork, StepLine, Store, StoreError};
 /// How long the newest entries may take to get into the log.
 const SAVE_LIMIT: Duration = Duration::from_secs(3);
 
+const UNREAD_WORK: &str = "Not everything that is saved about the works of agents could be read.";
+
 #[derive(Default)]
 pub struct Past {
     /// The whole log, the oldest entry first.
@@ -40,7 +42,11 @@ impl Past {
         let mut past = Self {
             log: log.items.into_iter().rev().collect(),
             log_problems: log.problems,
-            work_problems: works.problems,
+            // The problems themselves say what that means for the work.
+            work_problems: (!works.problems.is_empty())
+                .then(|| UNREAD_WORK.into())
+                .into_iter()
+                .collect(),
             ..Self::default()
         };
         // What ended before has done nothing since.
