@@ -8,6 +8,8 @@ use super::{AiError, Choice, Host, Launch, Writer};
 /// Whether a variable of the user is there and not switched off.
 pub(super) type IsSet<'a> = &'a dyn Fn(&str) -> bool;
 
+pub(super) type NewWriter = Result<Arc<dyn Writer>, AiError>;
+
 /// Everything about one program. A list with nothing in it says that this was looked at.
 pub(super) struct About {
     pub name: &'static str,
@@ -41,7 +43,7 @@ pub(super) struct About {
     pub if_outdated: &'static str,
     /// Asks for the version, without any folder of ours.
     pub version: fn() -> Launch,
-    pub writer: fn(&Host, &Choice) -> Result<Arc<dyn Writer>, AiError>,
+    pub writer: fn(&Host, &Choice) -> NewWriter,
 }
 
 pub(super) const UPDATE: &str = "Update it and try again.";

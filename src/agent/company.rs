@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
-use super::agents::agent_of;
+use super::agents::{Agent, agent_of};
 use super::{Runner, plain};
 use crate::ai::Program;
 use crate::clean::clean;
@@ -58,7 +58,7 @@ pub(crate) enum Found {
 
 impl Runner {
     pub(super) fn company_folder(&self, program: Program) -> PathBuf {
-        let company = agent_of(program).map(|agent| agent.company());
+        let company = agent_of(program).map(Agent::company);
         self.company
             .join(company.map_or("", |company| company.folder))
     }
