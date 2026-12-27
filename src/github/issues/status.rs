@@ -165,8 +165,7 @@ pub(super) fn of(
 /// The columns for all these statuses, from left to right. `None` stands for repos without
 /// the preview.
 pub(super) fn board(statuses: Option<&[Planning]>) -> (BoardKind, Vec<Column>) {
-    let open = [NONE, OPEN, UNREAD].map(own_id);
-    let closed = [CLOSED, NOT_PLANNED, DUPLICATE].map(own_id);
+    let (open, closed) = (open_ones(), closed_ones());
     let Some(statuses) = statuses else {
         let columns = [("Open", open), ("Closed", closed)];
         let columns = columns.map(|(name, ids)| column(name, ids.into()));
@@ -202,11 +201,21 @@ pub(super) fn board(statuses: Option<&[Planning]>) -> (BoardKind, Vec<Column>) {
     (BoardKind::BacklogColumn, columns)
 }
 
+/// What an open issue can have instead of a status.
+pub(super) fn open_ones() -> [StatusId; 3] {
+    [NONE, OPEN, UNREAD].map(own_id)
+}
+
+/// The same for a closed one.
+pub(super) fn closed_ones() -> [StatusId; 3] {
+    [CLOSED, NOT_PLANNED, DUPLICATE].map(own_id)
+}
+
 fn own_id(id: &str) -> StatusId {
     StatusId(id.into())
 }
 
-fn column(name: &str, statuses: Vec<StatusId>) -> Column {
+pub(super) fn column(name: &str, statuses: Vec<StatusId>) -> Column {
     Column {
         name: name.into(),
         statuses,
