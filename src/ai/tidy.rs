@@ -78,12 +78,16 @@ fn without_placeholders(text: &str, kept: &Kept) -> String {
     while let Some(start) = rest.find("{{") {
         let (before, from) = rest.split_at(start);
         out.push_str(before);
-        if let Some((whole, length)) = placeholders.take(from, out.ends_with('\\')) {
+        let inside = from.trim_start_matches('{');
+        // It has the last two of a row. Those before them are part of the text.
+        let (others, last) = from.split_at(from.len() - inside.len() - 2);
+        let is_escaped = others.is_empty() && out.ends_with('\\');
+        if let Some((whole, length)) = placeholders.take(last, is_escaped) {
+            out.push_str(others);
             out.push_str(whole);
-            rest = &from[length..];
+            rest = &last[length..];
             continue;
         }
-        let inside = from.trim_start_matches('{');
         if is_placeholder(inside) {
             let end = inside.find(['}', '\n']).unwrap_or(inside.len());
             let end = &inside[end..];

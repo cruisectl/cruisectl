@@ -112,6 +112,21 @@ fn a_placeholder_comes_back_as_it_was_and_once() {
 }
 
 #[test]
+fn braces_before_a_placeholder_leave_it_alone() {
+    for braces in ["{", "{{", "{{{", "\\\\{"] {
+        let before = format!("Hi {braces}{{{{mention 1: @Anna}}}}}}.\n\nOne\n");
+        let after = before.replace("One", "Two");
+        assert_eq!(text_after(&before, &after), after);
+        // Twice is more than there was, and another one is new.
+        let line = format!("Hi {braces}{{{{mention 1: @Anna}}}}}}.");
+        for new in [line.clone(), line.replace('1', "7")] {
+            let read = text_after(&before, &format!("{before}{new}\n"));
+            assert_eq!(read.matches("mention").count(), 1, "{read}");
+        }
+    }
+}
+
+#[test]
 fn hints_that_were_there_may_stay() {
     let before = "Write `<!-- x -->` there.\n";
     let after = "Please write `<!-- x -->` there.\n";
