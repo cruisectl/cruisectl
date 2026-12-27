@@ -9,8 +9,8 @@ use crate::domain::fixtures::{
 use crate::domain::work::{Hold, Need, Phase, Step, WorkView};
 use crate::domain::{
     BoardKind, Cleanliness, Flaw, Holds, How, ItemRef, Limit, MergeBlock, MergeState, Pr,
-    Readiness, ReadyAnswer, ReadyBy, Review, RunState, SessionState, Snapshot, Story, StoryMark,
-    Verdict, Wants, Why,
+    Readiness, ReadyAnswer, ReadyBy, Review, Run, RunState, SessionState, Snapshot, Story,
+    StoryMark, Verdict, Wants, Why,
 };
 use crate::protocol::{PROTOCOL, ToUi};
 use crate::ui::ScreenId;
@@ -482,8 +482,8 @@ fn nothing_is_offered_behind_the_help() {
     assert_eq!(step(&app), None);
 }
 
-#[test]
-fn the_step_and_the_sign_on_the_card_say_the_same() {
+/// Every state of an agent, and of a work, of the story. The first one has none.
+fn agents() -> Vec<(Vec<Session>, Vec<WorkView>)> {
     let stopped = |goes_on| {
         SessionState::Limited(Limit {
             text: String::new(),
@@ -527,10 +527,16 @@ fn the_step_and_the_sign_on_the_card_say_the_same() {
         },
     ];
     let of_session = |state| (vec![session(NAME, state, 5)], Vec::new());
-    let agents = [(Vec::new(), Vec::new())]
+    [(Vec::new(), Vec::new())]
         .into_iter()
         .chain(sessions.map(of_session))
-        .chain(works.map(|work| (Vec::new(), vec![work])));
+        .chain(works.map(|work| (Vec::new(), vec![work])))
+        .collect()
+}
+
+/// A pull request of its author and of somebody else in every state, some with a run that
+/// failed. The first one has none.
+fn prs() -> Vec<(Vec<Pr>, Vec<Run>)> {
     let not_clean = |flaw| Cleanliness::NotClean {
         flaws: vec![flaw],
         gaps: Vec::new(),
@@ -579,11 +585,16 @@ fn the_step_and_the_sign_on_the_card_say_the_same() {
         .map(|pr| (vec![pr], Vec::new()));
     let with_failed_run = [its_pr(), clean()].map(|pr| (vec![pr], failed().runs));
     let none = (Vec::new(), Vec::new());
-    let prs: Vec<_> = [none]
+    [none]
         .into_iter()
         .chain(prs)
         .chain(with_failed_run)
-        .collect();
+        .collect()
+}
+
+#[test]
+fn the_step_and_the_sign_on_the_card_say_the_same() {
+    let prs = prs();
     let stories = [
         story(NAME),
         started(NAME),
@@ -597,7 +608,7 @@ fn the_step_and_the_sign_on_the_card_say_the_same() {
         },
     ];
     let mut wrong = Vec::new();
-    for (agent, (sessions, works)) in agents.enumerate() {
+    for (agent, (sessions, works)) in agents().into_iter().enumerate() {
         for (number, (prs, runs)) in prs.iter().enumerate() {
             for (place, story) in stories.iter().enumerate() {
                 let mut app = on_board(Snapshot {

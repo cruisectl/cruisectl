@@ -2,6 +2,12 @@
 
 Press `Space` in cruisectl to search everything you can do, and `?` for all keys. The [reference](reference.md) lists the most important ones, and all commands.
 
+## The first and the last line
+
+The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. On the right is the sprint.
+
+The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
+
 ## The demo
 
 The demo needs no login and no network. Type `:board`, move a card with `L`, and take it back with `u`. To see a refused change, go to `PAY-133` in the column In Review, with `l` twice and `j` once, and move it to Done with `L`. Quit with `:q`.
@@ -318,7 +324,7 @@ cruisectl can't tell when OpenCode or Codex has reached a usage limit, so it can
 
 ## Panes and tabs
 
-`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Neovim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the hints at the top: they say what can follow.
+`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Neovim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the last line: it says what can follow.
 
 | Key | What it does with panes |
 |---|---|

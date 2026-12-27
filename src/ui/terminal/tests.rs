@@ -383,6 +383,9 @@ fn a_mouse_that_never_rests_does_not_stop_the_clock() {
     assert_eq!(frames.len(), 2);
 }
 
+/// Behind `Space Menu   ` in the last row of 24.
+const HELP: (u16, u16) = (15, 23);
+
 /// A click can wait behind the message that brings what it would hit.
 #[test]
 fn an_event_keeps_the_time_when_it_was_read() {
@@ -390,9 +393,8 @@ fn an_event_keeps_the_time_when_it_was_read() {
         let mut app = App::new(KeyMap::default());
         // Drawn at the start of the epoch.
         screen(&app);
-        let help = u16::try_from("   : Type a command   ".len()).expect("a column");
-        let Input::Terminal(event, _) = mouse(MouseEventKind::Down(MouseButton::Left), (help, 2))
-        else {
+        let click = MouseEventKind::Down(MouseButton::Left);
+        let Input::Terminal(event, _) = mouse(click, HELP) else {
             panic!("a click")
         };
         let at = Timestamp::UNIX_EPOCH - jiff::SignedDuration::from_millis(early);
@@ -406,9 +408,7 @@ fn a_click_reaches_the_app() {
     let (_, _, frames) = run_with(|frame, inputs| match frame {
         1 => {
             let click = MouseEventKind::Down(MouseButton::Left);
-            let help = "   : Type a command   ".len();
-            let column = u16::try_from(help).expect("a column");
-            inputs.send(mouse(click, (column, 2))).expect("send");
+            inputs.send(mouse(click, HELP)).expect("send");
         }
         _ => type_command(inputs, ":q"),
     });
