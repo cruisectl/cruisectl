@@ -5,7 +5,7 @@ use toml::de::{DeTable, DeValue};
 use super::{Checker, Value, suggestion};
 use crate::config::{AgentEntry, AiProject, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home};
 
-pub const AGENTS: [&str; 4] = ["claude", "copilot", "gemini", "opencode"];
+pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
@@ -164,7 +164,7 @@ impl Checker<'_> {
     fn unknown_agent(&mut self, name: &str, at: usize) {
         let advice = match suggestion(name, &AGENTS) {
             Some(meant) => format!("Did you mean \"{meant}\"?"),
-            None => "Use claude, copilot, gemini or opencode.".to_string(),
+            None => "Use claude, codex, copilot, gemini or opencode.".to_string(),
         };
         self.report(at, format!("\"{name}\" is not a known agent. {advice}"));
     }

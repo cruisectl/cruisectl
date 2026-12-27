@@ -33,7 +33,8 @@ pub enum AiStories {
 
 impl AiConfig {
     /// The programs that may read stories of this project, the first choice
-    /// first, with the model of each. `usual` are those that cruisectl knows.
+    /// first, with the model of each. `usual` are those that count if the settings name
+    /// none.
     pub fn allowed(&self, project: &str, usual: &[&str]) -> Vec<AgentEntry> {
         let all = || {
             let entry = |name: &&str| AgentEntry {
