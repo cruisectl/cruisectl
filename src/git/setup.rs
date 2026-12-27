@@ -12,16 +12,16 @@
 //! Git stays, such as a commit.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::{fmt, fs};
 
 use serde::{Deserialize, Serialize};
 
 use super::agent::{AgentGit, covers};
 use super::differ::read;
 use super::error::GitError;
-use super::files::{on_disk, read_small};
+use super::files::on_disk;
 use super::given_area::Area;
 use super::refused::listed;
 use super::staged::LeftBehind;
@@ -46,20 +46,67 @@ pub enum Setup {
     LeftOver(SetupFiles),
 }
 
-/// Files that a setup has changed although Git sees them. A deleted one can be among them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SetupFiles(pub Vec<PathBuf>);
+/// Files that a setup has changed although Git sees them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SetupFiles {
+    /// These are different from the newest commit now. A deleted one can be among them.
+    pub changed: Vec<PathBuf>,
+    /// Those of them that Git doesn't know yet, so only for these a rule can help.
+    pub new: Vec<PathBuf>,
+    /// These were different before, and are as in the newest commit now. Whatever somebody
+    /// had written there is gone.
+    pub lost: Vec<PathBuf>,
+}
 
-/// Names the first ones.
+/// Names the first ones, and says what helps from now on.
 impl fmt::Display for SetupFiles {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&listed(self.0.iter().map(PathBuf::as_path)))
+        const OTHER: &str = "Use a command that leaves them as they are, such as npm ci";
+        let named = |files: &[PathBuf]| listed(files.iter().map(PathBuf::as_path));
+        if !self.lost.is_empty() {
+            let lost = named(&self.lost);
+            write!(
+                f,
+                "The setup undid all changes in {lost}, so they are gone. "
+            )?;
+        }
+        if self.changed.is_empty() {
+            return write!(f, "{OTHER}");
+        }
+        let changed = named(&self.changed);
+        write!(
+            f,
+            "The setup changed files that Git sees, so they would get into the pull request: \
+             {changed}. {OTHER}"
+        )?;
+        if !self.new.is_empty() {
+            write!(f, ", or add new ones to .gitignore: {}", named(&self.new))?;
+        }
+        Ok(())
     }
 }
 
 /// What is different from the newest commit: by the path, the kind and the ID that Git has for
 /// the content. `None` if the file is gone.
 type Open = BTreeMap<String, Option<String>>;
+
+/// The same now, with the files that Git doesn't know yet.
+struct Now {
+    open: Open,
+    new: BTreeSet<String>,
+}
+
+impl Now {
+    fn files<'a>(&self, changed: impl Iterator<Item = &'a String>) -> SetupFiles {
+        let changed: Vec<&String> = changed.collect();
+        let new = changed.iter().filter(|path| self.new.contains(**path));
+        SetupFiles {
+            new: new.map(PathBuf::from).collect(),
+            changed: changed.into_iter().map(PathBuf::from).collect(),
+            lost: Vec::new(),
+        }
+    }
+}
 
 /// What the result depends on.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,7 +126,46 @@ struct Notes {
     changed: Open,
 }
 
+impl Notes {
+    /// Whether an earlier run can have left something.
+    fn is_open(&self) -> bool {
+        self.begun.is_some() || !self.changed.is_empty()
+    }
+
+    /// Settles a run that was cut off. Afterwards, `changed` has what is left over.
+    fn settle(&mut self, now: &Open) {
+        if let Some((_, open)) = self.begun.take() {
+            let new = now.iter().filter(|(path, id)| open.get(*path) != Some(id));
+            let new = new.map(|(path, id)| (path.clone(), id.clone()));
+            self.changed.extend(new);
+        }
+        // What was put back, changed again or committed is the user's own by now.
+        self.changed.retain(|path, id| now.get(path) == Some(id));
+    }
+}
+
 impl WorkFolders {
+    /// What earlier runs have left in the work folder, for a repo that has no command any
+    /// more. It would get into the next commit all the same.
+    ///
+    /// No agent may be running.
+    pub async fn left_by_setup(&self, folder: &WorkFolder) -> Result<Option<SetupFiles>, GitError> {
+        // Most folders never had one.
+        if !load(folder).await?.is_open() {
+            return Ok(None);
+        }
+        let _lock = self.enter(folder).await?;
+        check_idle(&folder.data()).await?;
+        let before = load(folder).await?;
+        let (own, files) = self.look(folder).await?;
+        let now = now_in(&own, folder, &files.index).await?;
+        let mut notes = before.clone();
+        notes.settle(&now.open);
+        save(folder, &notes, &before).await?;
+        let left = notes.is_open().then(|| now.files(notes.changed.keys()));
+        Ok(left)
+    }
+
     /// Before the user's command runs in the work folder. Copy the files for it first, see
     /// [`WorkFolders::give`]. The empty folder `git` becomes its Git folder.
     ///
@@ -97,19 +183,12 @@ impl WorkFolders {
         check_idle(&folder.data()).await?;
         let before = load(folder).await?;
         let (own, files) = self.look(folder).await?;
-        let now = open_in(&own, folder, &files.index).await?;
+        let now = now_in(&own, folder, &files.index).await?;
         let mut notes = before.clone();
-        if let Some((_, open)) = notes.begun.take() {
-            let new = now.iter().filter(|(path, id)| open.get(*path) != Some(id));
-            let new = new.map(|(path, id)| (path.clone(), id.clone()));
-            notes.changed.extend(new);
-        }
-        // What was put back, changed again or committed is the user's own by now.
-        notes.changed.retain(|path, id| now.get(path) == Some(id));
+        notes.settle(&now.open);
         if !notes.changed.is_empty() {
             save(folder, &notes, &before).await?;
-            let files = notes.changed.keys().map(PathBuf::from).collect();
-            return Ok(Setup::LeftOver(SetupFiles(files)));
+            return Ok(Setup::LeftOver(now.files(notes.changed.keys())));
         }
         let wanted = Wanted {
             command: command.into(),
@@ -125,7 +204,7 @@ impl WorkFolders {
             .await?;
         let submodules = covers(folder, index(&own).await?.submodules).await?;
         notes.done = None;
-        notes.begun = Some((wanted, now));
+        notes.begun = Some((wanted, now.open));
         // Last, so that it is only there if the command can have run.
         save(folder, &notes, &before).await?;
         Ok(Setup::Ready(AgentGit {
@@ -152,26 +231,25 @@ impl WorkFolders {
             return Err(GitError::Failed("no setup has begun here".into()));
         };
         let (own, files) = self.look(folder).await?;
-        let now = open_in(&own, folder, &files.index).await?;
-        let paths: BTreeSet<&String> = open.keys().chain(now.keys()).collect();
-        let other = paths
-            .into_iter()
-            .filter(|path| open.get(*path) != now.get(*path));
-        let other: Vec<&String> = other.collect();
-        let left = other.iter().filter_map(|path| {
-            let id = now.get(*path)?;
-            Some(((*path).clone(), id.clone()))
-        });
-        notes.changed.extend(left);
-        notes.done = (has_worked && other.is_empty()).then_some(wanted);
+        let now = now_in(&own, folder, &files.index).await?;
+        let other = now.open.iter();
+        let other = other.filter(|(path, id)| open.get(*path) != Some(id));
+        let other: Open = other.map(|(path, id)| (path.clone(), id.clone())).collect();
+        let lost = open.keys().filter(|path| !now.open.contains_key(*path));
+        let files = SetupFiles {
+            lost: lost.map(PathBuf::from).collect(),
+            ..now.files(other.keys())
+        };
+        notes.changed.extend(other);
+        let files = Some(files).filter(|files| *files != SetupFiles::default());
+        notes.done = (has_worked && files.is_none()).then_some(wanted);
         save(folder, &notes, &before).await?;
-        let files: Vec<PathBuf> = other.into_iter().map(PathBuf::from).collect();
-        Ok(Some(SetupFiles(files)).filter(|files| !files.0.is_empty()))
+        Ok(files)
     }
 }
 
 /// `files` is an index with all that a commit would take now.
-async fn open_in(own: &StandIn<'_>, folder: &WorkFolder, files: &Path) -> Result<Open, GitError> {
+async fn now_in(own: &StandIn<'_>, folder: &WorkFolder, files: &Path) -> Result<Now, GitError> {
     let tip = tip_of(own, folder).await?.to_string();
     let call = own.words(&[
         "diff-index",
@@ -184,27 +262,44 @@ async fn open_in(own: &StandIn<'_>, folder: &WorkFolder, files: &Path) -> Result
         "--",
     ]);
     let text = own.ask(&call.long().with("GIT_INDEX_FILE", files)).await?;
-    let open = read(&text)?.into_iter().map(|change| {
-        let id = change
-            .is_there()
-            .then(|| format!("{} {}", change.kind, change.id));
-        (change.path.to_string_lossy().into_owned(), id)
-    });
-    Ok(open.collect())
+    let mut now = Now {
+        open: Open::new(),
+        new: BTreeSet::new(),
+    };
+    for change in read(&text)? {
+        let path = change.path.to_string_lossy().into_owned();
+        if !change.was_there() {
+            now.new.insert(path.clone());
+        }
+        let is_there = change.is_there();
+        let id = is_there.then(|| format!("{} {}", change.kind, change.id));
+        now.open.insert(path, id);
+    }
+    Ok(now)
 }
 
+/// However long it is: it names each file that is different, and a setup can make thousands.
 async fn load(folder: &WorkFolder) -> Result<Notes, GitError> {
     let file = folder.data().join(FILE);
     on_disk(move || {
-        let Some(text) = read_small(&file)? else {
-            return Ok(Notes {
-                version: VERSION,
-                ..Notes::default()
-            });
+        let text = match fs::read(&file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Ok(Notes {
+                    version: VERSION,
+                    ..Notes::default()
+                });
+            }
+            text => text,
         };
-        let notes = serde_json::from_slice::<Notes>(&text).ok();
-        let notes = notes.filter(|notes| notes.version == VERSION);
-        notes.ok_or_else(|| GitError::file(&file, &ErrorKind::InvalidData.into()))
+        let notes = text.map_err(|error| error.kind()).and_then(|text| {
+            let notes = serde_json::from_slice::<Notes>(&text).ok();
+            let notes = notes.filter(|notes| notes.version == VERSION);
+            notes.ok_or(ErrorKind::InvalidData)
+        });
+        notes.map_err(|why| GitError::SetupNote {
+            why: why.to_string(),
+            path: file,
+        })
     })
     .await
 }

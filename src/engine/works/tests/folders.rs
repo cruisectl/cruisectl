@@ -65,6 +65,7 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
     };
     TestRun {
         command: "just test".into(),
+        is_setup: false,
         end,
     }
 }

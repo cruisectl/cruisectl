@@ -109,6 +109,8 @@ pub struct Tested {
 #[derive(Clone, PartialEq, Eq)]
 pub struct TestRun {
     pub command: String,
+    /// It was the setup. If that fails, the tests don't run.
+    pub is_setup: bool,
     pub end: TestEnd,
 }
 

@@ -104,7 +104,8 @@ impl GitFolders {
             return Ok(Cut::Done(Tested { tree, run: None }));
         };
         let tools = tools_of(&repo).await?;
-        let place = place(&folders, &folder, &repo, tools, &copied.git, temp).await?;
+        let variables = variables(&folders, &folder, &repo).await?;
+        let place = place(&repo, tools, variables, &copied.git, temp);
         let begun = (&folders, &folder);
         match self
             .prepare_copy(begun, &repo, &place, stop.clone())

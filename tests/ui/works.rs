@@ -195,6 +195,31 @@ fn every_end_of_the_tests_has_words() {
     }
 }
 
+/// Whoever looks for the reason would look for it in the tests.
+#[test]
+fn a_failed_setup_says_that_the_tests_did_not_run() {
+    let raise = "raise \"setup_minutes\" in your settings";
+    for (how, result, names_the_limit) in [
+        (TestsEnd::Code(1), "✗ failed with exit code 1", false),
+        (TestsEnd::Signal, "✗ was ended from outside", false),
+        (TestsEnd::TimeUp, "✗ took too long", true),
+    ] {
+        let mut page = red_page();
+        let tests = page.tests.as_mut().expect("tests");
+        tests.is_setup = true;
+        tests.how = how;
+        let ui = open_work(one(|_| {}), page);
+        let text = words(&ui);
+        assert!(ui.shows(result), "{}", ui.text());
+        assert!(
+            text.contains("This was the setup, so the tests didn't run."),
+            "{}",
+            ui.text()
+        );
+        assert_eq!(text.contains(raise), names_the_limit, "{}", ui.text());
+    }
+}
+
 #[test]
 fn without_a_command_nobody_has_tested_anything() {
     let mut page = red_page();

@@ -13,8 +13,8 @@ use crate::git::{
 };
 
 /// All that `head` has weakened since `main`, for a repo whose tests are run with these
-/// commands, one in each line. `head` has to be the newest commit in `folder`: with another one on top, it can't
-/// be pushed, and the user has to know that before they judge its changes.
+/// commands, one in each line. `head` has to be the newest commit in `folder`: with another one
+/// on top, it can't be pushed, and the user has to know that before they judge its changes.
 pub(super) async fn weakened(
     folders: &WorkFolders,
     folder: &WorkFolder,

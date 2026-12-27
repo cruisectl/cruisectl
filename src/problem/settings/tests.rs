@@ -189,9 +189,9 @@ ai_stories = "draft"
             "Repos of GitHub without their folder: 0",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
              a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
-             own titles, a template for descriptions, stories may be public, a status or column for reviews, \
-             a port, Copilot reviews, 2 projects in Jira, 1 quick environment, 1 template for stories, \
-             1 package server, 1 folder with tools, 2 files to copy",
+             own titles, a template for descriptions, stories may be public, \
+             a status or column for reviews, a port, Copilot reviews, 2 projects in Jira, \
+             1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy",
             "Repo 2: no agent",
         ]
     );

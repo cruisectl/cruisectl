@@ -269,23 +269,34 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Prepare a repo
 
-`setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, that counts like a failed test.
+`setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test. The setup runs again before each run of the tests, and the first line that fails ends it. So it has to work a second time too.
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied into each copy before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
 - a file that Git doesn't ignore on the main branch or in the work folder
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
 
-**Agents can read these files.** They write the tests and see what those print. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
+**Agents can read these files.** They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
 
-cruisectl never commits or pushes one of these files, and you can't allow it by mistake. It knows them by their path and their content, so there are copies that it can't recognize:
+cruisectl never commits or pushes one of these files, and you can't allow it by mistake. With Git, outside of cruisectl, you still can. cruisectl knows them by their path and their content, so there are copies that it can't recognize:
 
 - a value from the file inside another text
 - a copy that was changed first and then moved
 - a file with less than 16 bytes at another path
 - a copy in another encoding at another path
 
-Each story has a name and a port of its own, so that two stories don't get in each other's way, for example with their databases. Agents, tests and the setup find them in the variables `CRUISECTL_STORY` and `CRUISECTL_PORT`. The name can be part of the name of a database, such as `createdb "test_$CRUISECTL_STORY"`. A story that you drop and begin anew has the same name, so it finds its old database. The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
+Each story has a name and a port of its own, so that two stories don't get in each other's way, for example with their databases. Agents, tests and the setup find them in the variables `CRUISECTL_STORY` and `CRUISECTL_PORT`. The name can be part of the name of a database. The database stays between the runs, also when you drop the story and begin it anew, so begin with an empty one each time:
+
+```toml
+[[repos]]
+path = "~/work/web"
+setup = '''
+dropdb --if-exists "test_$CRUISECTL_STORY"
+createdb "test_$CRUISECTL_STORY"
+'''
+```
+
+The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
 
 ## What agents and tests can reach
 

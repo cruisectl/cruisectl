@@ -21,10 +21,10 @@ use super::differ::SUBMODULE;
 use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder};
 use super::fresh::raw_ids;
-use super::given_area::{Area, open, other_form};
+use super::given_area::{Area, List, open, other_form};
 use super::nested::READ_BY_GIT;
-use super::not_given::{NotGiven, WhyNot};
-use super::originals::{START, copy_all, has_git};
+use super::not_given::WhyNot;
+use super::originals::{Copy, START, copy_all, has_git};
 use super::private::is_private;
 use super::repo::Commit;
 use super::rules::{ignored_in, ignored_now};
@@ -79,22 +79,81 @@ impl WorkFolders {
         given
     }
 
-    /// Whether [`WorkFolders::give`] could copy these, as far as Git has a say. For those who
-    /// only copy them somewhere else, see [`give_copy`]: a file that Git sees would be there
-    /// although the next commit doesn't have it.
-    pub async fn check_given(&self, folder: &WorkFolder, names: &[String]) -> Result<(), GitError> {
+    /// The same for the folder `copy`, which nobody ever commits from, such as one of
+    /// [`WorkFolders::copy`]. Files that are there already stay.
+    ///
+    /// What runs in it can show the files to the agent of the work folder. So from then on they
+    /// are kept out of its commits, as if they had been copied there. A name that Git doesn't
+    /// ignore there is refused too: the file would be in the copy although the next commit
+    /// doesn't have it.
+    pub async fn give_copy(
+        &self,
+        folder: &WorkFolder,
+        copy: &Path,
+        from: &Path,
+        names: &[String],
+    ) -> Result<Given, GitError> {
         if names.is_empty() {
-            return Ok(());
+            return Ok(Given::default());
         }
         let _lock = self.enter(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        let tip = tip_of(&own, folder).await?;
-        let (paths, mut not) = paths_of(names);
-        not.extend(self.not_only_here(&own, &tip, &paths).await?);
-        if !not.is_empty() {
-            return Err(NotGiven(not).into());
+        let area = Area::new(folder);
+        area.tidy().await?;
+        let given = self
+            .give_into_copy(folder, &own, &area, copy, from, names)
+            .await;
+        area.tidy().await?;
+        given
+    }
+
+    async fn give_into_copy(
+        &self,
+        folder: &WorkFolder,
+        own: &StandIn<'_>,
+        area: &Area,
+        copy: &Path,
+        from: &Path,
+        names: &[String],
+    ) -> Result<Given, GitError> {
+        let tip = tip_of(own, folder).await?;
+        let (mut paths, mut not) = paths_of(names);
+        not.extend(self.not_only_here(own, &tip, &paths).await?);
+        let (root, new) = (copy.to_path_buf(), area.new.clone());
+        let (paths, not, others) = on_disk(move || {
+            let not = look_for_others(&root, &paths, not)?;
+            let here = open(&root)?;
+            let others: Vec<GivenFile> = paths
+                .extract_if(.., |path| here.has(path))
+                .map(|path| GivenFile {
+                    may_be_secret: looks_private(&root, &path),
+                    path,
+                    is_other: true,
+                })
+                .collect();
+            private_folder(&new)?;
+            Ok((paths, not, others))
+        })
+        .await?;
+        // Not from the user's folder into the copy at once: the file could be another one by
+        // the time that its ID is known.
+        let copies = copy_all(from, &paths, &area.new, not).await?;
+        let before = area.list().await?;
+        let mut list = before.clone();
+        keep_out(own, area, &mut list, &copies).await?;
+        if list != before {
+            area.save(&list).await?;
         }
-        Ok(())
+        copy_all(&area.new, &paths, copy, Vec::new()).await?;
+        let copies = copies.into_iter().map(|copy| GivenFile {
+            path: copy.path,
+            may_be_secret: copy.may_be_secret,
+            is_other: false,
+        });
+        Ok(Given {
+            files: copies.chain(others).collect(),
+            left: Vec::new(),
+        })
     }
 
     async fn give_into(
@@ -118,13 +177,9 @@ impl WorkFolders {
         })
         .await?;
         let copies = copy_all(from, &paths, &area.new, not).await?;
-        let whole = copies.iter().map(|copy| area.new.join(&copy.path));
-        let ids = raw_ids(own, &whole.collect::<Vec<PathBuf>>()).await?;
+        let ids = keep_out(own, area, &mut list, &copies).await?;
         for (copy, id) in copies.iter().zip(&ids) {
             list.announce(&copy.path, id);
-            if let Some(id) = other_form(own, &area.new, &copy.path).await? {
-                list.announce_form(&copy.path, id);
-            }
         }
         // First, so that no copy is ever there without being on it.
         if list != before {
@@ -227,36 +282,23 @@ impl WorkFolders {
     }
 }
 
-/// The same for a folder that nobody ever commits from, such as one of
-/// [`WorkFolders::copy`]. Files that are there already stay. Nobody asks Git about the names
-/// here, so they need to have gone through [`WorkFolders::give`].
-pub async fn give_copy(copy: &Path, from: &Path, names: &[String]) -> Result<Given, GitError> {
-    let (mut paths, not) = paths_of(names);
-    let root = copy.to_path_buf();
-    let (paths, not, others) = on_disk(move || {
-        let not = look_for_others(&root, &paths, not)?;
-        let here = open(&root)?;
-        let others: Vec<GivenFile> = paths
-            .extract_if(.., |path| here.has(path))
-            .map(|path| GivenFile {
-                may_be_secret: looks_private(&root, &path),
-                path,
-                is_other: true,
-            })
-            .collect();
-        Ok((paths, not, others))
-    })
-    .await?;
-    let copies = copy_all(from, &paths, copy, not).await?;
-    let copies = copies.into_iter().map(|copy| GivenFile {
-        path: copy.path,
-        may_be_secret: copy.may_be_secret,
-        is_other: false,
-    });
-    Ok(Given {
-        files: copies.chain(others).collect(),
-        left: Vec::new(),
-    })
+/// Puts these new files, which are still in our own folder, on the list of what may never get
+/// into a commit. Returns their IDs.
+async fn keep_out(
+    own: &StandIn<'_>,
+    area: &Area,
+    list: &mut List,
+    copies: &[Copy],
+) -> Result<Vec<String>, GitError> {
+    let whole = copies.iter().map(|copy| area.new.join(&copy.path));
+    let ids = raw_ids(own, &whole.collect::<Vec<PathBuf>>()).await?;
+    for (copy, id) in copies.iter().zip(&ids) {
+        list.keep_out(&copy.path, id);
+        if let Some(id) = other_form(own, &area.new, &copy.path).await? {
+            list.keep_out(&copy.path, &id);
+        }
+    }
+    Ok(ids)
 }
 
 /// The names as paths, each once, and those that can't be in a repo.
