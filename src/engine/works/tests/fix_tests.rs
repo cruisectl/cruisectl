@@ -1061,6 +1061,7 @@ async fn a_cancelled_run_is_started_again() {
         attempt: 1,
         what: RerunWhat::All,
     };
+    let deed = deed.map(|written| written.deed);
     assert!(deed == Ok(expected), "{deed:?}");
 }
 

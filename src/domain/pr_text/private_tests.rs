@@ -185,6 +185,39 @@ fn private_words_are_seen_however_they_are_written() {
     assert!(count("Pay by card, pay by card") > count("Pay by card"));
 }
 
+/// The name of a file can be like the story, and it is there anyway.
+#[test]
+fn other_words_beside_a_name_like_the_story_tell_nothing() {
+    let name = "The test in `src/pay.rs`";
+    let tells_the_same = |words: &str| {
+        let text = format!("{words}\n\n{name}");
+        with(&["Src pay"], SITE, |private| {
+            private.tells_the_same(&text, name)
+        })
+    };
+    for words in [
+        "",
+        "It adds `<b>` and 5 \\* 3",
+        "Adds &lt;b&gt; and &amp;lt;i",
+        "100%25 of *all*",
+    ] {
+        assert!(tells_the_same(words), "{words}");
+    }
+    for words in [
+        "src pay",
+        "`Src pay` and `<b>`",
+        "It does Sr&#99; pay",
+        "It does S*r*c p\\*ay",
+        "`Sr&amp;#99; pay`",
+        "src%20pay",
+        "[a](https://example.com/src%20pay)",
+        // Whoever reads the signs too sees no more of the name than of the words.
+        "`Sr&amp;#99; pay`\n\n`<!--`",
+    ] {
+        assert!(!tells_the_same(words), "{words}");
+    }
+}
+
 #[test]
 fn logins_and_folders_are_private_everywhere() {
     let places = places();

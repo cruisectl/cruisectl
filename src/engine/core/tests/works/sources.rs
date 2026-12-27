@@ -556,3 +556,21 @@ async fn settings_of_another_folder_never_count_for_a_missing_one() {
         }
     }
 }
+
+/// Another site can have a story with the same key.
+#[tokio::test(start_paused = true)]
+async fn criteria_of_a_story_that_the_board_does_not_have_are_not_known() {
+    let Two { t, .. } = Two::new().await;
+    let sources = now(&t.engine);
+    let ours = saved(t.now().account.clone());
+    assert!(sources.criteria(&ours).await.is_ok());
+
+    let mut gone = ours.clone();
+    gone.work.story = key("PAY-9999");
+    for nowhere in [gone, saved(Some(other_site())), saved(None)] {
+        let why = sources.criteria(&nowhere).await;
+        let expected =
+            "The story isn't on this board now, so nobody knows its acceptance criteria.";
+        assert_eq!(why, Err(expected.into()));
+    }
+}

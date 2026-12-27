@@ -19,6 +19,7 @@ impl GitHub for World {
         let known = known.filter(|_| !truth.plan.hides_prs);
         Ok(known.map(|known| {
             let mut pr = as_pr(&known);
+            pr.draft = !truth.plan.is_sent;
             // Of a branch that is gone, GitHub still shows the last commit.
             if let Some(remote) = truth.remote.get(&known.branch) {
                 pr.head = remote.sha.clone();
