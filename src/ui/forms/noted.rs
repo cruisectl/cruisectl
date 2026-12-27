@@ -1,0 +1,251 @@
+//! The user's notes on lines, as a list from which they take some along to the agent.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+
+use crossterm::event::{KeyCode, KeyEvent};
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+use uuid::Uuid;
+
+use super::FormStep;
+use super::fields::one_row;
+use super::review::place;
+use super::start::list::CURSOR;
+use crate::domain::work::Noted;
+use crate::domain::{Changes, PrId, ReviewDraft, Sha, Subject};
+use crate::protocol::DraftRequest;
+use crate::ui::hits::Target;
+use crate::ui::screens::View;
+use crate::ui::text::fit;
+
+const MOST_ROWS: usize = 4;
+const UNREAD: &str = "Your notes on lines can't be read, so they stay here.";
+/// Nobody has looked yet where the lines are by now.
+const MAYBE: &str = " (the code may have changed)";
+const CHANGED: &str = " (the code has changed)";
+
+#[derive(Debug, Default)]
+pub struct NoteList {
+    /// `None` if the work has no pull request yet, and so no notes.
+    pr: Option<PrId>,
+    /// Its newest commit, as far as is known.
+    head: Option<Sha>,
+    state: State,
+    /// The newest that is known of them, to find the lines again.
+    changes: Option<Box<Changes>>,
+    /// What the user has said about some of them. The others go along if they fit.
+    choices: HashMap<Uuid, bool>,
+    cursor: usize,
+    top: Cell<usize>,
+}
+
+#[derive(Debug, Default)]
+enum State {
+    #[default]
+    Asked,
+    Unread,
+    Here(Option<Box<ReviewDraft>>),
+}
+
+impl NoteList {
+    pub fn new(pr: Option<&PrId>, head: Option<&Sha>) -> Self {
+        Self {
+            pr: pr.cloned(),
+            head: head.cloned(),
+            state: if pr.is_some() {
+                State::Asked
+            } else {
+                State::Here(None)
+            },
+            ..Self::default()
+        }
+    }
+
+    pub fn request(&self) -> Option<DraftRequest> {
+        self.pr.clone().map(DraftRequest::Read)
+    }
+
+    /// Asks for them once more. Returns nothing if there can't be any.
+    pub fn read_again(&mut self) -> Option<DraftRequest> {
+        let request = self.request()?;
+        self.state = State::Asked;
+        Some(request)
+    }
+
+    pub fn is_awaited(&self) -> bool {
+        matches!(self.state, State::Asked)
+    }
+
+    /// What came from the engine. If the notes are about an older commit, the changes have to
+    /// tell where they belong now.
+    pub fn take(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
+        self.state = match answer {
+            Ok(draft) => State::Here(draft.cloned().map(Box::new)),
+            Err(_) => State::Unread,
+        };
+        self.find_places();
+        self.cursor = self.cursor.min(self.all().len().saturating_sub(1));
+        match self.draft() {
+            Some(draft) if !self.is_placed() => FormStep::Look(Subject::Changes(draft.pr.clone())),
+            _ => FormStep::Stay,
+        }
+    }
+
+    pub fn look(&mut self, changes: &Changes) {
+        self.head = Some(changes.head.clone());
+        self.changes = Some(Box::new(changes.clone()));
+        self.find_places();
+    }
+
+    fn find_places(&mut self) {
+        if let (State::Here(Some(draft)), Some(changes)) = (&mut self.state, &self.changes) {
+            **draft = (**draft).clone().moved_to(changes);
+        }
+    }
+
+    fn draft(&self) -> Option<&ReviewDraft> {
+        match &self.state {
+            State::Here(draft) => draft.as_deref(),
+            State::Asked | State::Unread => None,
+        }
+    }
+
+    /// Whether the notes are about the newest commit.
+    fn is_placed(&self) -> bool {
+        self.draft()
+            .is_none_or(|draft| Some(&draft.head) == self.head.as_ref())
+    }
+
+    /// Those with a line first.
+    fn all(&self) -> Vec<Noted> {
+        let Some(draft) = self.draft() else {
+            return Vec::new();
+        };
+        let is_placed = self.is_placed();
+        let lines = draft.lines.iter().map(|note| Noted {
+            note: note.clone(),
+            commit: Some(draft.head.clone()),
+            may_not_fit: !is_placed,
+        });
+        let lost = draft.lost.iter().map(|note| Noted {
+            note: note.clone(),
+            commit: None,
+            may_not_fit: true,
+        });
+        lines.chain(lost).collect()
+    }
+
+    fn goes(&self, one: &Noted) -> bool {
+        let choice = self.choices.get(&one.note.id);
+        choice.copied().unwrap_or(!one.may_not_fit)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.all().is_empty()
+    }
+
+    /// Those that go along.
+    pub fn chosen(&self) -> Vec<Noted> {
+        let mut all = self.all();
+        all.retain(|one| self.goes(one));
+        all
+    }
+
+    fn toggle(&mut self, one: &Noted) {
+        let goes = self.goes(one);
+        self.choices.insert(one.note.id, !goes);
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent) {
+        let all = self.all();
+        match key.code {
+            KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Down => self.cursor = (self.cursor + 1).min(all.len().saturating_sub(1)),
+            KeyCode::Char(' ') | KeyCode::Enter => {
+                if let Some(one) = all.get(self.cursor) {
+                    self.toggle(one);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn on_choice(&mut self, id: &str) {
+        let all = self.all();
+        if let Some(at) = all.iter().position(|one| one.note.id.to_string() == id) {
+            self.cursor = at;
+            self.toggle(&all[at]);
+        }
+    }
+
+    /// What the key at the cursor does.
+    pub fn verb(&self) -> &'static str {
+        let all = self.all();
+        match all.get(self.cursor) {
+            Some(one) if self.goes(one) => "Leave out",
+            _ => "Take along",
+        }
+    }
+
+    /// How many rows it takes, with a blank one below.
+    pub fn height(&self) -> usize {
+        match (&self.state, self.all().len()) {
+            (State::Unread, _) => 2,
+            (_, 0) => 0,
+            (_, count) => count.min(MOST_ROWS) + 2,
+        }
+    }
+
+    pub fn draw(&self, frame: &mut Frame, area: Rect, has_focus: bool, view: &View) {
+        let columns = usize::from(area.width);
+        let mut rows = area.rows();
+        let mut next = |line: Line<'static>| {
+            let row = rows.next()?;
+            frame.render_widget(line, row);
+            Some(row)
+        };
+        if matches!(self.state, State::Unread) {
+            next(Line::styled(fit(UNREAD, columns), view.theme.warning()));
+            return;
+        }
+        let all = self.all();
+        if all.is_empty() {
+            return;
+        }
+        let count = all.iter().filter(|one| self.goes(one)).count();
+        let title = format!("Your notes on lines, {count} of {} go along:", all.len());
+        next(Line::styled(fit(&title, columns), view.theme.dim()));
+        let first = self.top.get().min(self.cursor);
+        let first = first.max((self.cursor + 1).saturating_sub(MOST_ROWS));
+        self.top.set(first);
+        for (at, one) in all.iter().enumerate().skip(first).take(MOST_ROWS) {
+            let is_chosen = has_focus && at == self.cursor;
+            let text = self.row(one, columns.saturating_sub(1));
+            let line = if is_chosen {
+                let text = Span::styled(text, view.theme.selected());
+                Line::from(vec![Span::styled(CURSOR, view.theme.key()), text])
+            } else {
+                Line::raw(format!(" {text}"))
+            };
+            let Some(row) = next(line) else { return };
+            view.hits.add(row, Target::Choice(one.note.id.to_string()));
+            if is_chosen {
+                view.hits.choose(row);
+            }
+        }
+    }
+
+    fn row(&self, one: &Noted, columns: usize) -> String {
+        let mark = if self.goes(one) { "[x]" } else { "[ ]" };
+        let doubt = match (one.may_not_fit, &one.commit) {
+            (false, _) => "",
+            (true, Some(_)) => MAYBE,
+            (true, None) => CHANGED,
+        };
+        let text = format!("{}{doubt} {}", place(&one.note), one.note.body);
+        let room = columns.saturating_sub(mark.len() + 1);
+        format!("{mark} {}", one_row(&text, room))
+    }
+}

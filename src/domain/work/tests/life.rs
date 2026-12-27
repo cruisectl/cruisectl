@@ -96,7 +96,12 @@ impl Life {
             Some(Hold::Needs(Need::NoProgress { sign, .. }))
                 if matches!(sign, Standstill::OldTree | Standstill::MaybeOldTree | Standstill::Undone)
         );
-        if is_about_files && matches!(wish, Wish::Go | Wish::SendBack(_) | Wish::Pick(_)) {
+        if is_about_files
+            && matches!(
+                wish,
+                Wish::Go | Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_)
+            )
+        {
             self.world.has_answer = true;
         } else if *wish == Wish::TakeOver && self.work.tree().is_none() {
             self.world.has_answer = false;
@@ -109,7 +114,11 @@ impl Life {
                 assert!(after.reruns.iter().all(|reruns| reruns.run != *run));
                 self.world.reruns.remove(run);
             }
-            (Wish::SendBack(_) | Wish::Pick(_), _) if *after != self.work => self.new_rounds(true),
+            (Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_), _)
+                if *after != self.work =>
+            {
+                self.new_rounds(true)
+            }
             // A fix that was cut short goes on in the same round.
             (Wish::Go, Some(Hold::Needs(Need::NoProgress { sign, .. })))
                 if *sign != Standstill::SameFailure

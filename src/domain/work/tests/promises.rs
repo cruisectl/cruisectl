@@ -41,7 +41,13 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     );
     let is_allowed = matches!(
         event,
-        Event::User(Wish::Go | Wish::SendBack(_) | Wish::Pick(_) | Wish::Decide { .. })
+        Event::User(
+            Wish::Go
+                | Wish::SendBack(_)
+                | Wish::SendNotes { .. }
+                | Wish::Pick(_)
+                | Wish::Decide { .. }
+        )
     );
     assert!(after.round >= before.round || is_allowed, "{}", context());
     assert!(after.round <= ROUNDS, "{}", context());

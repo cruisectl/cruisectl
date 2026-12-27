@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, Need, Open, OwnWords, Phase, Picked, Spent, Step, Waiting, WeakId,
-    WorkId,
+    CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
+    WeakId, WorkId,
 };
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
@@ -234,6 +234,11 @@ pub enum UserWish {
     /// The work goes on without Copilot from now on.
     WithoutCopilot,
     SendBack(String),
+    /// The same with notes on single lines, which nobody else gets. Then the text can be blank.
+    SendNotes {
+        text: String,
+        notes: Vec<Noted>,
+    },
     /// The agent should look into this comment of a person on the pull request.
     Pick(Picked),
     Drop,
@@ -260,6 +265,7 @@ impl UserWish {
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)
+            | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
             Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
                 false

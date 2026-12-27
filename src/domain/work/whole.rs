@@ -119,6 +119,7 @@ fn wishes(points: &[Open]) -> impl Iterator<Item = String> {
     points.iter().filter_map(|point| match point {
         Open::Wish { text, .. } => Some(text.clone()),
         Open::Picked { comment, .. } => Some(comment.text.clone()),
+        Open::Noted { note, .. } => Some(note.note.body.clone()),
         _ => None,
     })
 }
@@ -177,6 +178,11 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             |open| matches!(open, Open::Picked { .. }),
             "a comment that you picked",
             "{} comments that you picked",
+        ),
+        count(
+            |open| matches!(open, Open::Noted { .. }),
+            "a note of yours on a line",
+            "{} notes of yours on lines",
         ),
     ];
     checks.chain(others.into_iter().flatten()).collect()

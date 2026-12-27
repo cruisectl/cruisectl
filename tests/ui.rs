@@ -90,6 +90,7 @@ mod ui {
     mod runs;
     mod said_in_code;
     mod sending;
+    mod sending_notes;
     mod sending_work;
     mod services;
     mod session_notes;

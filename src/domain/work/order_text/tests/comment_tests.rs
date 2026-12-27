@@ -1,8 +1,8 @@
 //! Comments of AIs, and findings of our own reviewer.
 
 use super::*;
-use crate::domain::Answered;
-use crate::domain::work::Picked;
+use crate::domain::work::{Noted, Picked};
+use crate::domain::{Answered, Side};
 
 fn wanted(id: &str) -> AiFinding {
     AiFinding {
@@ -575,4 +575,89 @@ fn the_agent_hears_that_there_are_answers_that_nobody_has_read() {
     assert_eq!(comment["unread_replies"], 7);
     assert_eq!(comment.get("replies"), None);
     assert!(order.explains.contains("`unread_replies`"));
+}
+
+fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
+    let mut note = crate::domain::samples::noted();
+    note.note.body = format!("Rename it, not {TOKEN}.");
+    note.note.from = None;
+    note.may_not_fit = false;
+    change(&mut note);
+    let id = crate::domain::work::OrderId(number);
+    Open::Noted { id, note }
+}
+
+/// They are the words of the user, so the agent has to do what they say.
+#[test]
+fn a_note_of_the_user_tells_its_lines_and_their_code() {
+    let told = vec![
+        remark_point("r"),
+        noted(1, |_| {}),
+        noted(2, |one| {
+            one.note.body = "Why twice?".into();
+            one.note.from = Some(1);
+            one.note.side = Side::Old;
+            one.note.code = format!("pay({TOKEN});\n\tpay();");
+        }),
+        noted(3, |one| {
+            (one.commit, one.may_not_fit) = (None, true);
+        }),
+    ];
+    let order = Case::with_told(told).order();
+
+    let commit = crate::domain::samples::sha().0;
+    let expected = json!([
+        {
+            "text": "Rename it, not ***.",
+            "file": "src/card.rs",
+            "line": 3,
+            "code": "pay();",
+            "commit": commit,
+        },
+        {
+            "text": "Why twice?",
+            "file": "src/card.rs",
+            "from_line": 1,
+            "line": 3,
+            "removed": true,
+            "code": "pay(***);\n\tpay();",
+            "commit": commit,
+        },
+        {
+            "text": "Rename it, not ***.",
+            "file": "src/card.rs",
+            "line": 3,
+            "code": "pay();",
+            "may_not_fit": true,
+        },
+    ]);
+    assert_eq!(order.data["line_comments"], expected);
+    assert_eq!(order.asked, [remark_point("r")]);
+    assert_eq!(order.not_told, []);
+    for part in ["`line_comments`", "`cannot`", "`may_not_fit`"] {
+        assert!(order.task.contains(part), "{part} in:\n{}", order.task);
+    }
+    assert!(!order.task.contains("Rename it"), "{}", order.task);
+    for part in ["`line_comments`", "`removed`", "`from_line`", "`commit`"] {
+        assert!(order.explains.contains(part), "{}", order.explains);
+    }
+}
+
+#[test]
+fn a_note_alone_is_enough_for_an_order() {
+    let order = Case::with_told(vec![noted(1, |_| {})]).order();
+    assert!(order.task.contains("`line_comments`"), "{}", order.task);
+    assert!(order.task.contains("`answers` is an empty list"));
+    assert!(!order.data.contains_key("comments"));
+}
+
+/// The agent has the files, so it needs only enough of the code to find it.
+#[test]
+fn long_code_of_a_note_is_cut() {
+    let long = noted(1, |one| one.note.code = "x".repeat(3_000));
+    let order = Case::with_told(vec![long]).order();
+    let told = &order.data["line_comments"][0];
+    let code = told["code"].as_str().expect("code");
+    assert_eq!(code.chars().count(), 1_001, "with a mark at the end");
+    assert!(code.ends_with('…'));
 }

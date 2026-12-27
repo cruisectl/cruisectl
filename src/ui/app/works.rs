@@ -174,7 +174,10 @@ impl App {
         };
         let question = match cmd {
             Cmd::Answer => {
-                let form = answer::open(work, &clean(&snapshot.story_of_work(work)));
+                let mut prs = snapshot.prs.iter();
+                let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
+                let story = clean(&snapshot.story_of_work(work));
+                let form = answer::open(work, &story, pr.map(|pr| &pr.head));
                 return Some(self.show_form(form, None));
             }
             Cmd::Approve if work.hold == Some(Hold::Paused) => {
@@ -314,7 +317,7 @@ impl App {
     fn leaves_team(&self, request: &WorkRequest) -> Option<WorkId> {
         let WorkRequest::Tell {
             work,
-            what: UserWish::SendBack(_),
+            what: UserWish::SendBack(_) | UserWish::SendNotes { .. },
             ..
         } = request
         else {

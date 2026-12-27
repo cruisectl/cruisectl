@@ -1,6 +1,7 @@
 //! What the user wants at random.
 
 use super::life::Life;
+use super::noted_tests::noted_at;
 use crate::domain::RemarkId;
 use crate::domain::work::*;
 
@@ -56,6 +57,10 @@ impl Life {
             Wish::WithoutCopilot,
             Wish::Decide { point, is_wanted },
             Wish::SendBack(format!("Wish {}", self.orders)),
+            Wish::SendNotes {
+                text: format!("Wish {}", self.orders),
+                notes: vec![noted_at(self.orders as u64)],
+            },
             Wish::Pick(Picked {
                 remark: RemarkId(format!("r{}", self.orders)),
                 text: "Rename it.".into(),

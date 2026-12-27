@@ -188,6 +188,7 @@ impl Wanted {
                 | Open::Finding(_)
                 | Open::Conflict(_)
                 | Open::Picked { .. }
+                | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }

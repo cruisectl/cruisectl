@@ -5,13 +5,15 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Layout, Rect};
 
+use super::noted::NoteList;
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::work::{UserWish, WorkId, WorkRequest, WorkView};
-use crate::domain::{BAR, quoted};
+use crate::domain::{BAR, Content, ReviewDraft, Sha, quoted};
+use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -20,6 +22,8 @@ use crate::ui::screens::words::POINT;
 use crate::ui::text::{clean, wrap_quoted};
 
 const MOST: usize = 10_000;
+const NOT_READ: &str = "Wait until your notes are here.";
+const OTHER_NOTES: &str = "Your notes have changed meanwhile. Look at them again.";
 const EMPTY: &str = "Write something first.";
 const OTHER: &str = "The question is another one now. Read it, then send your answer again.";
 const NO_QUESTION: &str = "It asks nothing now. Send this only if something should still change.";
@@ -45,6 +49,11 @@ struct AnswerForm {
     last_top: Cell<usize>,
     /// How many rows of them are visible.
     room: Cell<usize>,
+    notes: NoteList,
+    /// Whether the keys go to the notes instead of the text.
+    is_in_notes: bool,
+    /// What it wanted to send before it read the notes again.
+    sent_before: Option<Box<WorkRequest>>,
     text: Area,
     problem: Option<&'static str>,
     /// The engine has refused the answer, and nothing newer is known since.
@@ -53,8 +62,8 @@ struct AnswerForm {
     is_open: bool,
 }
 
-/// `story` is its name, and it is safe to show.
-pub fn open(work: &WorkView, story: &str) -> Box<dyn Form> {
+/// `story` is its name, and it is safe to show. `head` is the newest commit of its pull request.
+pub fn open(work: &WorkView, story: &str, head: Option<&Sha>) -> Box<dyn Form> {
     Box::new(AnswerForm {
         work: work.id,
         seen: work.since,
@@ -64,6 +73,9 @@ pub fn open(work: &WorkView, story: &str) -> Box<dyn Form> {
         top: Cell::default(),
         last_top: Cell::default(),
         room: Cell::new(1),
+        notes: NoteList::new(work.pr.as_ref(), head),
+        is_in_notes: false,
+        sent_before: None,
         text: Area::new(String::new()),
         problem: None,
         is_refused: false,
@@ -136,8 +148,9 @@ impl AnswerForm {
             .iter()
             .flat_map(|line| wrap_quoted(line, columns));
         let rows: Vec<String> = rows.collect();
-        let room = area.height.saturating_sub(FIXED_ROWS + ROWS_OF_TEXT).max(1);
-        let room = usize::from(room);
+        let room = area.height.saturating_sub(FIXED_ROWS + ROWS_OF_TEXT);
+        let room = usize::from(room).saturating_sub(self.notes.height());
+        let room = room.max(1);
         self.room.set(room);
         self.last_top.set(rows.len().saturating_sub(room));
         self.top.set(self.top.get().min(self.last_top.get()));
@@ -155,7 +168,13 @@ impl AnswerForm {
             Some(ctrl("Ctrl+s", "Send", 's')),
             below.then(|| hint("PgDn", "Read on", KeyCode::PageDown)),
             (top > 0).then(|| hint("PgUp", "Back", KeyCode::PageUp)),
-            Some(ctrl("Ctrl+e", "Editor", 'e')),
+            (!self.is_in_notes).then(|| ctrl("Ctrl+e", "Editor", 'e')),
+            self.is_in_notes
+                .then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
+            (!self.notes.is_empty()).then(|| {
+                let other = if self.is_in_notes { "Text" } else { "Notes" };
+                hint("Tab", other, KeyCode::Tab)
+            }),
             Some(hint("Esc", "Cancel", KeyCode::Esc)),
         ]
         .into_iter()
@@ -168,19 +187,46 @@ impl AnswerForm {
             self.problem = Some(NOT_NOW);
             return FormStep::Stay;
         }
-        let text = self.text.text().trim();
-        self.problem = match text.chars().count() {
-            0 => Some(EMPTY),
-            count if count > MOST => Some(TOO_LONG),
-            _ => {
-                return FormStep::Tell(Box::new(WorkRequest::Tell {
-                    work: self.work,
-                    seen: self.seen,
-                    what: UserWish::SendBack(text.into()),
-                }));
+        if self.notes.is_awaited() {
+            self.problem = Some(NOT_READ);
+            return FormStep::Stay;
+        }
+        let request = match self.request() {
+            Ok(request) => request,
+            Err(why) => {
+                self.problem = Some(why);
+                return FormStep::Stay;
             }
         };
-        FormStep::Stay
+        self.problem = None;
+        // The engine has refused it. That can be because of a note that has changed.
+        if self.is_refused
+            && let Some(again) = self.notes.read_again()
+        {
+            self.sent_before = Some(Box::new(request));
+            return FormStep::Draft(again);
+        }
+        FormStep::Tell(Box::new(request))
+    }
+
+    fn request(&self) -> Result<WorkRequest, &'static str> {
+        let text = self.text.text().trim();
+        let notes = self.notes.chosen();
+        if text.is_empty() && notes.is_empty() {
+            return Err(EMPTY);
+        } else if text.chars().count() > MOST {
+            return Err(TOO_LONG);
+        }
+        let text = text.into();
+        Ok(WorkRequest::Tell {
+            work: self.work,
+            seen: self.seen,
+            what: if notes.is_empty() {
+                UserWish::SendBack(text)
+            } else {
+                UserWish::SendNotes { text, notes }
+            },
+        })
     }
 }
 
@@ -194,13 +240,12 @@ impl Form for AnswerForm {
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
-        draw_text(
-            frame,
-            area,
-            &self.text,
-            "Say what the agent should do.",
-            view,
-        );
+        let height = u16::try_from(self.notes.height()).unwrap_or(u16::MAX);
+        let parts = [Constraint::Length(height), Constraint::Fill(1)];
+        let [notes, text] = Layout::vertical(parts).areas(area);
+        self.notes.draw(frame, notes, self.is_in_notes, view);
+        let empty = "Say what the agent should do.";
+        draw_text(frame, text, &self.text, empty, !self.is_in_notes, view);
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
@@ -220,6 +265,15 @@ impl Form for AnswerForm {
         match key.code {
             KeyCode::PageDown => self.top.set((top + page).min(self.last_top.get())),
             KeyCode::PageUp => self.top.set(top.saturating_sub(page)),
+            KeyCode::Tab | KeyCode::BackTab => {
+                self.is_in_notes = !self.is_in_notes && !self.notes.is_empty();
+                return FormStep::Stay;
+            }
+            _ if self.is_in_notes => {
+                self.notes.on_key(key);
+                self.problem = None;
+                return FormStep::Stay;
+            }
             _ => {}
         }
         let before = self.text.text().len();
@@ -230,14 +284,51 @@ impl Form for AnswerForm {
         FormStep::Stay
     }
 
+    /// The keys stay where they are, so that nobody types into nothing.
+    fn on_choice(&mut self, id: &str, is_double: bool) -> FormStep {
+        if !is_double {
+            self.notes.on_choice(id);
+            self.problem = None;
+        }
+        FormStep::Stay
+    }
+
+    fn first_draft(&self) -> Option<DraftRequest> {
+        self.notes.request()
+    }
+
+    fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
+        let next = self.notes.take(answer);
+        self.is_in_notes &= !self.notes.is_empty();
+        self.problem = None;
+        let Some(before) = self.sent_before.take() else {
+            return next;
+        };
+        // Only what the user has seen goes to the agent.
+        if self.request().is_ok_and(|now| now == *before) {
+            return FormStep::Tell(before);
+        }
+        self.is_refused = false;
+        self.problem = Some(OTHER_NOTES);
+        next
+    }
+
+    fn on_look(&mut self, content: &Content) {
+        if let Content::Changes(changes) = content {
+            self.notes.look(changes);
+        }
+    }
+
     fn on_point(&mut self, text: &str, _: usize, column: usize) {
         if let Ok(row) = text.parse() {
+            self.is_in_notes = false;
             self.text.point(row, column);
         }
     }
 
     fn on_paste(&mut self, text: &str) {
         self.text.insert(text);
+        self.is_in_notes = false;
         self.problem = None;
     }
 

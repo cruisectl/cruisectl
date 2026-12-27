@@ -64,6 +64,7 @@ mod hold;
 mod judge;
 mod learn;
 mod next;
+mod noted;
 mod order_text;
 mod own_words;
 mod page;
@@ -104,6 +105,7 @@ pub use hold::{
 };
 pub use judge::{Verdict, judge};
 pub use next::next;
+pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
     answers_shape, fix_order, needs_code, read_answers, settle_findings,
