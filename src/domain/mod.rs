@@ -53,6 +53,7 @@ mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
+pub mod stuck;
 mod subject;
 mod to_review;
 mod to_team;
@@ -131,7 +132,7 @@ pub use rich::{
     short_address,
 };
 pub use run::{Job, Run, RunState, StepState};
-pub use run_index::RunIndex;
+pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
