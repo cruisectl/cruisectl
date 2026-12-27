@@ -22,6 +22,8 @@ pub enum Source {
     /// If nothing else of the board is new. Comes after the board, since things
     /// are saved in this order.
     SavedAge,
+    /// What GitHub told before a logout, which has to go before anything new is saved.
+    OldGitHub,
     SavedPrs,
     /// What the user said to remarks.
     SavedAnswers,
