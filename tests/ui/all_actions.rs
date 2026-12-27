@@ -28,7 +28,7 @@ use super::split_kept::with_pane_of;
 use super::split_support::Split;
 use super::support::*;
 use super::terminal_support::{ID as SHELL, Running, with_shell};
-use super::works_support::{one, open_work, queue, red_page};
+use super::works_support::{id, one, open_work, queue, red_page, works_in};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
 /// Room for every entry at once.
@@ -2086,6 +2086,26 @@ fn a_shell_never_opens_for_another_work() {
         (there.into(), 0, true)
     );
     assert_eq!(shell(paused, taken), (any.into(), 0, true));
+}
+
+/// Both are in the user's hands, so the name of the row is the same.
+#[test]
+fn a_shell_never_opens_in_the_folder_of_the_next_work() {
+    let mut both = one(|work| work.hold = Some(Hold::TakenOver));
+    let mut other = works_in(&mut both)[0].clone();
+    other.id = id(2);
+    other.repo = "shop/web".into();
+    let mut next = both.clone();
+    works_in(&mut both).push(other.clone());
+    *works_in(&mut next) = vec![other];
+    let mut ui = open_work(both, red_page());
+    ui.key(SPACE);
+    ui.keys("shell");
+    let there = Some("Open a shell in the work folder");
+    assert_eq!(chosen(&ui).as_deref(), there);
+    show(&mut ui, next);
+    assert_eq!(ui.key(ENTER), []);
+    assert!(ui.shows(CHANGED), "{}", ui.text());
 }
 
 #[test]
