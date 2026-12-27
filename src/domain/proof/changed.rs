@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use similar::{ChangeTag, TextDiff};
+use similar::{Algorithm, ChangeTag, TextDiff};
 
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, Row, RowKind, Sha};
@@ -59,7 +59,10 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
         None | Some(Text::NotText(_) | Text::Link(_) | Text::Submodule(_)) => "",
     };
     let begun = Instant::now();
-    let diff = TextDiff::configure().timeout(longest).diff_lines(was, now);
+    // `Myers` gives up early on long texts, and then lines look new that aren't.
+    let mut compare = TextDiff::configure();
+    let compare = compare.algorithm(Algorithm::RawMyers).timeout(longest);
+    let diff = compare.diff_lines(was, now);
     let mut lines = Vec::new();
     for line in diff.iter_all_changes() {
         match line.tag() {

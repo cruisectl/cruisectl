@@ -93,3 +93,22 @@ fn a_comparison_without_enough_time_proves_nothing() {
     );
     assert_eq!(change.body, ChangeBody::TooLarge);
 }
+
+/// A line that only looks new would be a false proof.
+#[test]
+fn as_few_lines_as_possible_are_new() {
+    let numbered = |number: fn(usize) -> usize| -> String {
+        let all = (0..600).map(|at| format!("{}\n", number(at) % 31));
+        all.collect()
+    };
+    let was = numbered(|at| at * at);
+    let now = numbered(|at| at * at / 9);
+
+    let change = change(
+        &file(Some(whole(&was)), Some(whole(&now))),
+        Duration::from_secs(60),
+    );
+
+    // At most 239 can be the same, found by trying all.
+    assert_eq!((change.added, change.removed), (361, 361));
+}

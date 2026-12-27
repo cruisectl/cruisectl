@@ -109,7 +109,7 @@ impl Office {
     }
 
     async fn open(plan: Plan) -> Self {
-        let mut office = Self::closed(plan).await;
+        let mut office = Box::pin(Self::closed(plan)).await;
         office.run();
         office.until("loaded", |now| now.works.is_some()).await;
         office
