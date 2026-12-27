@@ -8,9 +8,8 @@ use uuid::Uuid;
 use super::draft::Draft;
 use super::keep::{discard, not_kept};
 use super::plan::OnDisk;
-use super::record::{Unread, read};
 use super::stage::DraftStage;
-use super::store::{DraftError, DraftStore, UnreadableDraft, is_listed};
+use super::store::{DraftError, DraftStore};
 
 /// What became of a draft that was to be removed.
 #[derive(Clone, Debug, PartialEq)]
@@ -138,26 +137,6 @@ impl DraftStore {
             .map_err(|source| self.file_error(source))?;
         self.delete(draft.id)?;
         Ok(Removal::Gone)
-    }
-
-    /// Deletes a file that [`DraftStore::all`] couldn't read. It may hold typed
-    /// text, so only do this if the user asks for it. Fails if it is no such file
-    /// any more.
-    ///
-    /// Blocks like [`DraftStore::save`].
-    pub fn discard_unreadable(&self, file: &UnreadableDraft) -> Result<(), DraftError> {
-        let _lock = self.lock()?;
-        let path = &file.path;
-        let is_ours = path.parent() == Some(&*self.folder) && is_listed(path);
-        let other = match read(path, &self.profile) {
-            Err(Unread::Bad(_)) if is_ours => {
-                return fs::remove_file(path).map_err(|source| self.file_error(source));
-            }
-            Err(Unread::Gone) => return Ok(()),
-            Err(Unread::Bad(_)) => None,
-            Ok(record) => Some(Box::new(record.draft)),
-        };
-        Err(changed(other))
     }
 
     fn readable(&self, id: Uuid) -> Result<Option<Box<Draft>>, DraftError> {

@@ -34,6 +34,7 @@ pub mod numbers;
 mod plain;
 mod post;
 mod pr;
+mod pr_issues;
 pub mod pr_text;
 pub mod proof;
 mod quote;
@@ -122,6 +123,7 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
+pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,

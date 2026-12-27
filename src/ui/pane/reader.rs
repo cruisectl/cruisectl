@@ -101,11 +101,6 @@ impl Reader {
         self.anchor.is_some()
     }
 
-    /// Whether it still looks for something above.
-    pub fn is_searching(&self) -> bool {
-        self.goal.is_some()
-    }
-
     /// How many lines are below the view.
     pub fn below(&self) -> usize {
         self.last_top() - self.top
