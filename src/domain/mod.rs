@@ -29,6 +29,7 @@ mod live;
 mod merging;
 mod new_story;
 pub mod noticed;
+pub mod numbers;
 mod plain;
 mod post;
 mod pr;
