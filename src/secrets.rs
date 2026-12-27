@@ -2,6 +2,7 @@
 
 mod ending;
 pub mod github;
+mod hidden;
 pub mod jira;
 
 use std::collections::HashSet;
@@ -23,6 +24,7 @@ use zeroize::Zeroizing;
 use crate::cli::Service;
 use crate::engine::blocking;
 use ending::{Ended, unless_it_ends};
+pub use hidden::Hidden;
 
 const KEYRING_NAME: &str = "cruisectl";
 /// A part of something shorter could be a part of any word.

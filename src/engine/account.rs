@@ -12,7 +12,6 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::blocking::NoAnswer;
-use super::log::Hidden;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::cli::Service;
 use crate::config::JiraConfig;
@@ -28,7 +27,7 @@ use crate::ports::{
     Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
-use crate::secrets::{Reading, Secret, SecretStore, or_variable};
+use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
 
 const FOREIGN: &str = "This token belongs to another account.";
 
