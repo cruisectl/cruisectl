@@ -66,6 +66,9 @@ async fn a_link_stands_for_the_file_that_it_leads_to() {
         ("../shared/pay.txt", "tests/pay.rs"),
         ("../../../etc/passwd", "tests/out.rs"),
         ("pay.rs", "tests/chain.rs"),
+        // Neither is the file with this name in the repo.
+        ("/readme", "tests/absolute.rs"),
+        ("../../tests/readme", "tests/above.rs"),
     ] {
         symlink(to, folder.join(name)).expect("link");
     }
@@ -76,9 +79,10 @@ async fn a_link_stands_for_the_file_that_it_leads_to() {
 
     let tests = tests.expect("a look");
     assert_eq!(tests.found, [found("tests/pay.rs")]);
-    // Both could have the same test, for all that anybody knows.
+    // Each could have the same test, for all that anybody knows.
     let unread: Vec<_> = tests.unread.iter().map(|one| one.path.as_str()).collect();
-    assert_eq!(unread, ["tests/chain.rs", "tests/out.rs"]);
+    let names = ["above", "absolute", "chain", "out"];
+    assert_eq!(unread, names.map(|name| format!("tests/{name}.rs")));
 
     let text = async |path: &str| {
         let text = site.folders.text_at(&place(), &commit, path).await;
@@ -91,4 +95,27 @@ async fn a_link_stands_for_the_file_that_it_leads_to() {
     ));
     assert_eq!(text("tests/none.rs").await, None);
     assert_eq!(text("../remote").await, None);
+}
+
+/// Its tests may run with the others, and one can have the same name.
+#[tokio::test]
+async fn a_submodule_may_have_the_same_test() {
+    let site = Site::new().await;
+    fs::create_dir_all(site.world.path("repo/libs/tax")).expect("folder");
+    let commit = site.world.commit_of("repo", "HEAD");
+    let link = format!("160000,{commit},libs/tax");
+    site.world
+        .git_in("repo", &["update-index", "--add", "--cacheinfo", &link]);
+    site.main_moves("src/pay.rs", PAY);
+    let base = site.make().await;
+
+    let proposals = [proposal(&base, "src/pay.rs")];
+    let tests = site.folders.tests_at(&place(), &base, &proposals).await;
+
+    let tests = tests.expect("a look");
+    assert_eq!(tests.found, [found("src/pay.rs")]);
+    let unread: Vec<_> = tests.unread.iter().map(|one| one.path.as_str()).collect();
+    assert_eq!(unread, ["libs/tax"]);
+    let text = site.folders.text_at(&place(), &base, "libs/tax").await;
+    assert_eq!(text.expect("a look"), Some(Text::Submodule(String::new())));
 }

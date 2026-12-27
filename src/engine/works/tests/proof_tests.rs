@@ -143,6 +143,19 @@ async fn a_skipped_test_is_no_proof() {
     assert_eq!(proof.state, ProofState::Missing(Why::Skipped));
 }
 
+/// Another test with this name can be among those that were left out.
+#[tokio::test(start_paused = true)]
+async fn a_run_whose_skipped_tests_are_unknown_proves_nothing() {
+    let (stage, id) = clean(with_test()).await;
+    stage.damage(r#"UPDATE proofs SET json = replace(json, '"skipped":[]', '"skipped":null')"#);
+
+    let proof = look(&stage, id, Vec::new()).await;
+
+    assert_eq!(proof.state, ProofState::Missing(Why::NotRead));
+    let doubt = proof.doubt.expect("a reason");
+    assert!(doubt.contains("not all of their names"), "{doubt}");
+}
+
 /// Everything is green, and still nobody saw this test pass.
 #[tokio::test(start_paused = true)]
 async fn green_without_names_is_not_seen() {
@@ -217,6 +230,14 @@ async fn what_ci_has_not_said_yet_leaves_it_open() {
         ..named.clone()
     };
     let silent = || log(&["Hello"]);
+    // More tests than anybody remembers. One of the others can have failed.
+    let others = (0..10_001).map(|n| format!("test other_{n} ... ok"));
+    let lines: Vec<String> = ["test pays ... ok".into()]
+        .into_iter()
+        .chain(others)
+        .collect();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let full = log(&lines);
     let green = |number: u64| job(&format!("job {number:02}"), CheckState::Passed, number);
     let running = || job("slow", CheckState::Running, 50);
     let few = || vec![green(1)];
@@ -228,6 +249,7 @@ async fn what_ci_has_not_said_yet_leaves_it_open() {
             "CI still runs.",
         ),
         (cut, few(), "Not all of the log of job 01"),
+        (full, few(), "Not all of the log of job 01"),
         (silent(), many(), "more logs than cruisectl reads"),
     ] {
         let (stage, id) = clean(plan.clone()).await;

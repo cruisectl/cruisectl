@@ -196,6 +196,7 @@ fn a_criterion_without_a_proof_says_that_nothing_opens() {
     assert_eq!(ui.places_of("Nothing to open.").len(), 1, "{}", ui.text());
 
     ui.click("The customer gets a mail");
+    assert!(!ui.shows("Enter Proof"), "{}", ui.text());
     ui.key(ENTER);
 
     assert!(ui.shows("There is nothing to open here."), "{}", ui.text());
@@ -322,6 +323,9 @@ fn enter_opens_the_file_at_the_proof() {
         ],
     );
     assert_shows(&ui, &["1a2b3c4"]);
+    // The commit can't change.
+    let later = now() + jiff::SignedDuration::from_mins(5);
+    assert_eq!(ui.looks_for(later), None);
     insta::assert_snapshot!("proof_file_80x60", ui.text());
 
     ui.key(ESC);
@@ -499,7 +503,9 @@ fn each_repo_has_its_own_proofs() {
 
     assert_eq!(ui.looks_for(now()), None, "the newest one of a repo counts");
     assert_eq!(ui.places_of("1 of 1 criterion").len(), 2, "{}", ui.text());
-    assert_shows(&ui, &["shop/website", "The page has a button"]);
+    assert_shows(&ui, &["The page has a button"]);
+    // Beside the agent and above its proofs.
+    assert_eq!(ui.places_of("shop/website").len(), 3, "{}", ui.text());
     ui.double_click("The page has a button");
     let (_, at) = ui.looks_for(now()).expect("a question");
     let asked = CriterionId::of("The page has a button");

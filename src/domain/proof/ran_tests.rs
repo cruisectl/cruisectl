@@ -82,6 +82,7 @@ fn a_part_of_a_longer_name_is_another_test() {
         (rust, "pays", "refuses and pays"),
         (rust, "pays", "refuses_and_pays"),
         (rust, "pays", "refuses pays"),
+        (rust, "pays", "src/pay.rs::pays"),
         (rust, "pays", "src/pay.rs - pay::pays (line 3)"),
         (rust, "pays", "pays::case_1"),
         (python, "test_pays", "tests/test_pay.py::test_pays::more"),
