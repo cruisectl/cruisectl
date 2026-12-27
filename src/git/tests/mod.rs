@@ -51,6 +51,7 @@ mod rescue;
 mod rewritten;
 mod run;
 mod sent;
+mod setup;
 mod sign;
 mod sizes;
 mod slow;

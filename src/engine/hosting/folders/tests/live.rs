@@ -83,7 +83,10 @@ async fn an_agent_in_a_terminal_gets_the_programs_that_the_settings_name() {
     assert!(why.contains("tools is missing"), "{why}");
 
     fs::create_dir_all(&tools).expect("folder");
-    assert_eq!(site.open().await.place.tools, [tools]);
+    let place = site.open().await.place;
+    assert_eq!(place.tools, [tools]);
+    let names: Vec<&str> = place.variables.iter().map(|(name, _)| &**name).collect();
+    assert_eq!(names, ["CRUISECTL_STORY", "CRUISECTL_PORT"]);
 }
 
 /// They would be found out only when the build fails.

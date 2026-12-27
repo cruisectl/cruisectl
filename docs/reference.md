@@ -157,7 +157,10 @@ A repo can have more settings:
 path = "~/work/web"
 agents = ["claude"] # who may see the code; with several folders of a repo, all have to allow it
 ask_before_push = true # look at the commits before anything is pushed
-test = "npm ci && npm test" # what has to pass before anything is committed
+setup = "npm ci" # what has to be installed before the tests can run
+setup_minutes = 15 # how long that may take, up to 120
+copy_files = [".env.test"] # files that Git ignores and the tests need; see "Prepare a repo"
+test = "npm test" # what has to pass before anything is committed
 copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
@@ -165,13 +168,13 @@ public_story = true # tell about the story even if everybody can see the repo; s
 review_column = "In Review" # the status or the column where stories wait for the team; see the guide
 ```
 
-If you have a repo in several folders, `branch`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. The branches and work folders of all its stories belong to the first one.
+If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. The branches and work folders of all its stories belong to the first one.
 
 Before anything is planned, cruisectl checks whether the story is ready: clear enough, with criteria that can be tested, and small enough for one pull request. What it can tell by itself, such as missing criteria, costs nothing. Otherwise an agent reads the story with its comments, sees the names of its files and its linked stories, and looks at the code. It can't change anything, and it doesn't get what you told the agent. If the story isn't ready, or if nobody can tell, cruisectl asks you and shows the reason and the open questions. Answer the agent, change the story and check again, or go on anyway. Whoever plans the story then hears the questions together with your answer. The result is kept until something about the story changes, also a comment, a file or a linked story. Until then, handing the story over to the same repo again costs nothing. If an agent couldn't finish the check, you can also check again, which costs something each time. If the text of a story that was ready changes before it's planned, it's checked again. If you went on although the story wasn't ready, only a change of the story itself brings the question back. The check counts for the time and money of the story and gets a quarter of both at most. If that isn't enough, cruisectl asks you.
 
 After that, an agent reads the code and writes a plan, then it builds the story. If it can't go on without you, it asks. It gets the story, the files `CLAUDE.md` and `AGENTS.md` from the main branch of the repo and what you have written to it. What you told it when you handed the story over goes to the plan, the build and each repair, also after a restart, and counts more than the story where the two differ. The second agent, which reviews the change, doesn't get it and judges by the story. Neither of them gets the comments or the attachments of the story. Before each of these steps, cruisectl reads the story again and looks whether your settings still allow the agent. If the story has changed, the agent hears that, and also that its plan is older. An agent gets no more time and money than what is left for the story. If one breaks off by itself without telling what it has cost, `dollars` can't count it, so cruisectl asks you before it tries again. If the engine was stopped or has crashed meanwhile, the work goes on without that question.
 
-After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. Let the command install what it needs, and allow the servers for that as the next section says. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
+After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. [Prepare a repo](#prepare-a-repo) says how the tests get what they need. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
 
 Tests and agents, also those in a terminal, don't see your home folder. A program that is installed there, such as `cargo` from rustup or `node` from nvm, can only run if you name its folders for the repo:
 
@@ -263,6 +266,37 @@ With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model o
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
+
+## Prepare a repo
+
+`setup` is a command that installs what the tests need, such as packages. It runs in each copy before the tests, in the same sandbox and with the same programs and servers, so allow the servers that it needs as the next section says. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test. The setup runs again before each run of the tests, and the first line that fails ends it. So it has to work a second time too.
+
+`copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied into each copy before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
+
+- a file that Git doesn't ignore on the main branch or in the work folder
+- a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
+
+**Agents can read these files.** They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
+
+cruisectl never commits or pushes one of these files, and you can't allow it by mistake. With Git, outside of cruisectl, you still can. cruisectl knows them by their path and their content, so there are copies that it can't recognize:
+
+- a value from the file inside another text
+- a copy that was changed first and then moved
+- a file with less than 16 bytes at another path
+- a copy in another encoding at another path
+
+Each story has a name and a port of its own, so that two stories don't get in each other's way, for example with their databases. Agents, tests and the setup find them in the variables `CRUISECTL_STORY` and `CRUISECTL_PORT`. The name can be part of the name of a database. The database stays between the runs, also when you drop the story and begin it anew, so begin with an empty one each time:
+
+```toml
+[[repos]]
+path = "~/work/web"
+setup = '''
+dropdb --if-exists "test_$CRUISECTL_STORY"
+createdb "test_$CRUISECTL_STORY"
+'''
+```
+
+The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
 
 ## What agents and tests can reach
 

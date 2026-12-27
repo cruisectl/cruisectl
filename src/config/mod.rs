@@ -110,6 +110,28 @@ pub struct RepoConfig {
     /// Folders with programs that its tests and agents can read and run, besides those of
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
+    pub prepare: Prepare,
+}
+
+/// What has to happen before the tests can run, and before an agent can.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prepare {
+    /// A command that installs what the repo needs.
+    pub setup: Option<String>,
+    /// For one run of it.
+    pub minutes: u32,
+    /// Files that Git ignores, as paths in the repo. They are copied from the user's folder.
+    pub files: Vec<String>,
+}
+
+impl Default for Prepare {
+    fn default() -> Self {
+        Self {
+            setup: None,
+            minutes: 15,
+            files: Vec::new(),
+        }
+    }
 }
 
 /// The limits for agents that work by themselves.

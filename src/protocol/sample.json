@@ -11665,6 +11665,7 @@
                     "Code": 1
                   },
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": "Pay by card",
@@ -11704,6 +11705,7 @@
                   "command": "just test",
                   "how": "NotRun",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11741,6 +11743,7 @@
                   "command": "just test",
                   "how": "Passed",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11778,6 +11781,7 @@
                   "command": "just test",
                   "how": "Signal",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
@@ -11815,6 +11819,7 @@
                   "command": "just test",
                   "how": "TimeUp",
                   "is_memory_open": true,
+                  "is_setup": true,
                   "output": "1 failed"
                 },
                 "title": null,
