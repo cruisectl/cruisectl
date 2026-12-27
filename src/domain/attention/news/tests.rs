@@ -1,4 +1,3 @@
-use super::*;
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::*;
 use crate::domain::work::{Hold, Phase, WorkView};
@@ -18,6 +17,7 @@ fn with_pr(pr: Pr) -> Snapshot {
 fn mine() -> Pr {
     Pr {
         story: Some(key("PAY-1")),
+        head: Sha("c0".into()),
         ..pr(88)
     }
 }
@@ -27,6 +27,26 @@ fn told(s: &Snapshot) -> Vec<(String, i64)> {
     let all = calls(s).all.into_iter();
     all.map(|call| (call.to_string(), call.since.as_second()))
         .collect()
+}
+
+/// The pipelines that failed: whose they are, what fails, and for which commit since when.
+fn failed(s: &Snapshot) -> Vec<(String, String, String, Option<i64>)> {
+    let all = calls(s).pipelines.into_iter();
+    let failed = all.filter(|pipeline| pipeline.has_failed);
+    let failed = failed.map(|x| {
+        let since = x.since.map(jiff::Timestamp::as_second);
+        (x.about, x.what, x.commit.0, since)
+    });
+    failed.collect()
+}
+
+fn fails(
+    about: &str,
+    what: &str,
+    commit: &str,
+    second: i64,
+) -> (String, String, String, Option<i64>) {
+    (about.into(), what.into(), commit.into(), Some(second))
 }
 
 fn one(text: &str, second: i64) -> Vec<(String, i64)> {
@@ -63,19 +83,16 @@ fn a_review_that_the_user_has_to_give_calls() {
     let known = with_pr(of_jonas(vec![review(alex(), 5)]));
     assert_eq!(told(&known), one(wanted, 5));
 
-    // GitHub doesn't always say when. It was before the last change at least.
+    // Without its time, nobody knows whether it is news.
     let unknown = Review {
         asked: None,
         ..review(alex(), 5)
     };
-    assert_eq!(
-        told(&with_pr(of_jonas(vec![unknown.clone()]))),
-        one(wanted, 9)
-    );
+    assert!(told(&with_pr(of_jonas(vec![unknown]))).is_empty());
 
     let team = Review {
         is_team: true,
-        ..unknown
+        ..review(alex(), 5)
     };
     let done = Review {
         verdict: Verdict::Approved,
@@ -171,7 +188,36 @@ fn the_comments_of_a_review_are_no_call_of_their_own() {
         })
     };
     assert_eq!(told(&with(7)), one("PAY-1: a colleague wants changes", 7));
-    assert_eq!(told(&with(8)).len(), 2);
+    // GitHub publishes them one after another.
+    assert_eq!(told(&with(9)).len(), 1);
+    assert_eq!(told(&with(60)).len(), 2);
+}
+
+/// They were written before somebody else said yes, and nobody could see them then.
+#[test]
+fn comments_that_are_sent_later_call_when_they_are_sent() {
+    let written = |second, sent: Option<i64>| RemarkHead {
+        sent: sent.map(at),
+        ..remark(jonas(), second)
+    };
+    let with = |remarks| {
+        with_pr(Pr {
+            reviewers: vec![
+                Review {
+                    person: lena(),
+                    ..given(Verdict::Approved, 1100)
+                },
+                given(Verdict::Commented, 1200),
+            ],
+            remarks: Some(remarks),
+            ..mine()
+        })
+    };
+    let comment = |second| ("PAY-1: a colleague commented".to_string(), second);
+    let sent = with(vec![written(1050, Some(1200)), written(1090, Some(1200))]);
+    assert!(told(&sent).contains(&comment(1200)));
+    let unknown = with(vec![written(1050, None)]);
+    assert!(told(&unknown).contains(&comment(1050)));
 }
 
 fn on_pr(id: u64, state: RunState, second: i64) -> Run {
@@ -185,41 +231,47 @@ fn on_pr(id: u64, state: RunState, second: i64) -> Run {
 }
 
 #[test]
-fn a_failed_pipeline_of_an_own_pull_request_calls_once() {
+fn all_that_runs_for_the_newest_commit_of_an_own_pull_request_is_one_pipeline() {
     let with = |runs| Snapshot {
         runs,
         ..with_pr(mine())
     };
-    let failed = "PAY-1: a pipeline failed";
     let two = with(vec![
         on_pr(1, RunState::Failed, 5),
         on_pr(2, RunState::TimedOut, 6),
     ]);
-    assert_eq!(told(&two), one(failed, 6));
+    assert_eq!(failed(&two), [fails("PAY-1", "c0", "c0", 6)]);
     for state in [RunState::Passed, RunState::Running, RunState::Cancelled] {
-        assert!(told(&with(vec![on_pr(1, state, 5)])).is_empty());
+        let s = with(vec![on_pr(1, state, 5)]);
+        assert_eq!(calls(&s).pipelines.len(), 1);
+        assert!(failed(&s).is_empty());
     }
     let mut replaced = with(vec![
         on_pr(1, RunState::Failed, 5),
         on_pr(2, RunState::Passed, 6),
     ]);
     replaced.runs[1].series = "1".into();
-    assert!(told(&replaced).is_empty());
+    assert!(failed(&replaced).is_empty());
+
+    // Of an older commit. The next one runs, and nobody knows how it ends.
+    let mut pushed = two.clone();
+    pushed.prs[0].head = Sha("c1".into());
+    assert!(calls(&pushed).pipelines.is_empty());
 
     let mut of_others = two;
     of_others.prs[0].author = jonas();
-    assert!(told(&of_others).is_empty());
+    assert!(calls(&of_others).pipelines.is_empty());
 
     // Another service than GitHub Actions has no runs.
     let elsewhere = with_pr(Pr {
         checks: vec![check("build", CheckState::Failed)],
         ..mine()
     });
-    assert_eq!(told(&elsewhere), one(failed, 1));
+    assert_eq!(failed(&elsewhere), [fails("PAY-1", "c0", "c0", 1)]);
 }
 
 #[test]
-fn a_failed_pipeline_on_the_default_branch_calls() {
+fn each_workflow_on_the_default_branch_is_a_pipeline() {
     let on = |branch: &str, state| Snapshot {
         runs: vec![Run {
             branch: branch.into(),
@@ -228,31 +280,44 @@ fn a_failed_pipeline_on_the_default_branch_calls() {
         }],
         ..snapshot()
     };
-    let failed = one("pay: a pipeline failed", 5);
-    assert_eq!(told(&on("main", RunState::Failed)), failed);
-    assert!(told(&on("main", RunState::Passed)).is_empty());
-    assert!(told(&on("main", RunState::WaitingForApproval)).is_empty());
-    assert!(told(&on("feat/other", RunState::Failed)).is_empty());
-
-    let mut fixed = on("main", RunState::Failed);
-    fixed.runs.push(Run {
-        at: at(6),
-        ..run(2, RunState::Passed)
-    });
-    assert!(told(&fixed).is_empty());
-
-    // Each push is a call, with however many workflows.
-    let mut many = on("main", RunState::Failed);
-    for (id, head, second) in [(2, "c0", 7), (3, "c1", 9)] {
-        many.runs.push(Run {
-            series: id.to_string(),
-            head: Sha(head.into()),
-            at: at(second),
-            ..run(id, RunState::Failed)
-        });
+    let red = [fails("pay", "1", "c0", 5)];
+    assert_eq!(failed(&on("main", RunState::Failed)), red);
+    for state in [RunState::Passed, RunState::WaitingForApproval] {
+        assert_eq!(calls(&on("main", state)).pipelines.len(), 1);
+        assert!(failed(&on("main", state)).is_empty());
     }
-    let text = "pay: a pipeline failed";
-    assert_eq!(told(&many), [one(text, 7), one(text, 9)].concat());
+    assert!(
+        calls(&on("feat/other", RunState::Failed))
+            .pipelines
+            .is_empty()
+    );
+
+    let then = |state| {
+        let mut s = on("main", RunState::Failed);
+        s.runs.insert(
+            0,
+            Run {
+                at: at(6),
+                head: Sha("c1".into()),
+                ..run(2, state)
+            },
+        );
+        s
+    };
+    assert!(failed(&then(RunState::Passed)).is_empty());
+    // It is red until the next one has ended.
+    assert_eq!(failed(&then(RunState::Running)), red);
+    assert_eq!(
+        failed(&then(RunState::Failed)),
+        [fails("pay", "1", "c1", 6)]
+    );
+
+    let mut two = then(RunState::Failed);
+    two.runs[0].series = "2".into();
+    assert_eq!(
+        failed(&two),
+        [fails("pay", "2", "c1", 6), fails("pay", "1", "c0", 5)]
+    );
 
     let trunk = Repo {
         default_branch: Some("trunk".into()),
@@ -260,7 +325,7 @@ fn a_failed_pipeline_on_the_default_branch_calls() {
     };
     let mut other = on("trunk", RunState::Failed);
     other.repos = vec![trunk];
-    assert_eq!(told(&other), failed);
+    assert_eq!(failed(&other), red);
 }
 
 #[test]
@@ -269,13 +334,15 @@ fn what_an_agent_takes_care_of_does_not_call() {
         runs: vec![on_pr(1, RunState::Failed, 5)],
         ..with_pr(Pr {
             reviewers: vec![given(Verdict::ChangesRequested, 5)],
-            remarks: Some(vec![remark(jonas(), 6)]),
+            remarks: Some(vec![remark(jonas(), 60)]),
             ..mine()
         })
     };
     let is_told = |s: &Snapshot, what: &str| told(s).iter().any(|(text, _)| text.contains(what));
     let about_pr = |s: &Snapshot| {
-        ["wants changes", "a pipeline failed", "commented"].map(|what| is_told(s, what))
+        let has_failed = !failed(s).is_empty();
+        let [changes, comment] = ["wants changes", "commented"].map(|what| is_told(s, what));
+        [changes, has_failed, comment]
     };
     assert_eq!(about_pr(&s), [true; 3]);
 
@@ -334,29 +401,15 @@ fn no_word_of_others_is_in_a_message() {
             person: person.clone(),
             ..given(Verdict::ChangesRequested, 5)
         }],
-        remarks: Some(vec![remark(person, 6)]),
+        remarks: Some(vec![remark(person, 60)]),
         ..mine()
     });
     s.runs = vec![on_pr(1, RunState::Failed, 5), run(2, RunState::Failed)];
     for run in &mut s.runs {
         run.workflow = secret();
     }
-    let all = told(&s);
+    let mut all: Vec<String> = told(&s).into_iter().map(|(text, _)| text).collect();
+    all.extend(calls(&s).pipelines.into_iter().map(|x| x.about));
     assert_eq!(all.len(), 4, "{all:?}");
     assert!(!format!("{all:?}").contains("Secret"), "{all:?}");
-}
-
-#[test]
-fn pipelines_that_go_on_are_known() {
-    let mut s = with_pr(mine());
-    s.runs = vec![on_pr(1, RunState::Queued, 5), run(2, RunState::Running)];
-    let both = HashSet::from([
-        Caller::Pr(pr_id(88)),
-        Caller::Commit("shop/pay".into(), Sha("c0".into())),
-    ]);
-    assert_eq!(calls(&s).under_way, both);
-    for run in &mut s.runs {
-        run.state = RunState::Failed;
-    }
-    assert!(calls(&s).under_way.is_empty());
 }

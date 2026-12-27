@@ -5,7 +5,7 @@ use tokio::sync::mpsc::channel;
 use super::super::github::{of_demo, tell};
 use super::*;
 use crate::domain::fixtures::{at, jonas, pr, remark};
-use crate::domain::{Pr, Sha};
+use crate::domain::{Pr, Repo, Sha};
 
 #[tokio::test(start_paused = true)]
 async fn a_new_comment_is_told_and_an_old_one_is_not() {
@@ -16,6 +16,10 @@ async fn a_new_comment_is_told_and_an_old_one_is_not() {
     tokio::task::yield_now().await;
     let mut data = of_demo(&office.t).await;
     let me = data.me.clone().expect("a login");
+    data.repos.push(Repo {
+        knows_prs: true,
+        ..crate::domain::samples::repo()
+    });
     let later = Timestamp::now().as_second() + 60;
     for (number, second) in [(9001, 1), (9002, later)] {
         data.prs.push(Pr {

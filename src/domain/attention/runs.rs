@@ -38,7 +38,7 @@ pub(super) fn check_reasons(s: &Index) -> impl Iterator<Item = WorkItem> {
 fn run_reason(s: &Index, run: &Run) -> Option<WorkItem> {
     let reason = match run.state {
         RunState::WaitingForApproval => deployment(run),
-        _ if has_failed_on_default_branch(s, run) => {
+        state if state.has_failed() && is_on_default_branch(s, run) && !agent_works_on(s, run) => {
             format!("{} failed on {}", run.workflow, run.branch)
         }
         _ => return None,
@@ -55,17 +55,7 @@ fn deployment(run: &Run) -> String {
     }
 }
 
-/// Those that count, and that no agent works on.
-pub(super) fn failed_on_default_branch<'a>(s: &'a Index) -> impl Iterator<Item = &'a Run> {
-    let counts = s.runs.iter().filter(|run| !s.run_index.is_superseded(run));
-    counts.filter(|run| has_failed_on_default_branch(s, run))
-}
-
-fn has_failed_on_default_branch(s: &Index, run: &Run) -> bool {
-    run.state.has_failed() && is_on_default_branch(s, run) && !agent_works_on(s, run)
-}
-
-fn is_on_default_branch(s: &Index, run: &Run) -> bool {
+pub(super) fn is_on_default_branch(s: &Index, run: &Run) -> bool {
     let repo = s.repos.iter().find(|repo| repo.id == run.repo);
     match repo.and_then(|repo| repo.default_branch.as_ref()) {
         Some(branch) => run.branch == *branch,
@@ -74,7 +64,7 @@ fn is_on_default_branch(s: &Index, run: &Run) -> bool {
 }
 
 /// Whether the run belongs to a pull request whose story an agent is working on.
-fn agent_works_on(s: &Index, run: &Run) -> bool {
+pub(super) fn agent_works_on(s: &Index, run: &Run) -> bool {
     s.prs
         .iter()
         .filter(|pr| pr.story.as_ref().is_some_and(|key| s.has_agent(key)))

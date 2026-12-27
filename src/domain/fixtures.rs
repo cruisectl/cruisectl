@@ -148,6 +148,7 @@ pub fn remark(author: Person, second: i64) -> RemarkHead {
         is_bot: false,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         place: None,
         open: true,
         edited: None,
