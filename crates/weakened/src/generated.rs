@@ -9,7 +9,7 @@ const MAX_LINE: usize = 300;
 
 /// Whether the file says so, and did before. A new header would be an easy way
 /// to hide a change.
-pub(crate) fn is_generated(file: &FilePair) -> bool {
+pub fn is_generated(file: &FilePair) -> bool {
     let says = |text: &Option<Text>| match text {
         Some(Text::Whole(text)) => text.lines().take(MAX_LINES).any(says_so),
         _ => false,

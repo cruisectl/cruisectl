@@ -315,7 +315,7 @@ impl Judged {
 }
 
 /// The start of a text, for where there is little room.
-pub(crate) fn excerpt(text: &str) -> String {
+pub fn excerpt(text: &str) -> String {
     cut(text, MAX_SHORT)
 }
 

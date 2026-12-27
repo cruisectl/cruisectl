@@ -15,11 +15,12 @@ Branch names, PR titles and the other gates are in [CONTRIBUTING.md](CONTRIBUTIN
 
 ## How it fits together
 
-One program, two processes. The engine in the background owns all state and talks to Jira. The UI only draws and sends actions, so closing it stops nothing.
+One program, two processes. The engine in the background owns all state and talks to Jira. The UI only draws and sends actions, so closing it stops nothing. [docs/architecture.md](docs/architecture.md) follows one action through the code, and has the layers and a list of words.
 
-| Folder | What it does |
+| Part | What it does |
 |---|---|
 | `src/domain` | Types and rules. No I/O, no clock |
+| `crates/weakened` | Notices when a change weakens the tests or checks. A crate of its own, used as `domain::weakened` |
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/protocol` | Messages between the UI and the engine |
 | `src/store` | The database: a cache and the action log |
@@ -30,9 +31,16 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/git` | A branch and a work folder for each story |
 | `src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
 | `src/pty`, `src/terminal` | Programs in terminals, and their screens |
+| `src/ai` | Asks an AI program for one answer, such as a draft of a story |
+| `src/ready`, `src/replies` | What the AI is asked about a story, and about comments of colleagues |
 | `src/problem` | The report about a problem, without anything of the user |
 | `src/ui` | Screens, keys and mouse |
+| `src/commands` | What each command does, such as `login` |
+| `src/config` | The settings file and the setup |
 | `src/demo` | The made-up sprint of `--demo` |
+| `src/secrets.rs`, `src/clean.rs` | Tokens. Text from outside, made safe for the terminal |
+| `src/cli.rs`, `src/paths.rs`, `src/files.rs` | Arguments. Profiles and their folders. Files that only the user can read |
+| `src/family.rs`, `src/clock.rs`, `src/columns.rs` | Processes that a program started. Time that passed. The width of a text |
 
 ## Rules
 
@@ -42,6 +50,8 @@ One program, two processes. The engine in the background owns all state and talk
 - Never show something we couldn't read as empty or as fine.
 - Every action works with a key and with the mouse.
 - Messages for users are short, plain and say what to do next.
+- The name of a new type says whose it is: `BranchPlace`, not one more `Place`.
+- `App` and `State` get no new loose fields. Put what belongs together into a type of its own.
 
 ## Easy to get wrong
 

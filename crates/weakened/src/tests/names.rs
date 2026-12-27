@@ -1,4 +1,4 @@
-use crate::domain::weakened::names::{declared, is_folder_of_tests, is_of_tests, parts};
+use crate::names::{declared, is_folder_of_tests, is_of_tests, parts};
 
 #[test]
 fn names_have_parts() {

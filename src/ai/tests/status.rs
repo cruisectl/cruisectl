@@ -12,6 +12,11 @@ fn log_out(fake: &Fake) -> Login {
             fake.reply("auth-status.code", "1");
             return Login::No;
         }
+        Kind::Codex => {
+            fake.reply("login-status", "Not logged in\n");
+            fake.reply("login-status.code", "1");
+            return Login::No;
+        }
         Kind::Copilot => {}
         // A local model needs no login.
         Kind::OpenCode1 => fake.reply("auth-list", "└  0 credentials\n"),
@@ -26,6 +31,7 @@ fn version(kind: Kind) -> &'static str {
         Kind::Copilot => "1.0.129",
         Kind::OpenCode1 => "1.19.6",
         Kind::OpenCode2 => "2.6.7",
+        Kind::Codex => "0.180.0",
     }
 }
 
@@ -48,27 +54,20 @@ async fn an_installed_program_shows_its_version_and_login() {
     }
 }
 
-/// Nobody should have to install it only to hear that.
+/// Others may have tools that nobody has switched off.
 #[tokio::test]
-async fn codex_can_not_write_yet_and_is_not_even_asked_for_its_version() {
-    let fake = Fake::new(Kind::Claude);
-    let mut choice = fake.choice();
-    choice.program = Program::Codex;
-    choice.allowed = vec![Program::Codex];
-    let problem = AiError::NotYet(Program::Codex);
-    assert_eq!(
-        problem.to_string(),
-        "Codex can't write stories yet. Choose another AI program."
-    );
+async fn a_codex_that_nobody_has_looked_at_gets_nothing() {
+    let fake = Fake::new(Kind::Codex);
+    for version in ["codex-cli 0.179.9", "codex-cli 1.0.0", "codex"] {
+        fake.reply("--version", version);
 
-    let status = crate::ai::status(&fake.host(), &choice).await;
-    let asked = run(&fake.host(), &choice, &job(), &CancellationToken::new()).await;
+        let status = crate::ai::status(&fake.host(), &fake.choice()).await;
+        let error = ask(&fake).await.expect_err("refused");
 
-    assert_eq!(
-        (status.version, status.problem),
-        (None, Some(problem.clone()))
-    );
-    assert_eq!(asked.err(), Some(problem));
+        assert!(matches!(error, AiError::WrongVersion { .. }), "{error:?}");
+        assert_eq!(status.problem, Some(error));
+        assert!(!fake.has("args-1"));
+    }
 }
 
 #[tokio::test]

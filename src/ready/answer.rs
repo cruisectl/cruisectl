@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::clean::clean;
+use crate::clean::{clean, cut_to};
 use crate::domain::{Readiness, ReadyAnswer};
 
 pub(super) const READY: &str = "ready";
@@ -103,10 +103,7 @@ fn line(text: &str, longest: usize) -> Option<String> {
     if text.chars().all(is_invisible) {
         return None;
     }
-    if text.chars().count() > longest {
-        return Some(text.chars().take(longest - 1).chain(['…']).collect());
-    }
-    Some(text.into())
+    Some(cut_to(text, longest))
 }
 
 /// White space, and what [`clean`] keeps because it is a part of other signs.

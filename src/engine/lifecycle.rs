@@ -14,11 +14,12 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
 use super::log::{self, CRASH, ENGINE, Hidden, STARTED};
-use super::notify::Desktop;
+use super::notify::{Desktop, Speaker};
 use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
+use crate::agent::company::PLACE;
 use crate::ai::{Environment, Host, Limits, Ollama, Programs};
 use crate::cli::Service;
 use crate::cli::VERSION;
@@ -165,8 +166,9 @@ async fn serve(
     if !demo {
         engine.set_host(WorkHost::of_computer(&engine, paths, hidden));
         let desktop = Desktop::of_system(|name| std::env::var_os(name));
+        let speaker = Speaker::of_system(|name| std::env::var_os(name));
         let notifying = engine.clone();
-        tokio::spawn(async move { notifying.tell_desktop(&desktop).await });
+        tokio::spawn(async move { notifying.tell_desktop(&desktop, &speaker).await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });
@@ -198,6 +200,7 @@ fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
     Arc::new(Host {
         environment: Environment::of_this_process(),
         folder: paths.data_dir.join(AI_FOLDER),
+        company: PLACE.into(),
         limits: Limits::default(),
         models: Arc::new(Ollama),
     })

@@ -48,7 +48,7 @@ mod unclear;
 
 use std::collections::{HashMap, HashSet};
 
-pub(crate) use budget::Budget;
+pub use budget::Budget;
 use go::Go;
 use java::Java;
 use made::Made;
@@ -77,7 +77,7 @@ const TOO_LARGE: &str = "it is too large to read";
 
 /// What a file says about the names that somebody asks for.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Named<'n> {
+pub struct Named<'n> {
     /// In the order of the file, and at most two for each name.
     pub found: Vec<NamedTest<'n>>,
     /// The file may have a test with this name, or one more, and nobody can tell.
@@ -85,13 +85,13 @@ pub(crate) struct Named<'n> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Unsure<'n> {
+pub struct Unsure<'n> {
     pub name: &'n str,
     pub why: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct NamedTest<'n> {
+pub struct NamedTest<'n> {
     pub name: &'n str,
     pub line: u32,
     /// Whether it never runs unless somebody asks for it, or can't fail as others do.
@@ -101,7 +101,7 @@ pub(crate) struct NamedTest<'n> {
 }
 
 /// Whether a file with this path can have tests, as far as its name says.
-pub(crate) fn can_have_tests(path: &str) -> bool {
+pub fn can_have_tests(path: &str) -> bool {
     match language_of(path).map(|at| LANGUAGES[at]) {
         // Go only looks into files with one ending.
         Some(language) if language.tongue() == Tongue::Go => {
@@ -135,7 +135,7 @@ fn is_named_like_tests(path: &str) -> bool {
 ///
 /// It takes its work from the budget, and what is left once that is spent is unsure. A
 /// large file takes a moment, so call it where nothing else waits.
-pub(crate) fn tests_named<'n>(
+pub fn tests_named<'n>(
     path: &str,
     text: &Text,
     names: &[&'n str],

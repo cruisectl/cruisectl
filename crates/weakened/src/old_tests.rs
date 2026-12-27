@@ -45,7 +45,7 @@ type Range = (usize, usize);
 
 /// The path of the first file in which an old test, or what belongs to the tests, isn't as
 /// before. A file that nobody could follow counts too.
-pub(crate) fn changes_old_tests(files: &[FilePair]) -> Option<&str> {
+pub fn changes_old_tests(files: &[FilePair]) -> Option<&str> {
     let sides = Sides::of_all(files);
     let mut is_changed: Vec<bool> = sides.iter().map(Result::is_err).collect();
     let sides: Vec<_> = sides.into_iter().map(Result::unwrap_or_default).collect();

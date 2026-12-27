@@ -73,7 +73,7 @@ fn told_every(seconds: u16, all: &[Snapshot]) -> Vec<String> {
 
 /// All that is due, for a user who sees none of it.
 fn texts(calls: &mut Calls, now: Instant) -> Vec<String> {
-    std::iter::from_fn(|| calls.take(now, |_| false)).collect()
+    std::iter::from_fn(|| calls.take(now, |_| false).map(|told| told.text)).collect()
 }
 
 use SessionState::{Finished, Stalled, Working};
@@ -119,7 +119,7 @@ fn what_was_so_before_is_no_news() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "sam@other.example".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     other.sessions[0].account = other.account.clone();
     assert_eq!(calls(&other).all.len(), 1);
@@ -179,7 +179,7 @@ fn what_the_user_sees_is_not_told_later_either() {
     let sees = |call: &Call| call.about == "PAY-1";
 
     let later = start + SETTLES;
-    let text = calls.take(later, sees);
+    let text = calls.take(later, sees).map(|told| told.text);
 
     assert_eq!(text.as_deref(), Some("PAY-2: claude has stalled"));
     assert_eq!(calls.next(), None);
@@ -408,6 +408,26 @@ use RunState::{Failed, Passed, Queued, Running};
 
 const PIPELINE: &str = "PAY-1: a pipeline failed";
 const ON_MAIN: &str = "pay: a pipeline failed";
+
+/// The user turned it off, and on again.
+#[test]
+fn what_was_not_wanted_is_not_told_later_either() {
+    let news = [
+        (commented(&[]), commented(&[1001])),
+        (on_pr(&[]), on_pr(&[(Failed, 1001)])),
+    ];
+    for (before, after) in news {
+        let start = Instant::now();
+        let mut calls = Calls::new(&before, at(BEGIN));
+        calls.look(&after, start, at(BEGIN + 1));
+        let later = start + SETTLES;
+        assert!(calls.take(later, |_| true).is_none());
+
+        calls.look(&after, later, at(BEGIN + 1));
+
+        assert_eq!(calls.next(), None);
+    }
+}
 
 #[test]
 fn pipelines_of_one_commit_that_fail_are_one_message() {
@@ -692,7 +712,7 @@ fn another_account_at_jira_keeps_the_news_of_github() {
     other.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "sam@other.example".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     assert_eq!(
         told(&[commented(&[]), commented(&[1001]), other]),
@@ -712,4 +732,86 @@ fn many_of_different_kinds_are_one_message() {
     };
     assert_eq!(told(&[with(&[]), mixed(3)]), ["4 things need you"]);
     assert_eq!(told(&[with(&[]), mixed(2)]).len(), 3);
+}
+
+/// Or "4 things need you" would count what the user doesn't want to hear of.
+#[test]
+fn what_is_not_wanted_does_not_count() {
+    let mut s = commented(&[1001]);
+    s.sessions = with(&["PAY-1", "PAY-2", "PAY-3"].map(|story| (story, Stalled, 1))).sessions;
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&s, start, at(BEGIN + 1));
+    let is_comment = |call: &Call| call.why.kind() == crate::domain::Kind::Comment;
+
+    let mut next = || calls.take(start + SETTLES, is_comment);
+    let texts: Vec<_> = std::iter::from_fn(|| next().map(|told| told.text)).collect();
+
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(!texts.contains(&COMMENTED.to_string()));
+    assert_eq!(calls.next(), None);
+}
+
+/// The kinds of each message that is due, by what is new to the ear.
+fn heard(calls: &mut Calls, now: Instant) -> Vec<Vec<Kind>> {
+    std::iter::from_fn(|| calls.take(now, |_| false).map(|told| told.kinds)).collect()
+}
+
+/// Three messages would be three sounds, one over the other.
+#[test]
+fn what_is_told_together_makes_one_sound() {
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    let mut all = vec![
+        ("PAY-1", Finished, 1),
+        ("PAY-2", SessionState::Failed(String::new()), 1),
+    ];
+    calls.look(&with(&all), start, at(BEGIN + 1));
+    let later = start + SETTLES;
+
+    let first = calls.take(later, |_| false).expect("a message").kinds;
+    // Something else changes while the first one is shown.
+    calls.look(&with(&all), later, at(BEGIN + 3));
+    let rest = heard(&mut calls, later);
+    // The next one is not of the same moment.
+    all.push(("PAY-3", Stalled, 1));
+    calls.look(&with(&all), later, at(BEGIN + 3));
+    let second = heard(&mut calls, later + SETTLES);
+
+    assert_eq!(first, [Kind::Finished, Kind::Failed]);
+    assert_eq!(rest, [[]]);
+    assert_eq!(second, [[Kind::NeedsMe]]);
+}
+
+#[test]
+fn one_message_for_many_has_the_sounds_of_all() {
+    let all = [
+        ("PAY-1", Finished, 1),
+        ("PAY-2", Stalled, 1),
+        ("PAY-3", SessionState::Failed(String::new()), 1),
+        ("PAY-4", Finished, 1),
+    ];
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&with(&all), start, at(BEGIN + 1));
+
+    let kinds = heard(&mut calls, start + SETTLES);
+
+    let expected = [Kind::Finished, Kind::NeedsMe, Kind::Failed, Kind::Finished];
+    assert_eq!(kinds, [expected]);
+}
+
+/// It was heard while another one was shown, but then something new happened to it.
+#[test]
+fn an_agent_that_needs_the_user_again_is_heard_again() {
+    let start = Instant::now();
+    let mut calls = Calls::new(&with(&[]), at(BEGIN));
+    calls.look(&with(&[("PAY-1", Stalled, 1)]), start, at(BEGIN + 1));
+    let mut now = start + SETTLES;
+    assert_eq!(heard(&mut calls, now), [[Kind::NeedsMe]]);
+    now += PAUSE;
+
+    calls.look(&with(&[("PAY-1", Stalled, 3)]), now, at(BEGIN + 200));
+
+    assert_eq!(heard(&mut calls, now + SETTLES), [[Kind::NeedsMe]]);
 }

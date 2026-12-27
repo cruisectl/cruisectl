@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{Asked, Proposal, Proposed, Replies};
-use crate::clean::{clean, clean_draft};
+use crate::clean::{clean, clean_draft, cut_to};
 use crate::domain::pr_text::calls_nobody;
 
 pub(super) const REPLY: &str = "reply";
@@ -107,10 +107,7 @@ fn short(text: &str, most: usize) -> Option<String> {
     if !text.contains(char::is_alphanumeric) {
         return None;
     }
-    if text.chars().count() <= most {
-        return Some(text.into());
-    }
-    Some(text.chars().take(most - 1).chain(['…']).collect())
+    Some(cut_to(text, most))
 }
 
 /// The same draft, but it notifies nobody and starts no agent and no bot: a space stands
