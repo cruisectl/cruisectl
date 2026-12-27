@@ -196,6 +196,10 @@ fn test_code_of_rust_is_found_in_every_form() {
             "#[cfg(test)]\nuse a::{b, d};",
         ),
         (
+            "#[cfg(test)]\npub(crate) use a::{b, c};",
+            "#[cfg(test)]\npub(crate) use a::{b, d};",
+        ),
+        (
             "#[cfg(test)]\nimpl A { fn a() { 2 } }",
             "#[cfg(test)]\nimpl A { fn a() { 3 } }",
         ),

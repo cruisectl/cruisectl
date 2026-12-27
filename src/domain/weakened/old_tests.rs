@@ -133,9 +133,14 @@ fn code_for_tests(source: &str) -> Option<String> {
 
 /// Where an item ends that starts at this token: behind its `;` or its block.
 fn end_of(scan: &Scan, start: usize) -> usize {
-    let is_use = (start..scan.tokens.len())
-        .take_while(|i| !matches!(scan.code(*i), "{" | ";"))
-        .any(|i| scan.code(i) == "use");
+    let mut word = start;
+    if scan.code(word) == "pub" {
+        word += 1;
+        if scan.code(word) == "(" {
+            word = scan.skip(word);
+        }
+    }
+    let is_use = scan.code(word) == "use";
     let mut i = start;
     while i < scan.tokens.len() {
         match scan.code(i) {
