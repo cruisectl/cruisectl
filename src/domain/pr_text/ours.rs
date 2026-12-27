@@ -68,7 +68,7 @@ fn written_by(facts: &PartFacts<'_>) -> String {
     let agent = named(facts.agent);
     let agent = agent.unwrap_or_else(|| "an agent whose name nobody knows".into());
     let model = facts.model.and_then(named);
-    let model = model.map_or(", which named no model".into(), |model| {
+    let model = model.map_or(" with its default model".into(), |model| {
         format!(" with {model}")
     });
     let user = named(facts.user);
