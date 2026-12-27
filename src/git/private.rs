@@ -6,6 +6,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use super::aside::original;
+use crate::clean::clean;
 
 const NAMES: [&str; 9] = [
     ".env",
@@ -47,7 +48,8 @@ fn has_key(text: &[u8]) -> bool {
 /// Whether a private key begins in this line and goes on in the next ones. One that ends in
 /// the same line can be taken out there.
 pub(crate) fn begins_key(line: &str) -> bool {
-    line.split("-----BEGIN ").skip(1).any(|key| {
+    // Signs that nobody sees are gone before anybody gets the line.
+    clean(line).split("-----BEGIN ").skip(1).any(|key| {
         let name = key.split("-----").next().unwrap_or_default();
         let is_private = name.ends_with("PRIVATE KEY") || name.ends_with("PRIVATE KEY BLOCK");
         is_private && !key.contains("-----END ")

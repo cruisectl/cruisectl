@@ -111,6 +111,13 @@ pub fn clean_lines(text: &str) -> String {
     text.split('\n').map(clean).collect::<Vec<_>>().join("\n")
 }
 
+/// The same with the tabs, for a text that is read before it is shown.
+pub fn clean_but_tabs(text: &str) -> String {
+    let parts = |line: &str| line.split('\t').map(clean).collect::<Vec<_>>().join("\t");
+    let text = text.replace("\r\n", "\n");
+    text.split('\n').map(parts).collect::<Vec<_>>().join("\n")
+}
+
 /// The same for a text that the user goes on writing. Tabs become spaces, since
 /// nobody would see where they end.
 pub fn clean_draft(text: &str) -> String {

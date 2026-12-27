@@ -4,6 +4,8 @@
 //! secret past this can. The logins that cruisectl itself has are known, so the engine can
 //! look for exactly those.
 
+use crate::clean::clean_but_tabs;
+
 /// Stands where one was. It does nothing in Markdown.
 const HIDDEN: &str = "(hidden)";
 /// How tokens of known services begin that no other word has in it.
@@ -47,14 +49,15 @@ const DASHES: &str = "-----";
 /// Where the folders of the users are.
 const HOMES: [&str; 4] = ["/home/", "/var/home/", "/Users/", "/mnt/c/Users/"];
 
-/// For a text as somebody wrote it.
+/// For a text as somebody wrote it. A sign that nobody sees could stand in a secret and be
+/// taken out later, so they go first.
 pub(crate) fn without_secrets(text: &str) -> String {
-    without_homes(&without_tokens(&without_keys(text)))
+    without_homes(&code_without_secrets(text))
 }
 
 /// The same for code: a path stays as it is, since another one would be another program.
 pub(crate) fn code_without_secrets(code: &str) -> String {
-    without_tokens(&without_keys(code))
+    without_tokens(&without_keys(&clean_but_tabs(code)))
 }
 
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and
@@ -451,6 +454,44 @@ mod tests {
         assert_eq!(without_secrets(&whole), "(hidden)");
         let public = format!("{dashes}BEGIN PUBLIC KEY{dashes} the PRIVATE KEY{dashes}");
         assert_eq!(without_secrets(&public), public);
+    }
+
+    /// They come along when somebody copies from a page, and are gone before a text is sent.
+    #[test]
+    fn a_sign_that_nobody_sees_hides_no_secret() {
+        let split = |text: &str, sign: char| {
+            let (start, end) = text.split_at(text.len() / 2);
+            format!("{start}{sign}{end}")
+        };
+        let dashes = "-----";
+        let begin = format!("{dashes}BEGIN PRIVATE KEY{dashes}");
+        for sign in ['\u{200b}', '\u{ad}', '\u{202e}', '\u{feff}', '\u{7}'] {
+            let token = split(&made_up("ghp_"), sign);
+            let key = format!("{}\nabc", split(&begin, sign));
+            for secret in [token, key, format!("x://a:{sign}b@")] {
+                let safe = without_secrets(&format!("a {secret}"));
+                assert!(safe.contains("(hidden)"), "{secret:?}: {safe}");
+                assert!(!safe.contains("a1B2") && !safe.contains("abc"), "{safe}");
+                assert_eq!(code_without_secrets(&format!("a {secret}")), safe);
+            }
+            assert_eq!(without_secrets(&split("/home/anna/a.rs", sign)), "~/a.rs");
+        }
+        // This one becomes a space.
+        let key = begin.replace("PRIVATE ", "PRIVATE\u{2028}") + "abc";
+        assert_eq!(code_without_secrets(&key), "(hidden)");
+    }
+
+    #[test]
+    fn lines_tabs_and_signs_that_belong_to_a_word_stay() {
+        for text in [
+            "a\n\tb\t c\n",
+            "👩\u{200d}💻 1\u{fe0f}\u{20e3}",
+            "می\u{200c}خواهم",
+        ] {
+            assert_eq!(without_secrets(text), text);
+            assert_eq!(code_without_secrets(text), text);
+        }
+        assert_eq!(code_without_secrets("a\r\nb\r\n"), "a\nb\n");
     }
 
     #[test]

@@ -236,7 +236,12 @@ fn comments_and_files_of_the_story_are_missed() {
 
 #[test]
 fn a_token_is_hidden_wherever_it_stands() {
-    let token = token();
+    for token in [token(), token().replacen("a1", "a\u{200b}1", 1)] {
+        hides_a_token(&token);
+    }
+}
+
+fn hides_a_token(token: &str) {
     let with = |before: &str| format!("{before} {token}");
     let mut story = story(&[&with("Works with")]);
     story.title = with("Title");
@@ -260,7 +265,7 @@ fn a_token_is_hidden_wherever_it_stands() {
     let data = data(&about);
 
     let whole = data.to_string();
-    assert!(!whole.contains(&token), "{whole}");
+    assert!(!whole.contains(token), "{whole}");
     assert_eq!(whole.matches("(hidden)").count(), 10, "{whole}");
     assert_eq!(data["files"][0]["lines"][1], "1 +let key = \"(hidden)\";");
     // The AI names the file as it got it, and the user sees the real one.
@@ -442,12 +447,16 @@ fn what_looks_like_a_key_is_never_sent() {
         card(),
         secret("app/.env", "SECRET=1"),
         secret("notes.md", key),
+        secret("copied.md", &key.replace(' ', " \u{200b}")),
         renamed,
     ];
     let whole = data(&about(&changes(files.clone()), None)).to_string();
     assert!(whole.contains("send(card)"), "{whole}");
-    assert!(!whole.contains("SECRET") && !whole.contains(key), "{whole}");
-    let wanted = ["app/.env", "notes.md", "env.txt"];
+    assert!(
+        !whole.contains("SECRET") && !whole.contains("PRIVATE"),
+        "{whole}"
+    );
+    let wanted = ["app/.env", "notes.md", "copied.md", "env.txt"];
     assert_eq!(
         gaps(files),
         wanted.map(|path| no_lines(path, NoLines::Private))
