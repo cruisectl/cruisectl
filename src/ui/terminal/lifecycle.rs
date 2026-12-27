@@ -3,9 +3,9 @@
 use std::io::{self, Write, stdout};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
-use std::{panic, process, thread};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use std::{mem, panic, process, thread};
 
 use crossterm::cursor::{SetCursorStyle, Show};
 use crossterm::event::{
@@ -25,7 +25,6 @@ use signal_hook::low_level::emulate_default_handler;
 use super::Input;
 use super::editing::LOAN;
 use super::outer::{self, Answers};
-use crate::engine::blocking::begin;
 use crate::paths::Paths;
 use crate::problem::{Crash, command};
 use crate::ui::inbox::Sender;
@@ -137,13 +136,32 @@ pub(super) fn end_program(signal: i32) {
 /// terminal that is paused or in use can take forever.
 pub(super) fn within(limit: Duration, step: impl FnOnce() + Send + 'static) {
     let (done, finished) = channel();
-    thread::spawn(move || {
+    beside(move || {
         step();
         // Nobody waits any more if it took too long.
         let _ = done.send(());
     });
     // Too late or not, there is nothing left to do.
     let _ = finished.recv_timeout(limit);
+}
+
+/// Runs the step in a thread of its own. If the system has none left, it runs right
+/// here: a program at its end needs the step more than a limit for it.
+fn beside(step: impl FnOnce() + Send + 'static) {
+    // A thread that doesn't start takes what it got with it, so both have the step.
+    let step = Arc::new(Mutex::new(Some(step)));
+    let take = |step: &Mutex<Option<_>>| step.lock().ok()?.take();
+    let shared = Arc::clone(&step);
+    let run = move || {
+        if let Some(step) = take(&shared) {
+            step();
+        }
+    };
+    if thread::Builder::new().spawn(run).is_err()
+        && let Some(step) = take(&step)
+    {
+        step();
+    }
 }
 
 /// Whether the terminal is in the state of the UI. Leaving it twice would move
@@ -258,17 +276,9 @@ pub(super) fn leave(out: &mut impl Write) -> io::Result<()> {
 /// threads start and before [`run`](super::run).
 pub fn end_on_panic(paths: &Paths) {
     let folder = paths.data_dir.clone();
-    let is_first = AtomicBool::new(true);
     on_panic(paths.profile.flags(), move |text, crash| {
         let folder = folder.clone();
-        // Another one can follow from it, even one while it is kept.
-        let is_first = is_first.swap(false, Ordering::SeqCst);
-        end_after_crash(text, move || {
-            if is_first {
-                // The report then has none or an older one, with its time.
-                let _ = crash.keep(&folder);
-            }
-        });
+        end_after_crash(text, move || crash.keep(&folder));
     });
 }
 
@@ -286,24 +296,61 @@ pub(super) fn on_panic(flags: String, end: impl Fn(String, Crash) + Send + Sync 
     }));
 }
 
+/// The report has none then, or an older one as the last.
+const NOT_KEPT: &str =
+    "This crash couldn't be saved, so add the first line to the report yourself.";
+/// How long before the end the disk is given up, so that there is time to say so.
+const TO_SAY: Duration = Duration::from_millis(50);
+
 /// Ends the whole program: without one of its threads, the UI could only show
-/// a frozen screen. Neither the terminal nor the disk of `keep` holds up the other.
-pub(super) fn end_after_crash(text: String, keep: impl FnOnce() + Send + 'static) {
-    let kept = begin(keep);
-    within(PATIENCE, move || {
-        let mut active = active();
-        let was_active = take_back_keys(&mut active);
-        // Kept until the end, so that nothing is drawn over the text.
-        let mut screen = stdout().lock();
-        if was_active {
-            let _ = leave(&mut screen);
+/// a frozen screen. Only the first crash counts, since others can follow from it, even
+/// from keeping it.
+///
+/// A terminal that is paused doesn't stop `keep`, and a slow disk doesn't stop the
+/// terminal from being given back. But on a disk that hangs for good, the system ends
+/// the program only when that lets go.
+pub(super) fn end_after_crash(
+    text: String,
+    keep: impl FnOnce() -> io::Result<()> + Send + 'static,
+) -> ! {
+    static HAS_CRASHED: AtomicBool = AtomicBool::new(false);
+    if HAS_CRASHED.swap(true, Ordering::SeqCst) {
+        // The first one ends the program, also this thread.
+        loop {
+            thread::park();
         }
-        // If nobody can read it, there is nobody left to tell.
-        let _ = writeln!(io::stderr(), "{text}");
-        if let Ok(kept) = kept {
-            let _ = kept.recv();
-        }
-        process::exit(1);
+    }
+    let end = Instant::now() + PATIENCE;
+    let left = || end.saturating_duration_since(Instant::now());
+    let ((tell, told), (answer, kept)) = (channel(), channel());
+    // The terminal comes first, in case there is only one more thread.
+    beside(move || {
+        say_at_the_end(&text);
+        let _ = tell.send(());
     });
+    beside(move || {
+        let _ = answer.send(keep().is_ok());
+    });
+    let is_kept = kept.recv_timeout(left().saturating_sub(TO_SAY)) == Ok(true);
+    let is_told = told.recv_timeout(left()).is_ok();
+    if is_told && !is_kept {
+        within(TO_SAY, || {
+            let _ = writeln!(io::stderr(), "{NOT_KEPT}");
+        });
+    }
     process::exit(1);
+}
+
+/// Gives the terminal back for good and writes the text there.
+fn say_at_the_end(text: &str) {
+    let mut active = active();
+    let was_active = take_back_keys(&mut active);
+    let mut screen = stdout().lock();
+    if was_active {
+        let _ = leave(&mut screen);
+    }
+    // If nobody can read it, there is nobody left to tell.
+    let _ = writeln!(io::stderr(), "{text}");
+    // Locked until the end, so that nothing is drawn over the text.
+    mem::forget((active, screen));
 }

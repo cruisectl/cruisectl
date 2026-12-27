@@ -118,7 +118,7 @@ async fn an_engine_that_fails_at_once_is_reported_at_once() {
     assert_eq!(
         error,
         "The engine did not start. It ended with exit status: 1 and logged nothing. Try again.\n\
-         To report it, run: cruisectl bug-report"
+         If that doesn't help, report it: cruisectl bug-report"
     );
 }
 
@@ -245,7 +245,7 @@ async fn an_engine_that_fails_after_a_slow_start_is_reported_at_once() {
     let expected = format!(
         "The engine did not start. It ended with exit status: 3. The end of its log in {}:\n\
          engine started\n\
-         To report it, run: cruisectl bug-report",
+         If that doesn't help, report it: cruisectl bug-report",
         paths.log_dir.display()
     );
     assert_eq!(result.expect_err("fails").to_string(), expected);
@@ -358,7 +358,7 @@ async fn engines_that_run_only_for_a_moment_are_given_up() {
         assert_eq!(
             result.expect_err("fails").to_string(),
             "The engine did not start. It ended with exit status: 0 and logged nothing. \
-             Try again.\nTo report it, run: cruisectl bug-report"
+             Try again.\nIf that doesn't help, report it: cruisectl bug-report"
         );
         assert!(start.elapsed() < limits.start / 2);
         assert!(starts(&temp) > 1);

@@ -72,12 +72,12 @@ pub(super) fn part(paths: &Paths) -> Part {
             let why = "there was one, but the file about it is damaged";
             Part::only(TITLE, why)
         }),
-        Err(error) if error.kind() == ErrorKind::NotFound => Part::only(TITLE, "none so far"),
+        Err(error) if error.kind() == ErrorKind::NotFound => Part::only(TITLE, "none was saved"),
         Err(error) => Part::only(TITLE, Words::unread(error.kind())),
     }
 }
 
-/// Somebody can have changed the file, so nothing of it is shown as it is.
+/// Somebody can have changed the file, so only what looks like a kept crash is shown.
 fn words(text: &[u8]) -> Option<Part> {
     let crash: Crash = serde_json::from_slice(text).ok()?;
     let place = match &crash.place {
@@ -112,7 +112,7 @@ mod tests {
     fn a_kept_crash_is_in_the_report() {
         let folder = TempDir::new().expect("temp dir");
         let paths = paths(folder.path());
-        assert_eq!(said(&paths), ["none so far"]);
+        assert_eq!(said(&paths), ["none was saved"]);
         fs::create_dir_all(&paths.data_dir).expect("create");
 
         Crash::now(None).keep(&paths.data_dir).expect("keep");
@@ -205,6 +205,8 @@ mod tests {
             with(at, "secret", place),
             with(at, "0.1.0", "a secret"),
             with(at, "0.1.0", "/home/secret/src/a.rs:5"),
+            with(at, "0.1.0", "alex.doe/secret-project.rs:5"),
+            with(at, "0.1.0", "src/../secret.rs:5"),
             " ".repeat(20_000) + &with(at, "0.1.0", place),
         ] {
             write(&file_in(&paths.data_dir), &text);

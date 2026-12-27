@@ -95,11 +95,12 @@ fn ui_with_a_second_panic() {
     let _ = run_ui(sender, &inputs, |_| {
         let (locked, is_locked) = mpsc::channel();
         thread::spawn(move || {
-            let _output = stdout().lock();
+            let output = stdout().lock();
             locked.send(()).expect("send");
             let paths = Paths::for_profile(&Profile::demo()).expect("paths");
             let kept = paths.data_dir.join("last-crash.json");
             until("the first one is kept", || kept.exists());
+            drop(output);
             panic!("made up later");
         });
         is_locked.recv().expect("receive");
@@ -128,6 +129,8 @@ pub fn home_of_this_program() -> Home {
     Home::new().with_program(env::current_exe().expect("this program"))
 }
 
+const NOT_KEPT: &str = "This crash couldn't be saved";
+
 fn assert_crash_report(ui: &Ui) {
     ui.assert_normal_terminal();
     ui.wait_for(&[
@@ -136,6 +139,7 @@ fn assert_crash_report(ui: &Ui) {
     ]);
     assert!(!ui.shows("Loading..."), "{}", ui.text());
     assert!(!ui.shows("made up"), "{}", ui.text());
+    assert!(!ui.shows(NOT_KEPT), "{}", ui.text());
 }
 
 #[test]
@@ -194,7 +198,7 @@ fn the_report_says_where_the_last_crash_was_but_not_its_message() {
 
 /// The first one says more, and one that keeps crashing would never end.
 #[test]
-fn a_crash_that_follows_from_another_is_not_kept() {
+fn a_crash_that_follows_from_another_does_not_count() {
     let home = home_of_this_program();
     let mut ui = open(&home, "ui_with_a_second_panic");
 
@@ -205,6 +209,24 @@ fn a_crash_that_follows_from_another_is_not_kept() {
     let folder = home.paths(&Profile::demo()).data_dir;
     let kept = fs::read_to_string(folder.join("last-crash.json")).expect("read");
     assert!(kept.contains(&format!("\"{first}\"")), "{first}: {kept}");
+    assert_crash_report(&ui);
+    assert!(ui.shows(&format!("crashed at {first}.")), "{}", ui.text());
+}
+
+/// The report would say that there was none.
+#[test]
+fn a_crash_that_can_not_be_kept_says_what_the_report_lacks() {
+    let home = home_of_this_program();
+    let folder = home.paths(&Profile::demo()).data_dir;
+    fs::create_dir_all(folder.join("last-crash.json")).expect("create");
+    let mut ui = open(&home, "ui_with_a_panic_in_the_background");
+    fs::write(home.path().join("panic"), "").expect("write");
+
+    ui.command(":sync");
+
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["cruisectl crashed at tests/binary/crash.rs", NOT_KEPT]);
 }
 
 #[test]

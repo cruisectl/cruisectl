@@ -16,7 +16,7 @@ const AFRESH: &str = "The demo started afresh, so your changes are gone.";
 pub(super) enum Engine {
     Connected,
     Stopped,
-    /// The same, but it didn't say goodbye, as it does if somebody stops it.
+    /// The same, but without a goodbye, so nobody has stopped it.
     BrokeOff,
     /// A new one is on its way. The old one may have to finish first.
     Starting,
@@ -36,7 +36,8 @@ pub(super) enum WorksNews {
 }
 
 impl App {
-    /// Somebody has stopped the engine.
+    /// Somebody has stopped the engine, or it has ended by itself in good order, as
+    /// without its socket.
     /// During a restart it only means the old engine, so it is ignored then.
     pub(super) fn on_goodbye(&mut self) {
         if self.engine != Engine::Starting {

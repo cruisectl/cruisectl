@@ -413,7 +413,8 @@ fn did_not_start(log: &Mark, paths: &Paths, ended: ExitStatus) -> ClientError {
         None => format!("It ended with {ended} and logged nothing. Try again."),
     };
     let command = command(&paths.profile.flags());
-    ClientError::DidNotStart(format!("{why}\nTo report it, run: {command}"))
+    // Often the reason says what to do, such as after an update.
+    ClientError::DidNotStart(format!("{why}\nIf that doesn't help, report it: {command}"))
 }
 
 fn still_starting(log: &Mark, paths: &Paths) -> ClientError {

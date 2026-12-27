@@ -377,7 +377,7 @@ fn a_token_stays_out_of_the_error_when_the_engine_does_not_start() {
     ui.wait_for(&[
         "The engine did not start.",
         "***",
-        "To report it, run: cruisectl bug-report --demo",
+        "If that doesn't help, report it: cruisectl bug-report --demo",
     ]);
     assert!(!ui.shows("cruisectl.db"), "{}", ui.text());
     ui.assert_normal_terminal();

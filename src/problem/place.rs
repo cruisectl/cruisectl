@@ -32,8 +32,8 @@ impl Place {
             return Some(Self(text.into()));
         }
         let (file, line) = text.rsplit_once(".rs:")?;
-        let is_short = !file.starts_with('/') && has_usual_signs(file);
-        (is_short && line.parse::<u32>().is_ok()).then(|| Self(text.into()))
+        let is_place = is_short(file) && line.parse::<u32>().is_ok();
+        is_place.then(|| Self(text.into()))
     }
 
     /// Whether it is in this file of ours.
@@ -64,7 +64,19 @@ fn short(file: &str) -> Option<&str> {
         let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
         library.or_else(|| after("/rustc/"))?
     };
-    has_usual_signs(short).then_some(short)
+    is_short(short).then_some(short)
+}
+
+/// Whether [`short`] can have made this: a path in our code, in that of Rust or in a
+/// package with its version.
+fn is_short(file: &str) -> bool {
+    let is_known = file.split_once('/').is_some_and(|(folder, _)| {
+        ["src", "tests", "library"].contains(&folder)
+            || folder
+                .match_indices('-')
+                .any(|(at, _)| at > 0 && is_version(&folder[at + 1..]))
+    });
+    is_known && has_usual_signs(file)
 }
 
 fn has_usual_signs(file: &str) -> bool {
@@ -78,13 +90,17 @@ fn in_our_package(file: &str) -> Option<&str> {
     let (package, path) = file.split_once('/')?;
     let version = package.strip_prefix(concat!(env!("CARGO_PKG_NAME"), "-"))?;
     // The name of another package can go on with a number too, as in `name-2-1.0.0`.
-    let mut numbers = version.splitn(3, '.');
+    is_version(version).then_some(path)
+}
+
+fn is_version(text: &str) -> bool {
+    let mut numbers = text.splitn(3, '.');
     let mut is_number = || {
         numbers
             .next()
             .is_some_and(|part| part.parse::<u64>().is_ok())
     };
-    (is_number() && is_number()).then_some(path)
+    is_number() && is_number()
 }
 
 #[cfg(test)]
@@ -146,9 +162,38 @@ mod tests {
             "secret/lib.rs:5",
             "src/../secret.rs:5",
             "src/a,secret.rs:5",
+            "/rustc/0a1b2c/secret/lib.rs:5",
+            "/x/registry/src/index/secret/lib.rs:5",
             "/x/registry/src/index/a-1/se cret.rs:5",
         ] {
             assert_eq!(read(text).as_deref(), Some(ELSEWHERE), "{text}");
+        }
+    }
+
+    /// Anybody could have written the file that they are read from.
+    #[test]
+    fn only_a_place_that_could_have_been_kept_is_read_again() {
+        let read = |text: &str| Place::read_short(text).map(|place| place.to_string());
+        for text in [
+            "src/engine/sync.rs:81",
+            "tests/binary/crash.rs:5",
+            "library/core/src/option.rs:7",
+            "c-1.0.0+4/src/lib.rs:5",
+            "a-b-1.0.0-rc.1/build.rs:5",
+            ELSEWHERE,
+        ] {
+            assert_eq!(read(text).as_deref(), Some(text));
+        }
+        for text in [
+            "alex.doe/secret-project.rs:5",
+            "secret-1/lib.rs:5",
+            "-1.0.0/lib.rs:5",
+            "secret.rs:5",
+            "/src/a.rs:5",
+            "src/a.rs:5:9",
+            "src/a.rs",
+        ] {
+            assert_eq!(read(text), None, "{text}");
         }
     }
 
