@@ -21,6 +21,12 @@ use crate::domain::Limit;
 const PATIENCE: u32 = 5;
 /// Of the words of the program, in characters.
 const LONGEST: usize = 300;
+/// Of the input that a hook hands on, in characters of Base64. Claude Code drops a sequence
+/// of more than about 4,000 without a word.
+const MOST_INPUT: usize = 3_000;
+/// The limits that count for every model. If another one ends the work, such as "your Opus
+/// limit", Claude Code only waits in some cases, and doesn't tell in which.
+const OF_ALL_MODELS: [&str; 3] = ["session limit", "weekly limit", "5-hour limit"];
 
 /// The words between the terminal and us. Behind the first two is what the program has told
 /// its hook.
@@ -55,7 +61,8 @@ pub(super) fn settings(continues: bool) -> String {
             ],
             "Notification": [
                 { "matcher": "quota_auto_resume_stale", "hooks": hook(saying(RESET)) },
-                // Claude Code never sends the second one while it waits to go on.
+                // By its documentation, Claude Code never sends the second one while it waits to
+                // go on.
                 {
                     "matcher": "quota_auto_resume_disabled|idle_prompt",
                     "hooks": hook(saying(STAYS)),
@@ -76,10 +83,11 @@ fn saying(word: &str) -> String {
     )
 }
 
-/// A command that also hands on its input. Coded, since it is JSON in JSON.
+/// A command that also hands on its input, unless that is too long. Coded, since it is JSON
+/// in JSON.
 fn telling(word: &str) -> String {
     format!(
-        r#"printf '{{"terminalSequence":"\\u001b]777;notify;cruisectl;{word};%s\\u0007"}}' "$(base64 | tr -d '\n')""#
+        r#"i=$(base64 | tr -d '\n'); [ ${{#i}} -le {MOST_INPUT} ] || i=; printf '{{"terminalSequence":"\\u001b]777;notify;cruisectl;{word};%s\\u0007"}}' "$i""#
     )
 }
 
@@ -97,13 +105,25 @@ pub fn heard(news: &str) -> Option<LimitNews> {
 }
 
 fn reached(input: &str, continues: bool) -> Option<Limit> {
+    if input.is_empty() {
+        // It was too long. The agent has stopped, whatever it was.
+        return Some(Limit {
+            text: String::new(),
+            goes_on: false,
+        });
+    }
     let input: Value = serde_json::from_slice(&STANDARD.decode(input).ok()?).ok()?;
     let text = input["last_assistant_message"].as_str().unwrap_or_default();
     // Servers that are busy have the same word, but are no limit.
     is_usage_limit(input["error"].as_str()?, text).then(|| Limit {
         text: clean(text).chars().take(LONGEST).collect(),
-        goes_on: continues && resets_soon(text),
+        goes_on: continues && is_of_all_models(text) && resets_soon(text),
     })
+}
+
+fn is_of_all_models(text: &str) -> bool {
+    let limit = text.split_once("hit your ").map(|(_, limit)| limit);
+    limit.is_some_and(|limit| OF_ALL_MODELS.iter().any(|name| limit.starts_with(name)))
 }
 
 /// Claude Code only waits by itself if the limit ends within a day. Then it names the time
@@ -168,6 +188,7 @@ mod tests {
 
     /// Nothing of it may be shown.
     fn news(sequence: &str) -> Vec<LimitNews> {
+        assert!(sequence.len() < 4000, "Claude Code drops it");
         let mut screen = Screen::new(
             Size {
                 columns: 40,
@@ -239,7 +260,7 @@ mod tests {
         for soon in [
             "You've hit your session limit · resets 3:45pm",
             "You've hit your 5-hour limit · resets 3pm (Europe/Zurich)",
-            "You’ve hit your Opus limit · resets at 3:45 PM",
+            "You’ve hit your weekly limit · resets at 3:45 PM",
         ] {
             assert!(goes_on(soon), "{soon}");
         }
@@ -248,6 +269,11 @@ mod tests {
             "You've hit your weekly limit · resets Oct 9, 3pm",
             "You've hit your weekly limit · resets 9 Oct",
             "You've hit your weekly limit · resets am",
+            // It doesn't wait for the limit of one kind of model if another one is in use.
+            "You've hit your Opus limit · resets 3:45pm",
+            "You've hit your Sonnet limit · resets 3:45pm",
+            "You've hit your Opus weekly limit · resets 3:45pm",
+            "You've hit your org's monthly spend limit · your session limit resets 3:45pm",
             "You've hit your team's shared budget",
             "Usage credits required for 1M context",
         ] {
@@ -289,13 +315,30 @@ mod tests {
         for odd in [
             String::new(),
             "limit".into(),
-            "limit-stops".into(),
             "limit-stops;%".into(),
             format!("limit-stops;{}", &whole[..whole.len() / 8 * 4]),
             format!("limit-stops;{}", coded("{}")),
             format!("limit-stops;{}", coded("7")),
         ] {
             assert_eq!(heard(&odd), None, "{odd}");
+        }
+    }
+
+    /// Claude Code drops a sequence that is too long, and nobody would know of the limit.
+    #[test]
+    fn a_limit_is_told_without_its_words_if_they_are_too_long() {
+        for continues in [true, false] {
+            let mut input = failure("rate_limit", "You've hit your session limit · resets 3pm");
+            for size in [1000, 2000, 3000, 100_000] {
+                input["error_details"] = json!("x".repeat(size));
+                let news = after(continues, "StopFailure", "rate_limit", &input);
+                let [LimitNews::Reached(limit)] = &news[..] else {
+                    panic!("{size}: {news:?}");
+                };
+                let is_known = size < 3000;
+                assert_eq!(limit.text.is_empty(), !is_known, "{size}");
+                assert_eq!(limit.goes_on, continues && is_known, "{size}");
+            }
         }
     }
 
