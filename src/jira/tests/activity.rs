@@ -998,7 +998,7 @@ async fn what_else_changed_with_the_status_is_no_move() {
 async fn all_answers_of_the_day_are_read() {
     let mut data = Data::scrum();
     let turn = |n: u64| {
-        let author = if n % 2 == 0 { LENA } else { ME };
+        let author = if n.is_multiple_of(2) { LENA } else { ME };
         said(n, author, &format!("2026-12-23T07:{n}:00.000+0000"))
     };
     data.comment(1, (10..40).map(turn).collect());
