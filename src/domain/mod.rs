@@ -58,7 +58,6 @@ mod to_review;
 mod to_team;
 mod unsaved;
 mod waiting;
-pub mod weakened;
 pub mod work;
 mod work_time;
 
@@ -67,7 +66,9 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
-pub use account::JiraAccount;
+pub use cruisectl_weakened as weakened;
+
+pub use account::{BoardId, IssueBoard, JiraAccount};
 pub(crate) use account::{cloud_site, github_host, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
@@ -75,8 +76,8 @@ pub use ai_story::{
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Pipeline, Reason, WorkItem, WorkList, calls,
-    is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem, WorkList,
+    calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
@@ -142,7 +143,9 @@ pub use sprints::{
     SprintAnswer, SprintContents, SprintFacts, SprintItem, SprintReport, SprintRequest,
     SprintState, is_same_name,
 };
-pub use story::{Comment, IssueId, Person, Readiness, Status, StatusId, Story, StoryKey};
+pub use story::{
+    Comment, IssueId, IssueParts, Person, Readiness, Status, StatusId, Story, StoryKey,
+};
 pub use subject::{
     ChangeBody, ChangeKind, Changes, Content, Deployment, Deployments, FailedIn, FailedJob,
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,

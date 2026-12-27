@@ -12,7 +12,11 @@ mod github;
 mod github_tests;
 #[cfg(test)]
 mod loop_tests;
+mod notifications;
+#[cfg(test)]
+mod notifications_tests;
 pub mod setup;
+mod sounds;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +31,8 @@ pub use ai::{AiConfig, AiProject, AiStories};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
+pub use notifications::Notifications;
+pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
 pub(crate) use crate::domain::{cloud_site, github_host};
@@ -49,8 +55,10 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
-    /// Whether the desktop tells when an agent needs the user.
-    pub notifications: bool,
+    /// What the desktop tells the user.
+    pub notifications: Notifications,
+    /// What they sound like.
+    pub sounds: Sounds,
     /// Whether an agent in a terminal goes on by itself after a usage limit.
     pub continue_after_limit: bool,
     /// Keys the user changed, by action name.
@@ -208,7 +216,8 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
-            notifications: true,
+            notifications: Notifications::default(),
+            sounds: Sounds::default(),
             continue_after_limit: false,
             keys: BTreeMap::new(),
             key_lines: BTreeMap::new(),

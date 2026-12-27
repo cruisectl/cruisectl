@@ -540,9 +540,11 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "crossterm",
+ "cruisectl-weakened",
  "directories",
  "fastrand",
  "flate2",
+ "futures-util",
  "icu_normalizer",
  "insta",
  "jiff",
@@ -575,8 +577,22 @@ dependencies = [
  "unicode-width",
  "uuid",
  "vt100",
+ "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
+]
+
+[[package]]
+name = "cruisectl-weakened"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "jiff",
+ "saphyr-parser",
+ "serde",
+ "sha2",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

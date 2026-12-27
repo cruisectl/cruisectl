@@ -2,8 +2,8 @@
 //! how it says so.
 
 use cruisectl::domain::{
-    DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer, StoryRequest,
-    Typing, UnsavedStage,
+    BoardId, DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer,
+    StoryRequest, Typing, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -207,7 +207,7 @@ fn drafts_of_another_account_are_told_once() {
     let account = cruisectl::domain::JiraAccount {
         site: "shop.example".into(),
         email: "me@shop.example".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     };
     let data = |elsewhere| {
         let mut data = snapshot();
@@ -431,7 +431,7 @@ fn a_late_question_before_throwing_away_goes_with_its_account() {
     let other = JiraAccount {
         site: "other.example".into(),
         email: "alex@shop.example".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     };
     let data = Snapshot {
         account: Some(other),

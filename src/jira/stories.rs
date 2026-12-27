@@ -46,6 +46,7 @@ pub(super) fn story(issue: &Value, estimate: Option<&str>) -> Option<Story> {
         readiness: Readiness::Unknown,
         updated: wire::time(&fields["updated"]),
         mark: None,
+        on_github: None,
     })
 }
 

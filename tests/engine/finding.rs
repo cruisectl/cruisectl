@@ -12,6 +12,7 @@ use super::{MINE, assert_stopped, mode, text};
 async fn one_engine_per_home_whatever_the_runtime_folder_is() {
     let mut world = World::demo();
     let mut client = world.connect().await;
+    board(&mut client).await;
     act(&mut client, 1, move_story(MINE, "In Progress")).await;
     let (engine, socket) = (world.running(), world.paths.socket.clone());
     world.go_elsewhere();
@@ -38,6 +39,7 @@ async fn an_emptied_runtime_folder_does_not_hide_the_engine() {
     fs::remove_dir_all(&world.paths.runtime_dir).expect("remove");
 
     let mut other = world.connect().await;
+    board(&mut other).await;
     act(&mut other, 1, move_story(MINE, "In Progress")).await;
 
     snapshot(&mut client, |s| column(s, MINE) == Some("In Progress")).await;
@@ -61,6 +63,7 @@ async fn it_stays_reachable_after_a_logout() {
     world.log_out();
 
     let mut same = world.connect().await;
+    board(&mut same).await;
     act(&mut same, 1, move_story(MINE, "In Progress")).await;
     world.go_elsewhere();
     let mut other = world.connect().await;
@@ -86,6 +89,7 @@ async fn it_starts_although_the_runtime_folder_cannot_be_made() {
     world.log_out();
 
     let mut client = world.connect().await;
+    board(&mut client).await;
     act(&mut client, 1, move_story(MINE, "In Progress")).await;
     world.go_elsewhere();
     let mut other = world.connect().await;
@@ -105,6 +109,7 @@ async fn starts_from_two_environments_end_with_one_engine() {
 
     let (mut here, there) = tokio::join!(world.connect(), there);
     let mut there = there.expect("should connect");
+    board(&mut here).await;
     act(&mut here, 1, move_story(MINE, "In Progress")).await;
 
     snapshot(&mut there, |s| column(s, MINE) == Some("In Progress")).await;
@@ -126,7 +131,7 @@ async fn it_waits_for_an_engine_that_is_still_stopping() {
     drop(stopping);
     let mut client = connecting.await;
 
-    snapshot(&mut client, |s| !s.stories.is_empty()).await;
+    board(&mut client).await;
 }
 
 #[tokio::test]
@@ -140,5 +145,5 @@ async fn an_engine_that_lost_the_race_is_started_again() {
 
     let (mut client, ()) = tokio::join!(world.connect(), win);
 
-    snapshot(&mut client, |s| !s.stories.is_empty()).await;
+    board(&mut client).await;
 }

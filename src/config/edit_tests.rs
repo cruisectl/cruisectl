@@ -1,5 +1,6 @@
 use std::fs::Permissions;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::sync::Barrier;
 
 use tempfile::TempDir;
 
@@ -189,6 +190,7 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f11\"\n",
         "leave_terminal = \"f12\"\nmouse = false\n",
         "leave_terminal = \"f12\"\nnotifications = false\n",
+        "leave_terminal = \"f12\"\n[notifications]\ncomments = false\n",
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {
@@ -407,19 +409,28 @@ fn repos_of_two_setups_at_once_are_all_kept() {
     let link = settings.folder.path().join("link.toml");
     symlink(&settings.file, &link).expect("link");
     let repos: Vec<_> = (0..40).map(|at| settings.repo(&format!("r{at}"))).collect();
-    let (odd, even) = repos.split_at(20);
+    let (one, other) = repos.split_at(20);
 
-    std::thread::scope(|scope| {
-        for (file, repos) in [(&settings.file, odd), (&link, even)] {
-            scope.spawn(move || {
-                for repo in repos {
-                    let added = add_repo(file, None, repo, &[]).expect("should succeed");
-                    assert_eq!(added, Added::Now);
-                }
-            });
-        }
+    // Both begin at once each time. One that never pauses could keep the other out for
+    // longer than that waits.
+    let begin = Barrier::new(2);
+    let add_all = |file: &Path, repos: &[PathBuf]| -> Vec<_> {
+        let add = |repo: &PathBuf| {
+            begin.wait();
+            add_repo(file, None, repo, &[]).map_err(|error| error.to_string())
+        };
+        repos.iter().map(add).collect()
+    };
+    let added = std::thread::scope(|scope| {
+        let other = scope.spawn(|| add_all(&link, other));
+        [
+            add_all(&settings.file, one),
+            other.join().expect("no panic"),
+        ]
+        .concat()
     });
 
+    assert_eq!(added, vec![Ok(Added::Now); repos.len()]);
     assert_eq!(settings.config().repos.len(), repos.len());
     assert_eq!(settings.files(), repos.len() + 2, "nothing else is left");
 }

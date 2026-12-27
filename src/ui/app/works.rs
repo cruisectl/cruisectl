@@ -94,7 +94,7 @@ pub(super) struct Asked {
 
 impl App {
     /// The work under the cursor, wherever the user is.
-    fn work_at_cursor(&self) -> Option<(&WorkView, &Snapshot)> {
+    pub(super) fn work_at_cursor(&self) -> Option<(&WorkView, &Snapshot)> {
         let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
         let work = match &self.detail {
             Some(detail) => detail.work(snapshot),

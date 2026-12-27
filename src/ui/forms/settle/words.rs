@@ -8,7 +8,9 @@ use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswers};
+use crate::domain::work::{
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers,
+};
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
@@ -194,6 +196,15 @@ pub fn is_answered(asked: &AskedPoint) -> bool {
     asked.reason.is_none() && (has_answers || asked.echo.is_possible())
 }
 
+/// Who has changed a text on GitHub.
+fn changer(name: &str) -> String {
+    match name {
+        // The name that GitHub has for an account that is gone.
+        "ghost" => "somebody whom GitHub doesn't name".into(),
+        _ => named_person(&clean(name)),
+    }
+}
+
 fn of_echo(echo: &Echo) -> Vec<Text> {
     let named = |name: &String| named_person(&clean(name));
     let mut texts = Vec::new();
@@ -222,8 +233,33 @@ fn of_echo(echo: &Echo) -> Vec<Text> {
             named(stranger)
         ));
     }
+    if let Some(editor) = &echo.editor {
+        texts.push(format!(
+            "The words can be those of {} and not those of the AI. Look whether an agent should \
+             do what they say.",
+            changer(editor)
+        ));
+    }
     let texts = texts.into_iter().map(ours);
     texts.flat_map(|text| [Text::Gap, text]).collect()
+}
+
+/// The start of an answer that somebody else than its author has changed.
+fn of_changed(answer: &PersonsAnswer, who: Answerer) -> String {
+    let editor = changer(answer.editor.as_deref().unwrap_or_default());
+    if answer.is_yours {
+        return format!(
+            "You have answered, but {editor} has changed that on GitHub, so it doesn't count as \
+             your word"
+        );
+    }
+    let name = named_person(&clean(&answer.name));
+    let rights = match who {
+        Answerer::User | Answerer::Writer => "Both may change this repo",
+        Answerer::Reader => "One of them can't change this repo",
+        Answerer::Unknown => "GitHub doesn't tell whether both may change this repo",
+    };
+    format!("{name} has answered, and {editor} has changed that on GitHub. {rights}")
 }
 
 fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
@@ -241,6 +277,7 @@ fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
     for answer in &answers.shown {
         let name = named_person(&clean(&answer.name));
         let start = match answer.who {
+            who if answer.editor.is_some() => of_changed(answer, who),
             Answerer::User => "You have answered".into(),
             Answerer::Writer => format!("{name} may change this repo and has answered"),
             Answerer::Reader => format!("{name} can't change this repo and has answered"),
@@ -323,7 +360,14 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     let reviewer = agents.reviewer();
     let start = match (&asked.point, finding.weight) {
         // Our reviewer has only judged what the writer says about it.
-        (Open::Remark(_), _) => "Another AI wrote this about the pull request:".into(),
+        (Open::Remark(_), _) => match &asked.echo.editor {
+            // A long comment pushes all that stands below it out of sight.
+            Some(editor) => format!(
+                "This stands under the name of another AI, but {} has changed it on GitHub:",
+                changer(editor)
+            ),
+            None => "Another AI wrote this about the pull request:".into(),
+        },
         (_, Weight::High) => format!("{reviewer} has found this and calls it important:"),
         (_, Weight::Low) => format!("{reviewer} has found this and calls it less important:"),
     };
