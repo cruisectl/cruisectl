@@ -86,6 +86,8 @@ fn the_search_folder_may_be_a_repo_itself() {
     assert_eq!(names(&find_repos(root.path(), 3)), ["acme/root"]);
 }
 
+const NO_SECRET: fn() -> io::Result<String> = || unreachable!("no secret is asked for");
+
 struct Home {
     home: TempDir,
 }
@@ -112,9 +114,10 @@ impl Home {
             file: &self.file(),
             home: Some(self.home.path()),
         };
-        let mut talk = Talk {
+        let mut talk = Lines {
             input: &mut Cursor::new(answers),
             output: &mut output,
+            hidden: &NO_SECRET,
         };
         let jira = ask_account(&mut talk, None);
         let result = jira.and_then(|jira| {
@@ -206,9 +209,10 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
         github: "acme/web".into(),
     };
     let mut output = Vec::new();
-    let mut talk = Talk {
+    let mut talk = Lines {
         input: &mut Cursor::new("PAY\n"),
         output: &mut output,
+        hidden: &NO_SECRET,
     };
     let target = Target {
         file: &home.file(),
@@ -387,9 +391,10 @@ fn enter_repeats_an_account_that_did_not_work() {
         board: None,
     };
     let mut output = Vec::new();
-    let mut talk = Talk {
+    let mut talk = Lines {
         input: &mut Cursor::new("\nb@example.com\n"),
         output: &mut output,
+        hidden: &NO_SECRET,
     };
 
     let jira = ask_account(&mut talk, Some(&before)).expect("should succeed");

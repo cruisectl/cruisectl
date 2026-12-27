@@ -5,11 +5,11 @@ use std::io::{self, BufRead, Read};
 use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 
-use super::super::background::ask;
 use super::super::{Context, name_of, say};
-use super::MOST_TRIES;
+use super::{MOST_TRIES, Stop};
 use crate::cli::Service;
 use crate::config::JiraConfig;
+use crate::config::setup::SetupError;
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Reading, Secret, SecretError, from_env, or_variable, variable, within};
 
@@ -51,7 +51,7 @@ pub(super) fn choose(
     jira: &JiraConfig,
     found: Result<JiraToken, SecretError>,
     is_saved: bool,
-) -> Result<Option<Token>, String> {
+) -> Result<Option<Token>, Stop> {
     let service = Service::Jira;
     let found = match found {
         Ok(found) => found,
@@ -98,14 +98,19 @@ pub(super) fn choose(
 }
 
 /// The variable names no account, and what was typed may be a mistake.
-fn may_use_variable(context: &mut Context, jira: &JiraConfig) -> Result<bool, String> {
+fn may_use_variable(context: &mut Context, jira: &JiraConfig) -> Result<bool, Stop> {
     let JiraConfig { site, email, .. } = jira;
     let variable = variable(Service::Jira);
-    let question = format!("Use the token in {variable} for {email} at {site}? [Y/n] ");
-    let answer = ask(context, &question).map_err(|error| cannot_read(&error))?;
-    let is_yes = ["", "y", "yes"].contains(&&*answer.trim().to_lowercase());
-    // Without a line end, the input is over.
-    Ok(!answer.is_empty() && is_yes)
+    let question = format!("Use the token in {variable} for {email} at {site}?");
+    let answer = context.talk(|talk| talk.agree(&question));
+    answer.map_err(no_answer)
+}
+
+fn no_answer(error: SetupError) -> Stop {
+    match error {
+        SetupError::Io(error) => Stop::Failed(cannot_read(&error)),
+        error => error.into(),
+    }
 }
 
 fn cannot_read(error: &io::Error) -> String {
@@ -113,20 +118,14 @@ fn cannot_read(error: &io::Error) -> String {
 }
 
 /// Asks for a token without showing it. `None` if nothing was typed.
-fn typed(context: &mut Context, service: Service) -> Result<Option<Secret>, String> {
-    let name = name_of(service);
-    let question = format!("{name} API token (it is not shown): ");
-    write!(context.output, "{question}")
-        .and_then(|()| context.output.flush())
-        .map_err(|error| cannot_read(&error))?;
-    let token = (context.hidden)().map_err(|error| cannot_read(&error))?;
-    let token = Zeroizing::new(token);
-    let token = token.trim();
-    Ok((!token.is_empty()).then(|| Secret::new(token)))
+fn typed(context: &mut Context, service: Service) -> Result<Option<Secret>, Stop> {
+    let question = format!("{} API token", name_of(service));
+    let typed = context.talk(|talk| talk.secret(&question));
+    typed.map_err(no_answer)
 }
 
 /// Asks for the token for Jira until there is one, but not forever.
-pub(super) fn insist(context: &mut Context) -> Result<Token, String> {
+pub(super) fn insist(context: &mut Context) -> Result<Token, Stop> {
     for tries in 1..=MOST_TRIES {
         if let Some(secret) = typed(context, Service::Jira)? {
             let source = Source::Typed;
@@ -136,7 +135,7 @@ pub(super) fn insist(context: &mut Context) -> Result<Token, String> {
             say(context, "Please type or paste the token.")?;
         }
     }
-    Err(NONE.to_string())
+    Err(Stop::Failed(NONE.to_string()))
 }
 
 /// The first line of the input, such as from a password manager.
@@ -169,7 +168,11 @@ pub(super) fn new(
         return from_pipe(context);
     }
     if context.interactive {
-        return typed(context, service)?.ok_or_else(|| NONE.to_string());
+        return match typed(context, service) {
+            Ok(Some(token)) => Ok(token),
+            Ok(None) | Err(Stop::Skipped) => Err(NONE.to_string()),
+            Err(Stop::Failed(why)) => Err(why),
+        };
     }
     let (name, variable) = (name_of(service), variable(service));
     from_env(service, context.env).ok_or_else(|| {

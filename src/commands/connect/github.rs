@@ -8,8 +8,9 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{load, nothing_saved, token};
+use super::{current, load, nothing_saved, token};
 use crate::cli::Service;
+use crate::config::setup::{SetupError, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
 use crate::engine::log::Hidden;
@@ -76,16 +77,17 @@ fn has_table(settings: &Path) -> bool {
 /// Shows as whom GitHub is used and which repos can't be read. Jira works without
 /// it, so nothing here is a failure.
 pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
-    let config = load(context)?;
+    let config = current(context)?;
     let repos = repos_on_github(&config);
     if repos.is_empty() {
         return Ok(());
     }
     let runtime = runtime()?;
-    say(context, "Asking GitHub...")?;
     let connected = match connect(context, &runtime, &config.github) {
-        Ok(connected) => connected,
-        Err(error) => {
+        Err(SetupError::Skipped) => return Ok(()),
+        Err(error) => return Err(not_checked(&error, &context.flags)),
+        Ok(Ok(connected)) => connected,
+        Ok(Err(error)) => {
             let why = match error.in_profile(&context.flags) {
                 PortError::NotConnected { next, .. } => next,
                 other => other.to_string(),
@@ -105,11 +107,23 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
     warn(context, &connected)?;
     let reader = Reader::new(connected.client);
     for repo in repos {
-        if let Err(error) = runtime.block_on(try_to_read(&reader, &repo)) {
-            say(context, &format!("{repo} can't be read: {error}"))?;
+        let reading = try_to_read(&reader, &repo);
+        let read = context.talk(|talk| wait_for(talk, &runtime, Wait::GitHubRepo, reading));
+        match read {
+            Ok(Ok(())) | Err(SetupError::Skipped) => {}
+            Ok(Err(error)) => say(context, &format!("{repo} can't be read: {error}"))?,
+            Err(error) => return Err(not_checked(&error, &context.flags)),
         }
     }
     Ok(())
+}
+
+/// The steps before it have saved their answers.
+fn not_checked(error: &SetupError, flags: &str) -> String {
+    format!(
+        "{error} Your answers are saved, but GitHub isn't checked yet. \
+         To check it, run: cruisectl setup{flags}"
+    )
 }
 
 async fn try_to_read(reader: &Reader, repo: &str) -> Result<(), Failed> {
@@ -120,17 +134,24 @@ async fn try_to_read(reader: &Reader, repo: &str) -> Result<(), Failed> {
 
 /// The same login as the engine's, with the same texts if it fails.
 fn connect(
-    context: &Context,
+    context: &mut Context,
     runtime: &Runtime,
     github: &GitHubConfig,
-) -> Result<Connected, PortError> {
-    let stored = (github.token != TokenFrom::Gh).then(|| {
-        let reading = Reading::start(context.store.clone(), Service::Github);
-        runtime.block_on(reading.answer())
-    });
-    let ways = Ways::new(github, stored, context.env, &context.flags)?;
-    let connected = runtime.block_on((context.github)(ways.wanted));
-    connected.map_err(|error| Ways::explained(ways.why_not_own, error))
+) -> Result<Result<Connected, PortError>, SetupError> {
+    let (store, env, way) = (context.store.clone(), context.env, context.github);
+    let flags = context.flags.clone();
+    let connecting = async {
+        let stored = if github.token == TokenFrom::Gh {
+            None
+        } else {
+            let reading = Reading::start(store, Service::Github);
+            Some(reading.answer().await)
+        };
+        let ways = Ways::new(github, stored, env, &flags)?;
+        let connected = way(ways.wanted).await;
+        connected.map_err(|error| Ways::explained(ways.why_not_own, error))
+    };
+    context.talk(|talk| wait_for(talk, runtime, Wait::GitHubLogin, connecting))
 }
 
 fn warn(context: &mut Context, connected: &Connected) -> Result<(), String> {
