@@ -24,7 +24,7 @@ impl GitFolders {
         work: &WorkPlace,
         (folders, folder): (&WorkFolders, &WorkFolder),
     ) -> Result<Tree, Failure> {
-        let logins = self.logins_of(work).await?;
+        let logins = self.read_logins(work).await?;
         let looked = folders.search_files(folder, is_in(&logins)).await;
         let (tree, held) = looked.map_err(failed)?;
         held.map_or(Ok(tree_of(&tree)), |held| Err(refused(&held)))
@@ -37,7 +37,7 @@ impl GitFolders {
         (folders, folder): (&WorkFolders, &WorkFolder),
         commit: &Commit,
     ) -> Result<(), Failure> {
-        let logins = self.logins_of(work).await?;
+        let logins = self.read_logins(work).await?;
         let looked = folders.search_commits(folder, commit, is_in(&logins)).await;
         let held = looked.map_err(failed)?;
         held.map_or(Ok(()), |held| Err(refused(&held)))
@@ -49,7 +49,7 @@ impl GitFolders {
         work: &WorkPlace,
         message: &str,
     ) -> Result<(), Failure> {
-        if self.logins_of(work).await?.are_in(message.as_bytes()) {
+        if self.read_logins(work).await?.are_in_words(message) {
             return Err(question(format!(
                 "Your login for agents is in the message of the commit{OR_DROP}"
             )));
@@ -57,7 +57,7 @@ impl GitFolders {
         Ok(())
     }
 
-    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+    pub(super) async fn read_logins(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
         let (runner, id) = (Arc::clone(&self.runner), work.id);
         let read = on_disk(move || runner.logins_of(&id)).await;
         let read = read.map_err(|why| Failure {

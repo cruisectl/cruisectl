@@ -176,6 +176,31 @@ async fn files_are_searched_before_anybody_commits_them() {
     assert_eq!(search().await, Some(Held::Commit(guilty)));
 }
 
+/// Git keeps each part of a path by itself.
+#[tokio::test]
+async fn a_text_with_a_slash_is_found_in_a_path() {
+    const SLASHED: &str = "made/up-value+0123456789/abc";
+    let is_in: IsIn = Arc::new(|text| {
+        let mut parts = text.windows(SLASHED.len());
+        parts.any(|part| part == SLASHED.as_bytes())
+    });
+    let story = Story::new().await;
+    let folders = &story.world.folders;
+    // Git has a file with this text already, so it only names it once.
+    story.write("known.rs", "known");
+    commit(&story.world, &story.folder, "known");
+    for path in [format!("a/{SLASHED}/new.rs"), format!("a/{SLASHED}")] {
+        story.write(&path, "known");
+        let found = folders.search_files(&story.folder, Arc::clone(&is_in));
+        assert_eq!(found.await.expect("a look").1, Some(Held::Name), "{path}");
+        fs::remove_dir_all(story.path("a")).expect("remove");
+    }
+    story.write(format!("a/{SLASHED}"), "known");
+    let guilty = commit(&story.world, &story.folder, "by hand");
+    let found = folders.search_commits(&story.folder, &guilty, is_in);
+    assert_eq!(found.await.expect("a look"), Some(Held::Commit(guilty)));
+}
+
 /// They only get to the branch of the user when somebody looks.
 #[tokio::test]
 async fn commits_of_the_agent_are_searched_too() {

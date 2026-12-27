@@ -23,7 +23,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks.
-- `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
+- `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** Beside each conversation, a file named `had-logins` has checksums of the logins it had, so that cruisectl can recognize them. The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
 - `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
 - `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`, or in your keyring.
 - `panes.json`, `ai-consents.json`, `ai-rejected.json`, `jira-not-now`, `engine.lock` and `run`: your panes, which AI may get your texts, titles from an AI that you didn't want, and small files that cruisectl needs to work.

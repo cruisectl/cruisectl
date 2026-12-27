@@ -1,5 +1,7 @@
 //! An agent that puts its login into what it makes.
 
+use super::super::home::{open as open_home, prepare};
+use super::super::keeper::Keeper;
 use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
 use crate::ai::Program;
@@ -59,9 +61,107 @@ fn new_runner(stage: &Stage) -> Runner {
     Runner::new(&stage.data, stage.runner.env.clone())
 }
 
-/// Nobody knows any more what may not be in there.
+/// The second token never comes back into our file, but the service may still take it.
+fn refresh_token(name: &str) -> String {
+    a_token(name).replace("token", "fresh")
+}
+
+fn knows(runner: &Runner, value: &str) -> bool {
+    let logins = runner.logins_of(&WORK).expect("can be read");
+    logins.are_in(format!("It is {value}!").as_bytes())
+}
+
 #[tokio::test]
-async fn a_work_whose_login_is_gone_can_not_be_searched() {
+async fn a_new_engine_still_knows_the_logins_that_a_work_had() {
+    if !has_sandbox() {
+        return;
+    }
+    let claude = Stage::playing(&renew(&a_login("renewed")));
+    claude.people.belongs("renewed", "sam");
+    assert!(is_done(&claude.run(job()).await));
+    let open = Open::playing("");
+    assert!(is_done(&open.run(open_job()).await));
+
+    // The user logs in with something else meanwhile.
+    for login in [claude.login(), open.login()] {
+        write(&login, r#"[{"key":"another-made-up-98765432"}]"#);
+    }
+
+    for name in ["the first login", "renewed"] {
+        for value in [a_token(name), refresh_token(name)] {
+            assert!(knows(&new_runner(&claude), &value), "{value}");
+        }
+    }
+    assert!(knows(&new_runner(&open.0), KEY));
+}
+
+/// The step had renewed its login, and then the engine crashed.
+#[tokio::test]
+async fn a_new_engine_knows_the_logins_of_a_step_that_was_cut_off() {
+    for (is_silent, has_new_login) in [(false, false), (true, false), (false, true)] {
+        for has_looked in [false, true] {
+            let stage = Stage::new();
+            stage.people.belongs("renewed", "sam");
+            let folders = prepare(&stage.data, Program::Claude).expect("folders");
+            let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
+            write(&copy.home().join(".credentials.json"), &a_login("renewed"));
+            let people = Arc::clone(&stage.people) as _;
+            let mut keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
+            if has_looked {
+                keeper.look(false).await;
+            }
+            drop(keeper);
+            stage.people.is_silent(is_silent);
+            if has_new_login {
+                write(&stage.login(), &a_login("another"));
+            }
+
+            let runner = new_runner(&stage);
+            runner.settle_logins(Program::Claude).await;
+
+            for name in ["the first login", "renewed"] {
+                for value in [a_token(name), refresh_token(name)] {
+                    let case = (is_silent, has_new_login, has_looked);
+                    assert!(knows(&new_runner(&stage), &value), "{value}: {case:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The copy of the step has it, so it may not go before that.
+#[tokio::test]
+async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
+    let stage = Stage::new();
+    stage.people.belongs("renewed", "sam");
+    let folders = prepare(&stage.data, Program::Claude).expect("folders");
+    let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
+    write(&copy.home().join(".credentials.json"), &a_login("renewed"));
+    let notes = folders.of_work(&WORK).join("had-logins");
+    let before = read(&notes);
+    fs::remove_file(&notes).expect("remove");
+    fs::create_dir(&notes).expect("create");
+    let people = Arc::clone(&stage.people) as _;
+    let keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
+
+    assert!(keeper.finish().await.is_left);
+    new_runner(&stage).settle_logins(Program::Claude).await;
+    assert_eq!(
+        (stage.counts(), stage.copies()),
+        (a_login("the first login"), 1)
+    );
+
+    fs::remove_dir(&notes).expect("remove");
+    write(&notes, &before);
+    new_runner(&stage).settle_logins(Program::Claude).await;
+    for value in [a_token("renewed"), refresh_token("renewed")] {
+        assert!(knows(&new_runner(&stage), &value), "{value}");
+    }
+}
+
+/// Otherwise the user could do nothing: only the start of an agent takes a new login over.
+#[tokio::test]
+async fn a_work_can_be_searched_without_the_login_of_now() {
     if !has_sandbox() {
         return;
     }
@@ -69,24 +169,49 @@ async fn a_work_whose_login_is_gone_can_not_be_searched() {
     assert!(is_done(&claude.run(job()).await));
     let open = Open::playing("");
     assert!(is_done(&open.run(open_job()).await));
-    for (stage, login, program) in [
-        (&claude, claude.login(), Program::Claude),
-        (&open.0, open.login(), Program::OpenCode),
+    for (stage, login, value) in [
+        (&claude, claude.login(), a_token("the first login")),
+        (&open.0, open.login(), KEY.into()),
     ] {
-        let runner = new_runner(stage);
-        assert!(runner.logins_of(&WORK).is_ok());
         for broken in [Some("not JSON"), Some("{}"), Some(""), None] {
             match broken {
                 Some(text) => write(&login, text),
                 None => fs::remove_file(&login).expect("remove"),
             }
+            assert!(knows(&new_runner(stage), &value), "{broken:?}");
+        }
+    }
+}
+
+/// Nobody may take silence for a no.
+#[tokio::test]
+async fn a_work_whose_notes_are_gone_can_not_be_searched() {
+    if !has_sandbox() {
+        return;
+    }
+    let claude = Stage::playing("");
+    assert!(is_done(&claude.run(job()).await));
+    let open = Open::playing("");
+    assert!(is_done(&open.run(open_job()).await));
+    for (stage, program) in [(&claude, "claude"), (&open.0, "opencode")] {
+        let works = stage.data.join("agent-homes").join(program).join("works");
+        let notes = works.join(WORK.0.to_string()).join("had-logins");
+        assert!(!read(&notes).contains("made-up"), "{}", read(&notes));
+        for broken in [Some("not ours"), Some("12 34"), None] {
+            match broken {
+                Some(text) => write(&notes, text),
+                None => fs::remove_file(&notes).expect("remove"),
+            }
+            let runner = new_runner(stage);
             let why = runner.logins_of(&WORK).expect_err("nobody knows it");
-            let command = login_command(&stage.data, program);
-            assert!(why.contains(&command), "{why}");
-            // No agent of this one had it.
+            assert!(why.contains("drop this work"), "{why}");
             assert!(runner.logins_of(&OTHER).is_ok());
         }
     }
+}
+
+fn read(file: &Path) -> String {
+    fs::read_to_string(file).expect("read")
 }
 
 /// A work can have gone from one program to another.

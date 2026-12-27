@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use super::about::{self, About};
 use super::account::{self, Account};
+use super::had;
 use super::home::{ACCOUNT, Folders, HomeError, LOGIN, take_new_login};
+use super::leak::{self, LoginValues};
 use super::login::renewed;
 use super::plain;
 use crate::domain::work::WorkId;
@@ -25,6 +27,7 @@ use crate::pty::HomeLock;
 
 /// The files beside the home of a step. The agent doesn't see them.
 const LOCK: &str = "lock";
+const HOME: &str = "home";
 /// Names the work of the step.
 const WORK: &str = "work";
 /// Tells with which login the step began, without holding it. It is written last, so
@@ -68,7 +71,7 @@ impl StepCopy {
         let account = account::check(folders)?;
         let login = plain::read(&folders.login.join(LOGIN))?;
         let folder = folders.steps.join(Uuid::new_v4().to_string());
-        create_private_dir(&folder.join("home"))?;
+        create_private_dir(&folder.join(HOME))?;
         let lock = lock_file(&folder)?;
         lock.try_lock()
             .map_err(|_| io::Error::other("a new folder is locked"))?;
@@ -122,6 +125,12 @@ impl StepCopy {
         }
         let work = if_there(fs::read_to_string(folder.join(WORK)))?;
         let work = work.and_then(|work| Uuid::parse_str(&work).ok());
+        // The step can have renewed its login right before the end, and nobody saw it.
+        let last = plain::read(&folder.join(HOME).join(LOGIN));
+        let last = last.and_then(|login| leak::in_use_of(&login));
+        if let (Some(work), Ok(last)) = (work, last) {
+            had::note(folders, &WorkId(work), &last)?;
+        }
         let began = if_there(fs::read_to_string(folder.join(BEGAN)))?;
         let renewed = if_there(fs::read_to_string(folder.join(RENEWED)))?;
         let login = if_there(plain::read(&folders.login.join(LOGIN)))?;
@@ -151,11 +160,17 @@ impl StepCopy {
     }
 
     pub fn home(&self) -> PathBuf {
-        self.folder.join("home")
+        self.folder.join(HOME)
     }
 
     pub fn lock(&self) -> HomeLock {
         self.lock.clone()
+    }
+
+    /// Notes what the step has made of its login, so that a later engine still finds it in
+    /// the work.
+    pub fn had(&self, logins: &LoginValues) -> io::Result<()> {
+        had::note(&self.folders, &self.work, logins)
     }
 
     /// The login as the step has it now.

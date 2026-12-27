@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::readiness::Judge;
 use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
@@ -215,9 +215,14 @@ pub trait Folders: Send + Sync {
     /// show the files, commit them and send them.
     async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure>;
 
+    /// What nobody else may read of the logins that agents of this work had. After an error
+    /// nobody knows it, so nothing of an agent may be sent.
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure>;
+
     /// The files that are there once the user gives the folder back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
-    /// in it, Git is in the middle of something, or `since` isn't part of the branch any more.
+    /// in it, Git is in the middle of something, `since` isn't part of the branch any more, or
+    /// a login of the agents is in there.
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
 
     /// What an agent gets to see, with an empty folder for this step. Give it back with

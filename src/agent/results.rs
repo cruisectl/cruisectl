@@ -1,16 +1,16 @@
 //! Keeps the logins of agents out of what they make. An agent can read the one that it
 //! has, so whoever tricks it could have it put into a file or an answer.
 
-use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 
-use super::home::{Folders, login_command};
+use super::had::{self, file_of};
+use super::home::Folders;
 use super::leak::{self, LoginValues, Seen};
-use super::{AgentEnd, Runner, opencode};
+use super::{AgentEnd, Runner};
 use crate::ai::Program;
 use crate::domain::work::{StepEnd, WorkId};
 
@@ -26,14 +26,14 @@ impl Runner {
     /// It is for the user, without a full stop. Never tell where a value was found together
     /// with the text there.
     ///
-    /// They are those of the logins of now, those with which steps of this runner began, and
-    /// those that they renewed, so it helps an agent nothing to replace its login. What an
-    /// agent put there and nobody confirmed counts only for its own work. Keep one runner for
-    /// all steps: a new one knows only the logins of now. So look at the files as soon as an
-    /// agent has ended, not only before a commit.
+    /// They are those of the logins that agents of this work began with and made of them, also
+    /// with an earlier engine, and those of now. So it helps nobody to log in anew or to
+    /// replace the login. What an agent put there and nobody confirmed counts only for its own
+    /// work.
     ///
     /// This is a net and no wall. It doesn't find a value that was split or encoded, nor one
-    /// that came and went within moments. It reads files, so it may not be called where others
+    /// that came and went within moments, nor a login that the agent got from the service by
+    /// itself and never had in its home. It reads files, so it may not be called where others
     /// wait.
     pub fn logins_of(&self, work: &WorkId) -> Result<LoginValues, String> {
         logins_of(&self.data_dir, &self.seen, work)
@@ -52,37 +52,24 @@ fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<Login
     let mut all = LoginValues::default();
     for program in WITH_LOGIN {
         let folders = Folders::new(data_dir, program);
-        match leak::in_use(&folders) {
-            Ok(values) => all = all.and(values),
-            // Another program than the one of this work.
-            Err(_) if !had_login(&folders, program, work).unwrap_or(true) => {}
-            Err(_) => {
-                let command = login_command(data_dir, program);
-                return Err(format!(
-                    "Log in for agents again: the login for {} can't be read, so nobody can \
-                     tell whether it is in the work. Run {command}",
-                    program.name()
-                ));
-            }
-        }
-        // No agent ever had one that still waits, so it does no harm if it can't be read.
-        all = all.and(leak::waiting(&folders).unwrap_or_default());
+        let had = had::of_work(&folders, work).map_err(|error| {
+            format!(
+                "Nobody can tell whether a login is in the work, since cruisectl can't read which \
+                 logins the agents of this work had ({}). It is in the file {}. If you can't put \
+                 that right, drop this work, and hand the story over again",
+                error.kind(),
+                file_of(&folders, work).display()
+            )
+        })?;
+        // As far as we know, no agent of this work had these, unless they are noted too. So it
+        // does no harm if they can't be read.
+        let now = leak::in_use(&folders).unwrap_or_default();
+        let next = leak::waiting(&folders).unwrap_or_default();
+        all = all.and(had).and(now).and(next);
     }
     // Last, since a step can begin or renew its login meanwhile.
     let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(all.and(seen.of(work)))
-}
-
-/// Whether an agent of this work can have seen a login of this program, also with an earlier
-/// engine.
-fn had_login(folders: &Folders, program: Program, work: &WorkId) -> io::Result<bool> {
-    let own = folders.of_work(work);
-    if program == Program::OpenCode {
-        // With a model on this computer it works without one.
-        own.join(opencode::HAD_KEY).try_exists()
-    } else {
-        own.try_exists()
-    }
 }
 
 fn checked(end: AgentEnd, logins: Result<LoginValues, String>) -> AgentEnd {
@@ -119,17 +106,17 @@ fn are_in(logins: &LoginValues, end: &AgentEnd) -> bool {
     let texts = own.into_iter().chain([&end.words]);
     let mut texts = texts.chain(&end.refused).chain(&end.blocked);
     let answer = end.answer.as_ref();
-    texts.any(|text| logins.are_in(text.as_bytes()))
+    texts.any(|text| logins.are_in_words(text))
         || answer.is_some_and(|answer| are_in_value(logins, answer))
 }
 
 fn are_in_value(logins: &LoginValues, value: &Value) -> bool {
     match value {
-        Value::String(text) => logins.are_in(text.as_bytes()),
+        Value::String(text) => logins.are_in_words(text),
         Value::Array(parts) => parts.iter().any(|part| are_in_value(logins, part)),
         Value::Object(parts) => parts
             .iter()
-            .any(|(name, part)| logins.are_in(name.as_bytes()) || are_in_value(logins, part)),
+            .any(|(name, part)| logins.are_in_words(name) || are_in_value(logins, part)),
         _ => false,
     }
 }
@@ -145,7 +132,7 @@ mod tests {
     const VALUE: &str = "made-up-value-0123456789";
 
     fn logins() -> LoginValues {
-        leak::one(VALUE).expect("it looks like a real one")
+        LoginValues::of(VALUE)
     }
 
     fn with(change: impl FnOnce(&mut AgentEnd)) -> AgentEnd {
@@ -162,6 +149,7 @@ mod tests {
         let text = || format!("It is {VALUE}!");
         let ends = [
             with(|end| end.words = text()),
+            with(|end| end.answer = Some(json!([text().replace("up", "u\u{200b}p")]))),
             with(|end| end.answer = Some(json!({"points": [{"why": text()}]}))),
             with(|end| end.answer = Some(json!({VALUE: 1}))),
             with(|end| end.refused = vec!["Edit".into(), text()]),

@@ -21,6 +21,7 @@ use super::stand_in::StandIn;
 use super::state::check_idle;
 use super::tree::{Tree, tip_of};
 use super::work_folder::{WorkFolder, WorkFolders};
+use crate::clean::clean_lines;
 
 /// Whether it is in this text.
 pub type IsIn = Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
@@ -138,14 +139,23 @@ async fn search(
         let mut source = stream(&file)?;
         let mut commit = None;
         for (id, path) in all {
+            // Two letters stand for each byte.
+            let hash = id.as_str().len() / 2;
             let (kind, content) = next_object(&mut source, &file)?;
             if kind == "commit" {
                 commit = Some(id);
             }
-            if is_in(&content) {
+            let is_tree = kind == "tree";
+            let names = if is_tree {
+                names_in(&content, hash)
+            } else {
+                Vec::new()
+            };
+            let in_name = has_name(&is_in, &path, &names);
+            if in_name || is_in(&content) {
                 return Ok(Some(match commit {
                     Some(commit) => Held::Commit(commit),
-                    None if kind == "tree" => Held::Name,
+                    None if in_name || is_tree => Held::Name,
                     None => Held::File(path),
                 }));
             }
@@ -153,4 +163,31 @@ async fn search(
         Ok(None)
     })
     .await
+}
+
+/// Whether it is in this path, or in that of something in this folder. Git keeps each part of a
+/// path by itself, and names a file only once if two have the same text.
+fn has_name(is_in: &IsIn, path: &Path, names: &[&[u8]]) -> bool {
+    let path = path.as_os_str().as_bytes();
+    let mut paths = path.to_vec();
+    for name in names {
+        paths.push(b'\n');
+        if !path.is_empty() {
+            paths.extend([path, b"/"].concat());
+        }
+        paths.extend(*name);
+    }
+    // Whoever shows a name takes the invisible characters out first.
+    is_in(&paths) || is_in(clean_lines(&String::from_utf8_lossy(&paths)).as_bytes())
+}
+
+/// The names in a folder as Git keeps it: the mode, a space, the name, a zero and the hash.
+fn names_in(mut tree: &[u8], hash: usize) -> Vec<&[u8]> {
+    let mut names = Vec::new();
+    while let Some(end) = tree.iter().position(|byte| *byte == 0) {
+        let mut parts = tree[..end].splitn(2, |byte| *byte == b' ');
+        names.extend(parts.nth(1));
+        tree = tree.get(end + 1 + hash..).unwrap_or_default();
+    }
+    names
 }

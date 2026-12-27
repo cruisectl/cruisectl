@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use crate::agent::LoginValues;
 use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
@@ -146,6 +147,17 @@ impl Folders for World {
             });
         }
         self.tree(work).await
+    }
+
+    async fn logins_of(&self, _: &WorkPlace) -> Result<LoginValues, Failure> {
+        if self.truth().plan.hides_logins {
+            return Err(Failure {
+                why: "nobody knows the logins".into(),
+                again: false,
+            });
+        }
+        let login = self.truth().plan.agents_login;
+        Ok(login.map(LoginValues::of).unwrap_or_default())
     }
 
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {

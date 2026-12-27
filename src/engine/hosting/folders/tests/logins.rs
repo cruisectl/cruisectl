@@ -1,6 +1,7 @@
 //! The login of an agent never gets into a commit or to GitHub.
 
 use super::*;
+use crate::agent::tests::noted;
 
 const VALUE: &str = "made-up-value-0123456789";
 const WORK: &str = "00000000-0000-0000-0000-000000000007";
@@ -21,9 +22,7 @@ fn had_login(site: &Site, program: &str) {
     fs::create_dir_all(&own).expect("folder");
     fs::create_dir_all(home.join("login")).expect("folder");
     fs::write(home.join("login/.credentials.json"), login).expect("write");
-    if program == "opencode" {
-        fs::write(own.join("had-key"), "").expect("write");
-    }
+    noted(&site.world.path("works"), program, WORK, VALUE);
 }
 
 /// Without the login in it, since the user sees it.
@@ -122,7 +121,7 @@ async fn neither_a_name_nor_a_message_takes_the_login_along() {
 
 /// Nobody may take silence for a no.
 #[tokio::test]
-async fn without_the_login_nobody_can_tell() {
+async fn without_the_notes_about_the_logins_nobody_can_tell() {
     for program in ["claude", "opencode", "codex"] {
         let site = Site::new().await;
         let base = site.make().await;
@@ -131,15 +130,79 @@ async fn without_the_login_nobody_can_tell() {
         let head = site.commit(&base).await;
         site.write("new.rs", "more").await;
         let tree = site.folders.tree(&place()).await.expect("tree");
-        fs::remove_dir_all(home_of(&site, program).join("login")).expect("remove");
+        let own = home_of(&site, program).join("works").join(WORK);
+        fs::write(own.join("had-logins"), "broken").expect("write");
 
         let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
         let pushed = site.folders.push(&place(), &head).await;
 
         for why in [refused(committed), refused(pushed)] {
-            assert!(why.starts_with("Log in for agents again"), "{why}");
+            assert!(
+                why.contains("which logins the agents of this work had"),
+                "{why}"
+            );
         }
         assert_eq!(site.on_github(BRANCH), None, "{program}");
+    }
+}
+
+/// Turning off the computer helps nobody to get it out.
+#[tokio::test]
+async fn what_was_refused_once_stays_so_after_a_new_start() {
+    for program in ["claude", "opencode", "codex"] {
+        let site = Site::new().await;
+        let base = site.make().await;
+        had_login(&site, program);
+        site.write("src/new.rs", VALUE).await;
+        let tree = site.folders.tree(&place()).await.expect("tree");
+        let before = refused(site.folders.tree_of_agent(&place()).await);
+        // The user logs in with something else, and starts the engine anew.
+        let login = home_of(&site, program).join("login/.credentials.json");
+        fs::write(login, r#"[{"key":"another-made-up-98765432"}]"#).expect("write");
+
+        let anew = folders(&site.world, &site.settings);
+
+        assert_eq!(refused(anew.tree_of_agent(&place()).await), before);
+        let committed = anew.commit(&place(), &base, &tree, "Round").await;
+        assert_eq!(refused(committed), before, "{program}");
+        // As if somebody had committed it all the same.
+        site.world.git_in(site.folder().await, &["add", "."]);
+        site.world
+            .git_in(site.folder().await, &["commit", "-qm", "x"]);
+        let newest = anew.newest(&place()).await.expect("a look");
+        let why = refused(anew.push(&place(), &newest.commit).await);
+        assert!(why.contains("in the commit"), "{why}");
+        assert_eq!(site.on_github(BRANCH), None, "{program}");
+    }
+}
+
+/// Or the tests would run on it, and show it.
+#[tokio::test]
+async fn a_folder_with_the_login_is_not_given_back() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    had_login(&site, "claude");
+    site.write("src/new.rs", VALUE).await;
+    let after = refused(site.folders.tree_of_agent(&place()).await);
+    let given = site.folders.given_back(&place(), &base).await;
+    assert_eq!(refused(given), after);
+
+    site.write("src/new.rs", "harmless").await;
+    let given = site.folders.given_back(&place(), &base).await;
+    assert_eq!(given, site.folders.tree(&place()).await);
+}
+
+/// Cleaning the name for the screen would make the login whole.
+#[tokio::test]
+async fn no_refusal_shows_the_login() {
+    let site = Site::new().await;
+    site.make().await;
+    had_login(&site, "claude");
+    let name = VALUE.replace("up", "u\u{200b}p");
+    for text in [VALUE, "harmless"] {
+        site.write(&format!("deep/{name}/new.rs"), text).await;
+        let why = refused(site.folders.tree_of_agent(&place()).await);
+        assert!(why.contains("the name of a file"), "{why}");
     }
 }
 

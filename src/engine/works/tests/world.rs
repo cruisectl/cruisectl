@@ -175,6 +175,10 @@ pub struct Plan {
     pub hides_places: bool,
     /// Agents put their login into a file.
     pub agents_leak: bool,
+    /// The login that agents of all works had.
+    pub agents_login: Option<&'static str>,
+    /// Nobody knows that login any more.
+    pub hides_logins: bool,
     /// The settings don't know the repo any more.
     pub lacks_repo: bool,
     /// The first check hasn't ended yet.

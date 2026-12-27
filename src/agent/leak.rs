@@ -1,7 +1,7 @@
 //! What is confidential in the logins of agents, to find it in a text. Each of them can
 //! read its login, so one that was tricked could put it into a result.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -10,7 +10,10 @@ use serde_json::Value;
 
 use super::home::{Folders, LOGIN};
 use super::plain;
+use super::prints::{Print, places};
+use crate::clean::clean_lines;
 use crate::domain::work::WorkId;
+use crate::secrets::starred;
 
 /// The parts of the names under which a login keeps what is confidential.
 const NAMES: [&str; 3] = ["token", "key", "secret"];
@@ -24,9 +27,9 @@ const FEWEST_KINDS: usize = 8;
 const MOST_TEXT: usize = 64 * 1024;
 const MOST_VALUES: usize = 20;
 
-/// The confidential parts of logins. Nothing may write them down.
+/// The confidential parts of logins. It knows them again, but it doesn't hold them.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub struct LoginValues(HashSet<Vec<u8>>);
+pub struct LoginValues(HashSet<Print>);
 
 impl fmt::Debug for LoginValues {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -41,8 +44,48 @@ impl LoginValues {
 
     /// Whether one of them is in this text.
     pub fn are_in(&self, text: &[u8]) -> bool {
-        let is_in = |value: &Vec<u8>| text.windows(value.len()).any(|part| part == value);
-        self.0.iter().any(is_in)
+        self.places(text).next().is_some()
+    }
+
+    /// The same for words that somebody gets to read. They are cleaned before that, which can
+    /// bring together what an invisible character has parted.
+    pub fn are_in_words(&self, text: &str) -> bool {
+        self.are_in(text.as_bytes()) || self.are_in(clean_lines(text).as_bytes())
+    }
+
+    /// The text with stars in their place.
+    pub fn without(&self, text: &str) -> String {
+        let mut hidden = vec![false; text.len()];
+        for (start, length) in self.places(text.as_bytes()) {
+            hidden[start..start + length].fill(true);
+        }
+        starred(text, &hidden)
+    }
+
+    /// Where one starts, and how long it is.
+    fn places<'a>(&'a self, text: &'a [u8]) -> impl Iterator<Item = (usize, usize)> + 'a {
+        let lengths: BTreeSet<usize> = self.0.iter().map(Print::length).collect();
+        lengths.into_iter().flat_map(move |length| {
+            let alike = self.0.iter().filter(|print| print.length() == length);
+            places(alike.collect(), length, text).map(move |start| (start, length))
+        })
+    }
+
+    /// Those that `known` lacks, as lines for [`LoginValues::parse`].
+    pub(super) fn lines_beside(&self, known: &Self) -> String {
+        self.0.difference(&known.0).map(Print::line).collect()
+    }
+
+    /// `None` if a line isn't ours or isn't whole.
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let prints = text.split_inclusive('\n').map(Print::parse);
+        prints.collect::<Option<_>>().map(Self)
+    }
+
+    /// A made-up one.
+    #[cfg(test)]
+    pub(crate) fn of(value: &str) -> Self {
+        one(value).expect("it looks like a real one")
     }
 }
 
@@ -77,7 +120,7 @@ fn add(all: &mut LoginValues, more: LoginValues) {
 
 /// This token alone. `None` if it doesn't look like a real one.
 pub(super) fn one(token: &str) -> Option<LoginValues> {
-    is_real(token).then(|| LoginValues(HashSet::from([token.as_bytes().to_vec()])))
+    is_real(token).then(|| LoginValues(HashSet::from([Print::of(token.as_bytes())])))
 }
 
 /// Those of the login that counts. It is an error if there are none.
@@ -123,10 +166,10 @@ fn values(login: &[u8]) -> io::Result<LoginValues> {
     Err(ErrorKind::FileTooLarge.into())
 }
 
-fn collect(value: &Value, name: &str, all: &mut HashSet<Vec<u8>>) {
+fn collect(value: &Value, name: &str, all: &mut HashSet<Print>) {
     match value {
         Value::String(text) if is_confidential(name, text) => {
-            all.insert(text.as_bytes().into());
+            all.insert(Print::of(text.as_bytes()));
         }
         Value::Array(parts) => parts.iter().for_each(|part| collect(part, name, all)),
         Value::Object(parts) => {
@@ -152,12 +195,102 @@ fn is_real(text: &str) -> bool {
 mod tests {
     use super::*;
 
+    const LONG: &str = "made-up-value-0123456789";
+    const SHORT: &str = "value-0123456789-and";
+
+    fn both() -> LoginValues {
+        LoginValues::of(LONG).and(LoginValues::of(SHORT))
+    }
+
     #[test]
     fn values_never_show_up_in_a_log() {
-        let value = "made-up-value-0123456789";
-        let values = LoginValues(HashSet::from([value.as_bytes().to_vec()]));
-        for shown in [format!("{values:?}"), format!("{values:#?}")] {
+        for shown in [format!("{:?}", both()), format!("{:#?}", both())] {
             assert_eq!(shown, "LoginValues(..)");
+        }
+    }
+
+    #[test]
+    fn a_value_is_found_wherever_it_is() {
+        for value in [LONG, SHORT] {
+            for text in [
+                value.to_string(),
+                format!("{value} and more"),
+                format!("before {value}"),
+                format!("made-up-{value}{value}"),
+                format!("\u{e4}\u{f6}{value}\u{fc}"),
+                format!("{}{value}\n", "x".repeat(100_000)),
+            ] {
+                assert!(both().are_in(text.as_bytes()), "{value}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_only_looks_like_it_is_not_found() {
+        for text in [
+            "",
+            "made-up",
+            &LONG[1..],
+            &LONG[..LONG.len() - 1],
+            "made-up-value-0123456798",
+            "Made-up-value-0123456789",
+        ] {
+            assert!(!both().are_in(text.as_bytes()), "{text}");
+        }
+        assert!(!LoginValues::default().are_in(LONG.as_bytes()));
+    }
+
+    #[test]
+    fn a_text_gets_stars_in_their_place() {
+        for (text, expected) in [
+            (format!("\u{e4} {LONG}!"), "\u{e4} ***!"),
+            // They lie over each other.
+            (format!("a {LONG}-and b"), "a *** b"),
+            (format!("{LONG} {SHORT}"), "*** ***"),
+            ("nothing".into(), "nothing"),
+        ] {
+            assert_eq!(both().without(&text), expected);
+        }
+    }
+
+    /// Whoever cleans it afterwards would show it whole.
+    #[test]
+    fn an_invisible_sign_hides_nothing_in_words() {
+        let text = LONG.replace("up", "u\u{200b}p");
+        assert!(!both().are_in(text.as_bytes()));
+        assert!(both().are_in_words(&text));
+    }
+
+    #[test]
+    fn what_was_noted_is_known_again_and_tells_nothing() {
+        let noted = both().lines_beside(&LoginValues::of(LONG));
+        assert_eq!(LoginValues::parse(&noted), Some(LoginValues::of(SHORT)));
+        let all = both().lines_beside(&LoginValues::default());
+        assert_eq!(LoginValues::parse(&all), Some(both()));
+        assert!(
+            !all.contains("made") && !all.contains("0123456789"),
+            "{all}"
+        );
+        assert_eq!(both().lines_beside(&both()), "");
+        assert_eq!(LoginValues::parse(""), Some(LoginValues::default()));
+    }
+
+    /// Otherwise the part that is missing would seem to be in no file.
+    #[test]
+    fn half_a_note_is_none() {
+        let all = both().lines_beside(&LoginValues::default());
+        for end in 1..all.len() {
+            let whole = all[..end].ends_with('\n');
+            assert_eq!(LoginValues::parse(&all[..end]).is_some(), whole, "{end}");
+        }
+        for text in [
+            "\n",
+            "0 0 x\n",
+            "24 1\n",
+            &format!("{all}\n"),
+            &format!(" {all}"),
+        ] {
+            assert_eq!(LoginValues::parse(text), None, "{text}");
         }
     }
 }

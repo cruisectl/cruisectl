@@ -34,7 +34,7 @@ pub(super) use self::live::{LiveFolders, Look, NotOpen, Opening};
 use self::prepare::{ended, place, variables};
 use self::temp::Temps;
 use super::ReadSettings;
-use crate::agent::{AgentPlace, Runner};
+use crate::agent::{AgentPlace, LoginValues, Runner};
 use crate::clean::clean;
 use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
@@ -195,6 +195,10 @@ impl Folders for GitFolders {
         self.tree_without_login(work, (&folders, &folder)).await
     }
 
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        self.read_logins(work).await
+    }
+
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
@@ -206,8 +210,7 @@ impl Folders for GitFolders {
         // The commit would refuse a rewritten branch too, but only after the tests.
         let checked = folders.check_since(&folder, &commit_of(since)?).await;
         checked.map_err(failed)?;
-        let tree = folders.tree(&folder).await.map_err(failed)?;
-        Ok(tree_of(&tree))
+        self.tree_without_login(work, (&folders, &folder)).await
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {

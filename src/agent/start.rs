@@ -15,7 +15,6 @@ use super::copy::StepCopy;
 use super::follow::Followed;
 use super::home::{self, Folders, HomeError};
 use super::keeper::{Finished, Keeper, Settled, settle};
-use super::leak;
 use super::opencode::{Count, OpenCode, OpenStep};
 use super::program::{Call, Program};
 use super::refusal::Refusal;
@@ -244,20 +243,14 @@ impl Runner {
         let company = self.company_folder(program);
         let seen = self.seen.clone();
         let opening = spawn_blocking(move || {
-            let (mut home, copy) = home::open(&folders, &work, conversation)?;
+            let (mut home, copy, logins) = home::open(&folders, &work, conversation)?;
             // What a company has set counts for an agent as well. It can read all of it,
             // like each user of the computer, so a key in there is no secret.
             home.reads = vec![company];
-            // One that can't be read could not be found in a result later, and the
-            // program can't use it either.
-            let Ok(values) = leak::in_use_of(&copy.login) else {
-                copy.delete();
-                return Err(HomeError::NoLogin);
-            };
             let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
-            seen.add(values);
+            seen.add(logins);
             drop(seen);
-            Ok((home, copy))
+            Ok::<_, HomeError>((home, copy))
         });
         let (home, copy) = opening.await.map_err(crashed)?.map_err(Refusal::Home)?;
         if copy.is_new {

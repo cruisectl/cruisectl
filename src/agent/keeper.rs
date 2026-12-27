@@ -3,6 +3,7 @@
 //! That happens while the step still runs, so that steps that begin meanwhile get the
 //! new one: the service may not take the old one any more.
 
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::about::About;
 use super::copy::{StepCopy, Taken};
-use super::leak::{self, Seen};
+use super::leak::{self, LoginValues, Seen};
 use super::login::Tokens;
 use super::owner::{Owner, Registry};
 use super::verdict::Verdict;
@@ -160,15 +161,24 @@ impl Keeper {
     }
 
     async fn judge(&mut self, new: &Tokens, old: &Tokens, file: Vec<u8>) -> Verdict {
-        // Nobody could find it in a result later, or it would be in every one.
-        let (Some(access), Some(refresh)) = (leak::one(&new.access), leak::one(&new.refresh))
-        else {
-            return Verdict::Broken;
-        };
         // An agent could plant a harmless word, and then no result would be shown any
         // more. So what nobody has confirmed only counts for this work.
         let work = self.copy.work;
-        self.remember(|seen| seen.add_for(work, access.clone().and(refresh)));
+        let (access, refresh) = (leak::one(&new.access), leak::one(&new.refresh));
+        let own = [&access, &refresh].into_iter().flatten().cloned();
+        let own = own.fold(LoginValues::default(), LoginValues::and);
+        self.remember(|seen| seen.add_for(work, own.clone()));
+        let copy = self.copy.clone();
+        let noting = spawn_blocking(move || copy.had(&own)).await;
+        if let Err(error) = noting.map_err(io::Error::other).flatten() {
+            tracing::warn!("could not note a renewed login: {}", error.kind());
+            // The copy stays, so a later look can do it.
+            return Verdict::NoAnswer;
+        }
+        // Nobody could find it in a result later, or it would be in every one.
+        let (Some(access), Some(_)) = (access, refresh) else {
+            return Verdict::Broken;
+        };
         if new.is_half_of(old) {
             return Verdict::Unclear;
         }

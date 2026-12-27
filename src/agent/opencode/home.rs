@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::key;
 use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::{self, LoginValues};
 use crate::agent::plain::{self, is_file_with_text};
@@ -25,8 +26,6 @@ use crate::pty::{AgentHome, HomeLock};
 pub(in crate::agent) const KEY: &str = "key";
 /// All that is left of a step for the next one in its conversation.
 pub(super) const CONVERSATION: &str = "conversation";
-/// Beside the conversations of a work, once one of them had a key.
-pub(in crate::agent) const HAD_KEY: &str = "had-key";
 /// The file in there.
 pub(super) const DATABASE: &str = "opencode.db";
 /// Where it looks for settings, agents, plugins and skills. It looks there again whenever
@@ -88,13 +87,11 @@ pub(super) fn open(
     take_new_login(&folders)?;
     let key = service.map(|service| key_for(&folders, service));
     let key = key.transpose()?;
+    let (key, values) = key.unzip();
+    let values = values.unwrap_or_default();
+    had::note(&folders, work, &values)?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
-    if key.is_some() {
-        // Before it gets the key, or a later engine would take it for one without.
-        files::replace(&folders.of_work(work).join(HAD_KEY), "")?;
-    }
-
     if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
         return Err(HomeError::Unusable(why.into()));
@@ -105,9 +102,8 @@ pub(super) fn open(
         folders,
         folder,
         _lock: lock.clone(),
-        used: service.zip(key.as_ref().map(|(key, _)| digest(key.as_bytes()))),
+        used: service.zip(key.as_ref().map(|key| digest(key.as_bytes()))),
     };
-    let (key, values) = key.unzip();
     match fill(&step.folder, key.as_deref(), own) {
         Ok(home) => {
             let home = AgentHome {
@@ -115,7 +111,7 @@ pub(super) fn open(
                 reads: vec![company],
                 ..home
             };
-            Ok((home, step, values.unwrap_or_default()))
+            Ok((home, step, values))
         }
         Err(error) => {
             delete(&step.folder);
