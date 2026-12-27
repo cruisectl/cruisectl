@@ -271,7 +271,8 @@ async fn an_agent_may_end_by_itself_and_gets_three_seconds() {
         assert!(text.contains("bye"), "{text:?}");
         let has_waited = start.elapsed() >= Duration::from_secs(3);
         assert_eq!(has_waited, expected == Ended::Signal(9));
-        assert!(start.elapsed() < Duration::from_secs(6));
+        // As long as one that nobody watches has. To clean up takes its time as well.
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 }
 

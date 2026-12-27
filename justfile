@@ -4,7 +4,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
-coverage_rules := "--fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
+# Without `--workspace` the report leaves out the inner crates, and says nothing.
+coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
 coverage_target := "target/llvm-cov-target"
 coverage_parts := "target/coverage-parts"
 coverage_programs := coverage_parts / "programs.tar.zst"

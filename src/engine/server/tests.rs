@@ -36,8 +36,8 @@ use crate::cli::Service;
 use crate::demo;
 use crate::domain::samples::status;
 use crate::domain::{
-    Action, Content, Pr, PrId, SessionState, Snapshot, SprintContents, Status, StoryDetails,
-    StoryForm, StoryKey, Subject,
+    Action, Content, Denied, Pr, PrId, SessionState, Snapshot, SprintContents, Status,
+    StoryDetails, StoryForm, StoryKey, Subject,
 };
 use crate::ports::{
     Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, PortError, Ports, PrTexts, RankMove,
@@ -147,6 +147,10 @@ impl Jira for Watched {
 
     async fn sprint_contents(&self, sprint: u64) -> Result<SprintContents, PortError> {
         self.demo.jira.sprint_contents(sprint).await
+    }
+
+    async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
+        self.demo.jira.denied(projects).await
     }
 
     fn login_changed(&self) {

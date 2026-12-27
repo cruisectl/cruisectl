@@ -14,7 +14,7 @@ fn paths_in(page: &str) -> BTreeSet<&str> {
         .flat_map(|line| line.split('`').skip(1).step_by(2));
     quoted
         .filter(|text| {
-            ["src/", "tests/", "docs/"]
+            ["src/", "crates/", "tests/", "docs/"]
                 .iter()
                 .any(|top| text.starts_with(top))
         })

@@ -150,6 +150,7 @@ pub struct Sent {
     pub earlier: Vec<String>,
 }
 
+/// For the defaults, the same holds as for those of [`Jira`](super::Jira).
 #[async_trait]
 pub trait GitHub: Send + Sync {
     async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError>;
