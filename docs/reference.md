@@ -292,7 +292,7 @@ For Codex:
 - You need version 0.180.0 or newer.
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
-- Codex doesn't say what a step costs, so `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
 - In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
 - If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
 - With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.

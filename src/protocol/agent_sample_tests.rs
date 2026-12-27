@@ -74,6 +74,15 @@ fn offer() -> AgentOffer {
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],
+        notes: [Price::Told, Price::TellsSome, Price::Untold]
+            .map(|price| AgentNote {
+                agent: "claude".into(),
+                model: Some("opus".into()),
+                price,
+                goes_on: true,
+                needs: Some("It needs a key.".into()),
+            })
+            .into(),
     }
 }
 

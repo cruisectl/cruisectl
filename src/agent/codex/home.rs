@@ -28,7 +28,7 @@ use crate::paths::create_private_dir;
 use crate::pty::{AgentHome, HomeLock};
 
 /// Where Codex looks for its login.
-const KEY: &str = "auth.json";
+pub(super) const KEY: &str = "auth.json";
 const SETTINGS: &str = "config.toml";
 const SERVICE: &str = "openai";
 /// Where Codex keeps its conversations.

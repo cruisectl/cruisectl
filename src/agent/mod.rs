@@ -45,7 +45,7 @@ mod verdict;
 mod watch;
 mod words;
 
-pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal};
+pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
 pub use ending::{AgentEnd, PriceBefore, PriceOf};
 pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;

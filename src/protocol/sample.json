@@ -15934,6 +15934,29 @@
                   "warning": "It keeps too little in mind."
                 }
               ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -16005,6 +16028,29 @@
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
+                }
+              ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
                 }
               ],
               "repos": [

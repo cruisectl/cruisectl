@@ -13,12 +13,15 @@ use uuid::Uuid;
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
 use crate::agent::about::About;
 use crate::agent::agents::{Care, agent_of};
-use crate::agent::home::{Folders, HomeError, delete_unused, is_conversation_gone, login_command};
+use crate::agent::home::{
+    Folders, HomeError, delete_unused, is_conversation_gone, login_command, needs,
+};
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
 use crate::agent::start::{add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
@@ -66,6 +69,10 @@ pub trait LiveAgents: Send + Sync {
 
     /// Asks Ollama about the model with this name, as before an agent uses it.
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError>;
+
+    /// What the user has to get before an agent can use this program with this model, as a
+    /// sentence. `None` if there is a login, though nobody has tried whether it works.
+    fn needs(&self, program: Program, model: Option<&str>) -> Option<String>;
 }
 
 #[async_trait]
@@ -87,6 +94,10 @@ impl LiveAgents for Runner {
 
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
         look_for_agent(self.ollama, name).await
+    }
+
+    fn needs(&self, program: Program, model: Option<&str>) -> Option<String> {
+        needs(&self.data_dir, program, model)
     }
 }
 

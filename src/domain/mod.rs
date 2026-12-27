@@ -107,8 +107,8 @@ pub use hint::{
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    LocalNote, OpenWork, Reviewer,
+    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone,
+    ByItself, LocalNote, OpenWork, Price, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,

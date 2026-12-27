@@ -121,6 +121,16 @@ pub(crate) fn has_login(data_dir: &Path, program: Program) -> io::Result<bool> {
     }
 }
 
+/// See [`LiveAgents::needs`](super::live::LiveAgents::needs). No login is read.
+pub(super) fn needs(data_dir: &Path, program: Program, model: Option<&str>) -> Option<String> {
+    let agent = agent_of(program).ok()?;
+    let needs = agent.needs(model)?;
+    let folders = Folders::new(data_dir, program);
+    let new = folders.sign_in.join(agent.login_file());
+    let is_there = is_file_with_text(&folders.login.join(LOGIN)) || is_file_with_text(&new);
+    (!is_there).then_some(needs)
+}
+
 #[derive(Clone)]
 pub(super) struct Folders {
     pub all: PathBuf,

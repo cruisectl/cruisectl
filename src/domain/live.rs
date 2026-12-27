@@ -21,6 +21,32 @@ pub struct AgentOffer {
     pub by_itself: Option<ByItself>,
     /// About the models of these agents that should run on this computer.
     pub local: Vec<LocalNote>,
+    /// What these agents can't do, and what they still need, those that review too.
+    pub notes: Vec<AgentNote>,
+}
+
+/// What the user should know about an agent before they start it, because others can do more.
+/// It only informs, so nothing is refused because of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentNote {
+    /// As in [`AgentKind::id`].
+    pub agent: String,
+    /// As in the settings.
+    pub model: Option<String>,
+    pub price: Price,
+    /// Whether its conversation in a terminal can go on after it has ended.
+    pub goes_on: bool,
+    /// What the user has to get first, as a sentence, if it isn't there yet.
+    pub needs: Option<String>,
+}
+
+/// Whether an agent says what it costs. Without that, no limit in money can stop it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Price {
+    Told,
+    /// Only if its program knows the price of the model.
+    TellsSome,
+    Untold,
 }
 
 /// What the user should know about a model that the settings name as one on this computer.
@@ -168,6 +194,11 @@ impl AgentOffer {
     pub fn local(&self, agent: &str, model: Option<&str>) -> Option<&LocalNote> {
         let mut notes = self.local.iter();
         notes.find(|note| note.agent == agent && Some(&*note.model) == model)
+    }
+
+    pub fn note(&self, agent: &str, model: Option<&str>) -> Option<&AgentNote> {
+        let mut notes = self.notes.iter();
+        notes.find(|note| note.agent == agent && note.model.as_deref() == model)
     }
 
     pub fn repo(&self, name: &str) -> Option<&AgentRepo> {

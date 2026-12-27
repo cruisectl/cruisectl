@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{AgentSheet, Problem, Row};
-use crate::domain::{AgentKind, ByItself, Reviewer};
+use crate::domain::{AgentKind, Reviewer};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -277,22 +277,23 @@ impl AgentSheet {
         let wrapped = |texts: Vec<String>| -> Vec<String> {
             texts.iter().flat_map(|text| wrap(text, columns)).collect()
         };
+        // The reason why nothing has started needs the room more.
+        let of_agent = match how {
+            How::Whole | How::Short => self.about_agent(),
+            How::Nothing => Vec::new(),
+        };
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
-            return wrapped(self.about_local());
+            return wrapped([of_agent, self.about_local()].concat());
         };
-        let ByItself { hours, dollars } = limits;
-        let hours = match hours {
-            1 => "1 hour".into(),
-            hours => format!("{hours} hours"),
-        };
+        let (limits, uncounted) = self.limits(limits);
         let how = match how {
             How::Whole => Some(format!(
                 "It plans, builds, tests and commits the story step by step. It asks you before \
-                 it goes on after {hours} or ${dollars} of work, as set under [loop]. If others \
+                 it goes on after {limits} of work, as set under [loop]. {uncounted} If others \
                  are at work, it waits. :queue shows how far it is."
             )),
             How::Short => Some(format!(
-                "It asks you before it goes on after {hours} or ${dollars} of work."
+                "It asks you before it goes on after {limits} of work. {uncounted}"
             )),
             How::Nothing => None,
         };
@@ -317,6 +318,7 @@ impl AgentSheet {
                 "Then a second agent reviews it: {reviewer}.{copilot}"
             ));
         }
+        texts.extend(of_agent);
         texts.extend(self.about_local());
         if let Some(me) = &self.me {
             texts.push(format!("On GitHub, it acts as {}.", clean(me)));

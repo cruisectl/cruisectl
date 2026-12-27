@@ -17,7 +17,7 @@ use super::{Count, OpenCode, Service};
 use crate::agent::agents::{Agent, Care, Counted, Running, Step, finished, running};
 use crate::agent::company::Company;
 use crate::agent::follow::Followed;
-use crate::agent::home::{Folders, HomeError};
+use crate::agent::home::{Folders, HomeError, LOGIN};
 use crate::agent::keeper::Finished;
 use crate::agent::live::{LiveError, LiveJob, unusable};
 use crate::agent::question::Answer;
@@ -25,6 +25,7 @@ use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai::{self, AiError, Version};
+use crate::domain::Price;
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Piped};
 
@@ -94,6 +95,27 @@ impl Agent for OpenCodeAgent {
 
     fn renews_login(&self) -> bool {
         false
+    }
+
+    fn login_file(&self) -> &'static str {
+        LOGIN
+    }
+
+    fn needs(&self, model: Option<&str>) -> Option<String> {
+        match service_of(model).ok()? {
+            Service::Online(service) => Some(format!(
+                "OpenCode needs an API key for {}. An account there doesn't work.",
+                service.name
+            )),
+            Service::Local(_) => None,
+        }
+    }
+
+    fn price(&self, model: Option<&str>) -> Price {
+        match service_of(model) {
+            Ok(Service::Local(_)) => Price::Told,
+            _ => Price::TellsSome,
+        }
     }
 
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError> {

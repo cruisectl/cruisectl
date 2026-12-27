@@ -3,6 +3,7 @@
 
 mod draw;
 mod local;
+mod notes;
 mod reader;
 mod told;
 

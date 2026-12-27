@@ -5,8 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
-    AgentAnswer, AgentOffer, Alone, BoardId, ByItself, JiraAccount, LocalNote, Reviewer, Snapshot,
-    StoryKey,
+    AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, JiraAccount, LocalNote, Price,
+    Reviewer, Snapshot, StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -968,4 +968,167 @@ fn a_warning_about_a_model_hides_nothing() {
     let offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, Some(&warning))]);
     let ui = with_form(offer);
     says(&ui, "It runs at aaaa.");
+}
+
+/// One with this program and model, and after it a reviewer with that one.
+fn with_notes(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
+    let id = |name: &str| name.to_lowercase();
+    let note = |(name, price): (&str, Price)| AgentNote {
+        agent: id(name),
+        model: None,
+        price,
+        goes_on: false,
+        needs: None,
+    };
+    let mut offer = both();
+    offer.notes = vec![note(writer), note(reviewer)];
+    let agent = &mut offer.repos[0].agents[0];
+    agent.id = id(writer.0);
+    agent.name = writer.0.into();
+    agent.by_itself = Ok(Alone {
+        model: None,
+        reviewer: Reviewer {
+            id: id(reviewer.0),
+            name: reviewer.0.into(),
+            model: None,
+        },
+    });
+    offer
+}
+
+const CODEX: (&str, Price) = ("Codex", Price::Untold);
+const CLAUDE: (&str, Price) = ("Claude", Price::Told);
+const OPEN_CODE: (&str, Price) = ("OpenCode", Price::TellsSome);
+const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
+
+/// Nobody may believe in a limit that doesn't hold.
+#[test]
+fn a_limit_in_dollars_is_only_named_as_far_as_it_holds() {
+    let of_codex = "Codex doesn't say what it costs, so that doesn't count.";
+    let some = "What OpenCode costs only counts if it knows the price.";
+    let none = "Codex doesn't say what it costs, so there is no limit in dollars.";
+    for (writer, reviewer, limit, texts) in [
+        (CODEX, CODEX, "after 4 hours of work", vec![none]),
+        (
+            CODEX,
+            CLAUDE,
+            "after 4 hours or $20 of work",
+            vec![of_codex],
+        ),
+        (
+            CLAUDE,
+            CODEX,
+            "after 4 hours or $20 of work",
+            vec![of_codex],
+        ),
+        (
+            CLAUDE,
+            OPEN_CODE,
+            "after 4 hours or $20 of work",
+            vec![some],
+        ),
+        (
+            CODEX,
+            OPEN_CODE,
+            "after 4 hours or $20 of work",
+            vec![of_codex, some],
+        ),
+        (CLAUDE, CLAUDE, "after 4 hours or $20 of work", vec![]),
+    ] {
+        for size in [(80, 24), (160, 45)] {
+            let mut ui = by_itself(with_notes(writer, reviewer));
+            ui.size = size;
+            says(&ui, limit);
+            for text in [of_codex, some, none] {
+                let count = words(&ui).matches(text).count();
+                assert_eq!(count, usize::from(texts.contains(&text)), "{}", ui.text());
+            }
+            hands_over(&mut ui);
+        }
+    }
+}
+
+#[test]
+fn what_an_agent_needs_first_is_said_before_the_start() {
+    let key = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
+    let how = "Start it, and cruisectl shows the command for that.";
+    let mut offer = with_notes(CODEX, CODEX);
+    for note in &mut offer.notes {
+        note.needs = Some(key.into());
+    }
+    let mut ui = with_form(offer.clone());
+    says(&ui, &format!("{key} {how}"));
+    assert_snapshot!("codex_in_a_terminal_80x24", ui.text());
+    ui.click(LIVE);
+    says(&ui, &format!("{key} {how}"));
+    assert_eq!(words(&ui).matches(key).count(), 1, "{}", ui.text());
+    assert_snapshot!("codex_by_itself_80x24", ui.text());
+    hands_over(&mut ui);
+
+    // The one that reviews has nothing to do in a terminal.
+    let mut offer = with_notes(CLAUDE, CODEX);
+    offer.notes[1].needs = Some("\u{1b}[31mIt needs a \u{202e}key.".into());
+    let mut ui = with_form(offer);
+    assert!(!words(&ui).contains("needs a key"), "{}", ui.text());
+    ui.click(LIVE);
+    says(&ui, "[31mIt needs a key. Start it,");
+}
+
+#[test]
+fn a_conversation_that_can_not_go_on_is_named_only_in_a_terminal() {
+    let mut ui = with_form(with_notes(CODEX, CODEX));
+    says(&ui, NO_WAY_BACK);
+    ui.click(LIVE);
+    assert!(!words(&ui).contains(NO_WAY_BACK), "{}", ui.text());
+}
+
+#[test]
+fn an_agent_without_gaps_shows_none() {
+    let plain = both();
+    let mut offer = with_notes(("Claude Code", Price::Told), ("OpenCode", Price::Told));
+    for note in &mut offer.notes {
+        note.goes_on = true;
+    }
+    offer.repos = plain.repos.clone();
+    offer.notes[0].agent = "claude".into();
+    offer.notes[1].model = Some("openai/gpt-5".into());
+    let (mut one, mut other) = (with_form(plain), with_form(offer));
+    assert_eq!(one.text(), other.text());
+    one.click(LIVE);
+    other.click(LIVE);
+    assert_eq!(one.text(), other.text());
+}
+
+/// The reason why nothing has started counts more.
+#[test]
+fn what_an_agent_can_not_do_leaves_room_for_every_answer() {
+    let mut offer = with_notes(CODEX, CODEX);
+    offer.repos[0].asks_copilot = true;
+    offer.repos[0].has_tests = false;
+    for note in &mut offer.notes {
+        note.needs = Some(
+            "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.".into(),
+        );
+    }
+    for lives in [true, false] {
+        let mut ui = with_form(offer.clone());
+        assert_eq!(ui.size, (80, 24));
+        let ask = if lives {
+            starts(&ui.ctrl('s')).0
+        } else {
+            ui.click(LIVE);
+            hands_over(&mut ui).0
+        };
+        let why = "Another agent still works on the branch feat/PAY-155-cache-customer-lookup. \
+                   Wait until it has ended, or stop it on the Agents tab. Then start this one \
+                   again, and it finds the files as they are.";
+        if lives {
+            answer(&mut ui, ask, AgentAnswer::Failed(why.into()));
+        } else {
+            ui.app
+                .on_message(outcome(ask, ActionOutcome::Failed(why.into())));
+        }
+        says(&ui, why);
+        assert!(!ui.shows("Make the window larger"), "{}", ui.text());
+    }
 }
