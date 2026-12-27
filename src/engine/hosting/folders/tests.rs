@@ -67,6 +67,15 @@ impl Site {
         }
     }
 
+    /// The folders as `real` makes them, but with the Git of these tests.
+    pub fn folders_for(&self, runner: Arc<Runner>, read: ReadSettings) -> GitFolders {
+        GitFolders::new(&self.world.path("works"), runner, read).with_git(self.world.git.clone())
+    }
+
+    pub fn read_settings(&self) -> ReadSettings {
+        reading(&self.world, &self.settings)
+    }
+
     fn set_remote(&self, name: &str) {
         let remote = self.world.path(name).display().to_string();
         let words = ["remote", "set-url", "origin", &remote];
@@ -142,14 +151,17 @@ fn settings(world: &World, more: &str) -> String {
     format!("[[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n{more}\n")
 }
 
-/// In a data folder of its own, so that nothing is linked yet.
-fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
+fn reading(world: &World, text: &Arc<Mutex<String>>) -> ReadSettings {
     let (text, home) = (text.clone(), world.path("home"));
-    let read = move |_| {
+    Arc::new(move |_| {
         let text = text.lock().expect("no panic").clone();
         let config = Config::parse(&text, Some(&home));
         config.map_err(|problems| explain(Path::new("config.toml"), &problems, ""))
-    };
+    })
+}
+
+/// In a data folder of its own, so that nothing is linked yet.
+fn folders(world: &World, settings: &Arc<Mutex<String>>) -> GitFolders {
     let env = environment(&world.root, &[]);
     let text = |part: std::ffi::OsString| part.into_string().expect("text");
     let env = env
@@ -157,7 +169,8 @@ fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
         .map(|(name, value)| (text(name), text(value)));
     let data = world.path("works");
     let runner = Runner::new(&data, env.collect());
-    GitFolders::new(&data, Arc::new(runner), Arc::new(read)).with_git(world.git.clone())
+    let read = reading(world, settings);
+    GitFolders::new(&data, Arc::new(runner), read).with_git(world.git.clone())
 }
 
 fn place() -> WorkPlace {

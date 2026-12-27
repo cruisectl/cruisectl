@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 mod details;
+pub(crate) mod living;
 mod pipelines;
 
 use super::*;

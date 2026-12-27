@@ -31,6 +31,8 @@ pub(crate) struct Data {
     pages: HashMap<String, Value>,
     queries: HashMap<String, VecDeque<Reply>>,
     answers: HashMap<String, Answer>,
+    /// By method and path.
+    routes: HashMap<String, Route>,
     pub(crate) actions: Actions,
     /// What time it is for GitHub, which every answer says. `None` if a proxy takes
     /// that out.
@@ -39,6 +41,8 @@ pub(crate) struct Data {
 
 /// Makes the answer to a question from its variables.
 type Answer = Box<dyn FnMut(&Value) -> Reply + Send>;
+/// Makes it from the whole request.
+type Route = Box<dyn FnMut(&Seen) -> Reply + Send>;
 
 impl Default for Data {
     fn default() -> Self {
@@ -48,6 +52,7 @@ impl Default for Data {
             pages: HashMap::default(),
             queries: HashMap::default(),
             answers: HashMap::default(),
+            routes: HashMap::default(),
             actions: Actions::default(),
             time: Some(Timestamp::now()),
         }
@@ -103,6 +108,18 @@ impl Data {
         answer: impl FnMut(&Value) -> Reply + Send + 'static,
     ) -> Self {
         self.answers.insert(name.into(), Box::new(answer));
+        self
+    }
+
+    /// The answer to a request over REST that can change what GitHub has.
+    pub(crate) fn route(
+        mut self,
+        method: &str,
+        path: &str,
+        answer: impl FnMut(&Seen) -> Reply + Send + 'static,
+    ) -> Self {
+        let route = format!("{method} {path}");
+        self.routes.insert(route, Box::new(answer));
         self
     }
 
@@ -194,7 +211,10 @@ impl Service for Data {
         }
         let token = seen.bearer()?;
         let person = self.people.get(token)?;
+        let route = format!("{} {}", seen.method, seen.url.path());
+        let special = self.routes.get_mut(&route).map(|answer| answer(seen));
         let reply = match (seen.method.as_str(), seen.url.path()) {
+            _ if special.is_some() => special,
             ("GET", "/user") => {
                 let reply = Reply::json(200, person);
                 Some(if has_scopes(token) {

@@ -50,6 +50,7 @@ fn alex() -> Data {
     Data::default().person(MINE, 101, "alex")
 }
 
+pub(crate) use super::repos::tests::living::Living;
 pub(crate) use super::repos::tests::node;
 
 /// A `gh` that isn't installed. The real one must never run here.
