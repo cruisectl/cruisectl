@@ -263,6 +263,8 @@ fn a_list_names_the_keys_that_choose() {
     ui.app.on_message(ways(2, &TWO));
     assert_eq!(ui.key_after(399, KeyCode::Char('u')), []);
     assert!(ui.shows(&too_soon("u")), "{}", ui.text());
+    ui.key(X);
+    assert!(ui.shows("! Press 1-2, j, k, u or Esc."), "{}", ui.text());
 }
 
 #[test]
@@ -321,6 +323,12 @@ fn a_click_or_a_paste_takes_the_words_away() {
 fn the_form_of_a_sprint_says_it_too() {
     let mut ui = Ui::demo();
     ui.command(":sprint create");
+    assert_eq!(ui.blind_key(X), []);
+    assert!(ui.shows("! That key came too soon. Type it again."));
+    let mut ui = Ui::demo();
+    ui.command(":sprint create");
+    assert_eq!(ui.blind_key(ENTER), []);
+    assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
     assert_eq!(ui.key_after(399, ENTER), []);
     assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
     ui.keys("S");
