@@ -54,10 +54,20 @@ fn no_exception_is_left_over() {
 fn everything_that_the_code_puts_into_the_data_folder_is_on_the_page() {
     let named = stored();
     let mut found = BTreeSet::new();
-    for code in code() {
-        for call in code.split("data_dir.join(").skip(1) {
-            let name = call.split(')').next().expect("a first part");
-            found.extend(first_folder(name, &code));
+    let all = code();
+    for code in &all {
+        for after in code.split("data_dir").skip(1) {
+            let after = after.trim_start_matches("()").trim_start();
+            let Some(name) = after.strip_prefix(".join(") else {
+                continue;
+            };
+            let name = name.split([')', ',']).next().expect("a first part").trim();
+            let names = first_folders(name, &code, &all);
+            assert!(
+                !names.is_empty(),
+                "can't tell what data_dir.join({name}) is"
+            );
+            found.extend(names);
         }
     }
     assert!(found.len() > 15, "{found:?}");
@@ -172,16 +182,20 @@ fn quoted(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The first folder of a path in the code, which can be a constant.
-fn first_folder(name: &str, code: &str) -> Option<String> {
-    let text = if name.starts_with('"') {
-        name
-    } else {
-        let start = format!("const {name}: &str = ");
-        code.split(&start).nth(1)?
-    };
-    let text = text.split('"').nth(1)?;
-    text.split('/').next().map(String::from)
+/// The first folder of a path in the code. A constant can be from another file. If several
+/// files have one with this name, it may be any of them.
+fn first_folders(name: &str, code: &str, all: &[String]) -> Vec<String> {
+    let first = |text: &str| Some(text.split('"').nth(1)?.split('/').next()?.to_string());
+    if name.starts_with('"') {
+        return first(name).into_iter().collect();
+    }
+    let name = name.rsplit("::").next().expect("a last part");
+    let start = format!("const {name}: &str =");
+    let value = |code: &str| first(code.split(&start).nth(1)?);
+    match value(code) {
+        Some(here) => vec![here],
+        None => all.iter().filter_map(|code| value(code)).collect(),
+    }
 }
 
 fn hosts_in_code() -> BTreeSet<String> {
@@ -211,6 +225,7 @@ fn texts(code: &str) -> Vec<&str> {
     texts
 }
 
+/// Words that look like a host, and whatever stands in an address.
 fn hosts_in(text: &str) -> BTreeSet<String> {
     const ENDINGS: [&str; 6] = [".ai", ".com", ".dev", ".io", ".net", ".org"];
     let is_part = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._@".contains(c);
@@ -219,7 +234,11 @@ fn hosts_in(text: &str) -> BTreeSet<String> {
         .map(|word| word.trim_matches('.'));
     let words = words.filter(|word| ENDINGS.iter().any(|end| word.ends_with(end)));
     let words = words.filter(|word| !word.contains(['@', '_']));
-    words.map(String::from).collect()
+    let in_addresses = text.split("://").skip(1).filter_map(|rest| {
+        let host = rest.split(|c| !is_part(c)).next()?.trim_end_matches('.');
+        (host.contains('.') && host.contains(|c: char| c.is_ascii_lowercase())).then_some(host)
+    });
+    words.chain(in_addresses).map(String::from).collect()
 }
 
 /// The code of the program, without comments and tests.
