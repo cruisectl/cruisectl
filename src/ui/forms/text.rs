@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::Line;
 
+use super::posting::names_another;
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -42,7 +43,8 @@ const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
-const TO_POST: &str = "An agent wrote this. Change it as you like. It gets public under your name.";
+const TO_POST: &str =
+    "An agent fixed this. Change the text as you like. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -68,7 +70,7 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
-    /// What an agent has said about it, if the user can post that.
+    /// That an agent has fixed it, if the user can post that.
     pub to_post: Option<String>,
 }
 
@@ -230,8 +232,10 @@ struct TextForm {
     /// What was said, and where the text goes.
     about: Vec<String>,
     text: Area,
-    /// What was in the form at its start: the reason that counts so far, or the answer of an
-    /// agent.
+    /// The remark that a text below the pull request is about.
+    remark: Option<Remark>,
+    /// What was in the form at its start: the reason that counts so far, or the answer that
+    /// an agent has fixed it.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -257,6 +261,7 @@ impl TextForm {
             title,
             about: quote.into_iter().chain(note.map(Into::into)).collect(),
             text: Area::new(String::new()),
+            remark: None,
             was: None,
             has_answer: false,
             problem: None,
@@ -265,7 +270,11 @@ impl TextForm {
 
     fn comment(pr: &PrId, said: Option<&Said>) -> Self {
         let title = format!("Comment on #{}", pr.number);
-        Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS)).with_answer(said)
+        let form = Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS));
+        Self {
+            remark: said.map(|said| said.remark.clone()),
+            ..form.with_answer(said)
+        }
     }
 
     fn reply(pr: &PrId, said: &Said) -> Self {
@@ -274,7 +283,7 @@ impl TextForm {
         Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
     }
 
-    /// With what an agent has said, for the user to post.
+    /// With the answer that an agent has fixed it, for the user to post.
     fn with_answer(mut self, said: Option<&Said>) -> Self {
         if let Some(answer) = said.and_then(|said| said.to_post.as_ref()) {
             self.about.push(TO_POST.into());
@@ -473,7 +482,13 @@ impl Form for TextForm {
 
     fn on_kept(&mut self, deed: &Deed) -> bool {
         let text = match (deed, &self.to) {
-            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => body,
+            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => {
+                let mut remark = self.remark.iter();
+                if remark.any(|remark| names_another(body, remark)) {
+                    return false;
+                }
+                body
+            }
             (Deed::Reply { pr, thread, body }, To::Thread(its))
                 if (pr, thread) == (&self.pr, its) =>
             {

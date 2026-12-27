@@ -1,4 +1,4 @@
-//! What an agent has said about the comment of an AI, posted on GitHub by the user.
+//! That an agent has fixed the comment of an AI, posted on GitHub by the user.
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::*;
@@ -12,7 +12,10 @@ use super::support::*;
 
 const REVIEW: &str = "5";
 const REASON: &str = "The clocks don't matter.";
-const NOTE: &str = "An agent wrote this. Change it as you like. It gets public under your name.";
+const NOTE: &str =
+    "An agent fixed this. Change the text as you like. It gets public under your name.";
+const FIXED: &str = "This is fixed as of abc1234.";
+const ONLY_HERE: &str = "Only this computer knows.";
 
 fn fixed(in_branch: Option<bool>) -> Answered {
     Answered::Fixed {
@@ -21,24 +24,35 @@ fn fixed(in_branch: Option<bool>) -> Answered {
     }
 }
 
+fn in_branch() -> Answered {
+    fixed(Some(true))
+}
+
 /// The remark of an AI about a line of #90, with this answer of an agent.
 fn settled(answer: &Answered, change: impl Fn(&mut Thread)) -> Ui {
     settled_in(snapshot(), answer, change)
 }
 
 fn settled_in(snapshot: Snapshot, answer: &Answered, change: impl Fn(&mut Thread)) -> Ui {
+    let mut ui = among(snapshot, answer, |all| change(&mut all[0]));
+    ui.click("Coverage is 85%.");
+    ui
+}
+
+/// Its thread is the first one.
+fn among(snapshot: Snapshot, answer: &Answered, change: impl Fn(&mut Vec<Thread>)) -> Ui {
     let change = |all: &mut Vec<Thread>| {
-        let has = |thread: &&mut Thread| thread.remarks[0].text.contains("to_zoned");
-        let thread = all.iter_mut().find(has).expect("a thread");
+        let has = |thread: &Thread| thread.remarks[0].text.contains("to_zoned");
+        let at = all.iter().position(has).expect("a thread");
+        let mut thread = all.remove(at);
         let remark = &mut thread.remarks[0];
         remark.text = "Coverage is 85%.".into();
         remark.answer = Some(answer.clone());
         (remark.by_agent, remark.open) = (true, false);
-        change(thread);
+        all.insert(0, thread);
+        change(all);
     };
-    let mut ui = tab_with(snapshot, pr(90), REVIEW, threads(change));
-    ui.click("Coverage is 85%.");
-    ui
+    tab_with(snapshot, pr(90), REVIEW, threads(change))
 }
 
 /// GitHub has no conversation for one of these.
@@ -46,6 +60,26 @@ fn general(thread: &mut Thread) {
     thread.kind = ThreadKind::Conversation;
     (thread.place, thread.can.resolve) = (None, false);
     thread.lines.clear();
+}
+
+/// Another general comment of the same AI, settled by the same agent.
+fn general_with(thread: &Thread, id: &str, text: &str) -> Thread {
+    let mut thread = thread.clone();
+    general(&mut thread);
+    thread.id = ThreadId(id.into());
+    thread.remarks[0].id = RemarkId(id.into());
+    thread.remarks[0].text = text.into();
+    thread
+}
+
+/// GitHub makes a comment of its own of it.
+fn below(all: &mut Vec<Thread>, text: &str) {
+    let mut thread = all[0].clone();
+    general(&mut thread);
+    thread.id = ThreadId("below".into());
+    with_mine(&mut thread, text);
+    thread.remarks.remove(0);
+    all.push(thread);
 }
 
 /// The user has written this in the same thread.
@@ -80,57 +114,67 @@ fn words(ui: &Ui) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Whether the key offers to post what is in the form.
+fn is_offered(ui: &mut Ui) -> bool {
+    let is_named = hints(ui).contains("c Post");
+    ui.keys("c");
+    assert_eq!(words(ui).contains(NOTE), is_named, "{}", ui.text());
+    is_named
+}
+
 #[test]
-fn the_answer_of_an_agent_is_posted_after_the_user_has_read_it() {
-    let rejected = Answered::Rejected(REASON.into());
-    for (answer, body) in [(rejected, REASON), (fixed(Some(true)), "Fixed in abc1234.")] {
-        for is_click in [false, true] {
-            let mut ui = settled(&answer, |_| {});
-            assert!(hints(&ui).contains("c Post"), "{}", hints(&ui));
-            let effects = if is_click {
-                ui.click("c Post")
-            } else {
-                ui.keys("c")
-            };
-            assert_eq!(effects, [], "it went out unread");
-            assert!(words(&ui).contains(NOTE), "{}", ui.text());
-            assert!(ui.shows(body), "{}", ui.text());
-            assert_eq!(deed(&ui.ctrl('s')), reply(body));
-        }
+fn that_an_agent_has_fixed_it_is_posted_after_the_user_has_read_it() {
+    for is_click in [false, true] {
+        let mut ui = settled(&in_branch(), |_| {});
+        assert!(hints(&ui).contains("c Post"), "{}", hints(&ui));
+        let effects = if is_click {
+            ui.click("c Post")
+        } else {
+            ui.keys("c")
+        };
+        assert_eq!(effects, [], "it went out unread");
+        assert!(words(&ui).contains(NOTE), "{}", ui.text());
+        assert!(ui.shows(FIXED), "{}", ui.text());
+        assert_eq!(deed(&ui.ctrl('s')), reply(FIXED));
     }
 }
 
 #[test]
 fn the_user_can_change_the_answer_before_it_is_posted() {
-    let mut ui = settled(&Answered::Rejected(REASON.into()), |_| {});
+    let mut ui = settled(&in_branch(), |_| {});
     ui.keys("c");
-    ui.keys(" Sorry!");
-    let expected = reply(&format!("{REASON} Sorry!"));
+    ui.keys(" Thanks!");
+    let expected = reply(&format!("{FIXED} Thanks!"));
     assert_eq!(deed(&ui.ctrl('s')), expected);
 }
 
 /// Nobody has written anything, so nothing gets lost.
 #[test]
 fn an_answer_that_was_not_changed_can_be_left_at_once() {
-    let mut ui = settled(&Answered::Rejected(REASON.into()), |_| {});
+    let mut ui = settled(&in_branch(), |_| {});
     ui.keys("c");
     ui.key(KeyCode::Esc);
     assert!(!words(&ui).contains(NOTE), "{}", ui.text());
     assert!(hints(&ui).contains("c Post"), "{}", ui.text());
 }
 
-/// Those are words of the user.
-#[test]
-fn a_text_that_was_kept_is_not_called_the_words_of_an_agent() {
+fn with_kept(deed: Deed) -> Snapshot {
     let mut data = snapshot();
     data.texts.push(KeptText {
         id: Uuid::from_u128(7),
         me: None,
-        deed: reply("I'll look on Monday."),
+        deed,
         notes: Vec::new(),
         at: Timestamp::UNIX_EPOCH,
     });
-    let mut ui = settled_in(data, &Answered::Rejected(REASON.into()), |_| {});
+    data
+}
+
+/// Those are words of the user.
+#[test]
+fn a_text_that_was_kept_is_not_called_the_words_of_an_agent() {
+    let data = with_kept(reply("I'll look on Monday."));
+    let mut ui = settled_in(data, &in_branch(), |_| {});
     ui.keys("c");
     assert!(!words(&ui).contains(NOTE), "{}", ui.text());
     assert_eq!(deed(&ui.ctrl('s')), reply("I'll look on Monday."));
@@ -139,91 +183,270 @@ fn a_text_that_was_kept_is_not_called_the_words_of_an_agent() {
 /// Below the pull request, nobody would know what it is about. In code, a name calls nobody.
 #[test]
 fn a_general_answer_says_what_it_is_about() {
-    let mut ui = settled(&Answered::Rejected(REASON.into()), |thread| {
+    let mut ui = settled(&in_branch(), |thread| {
         general(thread);
-        thread.remarks[0].text = "Coverage is 85%.\nAsk `@lena`".into();
+        thread.remarks[0].text = "Coverage is 85%.\nAsk `@lena`, or @tom".into();
+        thread.remarks[0].author.name = "some`bot".into();
     });
-    assert!(hints(&ui).contains("c Post"), "{}", hints(&ui));
-    ui.keys("c");
-    let expected = Deed::Comment {
-        pr: pr_id(90),
-        body: format!("About `Coverage is 85%. Ask '@lena'`:\n\n{REASON}"),
-    };
+    ui.size = (80, 24);
+    assert!(is_offered(&mut ui), "{}", ui.text());
+    assert!(ui.shows("About `Coverage"), "{}", ui.text());
+    assert!(ui.shows(FIXED), "{}", ui.text());
+    let expected = comment(&format!(
+        "About `Coverage is 85%. Ask @lena, or @tom` by `some'bot`:\n\n{FIXED}"
+    ));
     assert_eq!(deed(&ui.ctrl('s')), expected);
 }
 
+fn comment(body: &str) -> Deed {
+    Deed::Comment {
+        pr: pr_id(90),
+        body: body.into(),
+    }
+}
+
+/// The agent wrote its reasons for the user, and they can name a folder or the story.
 #[test]
-fn only_what_an_agent_has_said_and_everybody_can_check_is_offered() {
+fn only_a_fix_that_everybody_can_look_at_is_offered() {
     let rejected = Answered::Rejected(REASON.into());
     let of_user: fn(&mut Thread) = |thread| thread.remarks[0].by_agent = false;
     let nothing: fn(&mut Thread) = |_| {};
     let cases = [
-        // The form in which the user wrote it has promised that it stays here.
-        (rejected, of_user),
+        (rejected, nothing),
+        (in_branch(), of_user),
         (fixed(None), nothing),
         (fixed(Some(false)), nothing),
         (Answered::Resolved, nothing),
-        (Answered::Rejected("\u{202e} ".into()), nothing),
     ];
     for (answer, change) in cases {
         let mut ui = settled(&answer, change);
         assert!(hints(&ui).contains("c Answer"), "{answer:?} {}", hints(&ui));
-        ui.keys("c");
-        assert!(!words(&ui).contains(NOTE), "{}", ui.text());
+        assert!(!is_offered(&mut ui), "{answer:?}");
         ui.keys("Hi");
         assert_eq!(deed(&ui.ctrl('s')), reply("Hi"), "{answer:?}");
     }
 }
 
+/// Whatever it says, or else a changed answer would go out a second time.
 #[test]
-fn an_answer_is_offered_only_once() {
-    let answer = Answered::Rejected(REASON.into());
-    let is_offered = |change: &dyn Fn(&mut Thread)| {
-        let ui = settled(&answer, change);
-        hints(&ui).contains("c Post")
-    };
-    // GitHub can change the ends of the lines.
-    assert!(!is_offered(&|thread| with_mine(
-        thread,
-        "The clocks\r\ndon't matter.\n"
-    )));
-    assert!(is_offered(&|thread| with_mine(thread, "I'll look.")));
-    // Somebody else has said the same.
-    assert!(is_offered(&|thread| {
-        with_mine(thread, REASON);
+fn nothing_is_offered_once_the_user_has_answered_in_the_conversation() {
+    for text in [FIXED, "Fixed in def5678.", "Thanks, done!"] {
+        let mut ui = settled(&in_branch(), |thread| with_mine(thread, text));
+        assert!(!is_offered(&mut ui), "{text}");
+    }
+    // Somebody else has said it.
+    let mut ui = settled(&in_branch(), |thread| {
+        with_mine(thread, FIXED);
         thread.remarks[1].author = person("Lena");
-    }));
-    let about = format!("About `Coverage is 85%.`:\n\n{REASON}");
-    assert!(!is_offered(&|thread| {
-        general(thread);
-        with_mine(thread, &about);
-    }));
+    });
+    assert!(is_offered(&mut ui));
+    // The user has written before the comment.
+    let mut ui = among(snapshot(), &in_branch(), |all| {
+        with_mine(&mut all[0], "Please look at this.");
+        all[0].remarks.rotate_right(1);
+    });
+    ui.click("Please look at this.");
+    ui.key(ENTER);
+    ui.click("Coverage is 85%.");
+    assert!(is_offered(&mut ui), "{}", ui.text());
+    // An AI that works with the login of the user has written the comments.
+    let mut ui = settled(&in_branch(), |thread| {
+        with_mine(thread, "Coverage is low.");
+        thread.remarks[1].from_ai = true;
+        thread.remarks[0].author = thread.remarks[1].author.clone();
+    });
+    assert!(is_offered(&mut ui));
+}
+
+#[test]
+fn a_general_answer_is_offered_only_once() {
+    let is_offered = |text: &str| {
+        let mut ui = among(snapshot(), &in_branch(), |all| {
+            let mut thread = general_with(&all[0], "one", "Coverage is 85%.");
+            thread.remarks[0].author.name = "some-bot".into();
+            all[0] = thread;
+            below(all, text);
+        });
+        ui.click("Coverage is 85%.");
+        is_offered(&mut ui)
+    };
+    let about = "About `Coverage is 85%.` by `some-bot`:";
+    // GitHub can change the ends of the lines.
+    assert!(!is_offered(&format!("{about}\r\n\r\n{FIXED}\n")));
+    assert!(!is_offered(&format!("Hi! {about} done, thanks.")));
+    // It is about something else.
+    assert!(is_offered(FIXED));
 }
 
 /// One commit can fix what two comments ask for, and each of them gets an answer.
 #[test]
-fn the_same_answer_in_another_conversation_does_not_count() {
-    let change = |all: &mut Vec<Thread>| {
+fn an_answer_in_another_conversation_does_not_count() {
+    let mut ui = among(snapshot(), &in_branch(), |all| {
         let mut other = all[0].clone();
-        (other.id, other.kind) = (ThreadId("other".into()), ThreadKind::Lines);
-        with_mine(&mut other, "Fixed in abc1234.");
+        other.id = ThreadId("other".into());
+        other.remarks[0].text = "Another one".into();
+        with_mine(&mut other, FIXED);
         all.push(other);
-        let has = |thread: &&mut Thread| thread.remarks[0].text.contains("to_zoned");
-        let remark = &mut all.iter_mut().find(has).expect("a thread").remarks[0];
-        remark.text = "Coverage is 85%.".into();
-        remark.answer = Some(fixed(Some(true)));
-        (remark.by_agent, remark.open) = (true, false);
-    };
-    let mut ui = tab_with(snapshot(), pr(90), REVIEW, threads(change));
+    });
     ui.click("Coverage is 85%.");
-    assert!(hints(&ui).contains("c Post"), "{}", ui.text());
+    assert!(is_offered(&mut ui));
 }
 
-/// What can't be seen must not go out under the name of the user.
 #[test]
-fn nothing_hidden_is_posted() {
-    let answer = Answered::Rejected("No\u{202e} need.\n\u{200b}Really.".into());
-    let mut ui = settled(&answer, |_| {});
-    ui.keys("c");
-    assert_eq!(deed(&ui.ctrl('s')), reply("No need.\nReally."));
+fn nothing_is_offered_if_an_answer_can_be_there_unread() {
+    let mut ui = settled(&in_branch(), |thread| thread.unread = 1);
+    assert!(!is_offered(&mut ui));
+
+    let mut data = snapshot();
+    data.github_me = None;
+    let mut ui = settled_in(data, &in_branch(), |_| {});
+    assert!(!is_offered(&mut ui));
+
+    for (is_general, is_cut) in [(true, true), (true, false), (false, true)] {
+        let change = |all: &mut Vec<Thread>| {
+            let mut thread = general_with(&all[0], "one", "Coverage is 85%.");
+            if !is_general {
+                (thread.kind, thread.can.reply) = (ThreadKind::Lines, true);
+            }
+            let remark = &mut thread.remarks[0];
+            remark.answer = Some(in_branch());
+            (remark.from_ai, remark.by_agent, remark.open) = (true, true, false);
+            all.insert(0, thread);
+        };
+        let change = |content: &mut Content| {
+            threads(change)(content);
+            let Content::Talk(talk) = content else {
+                panic!("no talk");
+            };
+            talk.is_cut = is_cut;
+        };
+        let mut ui = tab_with(snapshot(), pr(90), REVIEW, change);
+        ui.click("Coverage is 85%.");
+        assert_eq!(is_offered(&mut ui), !(is_general && is_cut), "{is_general}");
+    }
+}
+
+/// Many bots begin each of their comments with the same line.
+#[test]
+fn an_answer_names_the_words_that_github_shows() {
+    let start = "<!-- made by\n\na `bot` > here -->\n";
+    for (text, name) in [
+        (format!("{start}First thing"), "First thing"),
+        (
+            format!("{start}## First *thing*\n\nMore"),
+            "First thing More",
+        ),
+        (
+            "<p>First <b>thing</b></p>\n\nMore".into(),
+            "First thing More",
+        ),
+        (
+            "First <!-- no --><i title=\"x\">thing</i>".into(),
+            "First thing",
+        ),
+        ("[First](https://example.com) thing".into(), "First thing"),
+        (
+            "<div open\n\n<!-- a > b -->\nFirst thing".into(),
+            "First thing",
+        ),
+    ] {
+        let mut ui = among(snapshot(), &in_branch(), |all| {
+            all[0] = general_with(&all[0], "one", &text);
+            all[0].remarks[0].author.name = "some-bot".into();
+        });
+        ui.click("General");
+        assert!(is_offered(&mut ui), "{text}");
+        let expected = comment(&format!("About `{name}` by `some-bot`:\n\n{FIXED}"));
+        assert_eq!(deed(&ui.ctrl('s')), expected, "{text}");
+    }
+}
+
+#[test]
+fn nothing_is_offered_for_a_comment_that_an_answer_cannot_name() {
+    for text in ["", "\u{200b}", "<!-- only for bots -->", "<!-- it goes on"] {
+        let mut ui = among(snapshot(), &in_branch(), |all| {
+            all[0] = general_with(&all[0], "one", text);
+        });
+        ui.click("General");
+        assert!(!is_offered(&mut ui), "{text}");
+    }
+    // Two of the same AI look the same.
+    let with_twin = |by: &str| {
+        let mut ui = among(snapshot(), &in_branch(), |all| {
+            all[0] = general_with(&all[0], "one", "Coverage is 85%.");
+            let mut twin = general_with(&all[0], "two", "Coverage *is* 85%.");
+            if !by.is_empty() {
+                twin.remarks[0].author.name = by.into();
+            }
+            all.push(twin);
+        });
+        ui.click("Coverage is 85%.");
+        is_offered(&mut ui)
+    };
+    assert!(!with_twin(""));
+    assert!(with_twin("other-bot"));
+}
+
+/// Its name says which comment it answers.
+#[test]
+fn a_kept_answer_comes_back_only_at_its_own_comment() {
+    let body = "About `First thing` by `some-bot`:\n\nDone. Thanks!";
+    let at = |place: &str, body: &str| {
+        let mut ui = among(with_kept(comment(body)), &in_branch(), |all| {
+            all[0] = general_with(&all[0], "one", "First thing");
+            all[0].remarks[0].author.name = "some-bot".into();
+            all.insert(1, general_with(&all[0], "two", "Second thing"));
+            all.insert(2, general_with(&all[0], "three", "<!-- nothing -->"));
+        });
+        if place != "Reviewers" {
+            ui.click(place);
+        }
+        ui.keys("c");
+        words(&ui).contains("Thanks!")
+    };
+    assert!(at("First thing", body));
+    assert!(!at("Second thing", body));
+    // Without a comment under the cursor, it can be found again.
+    assert!(at("Reviewers", body));
+    // Nobody knows what these are about.
+    assert!(at("Second thing", "Done. Thanks!"));
+    assert!(at("Second thing", "About `main`: done. Thanks!"));
+}
+
+/// Others can read it by then.
+#[test]
+fn what_the_user_has_answered_is_not_only_on_this_computer() {
+    let rejected = Answered::Rejected(REASON.into());
+    for answer in [in_branch(), rejected.clone()] {
+        let mut ui = settled(&answer, |_| {});
+        ui.key(ENTER);
+        assert!(words(&ui).contains(ONLY_HERE), "{}", ui.text());
+        let mut ui = settled(&answer, |thread| with_mine(thread, "Done."));
+        ui.key(ENTER);
+        assert!(words(&ui).contains("the reviewing one agrees"));
+        assert!(!words(&ui).contains(ONLY_HERE), "{}", ui.text());
+    }
+    // Nobody can tell what an answer to this one would look like.
+    let mut ui = among(snapshot(), &in_branch(), |all| {
+        all[0] = general_with(&all[0], "one", "<!-- only for bots -->");
+    });
+    ui.click("General");
+    ui.key(ENTER);
+    assert!(words(&ui).contains("the reviewing one agrees"));
+    assert!(!words(&ui).contains(ONLY_HERE), "{}", ui.text());
+    // The form for it has said that it stays here.
+    let mut ui = settled(&rejected, |thread| {
+        with_mine(thread, "Done.");
+        thread.remarks[0].by_agent = false;
+    });
+    ui.key(ENTER);
+    assert!(words(&ui).contains(ONLY_HERE), "{}", ui.text());
+}
+
+#[test]
+fn two_quick_clicks_or_keys_send_nothing() {
+    let mut ui = settled(&in_branch(), |_| {});
+    assert_eq!(ui.double_click("c Post"), []);
+    let mut ui = settled(&in_branch(), |_| {});
+    assert_eq!(ui.keys("ccc"), []);
 }

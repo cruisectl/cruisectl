@@ -13,6 +13,7 @@ use crate::domain::{
     Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Sha, Subject, Talk, Thread, ThreadId,
     ThreadKind,
 };
+use crate::ui::forms::posting::may_be_answered;
 use crate::ui::screens::looks::{self, Looks};
 use crate::ui::text::{clean, pad, width};
 
@@ -165,7 +166,7 @@ fn draw_talk(doc: &mut Doc, talk: &Talk, reader: &Reader, context: &Context) {
             if is_folded(thread, reader.folds) {
                 draw_folded(doc, thread, reader, context);
             } else {
-                draw_thread(doc, thread, reader, context);
+                draw_thread(doc, thread, talk, reader, context);
                 doc.gap();
             }
         }
@@ -201,7 +202,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     }
 }
 
-fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Context) {
+fn draw_thread(doc: &mut Doc, thread: &Thread, talk: &Talk, reader: &Reader, context: &Context) {
     doc.part(part_of(thread));
     let place = Long::path(Span::styled(place(thread), context.theme.key()));
     let has_lines = thread.kind == ThreadKind::Lines;
@@ -234,7 +235,8 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
             doc.line(row);
         }
         draw_text(doc, thread, remark);
-        if let Some(answer) = answer(remark) {
+        let is_told = remark.by_agent && may_be_answered(remark, thread, talk, reader.me);
+        if let Some(answer) = answer(remark, if is_told { "" } else { ONLY_HERE }) {
             doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, context.theme.good());
         }
     }
@@ -413,19 +415,20 @@ fn suggested_against(thread: &Thread) -> Option<Vec<&Row>> {
 }
 
 /// What the user or an agent said about it here. That it is resolved, the group says.
-fn answer(remark: &Remark) -> Option<String> {
-    Some(match remark.answer.as_ref()? {
+/// `after` tells who knows of the answer of an agent.
+fn answer(remark: &Remark, after: &str) -> Option<String> {
+    let text = match remark.answer.as_ref()? {
         Answered::Resolved => return None,
         Answered::Rejected(why) if remark.by_agent => {
             let why = ended(&clean(why));
-            format!("An agent rejected this, and the reviewing one agrees: {why} {ONLY_HERE}")
+            format!("An agent rejected this, and the reviewing one agrees: {why} {after}")
         }
         Answered::Fixed {
             commit,
             in_branch: Some(true),
         } if remark.by_agent => {
             let commit = short(commit);
-            format!("An agent fixed this in {commit}, and the reviewing one agrees. {ONLY_HERE}")
+            format!("An agent fixed this in {commit}, and the reviewing one agrees. {after}")
         }
         Answered::Seen => format!("Seen. {ONLY_HERE}"),
         Answered::Rejected(why) => format!("Rejected: {} {ONLY_HERE}", ended(&clean(why))),
@@ -437,7 +440,8 @@ fn answer(remark: &Remark) -> Option<String> {
                 None => format!("Fixed in {commit}. Nobody knows whether the branch has it."),
             }
         }
-    })
+    };
+    Some(text.trim_end().to_owned())
 }
 
 fn short(commit: &Sha) -> String {
