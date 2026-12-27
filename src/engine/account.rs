@@ -22,8 +22,9 @@ use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
-    Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory, OpenStory,
-    PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm, StoryKey,
+    BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
+    OpenStory, PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm,
+    StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
@@ -194,7 +195,7 @@ impl Login {
             Ok((jira, board)) => AccountNow::Known(JiraAccount {
                 site: jira.site.clone(),
                 email: jira.email.clone(),
-                board: *board,
+                board: BoardId::Jira(*board),
             }),
             Err(PortError::NotConnected { .. }) => AccountNow::Nobody,
             Err(_) => AccountNow::Unknown,

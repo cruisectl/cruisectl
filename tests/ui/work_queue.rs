@@ -1,7 +1,7 @@
 //! `:queue`, the list of all works of agents.
 
 use cruisectl::domain::work::{Change, Hold, LeftOver, Phase, WorkRequest};
-use cruisectl::domain::{JiraAccount, Snapshot};
+use cruisectl::domain::{BoardId, JiraAccount, Snapshot};
 use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::{ago, open_tab, show};
@@ -168,7 +168,7 @@ fn works_of_other_sites_are_there_too() {
     works_in(&mut s)[3].account = Some(JiraAccount {
         site: "other.example.com".into(),
         email: "me@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     let mut ui = opened(s);
     ui.size = (120, 40);

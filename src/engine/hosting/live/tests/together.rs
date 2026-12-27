@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::stage::*;
 use crate::ai::tests::fake::wait_until;
 use crate::domain::fixtures::key;
-use crate::domain::{AgentAnswer, AgentOffer, How, JiraAccount, SessionState};
+use crate::domain::{AgentAnswer, AgentOffer, BoardId, How, JiraAccount, SessionState};
 use crate::engine::hosting::folders::Look;
 use crate::family::fake::{Started, process};
 use crate::protocol::ActionOutcome;
@@ -528,7 +528,7 @@ async fn the_folder_of_another_account_is_not_gone_on_with() {
     session.account = Some(JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     stage.stop().await;
     stage.save(&[session]);

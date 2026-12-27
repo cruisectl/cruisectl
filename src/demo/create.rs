@@ -92,6 +92,7 @@ pub(super) fn create(data: &mut JiraData, new: &NewStory) -> Result<Created, Por
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     });
     let is_known = |id: &String| form.fields.iter().any(|field| field.id == *id);
     let given = new.fields.iter().filter(|(_, value)| !is_empty(value));

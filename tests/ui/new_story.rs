@@ -1,7 +1,9 @@
 //! Writing a new story.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use cruisectl::domain::{JiraAccount, Sprint, StoryAnswer, StoryInput, StoryRequest, UnsavedStage};
+use cruisectl::domain::{
+    BoardId, JiraAccount, Sprint, StoryAnswer, StoryInput, StoryRequest, UnsavedStage,
+};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
@@ -374,7 +376,7 @@ fn a_story_never_goes_to_another_account() {
     data.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "lena@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 
