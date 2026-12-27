@@ -1,0 +1,135 @@
+//! How a report reads, whatever it is written into.
+//!
+//! Names and titles come from outside. Here they lose all that isn't text, but not what
+//! means something to Markdown or to a spreadsheet.
+
+use super::{AgentTime, Detail, Done, Item, Place, StoryPart, Unread, Who};
+use crate::clean::clean;
+use crate::domain::pr_text::is_harmless;
+use crate::domain::{PrId, Sha, Verdict, work_time};
+
+/// As many as GitHub shows.
+const SHORT_SHA: usize = 7;
+
+pub fn one_line(text: &str) -> String {
+    let text = clean(text);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What was done, and the title of what it was done to.
+pub fn deed(done: &Done, detail: Detail) -> (String, Option<String>) {
+    let (what, title) = match done {
+        Done::Moved { to } => (format!("Moved to {to}"), None),
+        Done::Committed { repo, sha, title } => (committed(repo, sha, detail), Some(title)),
+        Done::Opened { pr, title } => (format!("Opened {}", named(pr, detail)), Some(title)),
+        Done::Merged { pr, title } => (format!("Merged {}", named(pr, detail)), Some(title)),
+        Done::Reviewed { pr, title, verdict } => {
+            let did = match verdict {
+                Verdict::Approved => "Approved",
+                Verdict::ChangesRequested => "Asked for changes in",
+                Verdict::Commented | Verdict::Dismissed | Verdict::Waiting => "Reviewed",
+            };
+            (format!("{did} {}", named(pr, detail)), Some(title))
+        }
+        Done::Answered(Place::Story) => ("Answered a comment".into(), None),
+        Done::Answered(Place::Pr(pr)) => {
+            (format!("Answered a comment on {}", named(pr, detail)), None)
+        }
+        Done::Deployed {
+            repo, environments, ..
+        } => (deployed(repo, environments, detail), None),
+    };
+    let title = title.map(|title| one_line(title));
+    (one_line(&what), title.filter(|title| !title.is_empty()))
+}
+
+fn named(pr: &PrId, detail: Detail) -> String {
+    match detail {
+        Detail::All => pr.to_string(),
+        Detail::ForClient => "a pull request".into(),
+    }
+}
+
+fn committed(repo: &str, sha: &Sha, detail: Detail) -> String {
+    match detail {
+        Detail::All => {
+            let short: String = sha.0.chars().take(SHORT_SHA).collect();
+            format!("Committed {short} in {repo}")
+        }
+        Detail::ForClient => "Committed a change".into(),
+    }
+}
+
+fn deployed(repo: &str, environments: &[String], detail: Detail) -> String {
+    let to = environments.join(", ");
+    match detail {
+        Detail::All => format!("Approved the deployment of {repo} to {to}"),
+        Detail::ForClient => format!("Approved a deployment to {to}"),
+    }
+}
+
+/// Such as `1h 5m, which is no time of work`.
+pub fn running_time(time: &AgentTime) -> String {
+    let minutes = u32::try_from(time.seconds / 60).unwrap_or(u32::MAX);
+    let length = match minutes {
+        0 => "less than a minute".into(),
+        minutes => work_time(minutes),
+    };
+    format!("{length}, which is no time of work")
+}
+
+pub fn gap(unread: &Unread) -> String {
+    format!("{}: {}", one_line(&unread.what), one_line(&unread.why))
+}
+
+/// The address, if it can stand in a text that others open. A client gets none of an
+/// item, since these lead into repos.
+pub fn address(link: Option<&str>) -> Option<&str> {
+    link.filter(|link| is_harmless(link))
+}
+
+impl Item {
+    pub(super) fn address(&self, detail: Detail) -> Option<&str> {
+        match detail {
+            Detail::All => address(self.link.as_deref()),
+            Detail::ForClient => None,
+        }
+    }
+}
+
+impl StoryPart {
+    /// The items to show, those of the user before those of agents. A client doesn't get
+    /// to know that there is a difference.
+    pub(super) fn lists(&self, detail: Detail) -> (Vec<&Item>, Vec<&Item>) {
+        let mut mine: Vec<&Item> = self.mine.iter().collect();
+        let mut agents: Vec<&Item> = self.agents.iter().collect();
+        if detail == Detail::ForClient {
+            mine.append(&mut agents);
+            mine.sort_by_key(|item| (item.at.is_none(), item.at));
+        }
+        (mine, agents)
+    }
+
+    /// The time to show of agents.
+    pub(super) fn running(&self, detail: Detail) -> &[AgentTime] {
+        match detail {
+            Detail::All => &self.agent_time,
+            Detail::ForClient => &[],
+        }
+    }
+
+    pub(super) fn is_empty(&self, detail: Detail) -> bool {
+        let has_items = !self.mine.is_empty() || !self.agents.is_empty();
+        !has_items && self.hours.is_empty() && self.running(detail).is_empty()
+    }
+}
+
+impl Who {
+    pub(super) fn name(&self) -> String {
+        match self {
+            Self::Me => "me".into(),
+            Self::Agent(agent) => one_line(agent),
+            Self::With(agent) => format!("me, with {}", one_line(agent)),
+        }
+    }
+}

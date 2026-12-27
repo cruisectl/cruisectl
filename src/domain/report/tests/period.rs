@@ -1,0 +1,44 @@
+use super::*;
+
+#[test]
+fn a_period_goes_from_midnight_to_midnight_where_the_user_is() {
+    let period = period();
+
+    assert_eq!(period.starts(), at("2026-12-06T23:00:00Z"));
+    assert_eq!(period.ends(), at("2026-12-09T23:00:00Z"));
+    assert!(period.contains(period.starts()));
+    assert!(!period.contains(period.ends()));
+}
+
+#[test]
+fn a_period_that_makes_no_sense_is_refused() {
+    let of = |first: &str, last: &str| Period::of_days(date(first), date(last), &zone());
+
+    let backwards = of("2026-12-09", "2026-12-08");
+    assert_eq!(backwards, Err(PeriodProblem::Backwards));
+    let now = at("2026-12-09T12:00:00Z");
+    assert_eq!(Period::between(now, now), Err(PeriodProblem::Backwards));
+    let too_far = Period::of_days(Date::MAX, Date::MAX, &zone());
+    assert_eq!(too_far, Err(PeriodProblem::TooFar));
+}
+
+#[test]
+fn a_quarter_of_a_year_fits_also_if_the_clocks_go_back() {
+    let of = |first: &str, last: &str| Period::of_days(date(first), date(last), &zone());
+
+    let quarter = of("2026-10-01", "2026-12-31").expect("a quarter");
+    assert_eq!(quarter.days(&zone()).len(), 92);
+    let too_long = of("2026-10-01", "2027-01-01");
+    assert_eq!(too_long, Err(PeriodProblem::TooLong));
+}
+
+#[test]
+fn a_period_that_makes_no_sense_is_not_read_either() {
+    let json = serde_json::to_string(&period()).expect("write");
+    let again: Period = serde_json::from_str(&json).expect("read");
+    assert_eq!(again, period());
+
+    let endless = json.replace("2026-12-09", "9000-12-09");
+    let error = serde_json::from_str::<Period>(&endless).expect_err("too long");
+    assert!(error.to_string().contains("92 days"), "{error}");
+}
