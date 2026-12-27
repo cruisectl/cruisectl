@@ -29,6 +29,7 @@ impl App {
             self.messages.fail(NOT_FOR_THIS_ACCOUNT);
             return;
         }
+        self.read_after_edit(&asked);
         match (answer, asked.what) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {
@@ -116,6 +117,15 @@ impl App {
                 self.messages.forget_news();
                 self.messages.fail(&why);
             }
+        }
+    }
+
+    /// Also after a failure: Jira can have some of the change.
+    fn read_after_edit(&mut self, asked: &Asked) {
+        if asked.what == What::Send
+            && let Some(key) = &asked.edits
+        {
+            self.read_changed(Some(key));
         }
     }
 

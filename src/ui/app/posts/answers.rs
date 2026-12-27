@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::{
     App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
 };
-use crate::domain::{PostAnswer, PostNotice, PostPage, StoryKey};
+use crate::domain::{PostAnswer, PostNotice, PostPage};
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -83,7 +83,7 @@ impl App {
             self.close_posting();
         }
         if let What::Send(key) = what {
-            self.read_after_post(key);
+            self.read_changed(Some(key));
         }
     }
 
@@ -167,17 +167,6 @@ impl App {
         if let Some(sheet) = &mut posting.sheet {
             sheet.id = id;
             sheet.problem = Some(why.into());
-        }
-    }
-
-    /// The next tick asks for the story with the new comment, in whatever pane.
-    fn read_after_post(&mut self, key: &StoryKey) {
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
-        let stories = self.detail.iter_mut().chain(others);
-        let readings = stories.filter_map(|detail| detail.reading_mut());
-        for reading in readings.filter(|reading| reading.key() == key) {
-            reading.want_all();
         }
     }
 

@@ -119,6 +119,13 @@ impl Reading {
         }
     }
 
+    /// The story has just changed. An answer that is on its way can be from before that, so
+    /// it doesn't count.
+    pub fn want_newer(&mut self) {
+        self.forget_question();
+        self.want_all();
+    }
+
     /// Whether the question with this number is still open.
     pub fn waits_for(&self, number: u64) -> bool {
         let asked = self.asked.as_ref();

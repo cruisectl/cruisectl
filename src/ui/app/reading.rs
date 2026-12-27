@@ -206,6 +206,18 @@ impl App {
         self.messages.inform(&format!("Reading {key} again."));
     }
 
+    /// Jira may have something else by now, so the next tick asks for it, in whatever pane.
+    /// Without a key nobody can tell which story it is, and all of them are asked for.
+    pub(super) fn read_changed(&mut self, key: Option<&StoryKey>) {
+        let others = self.panes.stories.values_mut();
+        let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
+        let stories = self.way.iter_mut().chain(&mut self.detail).chain(others);
+        let readings = stories.filter_map(|detail| detail.reading_mut());
+        for reading in readings.filter(|reading| key.is_none_or(|key| reading.key() == key)) {
+            reading.want_newer();
+        }
+    }
+
     pub(super) fn open_page(&mut self) -> Vec<Effect> {
         let detail = self.detail.as_ref();
         let pr = detail.zip(self.snapshot.as_ref());
