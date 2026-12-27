@@ -107,17 +107,19 @@ impl Editor {
         match what {
             What::Story(about) => self.edit_draft(&self.files, about, about.text_in(&about.input)),
             What::Post(about) => self.edit_draft(&self.posts, about, &about.input.text),
-            What::Text(text) => self.edit_text(text),
+            What::Text(text) => self.edit_text(text, |_| {}),
             What::File(file) => self.view(file),
         }
     }
 
-    /// The caller keeps the text, so the file goes unless only it has the new one.
-    fn edit_text(&self, before: &str) -> Edited {
+    /// The caller keeps the text, so the file goes unless only it has the new one. `lent`
+    /// gets to know the file first, since nothing removes it if the program ends meanwhile.
+    pub fn edit_text(&self, before: &str, lent: impl FnOnce(&Path)) -> Edited {
         let file = match self.files.lend_alone(before) {
             Ok(file) => file,
             Err(source) => return Edited::nothing(&EditorError::File(source)),
         };
+        lent(file.path());
         let ended = self.run(file.path());
         let text = match (file.read(), ended.is_ok()) {
             (Ok(text), _) => text,

@@ -10,6 +10,7 @@ use super::passed::{Names, without_codes};
 use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
+use crate::domain::proof::Written;
 use crate::pty::Tail;
 
 /// How much of the end of the output is kept, in bytes.
@@ -39,12 +40,14 @@ pub struct TestEnd {
     pub code: Option<i32>,
     /// The end of what it wrote, safe to show.
     pub output: String,
-    /// The names of the tests that passed and didn't fail in the same run, as the
-    /// output says it. Files with results, such as those of `JUnit`, are not read.
-    /// Whoever wrote the tests can write anything there, and there can be names
-    /// though the command failed. There are none if we don't know the test
-    /// program.
-    pub passed: Vec<String>,
+    /// The tests that the output names, and how they ended. Files with results, such as
+    /// those of `JUnit`, are not read. Whoever wrote the tests can write anything there, and
+    /// there can be some that passed though the command failed. There are none if we don't
+    /// know the test program.
+    pub tests: Vec<Written>,
+    /// Whether these are all. They aren't if the output named more than we remember, or was
+    /// cut.
+    pub is_whole: bool,
     /// Nothing limited the memory, because systemd can't do it here.
     pub is_memory_open: bool,
     /// What it wanted to reach and wasn't allowed to, or couldn't, as short sentences
@@ -59,7 +62,8 @@ impl TestEnd {
             how: TestStop::Stopped,
             code: None,
             output: String::new(),
-            passed: Vec::new(),
+            tests: Vec::new(),
+            is_whole: false,
             is_memory_open: false,
             blocked: Vec::new(),
         }
@@ -125,11 +129,13 @@ impl Runner {
             Some(Cut::Limit(Limit::Room)) => TestStop::DiskFull,
             Some(Cut::Limit(_)) => TestStop::TimeUp,
         };
+        let ran = names.ran();
         Ok(TestEnd {
             how,
             code: followed.code.filter(|_| how == TestStop::Ended),
             output: shown(&output),
-            passed: names.passed(),
+            is_whole: how == TestStop::Ended && !ran.is_cut,
+            tests: ran.tests,
             is_memory_open: !piped.has_memory_limit(),
             blocked: piped.blocked(),
         })

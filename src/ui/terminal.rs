@@ -34,6 +34,7 @@ use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
+pub(crate) use write::copy;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);

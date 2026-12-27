@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::bots::NotKnown;
 use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::Failure;
@@ -15,7 +16,7 @@ use super::words::Words;
 use crate::clean::{clean, clean_lines};
 use crate::domain::review::{About, AiFinding, FindingState, LONGEST_WORDS, Place, Said, Weight};
 use crate::domain::work::{
-    Answerer, AskedPoint, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
+    Answerer, AskedPoint, Echo, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
 };
 use crate::domain::{Remark, RemarkId, Same, SeenRemark, Sha, Talk, TalkAnswers};
 use crate::ports::GitHub;
@@ -37,6 +38,9 @@ pub(super) struct Question {
     /// All of them, also those that aren't shown.
     heard: Vec<(SeenRemark, Answerer)>,
     answers: PersonsAnswers,
+    /// An older question doesn't have it.
+    #[serde(default)]
+    echo: Echo,
 }
 
 impl Question {
@@ -47,6 +51,7 @@ impl Question {
         known: &TalkAnswers,
         words: &Words,
         people: &People,
+        echo: Echo,
     ) -> Option<Self> {
         let mut threads = talk.threads.iter();
         let (thread, comment) = threads.find_map(|thread| {
@@ -57,13 +62,14 @@ impl Question {
         let of = |answer: &&Remark| (answer.as_seen(), people.who(&answer.author));
         Some(Self {
             seen: comment.as_seen(),
-            words: Said::of(&words.hidden.redact(&comment.text)),
+            words: Said::of_comment(&words.hidden.redact(&comment.text), comment.is_cut),
             place: place_of(thread, &words.hidden),
             heard: answers.iter().map(of).collect(),
             answers: PersonsAnswers {
                 unread: known.unread(id),
                 ..shown(answers, words, people)
             },
+            echo,
         })
     }
 
@@ -72,6 +78,7 @@ impl Question {
         Heard {
             answers: answers.collect(),
             unread: self.answers.unread,
+            comment: Some(self.seen.clone()),
         }
     }
 
@@ -84,6 +91,7 @@ impl Question {
         let heard = answers.map(|(seen, person)| (seen, people.who(person)));
         self.seen == seen
             && self.answers.unread == below.unread(comment)
+            && self.echo == below.echo(comment, people)
             && heard.eq(self.heard.iter().cloned())
     }
 
@@ -91,6 +99,7 @@ impl Question {
     /// one.
     pub fn add_to(&self, asked: &mut AskedPoint, finding: FindingId) {
         asked.answers.clone_from(&self.answers);
+        asked.echo.clone_from(&self.echo);
         if asked.finding.is_some() {
             return;
         }
@@ -203,12 +212,12 @@ impl Words {
             // Otherwise somebody could be a stranger here and unknown there, and the two looks
             // would never come to the same result.
             let people = self.people(github, &work.repo, &now, &new, people.clone());
-            let people = people.await;
-            let people = people.map_err(|error| github_failed(&error))?;
-            let asked = now.asked(&new, findings.heard(), &people);
+            let people = people.await.map_err(NotKnown::into_failure)?;
+            let asked = now.asked(&new, &findings.heard(), &people);
             let answers = talk.answers();
             for comment in new {
-                let question = Question::new(&comment, &talk, &answers, self, &people);
+                let echo = now.echo(&comment, &people);
+                let question = Question::new(&comment, &talk, &answers, self, &people, echo);
                 let question = question.filter(|_| asked.contains(&comment));
                 let question = question.ok_or_else(|| Failure {
                     why: CHANGED.into(),

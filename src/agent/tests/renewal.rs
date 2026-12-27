@@ -42,7 +42,7 @@ async fn a_renewed_login_of_the_same_account_is_taken_back() {
     for name in ["the first login", "renewed"] {
         let found = stage
             .runner
-            .holds_login(Program::Claude, &WORK, &[&a_token(name)], &[]);
+            .holds_login(Program::Claude, false, &WORK, &[&a_token(name)], &[]);
         assert!(found.expect("can be read"), "{name}");
     }
 }

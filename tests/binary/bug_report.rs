@@ -45,7 +45,7 @@ fn run(home: &Home, args: &[&str], more: &[(&str, &str)]) -> Output {
         .expect("should run")
 }
 
-fn assert_line(report: &str, line: &str) {
+pub fn assert_line(report: &str, line: &str) {
     assert!(report.lines().any(|x| x == line), "{line}: {report}");
 }
 

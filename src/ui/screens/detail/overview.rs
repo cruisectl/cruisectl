@@ -10,13 +10,14 @@ use super::shorten::{Long, name};
 use super::subject::{NoChecks, Subject};
 use super::waiting::{Wait, waits};
 use super::words::{age, link_text, open_threads, pr_state, run_mark, verdict_mark};
-use super::{Context, agent, readiness, work};
+use super::{Context, agent, proofs, readiness, work};
 use crate::domain::sprint_name::called_in_a_row;
 use crate::domain::{Cleanliness, Link, MergeState, Pr, RunState, Story};
+use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, pad, width};
 use crate::ui::theme::{Theme, Tone};
 
-pub fn draw(doc: &mut Doc, subject: &Subject, context: &Context) {
+pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) {
     draw_waits(doc, subject, context);
     doc.gap();
     doc.part("state");
@@ -48,6 +49,7 @@ pub fn draw(doc: &mut Doc, subject: &Subject, context: &Context) {
         doc.part(format!("pr {}", pr.id));
         draw_pr(doc, subject, pr);
     }
+    proofs::draw(doc, subject, looks, context);
 }
 
 fn draw_waits(doc: &mut Doc, subject: &Subject, context: &Context) {

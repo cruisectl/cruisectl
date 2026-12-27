@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::bots::Readers;
 use super::super::people::{self, Below};
 use super::answer_tests::{fixed_in, pushed, said, until_asked};
 use super::fix_tests::*;
@@ -15,20 +16,21 @@ use crate::secrets::Secret;
 
 const LEAVE: &str = "Leave it as it is.";
 /// Long enough for many looks at GitHub.
-const LOOKS: Duration = Duration::from_secs(60 * 60);
+pub const LOOKS: Duration = Duration::from_secs(60 * 60);
 
-fn by(who: &str, text: &str) -> Remark {
+pub fn by(who: &str, text: &str) -> Remark {
     Remark {
         author: Person {
             id: who.into(),
             name: who.into(),
         },
         from_ai: false,
+        is_bot: false,
         ..remark(&format!("of-{who}"), text)
     }
 }
 
-fn answered(answers: impl IntoIterator<Item = Remark>) -> Plan {
+pub fn answered(answers: impl IntoIterator<Item = Remark>) -> Plan {
     let mut plan = remarked("Rounds down.");
     let talk = plan.talk.as_mut().expect("a talk");
     talk.threads[0].remarks.extend(answers);
@@ -40,7 +42,7 @@ fn with(people: People, plan: Plan) -> Plan {
     Plan { people, ..plan }
 }
 
-fn fixed() -> [Turn; 3] {
+pub fn fixed() -> [Turn; 3] {
     [finds_nothing(), Turn::fixes("+up"), says("gone")]
 }
 
@@ -56,7 +58,7 @@ async fn office_with_secret(plan: Plan, turns: impl IntoIterator<Item = Turn>) -
 }
 
 /// What the agent is told of the first comment.
-fn told(stage: &Stage) -> Value {
+pub fn told(stage: &Stage) -> Value {
     fix(stage).data["comments"][0].clone()
 }
 
@@ -71,7 +73,7 @@ async fn step_says(stage: &Stage, id: WorkId) -> Option<String> {
 }
 
 /// The only point that the user is asked about.
-async fn question(stage: &Stage, id: WorkId) -> AskedPoint {
+pub async fn question(stage: &Stage, id: WorkId) -> AskedPoint {
     let asked = stage.works.page(id).await.expect("a page").to_settle;
     match asked.expect("a question").what {
         Unsettled::Disputed(mut dispute) if dispute.points.len() == 1 => dispute.points.remove(0),
@@ -473,7 +475,7 @@ fn the_first_people_stay_the_first_ones_for_fewer_comments() {
     };
     let [one, two] = ["r1", "r2"].map(|id| RemarkId(id.into()));
     for comments in [[one.clone(), two.clone()], [two, one]] {
-        let others = below.others(&comments).into_iter();
+        let others = below.others(&comments, &Readers::Team).into_iter();
         let others: String = others.map(|person| &*person.id).collect();
         assert_eq!(others, "abc");
     }
