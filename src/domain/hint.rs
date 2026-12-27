@@ -1,0 +1,110 @@
+//! What an AI tells a reviewer about the pull request of a colleague. Only this user sees
+//! it, and nothing in it is a verdict.
+
+use serde::{Deserialize, Serialize};
+
+use super::{LeftOut, Side};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewHints {
+    /// What the pull request does.
+    pub summary: String,
+    /// One for each criterion of the story, in its order.
+    pub criteria: Vec<CriterionHint>,
+    /// The most important first. None doesn't mean that there is no risk.
+    pub places: Vec<RiskyPlace>,
+    /// How many hints were about a file that the AI didn't get, so they were made up.
+    pub made_up: usize,
+    /// What the AI didn't get. The user has to look at it without any hint.
+    pub gaps: Vec<HintGap>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CriterionHint {
+    pub criterion: String,
+    pub is_there: IsThere,
+    /// Where it is, or what is missing.
+    pub words: Option<String>,
+}
+
+/// Whether a criterion is met by the lines that the AI got.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IsThere {
+    Yes,
+    No,
+    /// The AI can't tell, contradicts itself or says nothing about it.
+    #[default]
+    Unsure,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RiskyPlace {
+    /// As in the changes.
+    pub path: String,
+    /// `None` if it is about the whole file, or about a line that the AI didn't get.
+    pub line: Option<HintLine>,
+    pub words: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HintLine {
+    pub side: Side,
+    pub number: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HintGap {
+    /// None of its changed lines.
+    File {
+        path: String,
+        why: NoLines,
+    },
+    /// Only the first ones of its changed lines.
+    EndOfFile {
+        path: String,
+    },
+    /// GitHub doesn't tell all files, so nobody knows their names.
+    MoreFiles,
+    TitleOfPr,
+    TextOfPr,
+    Story(LeftOut),
+}
+
+/// Why the AI got no line of a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoLines {
+    /// It looks like a key or a login.
+    Private,
+    TooLarge,
+    Binary,
+    /// GitHub gave none, or none that make sense.
+    Unread,
+    /// The other files took all the room.
+    NoRoom,
+}
+
+impl HintGap {
+    /// For the user and for the AI.
+    pub fn words(&self) -> String {
+        match self {
+            Self::File { path, why } => format!("{path} ({})", why.words()),
+            Self::EndOfFile { path } => format!("the end of {path}"),
+            Self::MoreFiles => "more files than GitHub tells".into(),
+            Self::TitleOfPr => "the end of the pull request's title".into(),
+            Self::TextOfPr => "the end of the pull request's text".into(),
+            Self::Story(part) => format!("in the story: {}", part.words()),
+        }
+    }
+}
+
+impl NoLines {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Private => "looks like a key or a login",
+            Self::TooLarge => "too large",
+            Self::Binary => "not a text",
+            Self::Unread => "its lines couldn't be read",
+            Self::NoRoom => "no room for it",
+        }
+    }
+}

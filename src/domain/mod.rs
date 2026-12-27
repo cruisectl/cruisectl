@@ -21,6 +21,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod hint;
 mod last_look;
 mod likeness;
 mod live;
@@ -93,6 +94,7 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use hint::{CriterionHint, HintGap, HintLine, IsThere, NoLines, ReviewHints, RiskyPlace};
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
