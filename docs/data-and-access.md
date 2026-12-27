@@ -12,6 +12,7 @@ Agents that work by themselves aren't available yet. This page is about the agen
 |---|---|
 | Your settings, with your Jira site and email but without tokens | `~/.config/cruisectl/<profile>.toml` |
 | Your Jira token, and your GitHub token if you gave cruisectl one | The keyring of your system |
+| Reports that you save | Where you say, as a normal file that only you can read |
 | Everything else | `~/.local/share/cruisectl/<profile>/` |
 | The socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
 
@@ -70,14 +71,16 @@ These are the services that agents reach:
 - OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
 - OpenCode with a model of Ollama: only this model, on your computer
 
+`:report` asks Jira and GitHub what you did on some days, only when you open it or press `R`. For that, Jira gets the ID of your account and the dates. cruisectl looks through the stories of your board's projects that changed since then, with their history, comments and logged time, also those of other people, and shows only what is yours. On GitHub it does the same with the pull requests, commits and deployments of the repos in your settings. The report isn't stored and goes to nobody, unless you copy it or save it in a file.
+
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
 
 `cruisectl bug-report` shows you a [report about a problem](reference.md#report-a-problem) and sends nothing by itself. If you open the form with it, GitHub gets the report as part of the address, even if you don't submit the form. It only becomes public when you submit it.
 
 ## What each login can do
 
-- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
-- **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, runs and logs, and for what you do there, such as a review, a merge or a rerun.
+- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, and for `:report` the history and the logged time of issues in its projects. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
+- **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
 - **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
@@ -124,7 +127,7 @@ cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review
 
 The login of `gh` stays, and so does a login that Copilot has put into your keyring. cruisectl doesn't touch either.
 
-A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
+A logout alone deletes the token and the saved board, or the token, the saved pull requests and runs, and the read-only copies of files for your editor. Everything else stays, such as reports that you saved, a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
 What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
 
