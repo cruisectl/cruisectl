@@ -18,6 +18,7 @@ mod brief;
 mod claude;
 mod copilot;
 mod error;
+mod limit;
 mod open;
 mod open_code;
 #[cfg(test)]
@@ -29,6 +30,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub use brief::{Brief, INSTRUCTIONS, story_data, story_texts, telling_sentences};
 pub use error::LiveError;
+pub use limit::{LimitNews, heard};
 pub use open::{LiveAgents, LiveLogin, NotOpened, Opened};
 
 use super::opencode::Service;
@@ -49,6 +51,8 @@ pub struct LiveJob {
     pub conversation: Conversation,
     /// Is sent at the start. Without one, the program waits for the user.
     pub brief: Option<Brief>,
+    /// Whether it goes on by itself after a usage limit, if its program can do that.
+    pub continues_after_limit: bool,
 }
 
 /// Full paths, named as the program sees them.
@@ -119,6 +123,7 @@ fn describe(job: &LiveJob, places: &Places, version: &str) -> Result<LiveStart, 
         conversation: job.conversation,
         version,
         words: task.as_ref().map(first_words),
+        continues_after_limit: job.continues_after_limit,
         places,
     };
     let adapter: &dyn Adapter = match choice.program {
@@ -154,6 +159,7 @@ struct Ask<'a> {
     version: &'a str,
     /// What is sent at once, if anything.
     words: Option<String>,
+    continues_after_limit: bool,
     places: Names,
 }
 

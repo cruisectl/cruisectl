@@ -1,8 +1,6 @@
 //! Starts `OpenCode` for a step, after some questions to it.
 
-use std::ffi::OsString;
 use std::sync::PoisonError;
-use std::time::Duration;
 
 use serde_json::Value;
 use tokio::task::spawn_blocking;
@@ -12,25 +10,19 @@ use super::OpenCode;
 use super::command::{environment, session_of, settings};
 use super::home::{self, StepHome};
 use super::session::{self, Session, Total};
-use crate::agent::follow::{Cut, follow};
 use crate::agent::home::HomeError;
+use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
-use crate::agent::watch::Limit;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai::{self, AiError, Version};
 use crate::domain::work::{Conversation, WorkId};
-use crate::pty::{AgentHome, Network, Piped, Tail};
+use crate::pty::{AgentHome, Piped};
 
 const PROGRAM: ai::Program = ai::Program::OpenCode;
-/// For one question. It answers at once, unless the computer has a lot to do.
-const PATIENCE: Duration = Duration::from_secs(60);
 /// The oldest one whose options were looked at.
 const FIRST_OF_2: Version = Version(2, 2, 6);
 const AFTER_2: Version = Version(3, 0, 0);
-/// How much of an answer is kept, in bytes. What it says about its agents has their
-/// prompts, which are 20 KiB together.
-const MOST_ANSWER: usize = 512 * 1024;
 
 /// What a step needs until its end, or an agent in a terminal.
 pub(in crate::agent) struct OpenStep {
@@ -54,20 +46,6 @@ impl OpenStep {
     /// See [`StepHome::close`].
     pub fn close(self) -> bool {
         self.step.close()
-    }
-}
-
-/// What the program said to a question.
-pub(super) struct Answer {
-    text: String,
-    is_good: bool,
-}
-
-impl Answer {
-    /// One that it gave before it failed could be half of it.
-    pub fn whole(self) -> Result<String, Refusal> {
-        let is_there = self.is_good && !self.text.trim().is_empty();
-        is_there.then_some(self.text).ok_or(Refusal::Silent)
     }
 }
 
@@ -203,7 +181,7 @@ impl Runner {
         }
     }
 
-    /// Asks the program about itself, in the sandbox and without a network.
+    /// See [`Runner::ask_program`].
     pub(super) async fn ask(
         &self,
         question: &[&str],
@@ -211,26 +189,8 @@ impl Runner {
         home: Option<AgentHome>,
         stop: &CancellationToken,
     ) -> Result<Answer, Refusal> {
-        let limits = place.limits(home, false, Network::default());
-        let arguments = question.iter().map(OsString::from).collect();
-        let launch = self.launch(PROGRAM.command(), arguments, place, limits);
-        let piped = self.start(move || Ok((launch, Vec::new()))).await?;
-        let mut watch = self.watch(place, PATIENCE, None);
-        let mut text = Tail::new(MOST_ANSWER);
-        let followed = follow(&piped, &mut watch, stop, |piece, _| {
-            text.add(piece);
-            true
-        });
-        let followed = followed.await;
-        match followed.cut {
-            Some(Cut::Stopped) => Err(Refusal::Stopped),
-            Some(Cut::Limit(Limit::Room)) => Err(Refusal::NoRoom),
-            Some(Cut::Limit(Limit::Time | Limit::Quiet)) => Err(Refusal::Silent),
-            None => Ok(Answer {
-                text: text.text(),
-                is_good: followed.code == Some(0),
-            }),
-        }
+        let asked = self.ask_program(PROGRAM, question, place, home, stop);
+        asked.await
     }
 }
 

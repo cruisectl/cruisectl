@@ -4,8 +4,12 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+
 use super::kept::{World, close, until};
 use super::support::SIZE;
+use crate::domain::SessionState;
 use crate::terminal::Colors;
 
 #[tokio::test]
@@ -36,6 +40,30 @@ async fn a_shell_starts_in_its_real_folder_and_is_not_in_the_log() {
     let missing = world.dir.path().join("missing");
     let refused = shell(missing).await;
     assert!(refused.expect_err("no folder").contains("doesn't exist"));
+    close(&engine).await;
+}
+
+/// What our agents tell about their limits has nothing to say there.
+#[tokio::test]
+async fn a_shell_has_no_usage_limit() {
+    let world = World::new();
+    let engine = world.engine();
+    let shell = world.dir.path().join("shell");
+    let input = r#"{"error":"rate_limit","last_assistant_message":"You've hit your limit"}"#;
+    let text = format!(
+        "#!/bin/sh\nprintf '\\033]777;notify;cruisectl;limit-stops;{}\\007'\n\
+        printf '\\033]7501;state=working\\033\\\\'\nread -r x\n",
+        STANDARD.encode(input)
+    );
+    fs::write(&shell, text).expect("write");
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let env = vec![("SHELL".into(), shell.display().to_string())];
+    let folder = world.dir.path().to_path_buf();
+
+    let started = engine.start_shell_with(env, folder, SIZE, Colors::default());
+    started.await.expect("starts");
+
+    until(&engine, |s| s.shells[0].state == SessionState::Working).await;
     close(&engine).await;
 }
 
