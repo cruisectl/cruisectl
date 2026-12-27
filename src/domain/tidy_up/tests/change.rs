@@ -179,6 +179,15 @@ fn a_new_test_may_come_along() {
     assert_eq!(judged(&files), TidyChange::Small);
 }
 
+/// It takes nothing away, so its note is for the review.
+#[test]
+fn a_new_test_can_have_a_condition() {
+    let more = "    #[cfg(unix)]\n    #[test]\n    fn pays_twice() { assert!(pay()); }\n}\n";
+    let now = TESTED.trim_end().trim_end_matches('}').to_string() + more;
+    let files = [changed("src/pay.rs", TESTED, &now)];
+    assert_eq!(judged(&files), TidyChange::Small);
+}
+
 #[test]
 fn test_code_of_rust_is_found_in_every_form() {
     let after = "\nfn pay() { a() }\n";
@@ -237,11 +246,25 @@ fn files_of_tests_are_known_by_their_paths() {
         "pay/testdata/pay.golden",
         "src/snapshots/pay.snap",
         "web/__snapshots__/pay.txt",
+        "src/__fixtures__/pay.json",
+        "Fixtures/pay.json",
+        "E2E/pay.ts",
+        "golden/pay.txt",
+        "src/pay.golden",
+        "features/steps/pay.rb",
+        "src/testing.rs",
+        "src/testutil.go",
         "src/test/java/pay/Money.java",
     ] {
         let change = judged(&[changed(path, was, now)]);
         assert_eq!(change, refused(NoTidyUp::Test, path), "{path}");
-        // Where it was before counts as well.
+        // Somewhere else, maybe nobody runs or finds it.
+        let moved = FilePair {
+            old_path: Some(path.into()),
+            ..changed("docs/pay.txt", was, was)
+        };
+        let change = judged(&[moved]);
+        assert_eq!(change, refused(NoTidyUp::Test, "docs/pay.txt"), "{path}");
         let moved = FilePair {
             old_path: Some(path.into()),
             ..changed("src/new.txt", was, now)
@@ -257,6 +280,7 @@ fn files_of_tests_are_known_by_their_paths() {
         "docs/testing.md",
         "docs/tests.md",
         "src/contest/a.rs",
+        "web/features/pay/form.rs",
     ] {
         let change = judged(&[changed(path, was, now)]);
         assert_eq!(change, TidyChange::Small, "{path}");
@@ -281,6 +305,16 @@ fn a_deleted_or_weaker_test_is_no_tidy_up() {
     let was = "#[test]\nfn pays() { assert!(a()); }\n";
     let gone = judged(&[file(path, Some(whole(was)), None)]);
     assert_eq!(gone, refused(NoTidyUp::WeakerCheck, path));
+    // In a generated file it is only a note.
+    let head = "// @generated\nfn pay() {}\n";
+    let allowed = head.replace("fn", "#[allow(dead_code)]\nfn");
+    let change = judged(&[changed("src/api.rs", head, &allowed)]);
+    assert_eq!(change, refused(NoTidyUp::WeakerCheck, "src/api.rs"));
+    // Its name doesn't say that it has tests, and the mark is outside of them.
+    let was = "class TestPay:\n    def test_pays(self):\n        assert pay() == 1\n";
+    let slow = format!("@pytest.mark.slow\n{was}");
+    let change = judged(&[changed("src/pay.py", was, &slow)]);
+    assert_eq!(change, refused(NoTidyUp::Test, "src/pay.py"));
     let allowed = "#[allow(dead_code)]\nfn pay() {}\n";
     let change = judged(&[changed("src/pay.rs", "fn pay() {}\n", allowed)]);
     assert_eq!(change, refused(NoTidyUp::WeakerCheck, "src/pay.rs"));
@@ -301,6 +335,13 @@ fn a_dependency_is_no_tidy_up() {
         "requirements.txt",
         "requirements-dev.txt",
         "requirements/dev.txt",
+        "requirements.in",
+        "dev-requirements.txt",
+        "gems.rb",
+        "build.sbt",
+        "project/plugins.sbt",
+        "flake.nix",
+        "ios/Pods/pay/pay.m",
         "Gemfile",
         "gradle/libs.versions.toml",
         "gradle.lockfile",

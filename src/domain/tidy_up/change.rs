@@ -6,14 +6,19 @@
 //!
 //! What it doesn't see:
 //!
-//! - New code next to old tests that changes what they do, such as a helper with the same
-//!   name as an imported one.
-//! - Helpers of tests in a file with other code, unless it is Rust.
+//! - New code in another file that changes what old tests do, such as a new helper of the
+//!   same name, or new code that is only built for tests.
+//! - What belongs to tests in a file with other code: everything but the tests themselves,
+//!   unless it is Rust. There it misses `#[cfg_attr(test, ...)]`, `if cfg!(test)` and an item
+//!   with a comma behind a block in its head, as in `A<{ 1 }, 2>`.
+//! - Examples in documentation other than that of Rust.
+//! - Dependencies and files of tests with names that aren't on the lists.
+//! - How much of a generated file changed. Only a check that is weaker there is refused.
 //! - Whether a file can be run as a program.
 
 use crate::domain::proof::lines_changed;
 use crate::domain::weakened::{
-    FilePair, Judged, changes_old_tests, controls_checks, is_generated, is_manifest,
+    FilePair, Judged, NoteKind, changes_old_tests, controls_checks, is_generated, is_manifest,
 };
 
 /// How many lines may come and go, as GitHub counts them. A changed one counts twice.
@@ -21,31 +26,50 @@ pub const MOST_LINES: u32 = 200;
 pub const MOST_FILES: usize = 10;
 
 /// Files that name the dependencies or their versions, besides the manifests.
-const DEPENDENCIES: [&str; 20] = [
+const DEPENDENCIES: [&str; 30] = [
+    "build.sbt",
+    "build.zig.zon",
     "bun.lockb",
     "conanfile.py",
     "conanfile.txt",
     "constraints.txt",
+    "directory.build.props",
     "directory.packages.props",
+    "flake.nix",
     "gemfile",
+    "gems.locked",
+    "gems.rb",
     "go.sum",
     "go.work.sum",
     "libs.versions.toml",
     "mix.exs",
+    "module.bazel",
     "npm-shrinkwrap.json",
     "package-lock.json",
     "package.resolved",
     "package.swift",
+    "packages.config",
     "packages.lock.json",
     "pipfile",
     "pnpm-lock.yaml",
     "podfile",
+    "project.clj",
     "pubspec.yaml",
+    "rebar.config",
     "vcpkg.json",
 ];
-const DEPENDENCY_ENDINGS: [&str; 6] = ["csproj", "fsproj", "gemspec", "lock", "lockfile", "vbproj"];
+const DEPENDENCY_ENDINGS: [&str; 8] = [
+    "cabal", "csproj", "fsproj", "gemspec", "lock", "lockfile", "sbt", "vbproj",
+];
 /// Folders with copies of them.
-const DEPENDENCY_FOLDERS: [&str; 3] = ["node_modules", "third_party", "vendor"];
+const DEPENDENCY_FOLDERS: [&str; 6] = [
+    "node_modules",
+    "pods",
+    "third-party",
+    "third_party",
+    "vendor",
+    "vendored",
+];
 
 /// What an agent made of its topic.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,6 +166,18 @@ fn no_tidy_up<'a>(
         Some(file.path.as_str())
     };
     let weaker = || Some(judged.weakened.first()?.path.as_str());
+    // What makes a check weaker there is only a note.
+    let generated = || {
+        let mut changed = changed.iter().filter(|file| is_generated(file));
+        let has_note = |file: &&&FilePair| judged.notes.iter().any(|it| it.path == file.path);
+        Some(changed.find(has_note)?.path.as_str())
+    };
+    // A class or a file can have a mark that no test in it shows.
+    let tagged = || {
+        let mut notes = judged.notes.iter();
+        let note = notes.find(|note| note.kind == NoteKind::TestTagged)?;
+        Some(note.path.as_str())
+    };
     let control = || Some(judged.controls.as_ref()?.files.first()?.path.as_str());
     let unreadable = || {
         let is_unreadable = |file: &&&FilePair| {
@@ -154,9 +190,17 @@ fn no_tidy_up<'a>(
     with(is_dependency)
         .map(because(NoTidyUp::Dependency))
         .or_else(|| with(controls_checks).map(because(NoTidyUp::Settings)))
-        .or_else(|| weaker().map(because(NoTidyUp::WeakerCheck)))
+        .or_else(|| {
+            weaker()
+                .or_else(generated)
+                .map(because(NoTidyUp::WeakerCheck))
+        })
         .or_else(|| control().map(because(NoTidyUp::Settings)))
-        .or_else(|| changes_old_tests(files).map(because(NoTidyUp::Test)))
+        .or_else(|| {
+            changes_old_tests(files)
+                .or_else(tagged)
+                .map(because(NoTidyUp::Test))
+        })
         .or_else(|| unreadable().map(because(NoTidyUp::Unreadable)))
 }
 
@@ -169,6 +213,7 @@ fn is_dependency(path: &str) -> bool {
         || DEPENDENCIES.contains(&name)
         || DEPENDENCY_ENDINGS.contains(&ending)
         // Of Python. A folder with this name can also hold documents.
-        || ending == "txt" && (name.starts_with("requirements") || is_in("requirements"))
+        || matches!(ending, "in" | "txt")
+            && (name.contains("requirements") || is_in("requirements"))
         || DEPENDENCY_FOLDERS.into_iter().any(is_in)
 }
