@@ -126,7 +126,22 @@ impl About<'_> {
             };
             Some(about(pr, why, turn, review.asked, opens))
         };
-        pr.reviewers.iter().filter_map(of_review).collect()
+        let listed: Vec<_> = pr.reviewers.iter().filter_map(of_review).collect();
+        // One that is asked again can still stand there with its last review.
+        let gaps = gaps_of_merge(pr).iter().chain(pr.clean.gaps());
+        let pending = gaps.filter_map(|gap| match gap {
+            Gap::AiReviewPending(who) => Some(StuckBy::AiReviewOf(who.clone())),
+            _ => None,
+        });
+        let mut unlisted: Vec<StuckBy> = Vec::new();
+        for why in pending {
+            if !listed.iter().any(|reason| reason.why == why) && !unlisted.contains(&why) {
+                unlisted.push(why);
+            }
+        }
+        let unlisted = unlisted.into_iter();
+        let unlisted = unlisted.map(|why| about(pr, why, StuckTurn::Nobody, None, StuckPlace::Pr));
+        listed.into_iter().chain(unlisted).collect()
     }
 
     /// While an agent works on the pull request, its author still answers the comments.

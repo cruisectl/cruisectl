@@ -157,9 +157,9 @@ fn nobody_but_the_ai_itself_is_taken_for_one() {
         ..with_reviews(vec![review(lena(), 3), team])
     };
     let turns: Vec<_> = of_pr(pr).reasons.into_iter().map(|x| x.turn).collect();
-    assert_eq!(turns.len(), 2);
-    assert!(turns.contains(&StuckTurn::Person("Lena".into())));
-    assert!(turns.contains(&StuckTurn::Somebody));
+    // The AI itself isn't among them, but its review is missing too.
+    let lena = StuckTurn::Person("Lena".into());
+    assert_eq!(turns, [lena, StuckTurn::Somebody, StuckTurn::Nobody]);
 }
 
 #[test]
@@ -461,4 +461,24 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     // It asks about those of another pull request.
     s.works.as_mut().expect("works")[0].pr = Some(pr_id(2));
     assert_eq!(why(&s).reasons.len(), 3);
+}
+
+#[test]
+fn an_ai_that_is_asked_again_is_named_although_its_last_review_is_there() {
+    let missing = "the review by copilot is missing";
+    let gap = || Gap::AiReviewPending("copilot".into());
+    for reviewers in [Vec::new(), vec![judged(copilot(), Verdict::Commented)]] {
+        let why = of_pr(Pr {
+            clean: pending(),
+            merge: MergeState::Unknown(vec![gap()]),
+            ..with_reviews(reviewers)
+        });
+        assert_eq!(texts(&why), [missing]);
+        assert_eq!(only(&why).turn, StuckTurn::Nobody);
+    }
+    let waiting = Pr {
+        clean: pending(),
+        ..with_reviews(vec![review(copilot(), 3)])
+    };
+    assert_eq!(only(&of_pr(waiting)).since, Some(at(3)));
 }
