@@ -25,7 +25,8 @@ const MOST: usize = 10_000;
 const NOT_READ: &str = "Wait until your notes are here.";
 const OTHER_NOTES: &str = "Your notes have changed meanwhile. Look at them again.";
 const OTHER_TEXT: &str = "Your text has changed meanwhile. Send it again.";
-const OTHER_BOTH: &str = "The question and your notes have changed meanwhile. Look at both, then send your answer again.";
+const OTHER_BOTH: &str =
+    "The question and your notes have changed. Look at both, then send it again.";
 const EMPTY: &str = "Write something first.";
 const OTHER: &str = "The question is another one now. Read it, then send your answer again.";
 const NO_QUESTION: &str = "It asks nothing now. Send this only if something should still change.";

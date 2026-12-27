@@ -562,8 +562,14 @@ fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
 #[test]
 fn another_question_is_not_called_a_change_of_the_notes() {
     for (count, says) in [
-        (1, "The question is another one now."),
-        (2, "The question and your notes have changed meanwhile."),
+        (
+            1,
+            "The question is another one now. Read it, then send your answer again.",
+        ),
+        (
+            2,
+            "The question and your notes have changed. Look at both, then send it again.",
+        ),
     ] {
         let mut ui = form(Some(notes_of(1)));
         ui.keys("Yes");
