@@ -317,6 +317,7 @@ fn setup_does_not_call_a_locked_keyring_empty() {
 #[test]
 fn setup_with_a_board_checks_github() {
     let mut world = with_repos("", &["shop/pay", "shop/web"]);
+    world.save("old-token");
     world.gh = Some("typed-by-gh");
     world
         .github
@@ -324,11 +325,13 @@ fn setup_with_a_board_checks_github() {
         .edit(|data| data.let_in("typed-by-gh", 102, "lena"));
     let before = world.settings();
 
-    let outcome = world.run(&["setup"], "");
+    let outcome = world.run(&["setup"], "\n");
 
     assert_eq!(outcome.result, Ok(()), "{}", outcome.output);
     let expected = "Your settings have a Jira board already. \
         For a new token, run: cruisectl login jira\n\
+        Folder to search for more repos, such as ~/work (Enter to skip): \
+        You can add [[repos]] to the file later.\n\
         Asking GitHub...\n\
         GitHub is connected as lena, with the login of gh.\n\
         shop/web can't be read: Not found, or your login may not see it.\n";
