@@ -126,7 +126,7 @@ async fn what_could_not_be_saved_is_saved_with_the_next_fetch() {
     rename("cache", "gone");
     t.engine.sync().await;
     t.engine.saved().await;
-    assert_eq!(t.now().problems.len(), 3, "{:?}", t.now().problems);
+    assert_eq!(t.now().problems.len(), 4, "{:?}", t.now().problems);
 
     rename("gone", "cache");
     t.engine.sync().await;

@@ -13,7 +13,7 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::pr_text::Places;
-use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
@@ -427,13 +427,31 @@ pub trait Script: Judge {
 
     /// The deed of a step on GitHub: the pull request to open, our part of its
     /// text, the review to ask for or the run to start again.
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure>;
+    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<Written, Failure>;
+
+    /// The criteria that the story has now. An error is for the user.
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
 
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;
 
     /// What GitHub and our reviewer say now. What couldn't be read is a gap in it.
     async fn facts(&self, github: &dyn GitHub, saved: &SavedWork) -> Facts;
+}
+
+/// What a step sends to GitHub.
+pub struct Written {
+    pub deed: LoopDeed,
+    /// The criteria that its text is about. `None` if nobody could read the story, or if it
+    /// has no such text.
+    pub criteria: Option<Vec<CriterionId>>,
+}
+
+impl From<LoopDeed> for Written {
+    fn from(deed: LoopDeed) -> Self {
+        let criteria = None;
+        Self { deed, criteria }
+    }
 }
 
 /// What was said on this computer about the comments of other AIs, by the user or their agent.
@@ -521,6 +539,15 @@ impl Settings {
         let mut repos = self.of_repos.iter();
         let own = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
         own.map_or(self.rules, |(_, rules)| *rules)
+    }
+
+    /// The same for a work. Copilot never gets code that was only for this computer.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        let rules = self.rules_of(&saved.work.repo);
+        LoopRules {
+            copilot: rules.copilot && !saved.beside.only_here,
+            ..rules
+        }
     }
 
     /// The program that reviews what this one has written.

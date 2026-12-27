@@ -72,6 +72,23 @@ async fn without_a_quota_copilot_is_off_for_the_work_and_nobody_is_asked() {
     assert_no_trace(&stage, id);
 }
 
+/// The user can have switched it on for the repo after they handed the story over.
+#[tokio::test(start_paused = true)]
+async fn copilot_never_gets_code_that_is_only_for_this_computer() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.only_here = true;
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let asked_now = stage.works.wish(id, Wish::AskCopilot).await;
+    assert!(asked_now.is_err());
+
+    assert_eq!(asked(&stage), []);
+    assert!(!stage.works.rules_for(&stage.saved(id)).copilot);
+}
+
 #[tokio::test(start_paused = true)]
 async fn if_copilot_is_busy_it_is_asked_again_later() {
     let began = Instant::now();

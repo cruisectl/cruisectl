@@ -1,0 +1,27 @@
+---
+source: tests/ui/handing_over.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
+ │ ▌Repo     ← shop/billing-api (1 of 2) →                                    │
+ │  Agent    OpenCode, model ollama/qwen3:8b                                  │
+ │  Works    ← in a terminal, with you →                                      │
+ │  Story    ← goes from To Do to In Progress →                               │
+ │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │                                                                            │
+ │  As far as Ollama says, cruisectl sends your code to no AI service.        │
+ │  qwen3:8b keeps only 4,096 tokens in mind. Agents need about 64,000        │
+ │  tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.                    │
+ │  You tell the agent:                                                       │
+ │  Work on the story.                                                        │
+ │  Don't push.                                                               │
+ │                                                                            │
+ │  It also gets this (rows 1 to 2 of 30):                                    │
+ │  Line 1 of the story                                                       │
+ │  Line 2 of the story                                                       │
+ │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
+ └────────────────────────────────────────────────────────────────────────────┘
