@@ -143,7 +143,8 @@ impl CodeFiles {
         let short = short(&wish.head);
         let name = format!("{short}-{}", Uuid::new_v4());
         let written = on_disk(move || {
-            remove_old(&copies, COPY_AGE);
+            // The next one tries again.
+            let _ = remove_old(&copies, COPY_AGE);
             write_copy(&copies, &name, &path, &bytes)
         });
         let path = written
@@ -278,19 +279,31 @@ fn write_copy(copies: &Path, name: &str, path: &Path, bytes: &[u8]) -> io::Resul
     Ok(file)
 }
 
-/// Deletes only what [`write_copy`] has made.
-fn remove_old(copies: &Path, age: Duration) {
-    for entry in fs::read_dir(copies).into_iter().flatten().flatten() {
+/// The same as the engine does at a logout, for when none is running.
+pub fn remove_all_copies(data_dir: &Path) -> io::Result<()> {
+    remove_old(&data_dir.join(COPIES), Duration::ZERO)
+}
+
+/// Deletes only what [`write_copy`] has made. An error doesn't keep it from the rest.
+fn remove_old(copies: &Path, age: Duration) -> io::Result<()> {
+    let entries = match fs::read_dir(copies) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    let mut result = Ok(());
+    for entry in entries {
+        let entry = entry?;
         let name = entry.file_name();
         let id = name.to_str().and_then(|name| name.split_once('-'));
         let is_ours = id.is_some_and(|(_, id)| Uuid::try_parse(id).is_ok());
         let made = entry.metadata().and_then(|metadata| metadata.modified());
         let is_old = made.is_ok_and(|at| at.elapsed().is_ok_and(|elapsed| elapsed >= age));
-        if is_ours && is_old {
-            // The next one tries again.
-            let _ = fs::remove_dir_all(entry.path());
+        // A clock that was changed must not keep any if all have to go.
+        if is_ours && (is_old || age.is_zero()) {
+            result = result.and(fs::remove_dir_all(entry.path()));
         }
     }
+    result
 }
 
 #[cfg(test)]

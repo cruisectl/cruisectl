@@ -57,4 +57,5 @@ pub mod works;
 
 pub use self::core::Engine;
 pub use self::create::Desk;
+pub(crate) use self::open_file::remove_all_copies;
 pub(crate) use self::server::LONGEST_STOP;

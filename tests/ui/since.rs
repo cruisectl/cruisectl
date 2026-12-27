@@ -489,6 +489,38 @@ fn what_could_not_be_read_is_not_taken_for_nothing_new() {
     assert!(ui.shows("Nothing in its files is new."), "{}", ui.text());
 }
 
+/// "All changes" is no better then.
+#[test]
+fn without_a_whole_list_anywhere_the_browser_shows_the_rest() {
+    let Since::Added(added) = added() else {
+        panic!("no changes");
+    };
+    let cut = |files| {
+        let head = head();
+        Ok(Since::Added(Changes {
+            head,
+            files,
+            is_cut: true,
+        }))
+    };
+    for since in [cut(Vec::new()), cut(added.files)] {
+        let mut ui = detail(known(), story(142));
+        ui.size = (100, 90);
+        ui.keys("4");
+        let all_cut = |content: &mut Content| {
+            if let Content::Changes(changes) = content {
+                changes.is_cut = true;
+            }
+        };
+        read_with(&mut ui, &since, all_cut);
+        ui.keys("d");
+        read_with(&mut ui, &since, all_cut);
+        let text = "GitHub doesn't list all that is new here. The browser shows everything.";
+        assert!(ui.shows(text), "{}", ui.text());
+        assert!(!ui.shows("\"All changes\" shows"), "{}", ui.text());
+    }
+}
+
 #[test]
 fn the_key_says_why_it_does_nothing() {
     let mut ui = changes(snapshot());

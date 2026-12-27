@@ -31,6 +31,8 @@ pub type Folds = BTreeMap<String, bool>;
 /// The words of the hint that leads there.
 const NOT_ALL_NEW: &str = "GitHub doesn't list all that is new here. \"All changes\" shows \
                            everything.";
+const NOT_ALL_ANYWHERE: &str = "GitHub doesn't list all that is new here. The browser shows \
+                                everything.";
 
 /// What is the user's own in here.
 pub struct Reader<'a> {
@@ -233,7 +235,12 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         return;
     }
     if beside.is_new && changes.is_cut {
-        doc.prose_note(NOT_ALL_NEW);
+        let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
+        doc.prose_note(if is_all_cut {
+            NOT_ALL_ANYWHERE
+        } else {
+            NOT_ALL_NEW
+        });
         doc.gap();
         if files.is_empty() {
             return;

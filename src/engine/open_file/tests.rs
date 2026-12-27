@@ -489,8 +489,8 @@ fn only_old_copies_of_ours_are_deleted() {
     let mine = copies.join("my-notes");
     fs::create_dir(&mine).expect("folder");
 
-    remove_old(&copies, COPY_AGE);
+    remove_old(&copies, COPY_AGE).expect("deleted");
     assert!(old.exists(), "it can still be open");
-    remove_old(&copies, Duration::ZERO);
+    remove_old(&copies, Duration::ZERO).expect("deleted");
     assert!(!old.exists() && mine.exists());
 }
