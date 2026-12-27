@@ -33,6 +33,12 @@ async fn messages(office: &Office) -> Receiver<String> {
     messages
 }
 
+async fn others_run() {
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+}
+
 fn later() -> i64 {
     Timestamp::now().as_second() + 60
 }
@@ -56,6 +62,29 @@ async fn a_new_comment_is_told_and_an_old_one_is_not() {
     assert!(next.is_err(), "{next:?}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_change_of_the_settings_counts_for_the_next_message() {
+    let office = Office::open(Plan::default()).await;
+    let mut messages = messages(&office).await;
+    let mut data = commented(&office, 9001, later()).await;
+    for (number, settings, is_told) in [
+        (9001, "", true),
+        (9002, "[notifications]\ncomments = false", false),
+        (9003, "", true),
+    ] {
+        office.set(Ok(settings));
+        if number != 9001 {
+            let new = commented(&office, number, later()).await.prs.pop();
+            data.prs.extend(new);
+        }
+        tell(&office.t, data.clone());
+        office.t.engine.sync().await;
+        let told = tokio::time::timeout(FOREVER, messages.recv()).await;
+        let expected = is_told.then(|| format!("pay#{number}: a colleague commented"));
+        assert_eq!(told.ok().flatten(), expected);
+    }
+}
+
 /// They can lie on a slow disk.
 #[tokio::test(start_paused = true)]
 async fn what_is_over_once_the_settings_are_read_is_not_told() {
@@ -66,11 +95,12 @@ async fn what_is_over_once_the_settings_are_read_is_not_told() {
     office.t.engine.sync().await;
     // From now on, it is known that the user wants to hear of it.
     assert!(messages.recv().await.is_some());
-    let mut both = before.clone();
+    let mut both = before;
     both.prs
         .extend(commented(&office, 9002, later()).await.prs.pop());
-    tell(&office.t, both);
+    tell(&office.t, both.clone());
     office.t.engine.sync().await;
+    others_run().await;
     let (is_held, settings) = (std::sync::mpsc::channel(), office.settings.clone());
     let (release, released) = std::sync::mpsc::channel::<()>();
     let holding = std::thread::spawn(move || {
@@ -82,11 +112,12 @@ async fn what_is_over_once_the_settings_are_read_is_not_told() {
     is_held.1.recv().expect("a thread");
     // It is due now, and the settings are asked for.
     tokio::time::advance(Duration::from_secs(5)).await;
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    others_run().await;
 
-    tell(&office.t, before);
+    // The user has answered.
+    let answered = both.prs.last_mut().expect("the new one");
+    answered.remarks = Some(Vec::new());
+    tell(&office.t, both);
     office.t.engine.sync().await;
     release.send(()).expect("a thread");
     holding.join().expect("no panic");
