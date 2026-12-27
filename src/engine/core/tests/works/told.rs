@@ -57,8 +57,15 @@ async fn a_new_comment_is_told_and_an_old_one_is_not() {
 async fn what_is_over_once_the_settings_are_read_is_not_told() {
     let office = Office::open(Plan::default()).await;
     let mut messages = messages(&office).await;
-    let before = of_demo(&office.t).await;
-    tell(&office.t, commented(&office, 9001, later()).await);
+    let before = commented(&office, 9001, later()).await;
+    tell(&office.t, before.clone());
+    office.t.engine.sync().await;
+    // From now on, it is known that the user wants to hear of it.
+    assert!(messages.recv().await.is_some());
+    let mut both = before.clone();
+    both.prs
+        .extend(commented(&office, 9002, later()).await.prs.pop());
+    tell(&office.t, both);
     office.t.engine.sync().await;
     let (is_held, settings) = (std::sync::mpsc::channel(), office.settings.clone());
     let (release, released) = std::sync::mpsc::channel::<()>();
