@@ -46,17 +46,20 @@ pub(super) fn walk<B>(
     see(Seen::Folder)?;
     // Not a second working folder of a repo, whose first one is found by itself.
     let git = folder.join(".git");
-    if git.symlink_metadata().is_ok_and(|git| git.is_dir()) {
-        match fs::read_to_string(git.join("config")) {
-            Ok(config) => {
-                if let Some(github) = remote_of(&config, GITHUB) {
-                    let path = folder.to_path_buf();
-                    see(Seen::Repo(FoundRepo { path, github }))?;
-                }
+    let config = match git.symlink_metadata() {
+        Ok(git_is) if git_is.is_dir() => fs::read_to_string(git.join("config")),
+        Ok(_) => Ok(String::new()),
+        Err(error) => Err(error),
+    };
+    match config {
+        Ok(config) => {
+            if let Some(github) = remote_of(&config, GITHUB) {
+                let path = folder.to_path_buf();
+                see(Seen::Repo(FoundRepo { path, github }))?;
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => see(Seen::Unread)?,
         }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => see(Seen::Unread)?,
     }
     if depth == 0 {
         return ControlFlow::Continue(());
@@ -66,12 +69,13 @@ pub(super) fn walk<B>(
     };
     let mut names = Vec::new();
     for entry in entries {
-        let Ok(entry) = entry else {
+        // The type of the entry itself: a link to a folder is not a folder here.
+        let entry = entry.and_then(|entry| Ok((entry.file_type()?.is_dir(), entry)));
+        let Ok((is_folder, entry)) = entry else {
             see(Seen::Unread)?;
             continue;
         };
-        // The type of the entry itself: a link to a folder is not a folder here.
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        if !is_folder {
             continue;
         }
         match entry.file_name().into_string() {

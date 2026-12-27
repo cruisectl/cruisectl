@@ -133,7 +133,7 @@ fn a_start_in_the_home_folder_looks_at_little_more_than_the_usual_ones() {
         started_in: Some(start.clone()),
         ..home.search(None)
     };
-    let roots = search.roots(real(home.0.path()).as_deref());
+    let roots: Vec<_> = search.roots(real(home.0.path()).as_deref()).collect();
     assert!(roots.contains(&(start, 0)), "{roots:?}");
 }
 
@@ -278,6 +278,16 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
     // The folder of the start was deleted meanwhile.
     let suggested = Home::new().suggest(Some("gone"));
     assert_eq!(suggested.gap, Some(Gap::Unread));
+
+    // Nobody can tell whether this is a repo. Without looking deeper, nothing else says so.
+    let home = Home::new();
+    fs::write(home.path("file"), "").expect("write");
+    let seen = walk(&home.path("file"), 0, &mut |step| match step {
+        Seen::Folder => ControlFlow::Continue(()),
+        Seen::Repo(_) => ControlFlow::Break("a repo"),
+        Seen::Unread => ControlFlow::Break("unread"),
+    });
+    assert_eq!(seen, ControlFlow::Break("unread"));
 
     // Its settings aren't text.
     let home = Home::new();

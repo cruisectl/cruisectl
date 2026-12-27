@@ -165,18 +165,16 @@ impl Search {
                     }
                     Seen::Repo(repo) => repo,
                 };
-                let is_new = real(&path).is_some_and(|path| {
-                    // Some keep the whole home folder in Git. No agent should get that.
-                    let has_home = home.as_ref().is_some_and(|home| home.starts_with(&path));
-                    !has_home && seen.insert(path)
-                });
-                if !is_new {
-                    return ControlFlow::Continue(());
-                }
-                let Some(folder) = name_in_settings(&path, self.home.as_deref()) else {
+                let folder = name_in_settings(&path, self.home.as_deref());
+                let (Some(real), Some(folder)) = (real(&path), folder) else {
                     has_unread = true;
                     return ControlFlow::Continue(());
                 };
+                // Some keep the whole home folder in Git. No agent should get that.
+                let has_home = home.as_ref().is_some_and(|home| home.starts_with(&real));
+                if has_home || !seen.insert(real) {
+                    return ControlFlow::Continue(());
+                }
                 if count == MOST_REPOS {
                     return ControlFlow::Break(Gap::TooMany);
                 }
@@ -193,8 +191,9 @@ impl Search {
         ControlFlow::Continue(has_unread)
     }
 
-    /// Where to search and how deep.
-    fn roots(&self, home: Option<&Path>) -> Vec<(PathBuf, usize)> {
+    /// Where to search and how deep. It looks at the usual folders only when it is their
+    /// turn, as one on a disk that hangs would hold up the folder of the start.
+    fn roots(&self, home: Option<&Path>) -> impl Iterator<Item = (PathBuf, usize)> {
         let mut roots = Vec::new();
         if let Some(start) = &self.started_in {
             // The start can be somewhere inside of a repo.
@@ -215,8 +214,9 @@ impl Search {
             .iter()
             .flat_map(|home| USUAL.map(|name| home.join(name)));
         let usual = usual.filter(|folder| folder.is_dir());
-        roots.extend(usual.map(|folder| (folder, SEARCH_DEPTH)));
         roots
+            .into_iter()
+            .chain(usual.map(|folder| (folder, SEARCH_DEPTH)))
     }
 }
 
