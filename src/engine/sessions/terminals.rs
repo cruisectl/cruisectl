@@ -319,6 +319,12 @@ impl Terminals {
         begun.await.expect("should begin");
     }
 
+    /// Gives each session the room that it has when so many are running.
+    #[cfg(test)]
+    pub fn share_among(&self, running: usize) {
+        self.0.budget.send_replace(self.0.history / running);
+    }
+
     /// Does one search after the other, and those from now on only after the sender
     /// is gone. For this, no session may have started yet.
     #[cfg(test)]
