@@ -30,6 +30,17 @@ pub(super) struct Names {
     passed: usize,
     failed: usize,
     skipped: usize,
+    left_out: LeftOut,
+}
+
+/// What a run of pytest has left out. With `-v` and `-rs` it says so twice: first with the
+/// name of each test, and at the end only with the file.
+#[derive(Clone, Default)]
+struct LeftOut {
+    named: HashSet<String>,
+    unnamed: usize,
+    /// Where the lines without a name are in [`Ran::tests`].
+    lines: HashSet<usize>,
 }
 
 impl Names {
@@ -37,7 +48,15 @@ impl Names {
         let is_long = line.len() > MOST_LINE;
         let line = without_codes(line);
         let line = line.trim();
-        let Some(test) = verdict(line) else {
+        if line.starts_with('=') && line.contains(" test session starts ") {
+            self.left_out = LeftOut::default();
+            return;
+        }
+        if ends_pytest(line) {
+            self.forget_repeated();
+            return;
+        }
+        let Some((test, left_out)) = verdict(line) else {
             self.ran.is_cut |= is_lost(line, is_long);
             return;
         };
@@ -51,7 +70,32 @@ impl Names {
             return;
         }
         *known += 1;
+        self.note(&test, left_out);
         self.ran.tests.push(test);
+    }
+
+    fn note(&mut self, test: &Written, left_out: usize) {
+        if test.form == Form::Unnamed {
+            self.left_out.unnamed = self.left_out.unnamed.saturating_add(left_out);
+            self.left_out.lines.insert(self.ran.tests.len());
+        } else if left_out > 0 {
+            self.left_out.named.insert(test.name.clone());
+        }
+    }
+
+    /// At the end of a run, forgets the lines without a name if all that was left out has
+    /// one. If any is missing, nobody can tell which line is about it.
+    fn forget_repeated(&mut self) {
+        let LeftOut {
+            named,
+            unnamed,
+            lines,
+        } = std::mem::take(&mut self.left_out);
+        if named.len() == unnamed {
+            let mut at = 0..;
+            let tests = &mut self.ran.tests;
+            tests.retain(|_| at.next().is_none_or(|at| !lines.contains(&at)));
+        }
     }
 
     pub fn ran(self) -> Ran {
@@ -86,6 +130,8 @@ struct Said<'a> {
     /// What looks like a time behind the name.
     time: &'a str,
     end: TestEnd,
+    /// How many tests pytest has left out. Parts only count in a line without a name.
+    left_out: usize,
 }
 
 impl<'a> Said<'a> {
@@ -96,13 +142,28 @@ impl<'a> Said<'a> {
             name,
             time,
             end,
+            left_out: 0,
         }
     }
 }
 
-/// The test that this line is about, and how it ended. It knows Cargo, nextest, pytest,
+/// `==== 3 passed, 1 skipped in 0.12s ====`, the last line of a run of pytest.
+fn ends_pytest(line: &str) -> bool {
+    let line = line.trim_matches(['=', ' ']);
+    let Some((counts, time)) = line.rsplit_once(" in ") else {
+        return false;
+    };
+    let is_count = |text: &str| {
+        let count = text.split_once(' ').map(|(count, _)| count.parse::<u32>());
+        matches!(count, Some(Ok(_)))
+    };
+    let has_counts = counts == "no tests ran" || counts.split(", ").all(is_count);
+    has_counts && time.split(' ').next().is_some_and(is_duration)
+}
+
+/// The test that this line is about, how it ended, and how many pytest has left out. It knows Cargo, nextest, pytest,
 /// Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
-fn verdict(line: &str) -> Option<Written> {
+fn verdict(line: &str) -> Option<(Written, usize)> {
     let said = cargo(line)
         .or_else(|| nextest(line))
         .or_else(|| go(line))
@@ -126,12 +187,13 @@ fn verdict(line: &str) -> Option<Written> {
     } else {
         shown.push_str(&time);
     }
-    Some(Written {
+    let test = Written {
         form: said.form,
         name: shown,
         time: if is_cut { 0 } else { time.len() },
         end: said.end,
-    })
+    };
+    Some((test, said.left_out))
 }
 
 /// Whether the line surely was about a test, but nobody can tell how it ended or which one
@@ -212,11 +274,12 @@ fn go(line: &str) -> Option<Said<'_>> {
     Some(Said::new(Form::Go, name, end))
 }
 
+const LEFT_OUT: &str = "SKIPPED";
 const WORDS: [(&str, TestEnd); 6] = [
     ("PASSED", TestEnd::Passed),
     ("FAILED", TestEnd::Failed),
     ("ERROR", TestEnd::Failed),
-    ("SKIPPED", TestEnd::Skipped),
+    (LEFT_OUT, TestEnd::Skipped),
     ("XFAIL", TestEnd::Skipped),
     ("XPASS", TestEnd::Skipped),
 ];
@@ -236,18 +299,23 @@ fn word(line: &str) -> Option<Said<'_>> {
     let line = without_worker(line);
     // First where the word comes first: a reason can end with any other word.
     let mut words = WORDS.into_iter();
-    let first = words.find_map(|(word, end)| before(line.strip_prefix(word)?, end));
+    let first = words.find_map(|(word, end)| Some((word, before(line.strip_prefix(word)?, end)?)));
     let mut parts = PARTS.into_iter();
-    let of_part = || parts.find_map(|(word, end)| part(line, word, end));
+    let of_part = || parts.find_map(|(word, end)| Some((word, part(line, word, end)?)));
     let mut words = WORDS.into_iter();
-    let last = || words.find_map(|(word, end)| after(line, word, end));
-    first.or_else(of_part).or_else(last)
+    let last = || words.find_map(|(word, end)| Some((word, after(line, word, end)?)));
+    let (word, mut said) = first.or_else(of_part).or_else(last)?;
+    // Neither a part nor a test that failed as expected is one of those.
+    if word == LEFT_OUT && said.form == Form::Word {
+        said.left_out = 1;
+    }
+    Some(said)
 }
 
 /// The rest of a line that begins with such a word.
 fn before(rest: &str, end: TestEnd) -> Option<Said<'_>> {
     let rest = rest.strip_prefix(' ')?;
-    if let Some(said) = unnamed(rest, false).filter(|_| end == TestEnd::Skipped) {
+    if let Some(said) = unnamed(rest).filter(|_| end == TestEnd::Skipped) {
         return Some(said);
     }
     let name = match end {
@@ -259,16 +327,17 @@ fn before(rest: &str, end: TestEnd) -> Option<Said<'_>> {
 }
 
 /// `[1] tests/test_money.py:3: no bank`
-fn unnamed(rest: &str, is_part: bool) -> Option<Said<'_>> {
+fn unnamed(rest: &str) -> Option<Said<'_>> {
     let (count, rest) = rest.strip_prefix('[')?.split_once("] ")?;
     let (path, line) = rest.split_once(".py:")?;
     let file = &rest[..path.len() + ".py".len()];
     // Else it is a name.
-    line.starts_with(|c: char| c.is_ascii_digit())
+    line.starts_with(|c: char| c.is_ascii_digit() || c == ' ')
         .then_some(())?;
-    let count = count.parse().ok()?;
-    let form = Form::Unnamed { count, is_part };
-    Some(Said::new(form, file, TestEnd::Skipped))
+    Some(Said {
+        left_out: count.parse().ok()?,
+        ..Said::new(Form::Unnamed, file, TestEnd::Skipped)
+    })
 }
 
 /// `SUBFAILED[a b] (i=1) money.py::adds`, `money.py::adds SUBFAILED(i=1)`, or with the older
@@ -286,7 +355,7 @@ fn part<'a>(line: &'a str, word: &str, end: TestEnd) -> Option<Said<'a>> {
     }
     // If several were left out for one reason, only their file is named.
     let mut counts = after.match_indices(" [");
-    let of_file = counts.find_map(|(at, _)| unnamed(&after[at + 1..], true));
+    let of_file = counts.find_map(|(at, _)| unnamed(&after[at + 1..]));
     of_file.or_else(|| Some(Said::new(Form::Word, node(after)?, end)))
 }
 
@@ -444,7 +513,7 @@ mod tests {
     /// The name without a time.
     fn read(line: &str) -> Option<(String, TestEnd)> {
         let line = without_codes(line);
-        let test = verdict(line.trim())?;
+        let (test, _) = verdict(line.trim())?;
         Some((test.short().into(), test.end))
     }
 
@@ -618,7 +687,7 @@ mod tests {
             ("✓ waits 5ms (retry x2)", "waits 5ms", "waits"),
             ("✔ waits 5", "waits 5", "waits 5"),
         ] {
-            let test = verdict(line).expect(line);
+            let (test, _) = verdict(line).expect(line);
             assert_eq!((&*test.name, test.short()), (name, short), "{line}");
         }
     }

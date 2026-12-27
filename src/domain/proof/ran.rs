@@ -21,12 +21,9 @@ pub enum Form {
     Go,
     /// `PASSED` or another word beside the name, as pytest and Gradle write it.
     Word,
-    /// The same, but it only names the file, for so many tests that were left out.
-    Unnamed {
-        count: u32,
-        /// Whether it can be about a part of a test that has passed otherwise.
-        is_part: bool,
-    },
+    /// The same, but it only names the file in which a test or a part of one was left out,
+    /// and nothing else in the run says which one.
+    Unnamed,
     /// `✓ adds money`
     Mark,
     /// `1) adds money`, which can be any other list too.
@@ -125,44 +122,19 @@ pub fn test_results(written: &[Written], tests: &HeadTests) -> Vec<TestResult> {
     results
 }
 
-/// The files with tests that pytest left out without saying which ones.
-struct Unnamed<'a> {
-    /// Each with whether it can be a part of any test in it.
-    files: Vec<(&'a str, bool)>,
-}
+/// The files in which pytest left out something without saying what.
+struct Unnamed<'a>(Vec<&'a str>);
 
 impl<'a> Unnamed<'a> {
     fn of(written: &'a [Written]) -> Self {
-        let left_out = |it: &&Written| it.end == TestEnd::Skipped;
-        let named = written.iter().filter(left_out);
-        let named = named.filter(|it| it.form == Form::Word && it.name.contains(".py::"));
-        let named: BTreeSet<&str> = named.map(|it| &*it.name).collect();
-        let mut count = 0_usize;
-        let mut files = Vec::new();
-        for it in written {
-            if let Form::Unnamed {
-                count: of_line,
-                is_part,
-            } = it.form
-            {
-                let of_line = usize::try_from(of_line).unwrap_or(usize::MAX);
-                count = count.saturating_add(of_line);
-                files.push((&*it.name, is_part));
-            }
-        }
-        // With `-v` each of them has a name as well.
-        if count <= named.len() {
-            files.clear();
-        }
-        Self { files }
+        let lines = written.iter().filter(|it| it.form == Form::Unnamed);
+        Self(lines.map(|it| &*it.name).collect())
     }
 
     /// Whether a case or a part of this test can be among them.
     fn may_have(&self, around: &Around) -> bool {
-        self.files.iter().any(|(file, is_part)| {
-            let is_file = around.path == Some(*file) || !is_file_of_tests(file);
-            is_file && (*is_part || around.case.is_some())
-        })
+        let mut files = self.0.iter();
+        files.any(|file| around.path == Some(*file) || !is_file_of_tests(file))
     }
 }
 

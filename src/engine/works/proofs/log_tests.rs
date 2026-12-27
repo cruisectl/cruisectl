@@ -328,30 +328,79 @@ fn a_test_that_does_not_count_is_no_proof() {
     );
 }
 
-/// `-rA` only says where a test was left out, and not which one or which case.
+const END: &str =
+    "========================= 1 passed, 1 skipped in 0.02s =========================";
+
+/// `-rA` only says where a test was left out. It can be a case of any test in that file, and
+/// also a part: pytest gives all these lines the word of the first one.
 #[test]
 fn a_skip_without_a_name_can_be_any_case_of_its_file() {
+    for passed in [
+        "PASSED tests/test_pay.py::test_visa[0]",
+        "PASSED tests/test_pay.py::test_visa",
+    ] {
+        for skip in [
+            "SKIPPED [1] tests/test_pay.py:14: no",
+            // For a mark, pytest leaves out the line.
+            "SKIPPED [1] tests/test_pay.py: no",
+            "SKIPPED [12] tests/test_pay.py:14: no",
+            "SUBSKIPPED[a b] (i=1) [1] tests/test_pay.py:14: no",
+            // A helper can have left it out.
+            "SKIPPED [1] tests/helper.py:14: no",
+        ] {
+            is_open(PY, "test_visa", &format!("{passed}\n{skip}\n{END}"));
+        }
+        let elsewhere = "SKIPPED [1] tests/test_tax.py:14: no";
+        holds(PY, "test_visa", &format!("{passed}\n{elsewhere}\n{END}"));
+    }
+}
+
+/// With `-v` each test that was left out has a name too. Only if none is missing, it is sure
+/// that the lines without a name are about these.
+#[test]
+fn only_the_names_of_the_same_run_explain_a_skip() {
     let case = "PASSED tests/test_pay.py::test_visa[0]";
-    let plain = "PASSED tests/test_pay.py::test_visa";
     let skip = "SKIPPED [1] tests/test_pay.py:14: no";
-    is_open(PY, "test_visa", &format!("{case}\n{skip}"));
-    holds(PY, "test_visa", &format!("{plain}\n{skip}"));
+    let named = "tests/test_pay.py::test_other[1] SKIPPED (no)     [ 75%]";
+    for end in [
+        END,
+        "1 passed, 1 skipped, 2 warnings in 61.02s (0:01:01)",
+        "==================== 1 skipped, 1 deselected in 0.01s =====================",
+    ] {
+        holds(PY, "test_visa", &format!("{named}\n{case}\n{skip}\n{end}"));
+        // The second run left out something else.
+        let two_runs = format!("{named}\n{end}\n{case}\n{skip}\n{end}");
+        is_open(PY, "test_visa", &two_runs);
+    }
+    let helper = "SKIPPED [1] tests/helper.py:14: no";
     holds(
         PY,
         "test_visa",
-        &format!("{case}\nSKIPPED [1] tests/test_tax.py:14: no"),
+        &format!("{named}\n{case}\n{helper}\n{END}"),
     );
-    // A helper can have left it out.
-    is_open(
-        PY,
-        "test_visa",
-        &format!("{case}\nSKIPPED [1] tests/helper.py:14: no"),
-    );
-    // With `-v` it has a name too.
-    let named = "tests/test_pay.py::test_other[1] SKIPPED (no)     [ 75%]";
-    holds(PY, "test_visa", &format!("{named}\n{case}\n{skip}"));
-    let two = "SKIPPED [2] tests/test_pay.py:14: no";
-    is_open(PY, "test_visa", &format!("{named}\n{case}\n{two}"));
+
+    let start = "============================= test session starts ==============================";
+    for log in [
+        // The first run never got to its end.
+        format!("{named}\n{start}\n{case}\n{skip}\n{END}"),
+        format!("{named}\n{case}\n{skip}"),
+        format!("{named}\n{case}\nSKIPPED [2] tests/test_pay.py:14: no\n{END}"),
+        format!("{named}\n{case}\n{skip}\n{helper}\n{END}"),
+    ] {
+        is_open(PY, "test_visa", &log);
+    }
+    // One name too many: some of them must be from elsewhere.
+    let gradle = "PayTest > pays() SKIPPED";
+    let log = format!("{gradle}\n{named}\n{case}\n{skip}\n{END}");
+    is_open(PY, "test_visa", &log);
+    for named in [
+        "XFAIL tests/test_pay.py::test_other - later",
+        "tests/test_pay.py::test_other XFAIL (later)     [ 75%]",
+        "XPASS tests/test_pay.py::test_other - later",
+        "tests/test_pay.py::test_other SUBSKIP     [ 75%]",
+    ] {
+        is_open(PY, "test_visa", &format!("{named}\n{case}\n{skip}\n{END}"));
+    }
 }
 
 /// `✔ waits 5ms` can be the test `waits`, or one that is called `waits 5ms`.
