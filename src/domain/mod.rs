@@ -26,6 +26,7 @@ mod likeness;
 mod live;
 mod merging;
 mod new_story;
+pub mod noticed;
 mod plain;
 mod post;
 mod pr;
