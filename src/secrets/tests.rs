@@ -357,15 +357,13 @@ fn each_question_reaches_the_keyring_after_the_one_before() {
         .expect("should start");
 
     let first = connections.recv_timeout(PATIENCE).expect("a question");
-    let early = connections.recv_timeout(Duration::from_millis(300));
+    let is_early = connections.recv_timeout(Duration::from_millis(300)).is_ok();
     drop(first);
-    let second = connections.recv_timeout(PATIENCE);
-    let had_second = second.is_ok();
-    drop(second);
+    let has_second = is_early || connections.recv_timeout(PATIENCE).is_ok();
 
     assert!(asking.wait().expect("should end").success());
-    assert!(early.is_err(), "both asked at once");
-    assert!(had_second, "the second one wasn't asked");
+    assert!(!is_early, "both asked at once");
+    assert!(has_second, "only one question arrived");
 }
 
 /// What is left in memory could end up in a crash dump.
