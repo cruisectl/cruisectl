@@ -97,6 +97,24 @@ async fn undo_after_someone_else_moved_the_story_is_refused() {
     }
 }
 
+/// The way back is spent then, so another sync would not bring it back.
+#[tokio::test(start_paused = true)]
+async fn an_undo_of_a_story_that_left_the_board_leads_to_jira() {
+    let t = synced_engine().await;
+    t.act(move_to("PAY-142", "Done")).await;
+    t.engine.change(|state| {
+        let stories = &mut state.board.stories;
+        stories.retain(|story| story.key != key("PAY-142"));
+    });
+
+    let outcome = t.undo().await;
+
+    let text = "Can't find PAY-142 on your board any more, so this can't be undone. Look for it \
+        in Jira.";
+    assert_eq!(outcome, failed(text));
+    assert_eq!(t.undo().await, failed(NOTHING_TO_UNDO));
+}
+
 #[tokio::test(start_paused = true)]
 async fn undo_keeps_the_rank_or_sprint_that_someone_else_chose() {
     let t = synced_engine().await;
