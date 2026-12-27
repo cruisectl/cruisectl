@@ -149,6 +149,7 @@ impl Dialog {
             Self::Typed(typed) => typed.on_early_click(),
             Self::Address(_)
             | Self::Menu(_)
+            | Self::All(_)
             | Self::Story(_)
             | Self::Post(_)
             | Self::Ideas(_)
