@@ -127,6 +127,7 @@ mod store;
 mod submodules;
 mod swap;
 mod switch;
+mod taken_out;
 mod text_lines;
 mod traces;
 mod transfer;
@@ -138,6 +139,7 @@ mod versions;
 mod walk;
 mod way;
 mod work_folder;
+mod worktrees;
 
 #[cfg(test)]
 pub(crate) mod tests;

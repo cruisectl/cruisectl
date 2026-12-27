@@ -15,7 +15,10 @@ pub struct Changes {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileChange {
+    /// As it can be shown.
     pub path: String,
+    /// The real path has something that can't be shown, so `path` may name another file.
+    pub has_odd_path: bool,
     /// Only if it was renamed or copied.
     pub old_path: Option<String>,
     pub kind: ChangeKind,

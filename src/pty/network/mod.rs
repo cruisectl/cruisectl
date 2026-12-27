@@ -14,11 +14,16 @@
 //!
 //! **A host on the list can still receive data.** The proxy can't look into the
 //! connections.
+//!
+//! A model on this computer is reached at a port of its own, and there the proxy reads
+//! all that is asked. See `model.rs`.
 
 mod hello;
+mod model;
 mod outside;
 mod places;
 mod proxy;
+mod question;
 mod request;
 mod way_out;
 
@@ -44,6 +49,21 @@ pub struct Network {
     /// A port of this computer, such as that of a database for tests. In the sandbox
     /// it has the same number.
     pub local_port: Option<u16>,
+    pub model: Option<LocalModel>,
+}
+
+/// A model of a server on this computer that runs models, such as Ollama. Only this one
+/// can be asked, and nothing else of the server.
+///
+/// Such a server can also hand on the texts to a model on the internet. Whoever makes
+/// this has to know that it doesn't do that with this one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalModel {
+    /// Of 127.0.0.1. In the sandbox it has the same number.
+    pub port: u16,
+    /// Exactly as the server calls it, such as `qwen3:8b`. Only letters, digits and
+    /// `.:-_/`.
+    pub name: String,
 }
 
 impl Network {
@@ -65,8 +85,18 @@ impl Network {
         all
     }
 
+    /// Whether each port in the sandbox leads to one place only.
+    fn is_clear(&self) -> bool {
+        self.model.as_ref().is_none_or(|LocalModel { port, name }| {
+            *port >= FIRST_LOCAL_PORT
+                && *port != PROXY_PORT
+                && Some(*port) != self.local_port
+                && request::is_plain(name)
+        })
+    }
+
     fn is_closed(&self) -> bool {
-        self.hosts.is_empty() && self.local_port.is_none()
+        self.hosts.is_empty() && self.local_port.is_none() && self.model.is_none()
     }
 }
 

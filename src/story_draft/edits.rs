@@ -19,7 +19,7 @@ use crate::domain::{JiraAccount, Notice, OpenStory, StoryChange, StoryInput};
 use crate::paths::{Paths, create_private_dir};
 
 /// Raise it whenever [`StoryEdit`] or a type in it changes.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";
 /// How long a story that was only opened is remembered. A window can still have
@@ -47,6 +47,10 @@ pub struct StoryEdit {
     /// Whether a change of it whose answer got lost can still arrive, although Jira
     /// didn't have it. Nothing that is typed since changes that.
     pub may_arrive: bool,
+    /// The AI program that wrote it, or some of it. Then nothing of it goes to Jira
+    /// before a window has shown the user what changes.
+    #[serde(default)]
+    pub ai: Option<String>,
     pub since: Timestamp,
 }
 

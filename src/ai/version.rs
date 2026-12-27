@@ -6,6 +6,18 @@ use std::fmt;
 pub(crate) struct Version(pub u32, pub u32, pub u32);
 
 impl Version {
+    /// The first word of exactly three numbers. An address of the network has four, and
+    /// a script around a program may print one.
+    pub fn find_exact(text: &str) -> Option<Self> {
+        let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');
+        words.find_map(|word| {
+            // It may be the end of a sentence.
+            let word = word.trim_matches('.');
+            let is_exact = word.split('.').count() == 3;
+            is_exact.then(|| Self::find(word)).flatten()
+        })
+    }
+
     /// The first three numbers with points between them.
     pub fn find(text: &str) -> Option<Self> {
         let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');
@@ -28,6 +40,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_address_is_no_exact_version() {
+        let cases = [
+            ("10.20.30.40", None),
+            ("10.20.30.40. 1.2.3.", Some(Version(1, 2, 3))),
+            ("1.2.3 by 10.20.30.40:80", Some(Version(1, 2, 3))),
+        ];
+        for (text, version) in cases {
+            assert_eq!(Version::find_exact(text), version, "{text}");
+        }
+    }
+
+    #[test]
     fn a_version_is_found_in_what_programs_print() {
         let cases = [
             ("2.1.356 (Claude Code)\n", Some(Version(2, 1, 356))),
@@ -41,6 +65,7 @@ mod tests {
         ];
         for (text, version) in cases {
             assert_eq!(Version::find(text), version, "{text}");
+            assert_eq!(Version::find_exact(text), version, "{text}");
         }
     }
 }

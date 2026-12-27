@@ -7,6 +7,7 @@ mod account;
 mod address;
 mod before;
 mod choices;
+mod code;
 mod commands;
 mod count;
 mod deeds;
@@ -41,6 +42,7 @@ mod posts;
 mod questions;
 mod reading;
 mod ready;
+mod ready_many;
 mod right_click;
 mod shown;
 mod split;
@@ -83,7 +85,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
-use crate::domain::{Action, ItemRef, Snapshot};
+use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
@@ -118,6 +120,8 @@ pub enum Effect {
     /// The same for a text that is nowhere on disk. Tell
     /// [`App::on_edited_text`].
     EditText(String),
+    /// Show the user this file in an editor of their own, and tell [`App::on_viewed`].
+    View(FoundFile),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
     /// Keep this arrangement of panes for the next time, see
@@ -244,6 +248,10 @@ pub struct App {
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
     looks: Looks,
+    /// The file that the user waits for.
+    opening: Option<code::Opening>,
+    /// What the engine doesn't know yet.
+    seen_commits: Vec<(PrId, Sha)>,
     ai: new_story::AiStories,
     posts: posts::Posts,
     /// The host name of Jira.
@@ -260,6 +268,8 @@ pub struct App {
     before: RefCell<Option<before::Before>>,
     /// What the last frame offers for a click, and what it was about.
     hits: Hits,
+    /// What a form says about sending if nothing else is to be said.
+    how_to_send: Option<&'static str>,
     seen: RefCell<Option<Seen>>,
     /// When this window first looked at the clock.
     started: Option<Timestamp>,
@@ -326,6 +336,8 @@ impl App {
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
+            opening: None,
+            seen_commits: Vec::new(),
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
@@ -335,6 +347,7 @@ impl App {
             drawn_at: Cell::new(Timestamp::UNIX_EPOCH),
             before: RefCell::new(None),
             hits: Hits::default(),
+            how_to_send: None,
             seen: RefCell::new(None),
             started: None,
             snapshots: 0,
@@ -470,6 +483,7 @@ impl App {
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
+            ToUi::File { ask, answer } => self.on_file(ask, answer),
             ToUi::Bye => self.on_disconnect(),
             message => self.on_session(message),
         }

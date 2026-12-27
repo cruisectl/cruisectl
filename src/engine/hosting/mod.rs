@@ -22,8 +22,9 @@ use tokio_util::sync::CancellationToken;
 
 use self::live::Live;
 pub use self::logins::AgentLogins;
+pub(super) use self::real::settings_in;
 pub use self::settings::ReadSettings;
-use self::settings::Reader;
+pub(super) use self::settings::Reader;
 use self::shown::view;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
@@ -205,6 +206,13 @@ impl Engine {
         let (config, settings) = result?;
         host.works.set_settings(settings);
         Ok(config)
+    }
+
+    /// What the settings say about messages on the desktop. `None` if they can't be read,
+    /// which the works tell the user.
+    pub(super) async fn wants_notifications(&self) -> Option<bool> {
+        let (config, _) = self.host()?.settings.read(false).await.ok()?;
+        Some(config.notifications)
     }
 
     fn show_works(&self, host: &Host) {

@@ -15,11 +15,13 @@ fn limit() -> Reply {
     Reply::says(403, SECONDARY)
 }
 
-/// The pause after a refused read, which is over when this returns.
-async fn pause_of(client: &Client) -> i64 {
+/// A refused read has to be followed by a pause of a minute, which is over when this
+/// returns.
+async fn wait_a_minute(client: &Client) {
+    let start = Timestamp::now();
     let seconds = pause(&read(client).await.expect_err("should be a limit"));
-    sleep(Duration::from_secs(seconds.unsigned_abs() + 2)).await;
-    seconds
+    assert!(is_about(seconds, 60, start), "{seconds}");
+    sleep(Duration::from_secs(62)).await;
 }
 
 async fn change(client: &Client) -> Failed {
@@ -29,16 +31,17 @@ async fn change(client: &Client) -> Failed {
 
 #[tokio::test(start_paused = true)]
 async fn a_limit_that_a_change_met_stops_everything() {
+    let start = Timestamp::now();
     let (fake, client) = repo(vec![pay()]).await;
     let busy = Reply::says(429, "Slow down.").header("Retry-After", "600");
     fake.on("PUT", API, PAY, busy);
 
     let error = change(&client).await;
 
-    assert!(is_about(pause(&error), 600), "{error:?}");
+    assert!(is_about(pause(&error), 600, start), "{error:?}");
     for client in [&client, &client.for_user()] {
         let error = read(client).await.expect_err("should wait");
-        assert!(is_about(pause(&error), 600), "{error:?}");
+        assert!(is_about(pause(&error), 600, start), "{error:?}");
     }
     assert_eq!(asked(&fake).len(), 1);
 }
@@ -46,6 +49,7 @@ async fn a_limit_that_a_change_met_stops_everything() {
 /// Something in between can say this after it has passed the change on.
 #[tokio::test(start_paused = true)]
 async fn a_busy_server_leaves_a_change_open_and_gets_its_pause() {
+    let start = Timestamp::now();
     let (fake, client) = repo(vec![pay()]).await;
     let busy = Reply::text(503, "").header("Retry-After", "600");
     fake.on("PUT", API, PAY, busy);
@@ -54,13 +58,14 @@ async fn a_busy_server_leaves_a_change_open_and_gets_its_pause() {
 
     assert!(matches!(error, Failed::NoAnswer(_)), "{error:?}");
     let error = read(&client).await.expect_err("should wait");
-    assert!(is_about(pause(&error), 600), "{error:?}");
+    assert!(is_about(pause(&error), 600, start), "{error:?}");
     assert_eq!(asked(&fake).len(), 1);
 }
 
 /// Our clock is twenty minutes late.
 #[tokio::test(start_paused = true)]
 async fn the_clock_of_github_counts() {
+    let start = Timestamp::now();
     let theirs = Timestamp::now() + SignedDuration::from_mins(20);
     let reset = theirs.as_second() + 600;
     let empty = Reply::says(403, "API rate limit exceeded")
@@ -74,7 +79,7 @@ async fn the_clock_of_github_counts() {
 
     let error = read(&client).await.expect_err("should fail");
 
-    assert!(is_about(pause(&error), 600), "{error:?}");
+    assert!(is_about(pause(&error), 600, start), "{error:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -95,11 +100,9 @@ async fn after_a_good_answer_the_pauses_are_short_again() {
         let (_fake, client) = repo(replies).await;
         assert!(read(&client).await.is_ok());
 
-        let first = pause_of(&client).await;
+        wait_a_minute(&client).await;
         assert!(read(&client).await.is_ok());
-        let second = pause_of(&client).await;
-
-        assert!(is_about(first, 60) && is_about(second, 60), "{second}");
+        wait_a_minute(&client).await;
     }
 }
 
@@ -109,10 +112,14 @@ async fn a_good_answer_of_rest_says_nothing_about_graphql() {
     fake.on("GET", API, PAY, pay());
 
     for expected in [60, 120, 240] {
+        let began = Timestamp::now();
         let answer = client.ask::<Named>(QUERY, json!({})).await;
         let seconds = pause(&answer.expect_err("should be a limit"));
-        assert!(is_about(seconds, expected), "{seconds} for {expected}");
-        sleep(Duration::from_secs(seconds.unsigned_abs() + 2)).await;
+        assert!(
+            is_about(seconds, expected, began),
+            "{seconds} for {expected}"
+        );
+        sleep(Duration::from_secs(expected.unsigned_abs() + 2)).await;
         assert!(read(&client).await.is_ok());
     }
 }

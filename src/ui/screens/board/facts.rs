@@ -171,9 +171,10 @@ impl<'a> Facts<'a> {
         let newest = sessions
             .filter(|x| x.story == *key && self.snapshot.is_of_site(x))
             .max_by_key(|session| session.since)?;
-        match newest.state {
+        match &newest.state {
             SessionState::Working => Some(format!("{} works", newest.agent)),
             SessionState::Running { .. } => Some(format!("{} runs", newest.agent)),
+            _ if newest.state.is_under_way() => Some(format!("{} waits", newest.agent)),
             _ => None,
         }
     }

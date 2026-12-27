@@ -1,0 +1,224 @@
+use tempfile::TempDir;
+
+use super::super::tests::{paths, sources_with, write};
+use super::*;
+use crate::pty::LocalModel;
+
+fn lines(text: &str) -> Vec<String> {
+    let folder = TempDir::new().expect("temp dir");
+    for repo in ["secret-one/.git", "secret-two/.git", "secret-tools"] {
+        fs::create_dir_all(folder.path().join(repo)).expect("create");
+    }
+    let paths = paths(folder.path());
+    write(&paths.config_file, text);
+    let mut sources = sources_with(&[]);
+    sources.home = Some(folder.path().into());
+    let part = part(&sources, &paths);
+    part.lines.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn missing_or_unreadable_settings_are_said() {
+    let folder = TempDir::new().expect("temp dir");
+    let paths = paths(folder.path());
+    let said = || part(&sources_with(&[]), &paths).lines[0].to_string();
+    assert_eq!(said(), "there are none yet");
+
+    fs::create_dir_all(&paths.config_file).expect("create");
+    assert_eq!(said(), "couldn't be read: is a directory");
+}
+
+#[test]
+fn mistakes_are_shown_only_with_their_lines() {
+    let text = "[jira]\nsite = \"secret/\"\nemail = \"secret\"\nsecret = 1\nsecret = 1\n";
+    assert_eq!(lines(text), ["1 mistake, on line 5"]);
+    let text = "[jira]\nsite = \"secret/\"\nemail = \"secret\"\nsecret = 1\n";
+    assert_eq!(lines(text), ["3 mistakes, on lines 2, 3, 4"]);
+    let text = "jira = { site = \"secret/\", email = \"secret\" }\n";
+    assert_eq!(lines(text), ["2 mistakes, on line 1"]);
+}
+
+#[test]
+fn many_mistakes_do_not_fill_the_report() {
+    let text: String = (0..23).map(|at| format!("secret{at} = 1\n")).collect();
+    let said = lines(&text).concat();
+    assert!(said.starts_with("23 mistakes, on lines 1, 2, 3,"), "{said}");
+    assert!(said.ends_with(", 20, 3 more"), "{said}");
+}
+
+#[test]
+fn settings_become_numbers_and_words_of_ours() {
+    let lines = lines(
+        r#"
+mouse = false
+[jira]
+site = "secret.atlassian.net"
+email = "secret@example.com"
+board = 7771
+[github]
+user = "secret"
+login = "gh"
+ai_reviewers = ["secret"]
+[loop]
+agents = 3
+[ai]
+programs = ["claude"]
+[keys]
+help = ["secret"]
+[[repos]]
+path = "~/secret-one"
+github = "secret/secret"
+jira_projects = ["SECRET"]
+agents = ["claude"]
+agent = "claude"
+test = "secret"
+[[repos]]
+path = "~/secret-two"
+[[repos]]
+path = "~/secret-gone"
+github = "secret/gone"
+"#,
+    );
+    let has = |line: &str| assert!(lines.iter().any(|x| x == line), "{line}: {lines:#?}");
+    has("Jira: set up, with a board");
+    has("GitHub: github.com, with a user, login from gh, 1 more AI that reviews");
+    has("Mouse: no");
+    has("Own keys: 1, with 1 mistake");
+    has("Warnings: 1");
+    has("Repos: 2");
+    has("Repos of GitHub without their folder: 1");
+    has("AI for texts: claude, 0 variables");
+    has("Repo 1: claude, a name on GitHub, a chosen agent, a test, 1 project in Jira");
+    has("Repo 2: no agent");
+    assert!(
+        !lines.concat().to_lowercase().contains("secret"),
+        "{lines:?}"
+    );
+    assert!(!lines.concat().contains("777"), "{lines:?}");
+}
+
+#[test]
+fn nothing_set_is_said_too() {
+    let lines = lines("");
+    assert_eq!(lines[0], "Jira: not set up");
+    // What is on, and what is off, unless the user says so.
+    for line in [
+        "Own keys: 0",
+        "Notifications: yes",
+        "Agents go on after a usage limit: no",
+    ] {
+        assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
+    }
+}
+
+/// Every setting has to be in this one, so that none is forgotten or shown wrong.
+/// The numbers differ, since two that are the same could be mixed up.
+#[test]
+fn every_setting_is_in_the_report() {
+    let lines = lines(
+        r#"
+mouse = false
+notifications = true
+continue_after_limit = true
+leave_terminal = "ctrl+g"
+[jira]
+site = "secret.atlassian.net"
+email = "secret@example.com"
+[github]
+host = "secret.ghe.com"
+login = "own"
+[loop]
+agents = 11
+waiting_prs = 12
+minutes = 13
+turns = 14
+hours = 15
+dollars = 16
+[ai]
+programs = ["copilot", "claude:secret"]
+variables = ["SECRET"]
+[[repos]]
+path = "~/secret-one"
+github = "secret/secret"
+quick_environments = ["secret"]
+jira_projects = ["SECRET", "SECRETS"]
+agents = ["claude", "opencode:secret/x"]
+agent = "claude"
+reviewer = "opencode"
+branch = "secret/{key}"
+test = "secret"
+ask_before_push = true
+copilot_review = "balanced"
+pr_title = "{key} {title}"
+pr_template = "secret.md"
+public_story = true
+review_column = "secret"
+ai_stories = "draft"
+package_servers = ["secret.example.com"]
+local_port = 7771
+tools = ["~/secret-tools"]
+[repos.templates]
+bug = "secret.md"
+[[repos]]
+path = "~/secret-two"
+ai_stories = "create"
+[[repos]]
+path = "~/secret-gone"
+ai_stories = "draft"
+"#,
+    );
+    assert_eq!(
+        lines,
+        [
+            "Jira: set up, without a board",
+            "GitHub: another host, without a user, own login",
+            "AI for texts: copilot, claude with a model, 1 variable",
+            "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
+            "Limits for agents: 11 at once, 12 waiting pull requests, 13 minutes, 14 turns, \
+             15 hours, 16 dollars",
+            "Mouse: no",
+            "Notifications: yes",
+            "Agents go on after a usage limit: yes",
+            "Key that leaves a terminal: an own one",
+            "Own keys: 0",
+            "Warnings: 1",
+            "Repos: 2",
+            "Repos of GitHub without their folder: 0",
+            "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
+             a chosen reviewer, own names for branches, a test, asks before a push, own titles, \
+             a template for descriptions, stories may be public, a status or column for reviews, \
+             a port, Copilot reviews, 2 projects in Jira, 1 quick environment, 1 template for stories, \
+             1 package server, 1 folder with tools",
+            "Repo 2: no agent",
+        ]
+    );
+}
+
+/// A list of its own would not have the next one.
+#[test]
+fn every_agent_that_can_be_set_is_named() {
+    let named: Vec<_> = AGENTS.iter().map(|name| format!("\"{name}\"")).collect();
+    let text = format!(
+        "[[repos]]\npath = \"~/secret-one\"\nagents = [{}]\n",
+        named.join(", ")
+    );
+    let expected = format!("Repo 1: {}", AGENTS.join(", "));
+    assert!(lines(&text).contains(&expected), "{:?}", lines(&text));
+}
+
+/// No setting makes one yet, but the sandbox knows them.
+#[test]
+fn a_local_model_is_only_there_or_not() {
+    let folder = TempDir::new().expect("temp dir");
+    fs::create_dir_all(folder.path().join("secret/.git")).expect("create");
+    let text = "[[repos]]\npath = \"~/secret\"\n";
+    let mut config = Config::parse(text, Some(folder.path())).expect("valid");
+    config.repos[0].network.model = Some(LocalModel {
+        port: 7771,
+        name: "secret".into(),
+    });
+
+    let line = about(&config).lines.last().expect("a line").to_string();
+
+    assert_eq!(line, "Repo 1: no agent, a local model");
+}
