@@ -1,7 +1,10 @@
 use std::cell::RefCell;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Cursor;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::Path;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -17,6 +20,8 @@ use crate::ui::editor::Edited;
 const REPORT: &str = "# Bug report\n\nHead.\n\n## cruisectl\n\n- Version: 1.2.3\n\n## System\n\n\
                       - System: Arch Linux\n- WSL: no\n\n## Terminal\n\n- TERM: xterm\n\n\
                       ## Engine\n\n- Version: 9.9.9\n";
+/// With a sign that an address escapes.
+const OWN_TOKEN: &str = "own-token/of-jira";
 const ASKS_FIRST: &str = "It becomes public only when you submit it there";
 
 /// Somebody in front of a terminal.
@@ -63,12 +68,18 @@ impl Person {
 
     /// Types these lines. Returns all that the terminal has got.
     fn types(&self, lines: &str) -> String {
+        self.types_bytes(lines.as_bytes())
+    }
+
+    fn types_bytes(&self, lines: &[u8]) -> String {
         let mut output = Vec::new();
         let mut desk = Desk {
-            input: &mut Cursor::new(lines.to_string()),
+            input: &mut Cursor::new(lines),
             output: &mut output,
             home: Some(self.home.path().into()),
-            tokens: vec![Secret::new("own-token-of-jira")],
+            tokens: vec![Secret::new(OWN_TOKEN)],
+            // Nobody has typed anything before the question here.
+            forget_typed: &|| Ok(()),
             edit: &|text| {
                 self.edited.borrow_mut().push(text.into());
                 self.edits.borrow_mut().remove(0)
@@ -171,6 +182,27 @@ fn each_time_needs_a_yes_of_its_own() {
 }
 
 #[test]
+fn that_nothing_was_sent_is_only_said_before_anything_can_be() {
+    let output = Person::new().types("o\ny\n\nx\nq\n");
+
+    assert_eq!(output.matches("Nothing was sent").count(), 1, "{output}");
+    let choices = output.matches("  q  Quit").count();
+    assert_eq!(choices, 3, "they come again: {output}");
+}
+
+/// Such as half an umlaut from a terminal that isn't set to UTF-8.
+#[test]
+fn a_byte_that_is_no_text_is_no_answer_and_loses_nothing() {
+    let person = Person::who_writes(&["new\n"]);
+    let output = person.types_bytes(b"e\n\xffc\no\n\xffy\nc\ns\n~/\xff.md\nq\n");
+
+    assert_eq!(copied(&output), ["new\n"], "{output}");
+    assert_eq!(person.opened(), [""; 0]);
+    let file = person.home.path().join(OsStr::from_bytes(b"\xff.md"));
+    assert_eq!(fs::read_to_string(file).expect("read"), "new\n");
+}
+
+#[test]
 fn what_the_user_changed_is_what_leaves() {
     // The version of the engine doesn't stand in for the one that is gone.
     let text = "It broke.\n\n## cruisectl\n\n## System\n\n- System: Mine\n\n\
@@ -194,7 +226,9 @@ fn what_the_user_changed_is_what_leaves() {
 fn a_token_typed_into_the_report_is_taken_out_and_shown_again() {
     for (typed, left) in [
         (token(), "(hidden)"),
-        ("own-token-of-jira".into(), "(hidden)"),
+        (OWN_TOKEN.into(), "***"),
+        ("own-token%2Fof-jira".into(), "***"),
+        ("own-token%2fof-jira".into(), "***"),
         ("/home/alex/shop".into(), "~/shop"),
     ] {
         let person = Person::who_writes(&[&format!("a {typed} b\n")]);
@@ -208,6 +242,52 @@ fn a_token_typed_into_the_report_is_taken_out_and_shown_again() {
         assert_eq!(copied(&output), [safe.as_str()]);
         assert_eq!(fs::read_to_string(&file).expect("read"), safe);
         assert_eq!(field(&person.opened()[0], "more"), Some(safe));
+    }
+}
+
+/// Such as in the header that a copied `curl` shows.
+#[test]
+fn an_own_token_is_found_in_a_login() {
+    for email in ["a@example.com", "al@example.com", "ale@example.com"] {
+        let login = BASE64_STANDARD.encode(format!("{email}:{OWN_TOKEN}"));
+        let person = Person::who_writes(&[&format!("Basic: {login}\n")]);
+        let output = person.types("e\nc\nq\n");
+
+        let copied = &copied(&output)[0];
+        assert!(copied.contains("***"), "{copied}");
+        assert!(!copied.contains(&login[login.len() - 12..]), "{copied}");
+    }
+}
+
+/// Its name is often the login.
+#[test]
+fn a_home_folder_is_taken_out_wherever_its_name_ends() {
+    let person = Person::new();
+    let own = person.home.path().display().to_string();
+    let real = TempDir::new().expect("temp dir");
+    fs::remove_dir(person.home.path()).expect("remove");
+    symlink(real.path(), person.home.path()).expect("link");
+    let real = real.path().display().to_string();
+    for (typed, safe) in [
+        ("cd /home/alex", "cd ~"),
+        ("ls /home/alex, then", "ls ~, then"),
+        ("It is in /home/alex.", "It is in ~."),
+        ("\"/Users/alex\"", "\"~\""),
+        (r"C:\Users\alex", "~"),
+        ("/home/alex/shop /home/kim", "~/shop ~"),
+        (&format!("cd {own}"), "cd ~"),
+        (&format!("{own}/shop"), "~/shop"),
+        (&format!("cd {real}/shop"), "cd ~/shop"),
+        (&format!("{own}, {own}-2"), &format!("~, {own}-2")),
+        (
+            "https://example.com/home/alex",
+            "https://example.com/home/alex",
+        ),
+        ("/home/ and /home/...", "/home/ and /home/..."),
+    ] {
+        person.edits.replace(vec![new_text(typed)]);
+        let output = person.types("e\nc\nq\n");
+        assert_eq!(copied(&output), [safe], "{typed}");
     }
 }
 
@@ -312,6 +392,20 @@ fn a_file_that_is_there_stays() {
     let mode = fs::metadata(&new).expect("metadata").permissions().mode();
     assert_eq!(mode & 0o777, 0o600, "only the user can read it");
     assert!(output.contains(&new.display().to_string()), "{output}");
+}
+
+/// In a shell it is the home folder. Whoever wants to remove a file with that name is
+/// about to lose all of theirs.
+#[test]
+fn the_home_folder_alone_is_no_name() {
+    for name in ["~", "~/"] {
+        let person = Person::new();
+        let output = person.types(&format!("s\n{name}\nq\n"));
+
+        assert!(output.contains("such as ~/report.md"), "{output}");
+        assert!(!output.contains("Saved"), "{output}");
+    }
+    assert!(!Path::new("~").exists());
 }
 
 #[test]

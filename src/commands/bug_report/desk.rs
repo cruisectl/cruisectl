@@ -1,18 +1,23 @@
 //! Lets the user look at the report, change it, and decide where it goes.
 
+use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::io::{self, BufRead, ErrorKind, Write};
-use std::path::{PathBuf, absolute};
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf, absolute};
 
 use super::form::{EMPTY_FORM, form_with};
 use crate::clean::{clean, clean_draft};
-use crate::domain::pr_text::without_secrets;
+use crate::domain::pr_text::{without_home, without_names_of_homes, without_secrets};
 use crate::files::create;
-use crate::secrets::Secret;
+use crate::secrets::{Secret, encoded_forms, redact};
 use crate::ui::editor::Edited;
 use crate::ui::terminal::copy;
 
+/// Only true before the first choice.
+const NOTHING_YET: &str = "Nothing was sent.";
 const CHOICES: &str = "\
-Nothing was sent. What do you want to do with the report?
+What do you want to do with the report?
   e  Change it in your editor
   c  Copy it
   s  Save it as a file
@@ -30,6 +35,8 @@ pub(super) struct Desk<'a> {
     pub home: Option<PathBuf>,
     /// Those that the program has got, which must not get into a report.
     pub tokens: Vec<Secret>,
+    /// Throws away what was typed until now.
+    pub forget_typed: &'a dyn Fn() -> io::Result<()>,
     pub edit: &'a dyn Fn(&str) -> Edited,
     /// Opens a page. Returns whether that has worked, as far as anybody knows.
     pub open: &'a dyn Fn(&str) -> bool,
@@ -41,9 +48,10 @@ impl Desk<'_> {
     pub fn hand_over(&mut self, report: &str) -> io::Result<()> {
         let mut text = report.to_string();
         self.say(&text)?;
+        self.say(NOTHING_YET)?;
         self.say(CHOICES)?;
         while let Some(choice) = self.ask(QUESTION)? {
-            match choice.as_str() {
+            match choice.to_str().unwrap_or_default() {
                 "e" => {
                     if let Some(new) = self.change(&text)? {
                         text = new;
@@ -92,10 +100,16 @@ impl Desk<'_> {
     }
 
     fn without_secrets(&self, text: &str) -> String {
-        let own = self.tokens.iter().fold(text.to_string(), |text, token| {
-            text.replace(token.expose(), "(hidden)")
-        });
-        without_secrets(&own)
+        let tokens: Vec<_> = self.tokens.iter().flat_map(encoded_forms).collect();
+        let text = redact(text, &tokens);
+        // It can be a link, and programs name either of the two.
+        let home = self.home.iter();
+        let homes = home.flat_map(|home| [Some(home.clone()), fs::canonicalize(home).ok()]);
+        let homes = homes
+            .flatten()
+            .filter_map(|home| home.into_os_string().into_string().ok());
+        let text = without_home(&text, &homes.collect::<Vec<_>>());
+        without_names_of_homes(&without_secrets(&text))
     }
 
     fn copy(&mut self, text: &str) -> io::Result<()> {
@@ -108,6 +122,9 @@ impl Desk<'_> {
         let Some(name) = name.filter(|name| !name.is_empty()) else {
             return self.say("Nothing was saved.");
         };
+        if ["~", "~/"].map(OsStr::new).contains(&name.as_os_str()) {
+            return self.say("That is your home folder. Add a name, such as ~/report.md.");
+        }
         let file = self.place(&name);
         let said = match create(&file, text) {
             Ok(()) => format!("Saved in {}. Only you can read it.", file.display()),
@@ -120,8 +137,9 @@ impl Desk<'_> {
     }
 
     /// Names like the shell does, since users expect that.
-    fn place(&self, name: &str) -> PathBuf {
-        let in_home = name.strip_prefix("~/").zip(self.home.as_ref());
+    fn place(&self, name: &OsStr) -> PathBuf {
+        let name = Path::new(name);
+        let in_home = name.strip_prefix("~").ok().zip(self.home.as_ref());
         let file = in_home.map_or_else(|| name.into(), |(name, home)| home.join(name));
         absolute(&file).unwrap_or(file)
     }
@@ -157,21 +175,27 @@ impl Desk<'_> {
     }
 
     fn agrees(&mut self, question: &str) -> io::Result<bool> {
-        let answer = self.ask(question)?.unwrap_or_default().to_lowercase();
-        Ok(["y", "yes"].contains(&answer.as_str()))
+        let answer = self.ask(question)?.unwrap_or_default();
+        Ok(["y", "yes"]
+            .iter()
+            .any(|yes| answer.eq_ignore_ascii_case(yes)))
     }
 
-    /// `None` if the user has ended the input.
-    fn ask(&mut self, question: &str) -> io::Result<Option<String>> {
+    /// `None` if the user has ended the input. Whatever they typed before the question
+    /// was for something else, and a yes to a text needs a look at it.
+    fn ask(&mut self, question: &str) -> io::Result<Option<OsString>> {
+        self.output.flush()?;
+        (self.forget_typed)()?;
         write!(self.output, "\n{question}")?;
         self.output.flush()?;
-        let mut answer = String::new();
-        if self.input.read_line(&mut answer)? == 0 {
+        // Not every byte that a terminal sends is text, and a file can have any name.
+        let mut answer = Vec::new();
+        if self.input.read_until(b'\n', &mut answer)? == 0 {
             // The question has no line end yet.
             writeln!(self.output)?;
             return Ok(None);
         }
-        Ok(Some(answer.trim().into()))
+        Ok(Some(OsString::from_vec(answer.trim_ascii().into())))
     }
 
     fn say(&mut self, text: &str) -> io::Result<()> {

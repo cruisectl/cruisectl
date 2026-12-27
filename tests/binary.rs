@@ -18,6 +18,8 @@ mod home;
 mod late_answers;
 #[path = "binary/no_network.rs"]
 mod no_network;
+#[path = "binary/report_dialog.rs"]
+mod report_dialog;
 #[path = "binary/restart.rs"]
 mod restart;
 #[path = "binary/settings.rs"]

@@ -259,7 +259,7 @@ It works without the UI and the engine, and also with `--demo` or `--profile`. I
 | `e` | Your editor opens with the report. What you add stays, except for invisible signs and what looks like a token, a password or the path of a home folder. Then you see the whole text again |
 | `c` | Your terminal gets it for the clipboard |
 | `s` | It's saved in a new file that only you can read |
-| `o` | After a question, your browser opens the form for a new issue on GitHub, with the report in the address. It becomes public only when you submit it there. A report that is too long for that is copied instead |
+| `o` | After a question, your browser opens the form for a new issue on GitHub, with the report in the address. It becomes public only when you submit it there. Your browser keeps the address in its history, even if you don't submit the form, and other users of the computer can see it while the browser runs. A report that is too long for that is copied instead |
 | `q` | Nothing |
 
 Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.

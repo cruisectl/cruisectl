@@ -67,13 +67,28 @@ pub(super) fn without_tokens(text: &str) -> String {
 /// The same text with `~/` for the folder of a user, since its name is often the login.
 pub(super) fn without_homes(text: &str) -> String {
     replaced(text, "~/", |at| {
-        let before = &text[..at];
-        // The path goes on there, or it is a host.
-        let is_inside = before.ends_with(['.', '_', '-', '~']) || before.ends_with(":/");
-        (is_word_start(before) && !is_inside)
+        starts_path(&text[..at])
             .then(|| home(&text[at..]))
             .flatten()
     })
+}
+
+/// The same with `~` for the folder itself, where its path ends there. Only for a text in
+/// which a name counts more than an address like it: `/home/settings` can be a page.
+pub(crate) fn without_names_of_homes(text: &str) -> String {
+    replaced(text, "~", |at| {
+        let size = starts_path(&text[..at]).then(|| folder_of_user(&text[at..]));
+        let (folder, _) = text[at..].split_at(size.flatten()?.0);
+        // It ends the sentence.
+        let folder = folder.trim_end_matches('.');
+        (!folder.ends_with(['/', '\\'])).then_some(folder.len())
+    })
+}
+
+/// Whether a path can start behind this. Else it goes on there, or it is a host.
+fn starts_path(before: &str) -> bool {
+    let is_inside = before.ends_with(['.', '_', '-', '~']) || before.ends_with(":/");
+    is_word_start(before) && !is_inside
 }
 
 /// `found` says how much is replaced from a place on.
@@ -203,15 +218,22 @@ fn home(text: &str) -> Option<usize> {
     if text.starts_with(ROOT) {
         return Some(ROOT.len());
     }
-    let named = |start: &str, end: char| {
+    let (size, end) = folder_of_user(text)?;
+    text[size..].starts_with(end).then_some(size + 1)
+}
+
+/// How long the path of such a folder is, up to its name, and what its files come after.
+fn folder_of_user(text: &str) -> Option<(usize, char)> {
+    let named = |start: &str| {
         let name = text.strip_prefix(start)?;
-        let size = name.find(|c: char| !c.is_alphanumeric() && !"._-".contains(c))?;
-        let is_folder = size > 0 && name[size..].starts_with(end);
-        is_folder.then_some(start.len() + size + 1)
+        let end = name.find(|c: char| !c.is_alphanumeric() && !"._-".contains(c));
+        let size = end.unwrap_or(name.len());
+        (size > 0).then_some(start.len() + size)
     };
     let drive = text.chars().next().filter(char::is_ascii_alphabetic);
-    let folder = HOMES.iter().find_map(|start| named(start, '/'));
-    folder.or_else(|| named(&format!(r"{}:\Users\", drive?), '\\'))
+    let folder = HOMES.iter().find_map(|start| named(start));
+    let folder = folder.map(|size| (size, '/'));
+    folder.or_else(|| Some((named(&format!(r"{}:\Users\", drive?))?, '\\')))
 }
 
 /// Leaves out private keys, each up to its end or else all that follows.
