@@ -40,6 +40,15 @@ pub(super) fn with_part(mut shape: Value) -> Value {
     shape
 }
 
+/// The rest of an answer, for a reader that refuses what it doesn't know.
+pub(super) fn without_part(answer: &Value) -> Value {
+    let mut rest = answer.clone();
+    if let Some(rest) = rest.as_object_mut() {
+        rest.remove(PART);
+    }
+    rest
+}
+
 impl Words {
     /// See [`Script::noticed`](super::outside::Script::noticed). A path that begins with the
     /// folder of the agent is one of the repo, and no secret stays in what is saved.

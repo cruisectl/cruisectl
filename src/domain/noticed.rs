@@ -144,12 +144,6 @@ pub struct StepNoticed {
     pub gap: Option<NoticedGap>,
 }
 
-impl StepNoticed {
-    pub fn is_empty(&self) -> bool {
-        self.noticed.is_empty() && self.gap.is_none()
-    }
-}
-
 impl Claims {
     /// `noticed` is that part of the answer. `None` if it is no list, also if it isn't there. Then
     /// nobody knows whether the agent noticed anything, and the user has to see that. It is no

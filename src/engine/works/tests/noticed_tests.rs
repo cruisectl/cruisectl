@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::folders::COPY;
+use super::folders::{COPY, LOGO};
 use super::review_tests::{finds_nothing, finds_one, jobs, plan, says};
 use super::*;
 use crate::domain::BoardId;
@@ -90,7 +90,7 @@ async fn each_agent_is_asked_what_it_has_noticed() {
         let words = &job.instructions;
         for rule in [
             "`noticed`: what you have seen outside of this story",
-            "at most 5",
+            "at most 5, the most important one first",
             "by its path from the root of the repo",
             "Never name a folder",
         ] {
@@ -145,25 +145,39 @@ async fn what_each_agent_noticed_is_saved_with_where_it_comes_from() {
     assert_eq!(site.as_deref(), Some("example.atlassian.net"));
     let work = stage.work(id);
     assert_eq!((repo, story), (&work.repo, &work.story));
-    let ended = stage
-        .steps(id)
-        .into_iter()
-        .find_map(|line| match line.part {
-            StepPart::Ended { at, .. } if line.step == noticed[0].from.step => Some(at),
-            _ => None,
-        });
-    assert_eq!(Some(*at), ended);
+    // Its files are looked up before the step ends.
+    let step = noticed[0].from.step;
+    let mut lines = stage.steps(id).into_iter().filter(|line| line.step == step);
+    let began = lines.find_map(|line| match line.part {
+        StepPart::Began(record) => Some(record.began),
+        StepPart::Ended { .. } => None,
+    });
+    let ended = lines.find_map(|line| match line.part {
+        StepPart::Ended { at, .. } => Some(at),
+        StepPart::Began(_) => None,
+    });
+    assert!(began.expect("a start") < *at && *at <= ended.expect("an end"));
 }
 
 /// The files that a build adds are in no commit yet, and they are its own.
 #[tokio::test(start_paused = true)]
 async fn a_line_that_the_commit_does_not_have_is_left_out() {
-    let mut far = one(PAY, WHAT);
-    far["line"] = json!(4000);
-    let (stage, id) = office([Turn::plans().noticing(json!([far])), builds()]).await;
+    let far = [PAY, LOGO].map(|path| {
+        let mut far = one(path, WHAT);
+        far["line"] = json!(4000);
+        far
+    });
+    let (stage, id) = office([Turn::plans().noticing(json!(far)), builds()]).await;
     until_opened(&stage, id).await;
 
-    assert_eq!(stage.noticed().0[0].file, there(None));
+    let (noticed, _) = stage.noticed();
+    assert_eq!(noticed[0].file, there(None));
+    // Nobody can count the lines of what is no text.
+    let logo = FilePlace {
+        path: LOGO.into(),
+        line: Some(4000),
+    };
+    assert_eq!(noticed[1].file, NoticedFile::There(logo));
 }
 
 /// An agent sees the whole path of its folder.

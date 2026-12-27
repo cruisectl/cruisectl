@@ -132,7 +132,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
 }
 
 impl Task {
-    fn place(&self) -> WorkPlace {
+    pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
     }
 
@@ -167,7 +167,7 @@ impl Task {
 
     /// The newest commit that the work knows. Before the first one, that is the start
     /// of the branch.
-    fn since(&self) -> Result<&Sha, Failure> {
+    pub(super) fn since(&self) -> Result<&Sha, Failure> {
         let head = self.record.before.head.as_ref();
         let head = head.or(self.saved.work.base.as_ref());
         head.ok_or_else(|| unknown("commit"))

@@ -150,7 +150,7 @@ fn what_opencode_says_about_a_story_is_read() {
 
 #[test]
 fn a_review_of_opencode_is_read() {
-    let shape = review::order().1;
+    let shape = review::shape();
     let commit = Sha("a1".into());
     let asked = Asked {
         commit: &commit,
@@ -224,7 +224,7 @@ fn an_answer_of_opencode_counts_whatever_it_has_noticed() {
             fix::shape(),
             json!({"answers": [], "pull_request": text, "cannot": null}),
         ),
-        (review::order().1, review),
+        (review::shape(), review),
     ];
     let good = json!([{ "file": "src/pay.rs", "line": 1, "what": "a", "why": "b" }]);
     for (shape, answer) in answers {

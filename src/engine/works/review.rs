@@ -26,7 +26,7 @@ use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, Asked, Decision, FindingState, Found as FoundPlace, Place, Reply, Said, read_review,
-    shape,
+    shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
@@ -89,10 +89,12 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
 
-/// What to do, and the form of the answer.
-pub(super) fn order() -> (String, Value) {
-    let task = format!("{TASK}\n- {}", noticed::task());
-    (task, noticed::with_part(shape()))
+fn task() -> String {
+    format!("{TASK}\n- {}", noticed::task())
+}
+
+pub(super) fn shape() -> Value {
+    noticed::with_part(review_shape())
 }
 
 /// What the reviewer was given. Its answer can only be read with it: it names things by
@@ -202,8 +204,7 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (task, shape) = order();
-        let (instructions, data) = briefing.end(&task);
+        let (instructions, data) = briefing.end(&task());
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -215,7 +216,7 @@ impl Words {
                 rights: Rights::Read,
                 instructions,
                 data,
-                shape: Some(shape),
+                shape: Some(shape()),
                 limits,
             },
             // The writer still has to hear if the story has changed, but nobody else may hear
@@ -306,7 +307,10 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         earlier: &given.earlier,
     };
     let review = match answer {
-        Some(answer) => read_review(answer, &asked).map_err(|why| why.to_string()),
+        Some(answer) => {
+            let review = read_review(&noticed::without_part(answer), &asked);
+            review.map_err(|why| why.to_string())
+        }
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
