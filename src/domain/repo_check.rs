@@ -63,8 +63,9 @@ pub struct BranchRules {
     pub branch: String,
     /// The names of the checks that have to pass.
     pub required: Vec<String>,
-    /// Whether it waits for something else to run, such as a workflow of another repo.
-    pub has_other_checks: bool,
+    /// Whether it waits for something else to run, such as a workflow of another repo. `None`
+    /// if it has a rule that we don't know.
+    pub has_other_checks: Option<bool>,
     /// Whether a rule keeps people from pushing to it directly. `None` if GitHub doesn't say.
     pub stops_pushes: Option<bool>,
     /// The same for a push that overwrites its commits.
@@ -443,7 +444,15 @@ fn required_checks(facts: &RepoFacts) -> RepoPoint {
     let why = "GitHub then refuses to merge a pull request before its checks have passed.";
     let finding = match &facts.rules {
         Err(why) => not_read(why),
-        Ok(rules) if rules.has_other_checks || !rules.required.is_empty() => FINE,
+        Ok(rules) if rules.has_other_checks == Some(true) || !rules.required.is_empty() => FINE,
+        Ok(rules) if rules.has_other_checks.is_none() => {
+            let why = format!(
+                "GitHub has a rule for {} that cruisectl doesn't know, so it may wait for checks or \
+                    not. Look there yourself.",
+                in_quotes(&rules.branch)
+            );
+            (RepoPointState::NotRead(why), None, Some(RepoWay::RulesPage))
+        }
         Ok(rules) => gap(
             format!(
                 "On GitHub, add a rule for {} that requires your checks to pass.",

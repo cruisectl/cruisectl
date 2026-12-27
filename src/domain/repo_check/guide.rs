@@ -247,8 +247,8 @@ mod tests {
             "```\n```\n",
             "```sh\n```\n",
             "~~~sh\n~~~\n",
-            "Guide\n=====\n",
-            "Guide\r\n=====\r\n",
+            "Payments\n=====\n",
+            "Payments\r\n=====\r\n",
             "<!-- Write something here -->\n",
             "<!--\nLater\n-->\n# Guide",
         ] {
