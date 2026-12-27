@@ -11,6 +11,7 @@ mod cloud;
 mod deeds;
 mod deployments;
 mod error;
+mod failed_tests;
 mod failure;
 mod file;
 mod first_error;
@@ -38,9 +39,11 @@ mod runs;
 mod shape;
 mod signal;
 mod talk;
+mod test_history;
 mod texts;
 mod workflow_file;
 mod workflows;
+mod writers;
 mod writing;
 
 #[cfg(test)]

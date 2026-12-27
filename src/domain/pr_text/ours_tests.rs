@@ -45,10 +45,9 @@ Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
 }
 
 #[test]
-fn an_unknown_model_is_said() {
+fn without_a_known_model_nothing_is_said_about_it() {
     let text = with(|facts| facts.model = None);
-    let expected =
-        "Written by `Claude Code`, which named no model, started by `alex` in cruisectl.";
+    let expected = "Written by `Claude Code`, started by `alex` in cruisectl.";
     assert!(text.contains(expected), "{text}");
     assert_eq!(with(|facts| facts.model = Some(" ")), text);
 }
@@ -84,9 +83,7 @@ fn only_a_harmless_address_becomes_a_link() {
     let part = our_part(&facts);
     assert!(part.contains("\nStory: `PAY-1](x) @anna`\n"), "{part}");
     assert!(
-        part.contains(
-            "Written by an agent whose name nobody knows, which named no model, started by `@lena`"
-        ),
+        part.contains("Written by an agent whose name nobody knows, started by `@lena`"),
         "{part}"
     );
 }

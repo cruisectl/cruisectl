@@ -163,6 +163,10 @@ impl<E: Entry> Table<'_, E> {
             .chain(at_cursor.skip(first.saturating_sub(cursor)))
             .chain(below.flat_map(one));
         view.hits.add(area, Target::Pane(Pane::List));
+        let place = area.rows().nth(cursor.saturating_sub(first));
+        if let Some(place) = place.filter(|_| look.current.is_some()) {
+            view.hits.choose(place);
+        }
         let mut groups = Vec::new();
         for ((line, spot, group), place) in visible.zip(area.rows()) {
             if let Some(spot) = spot {

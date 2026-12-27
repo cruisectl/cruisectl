@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::branch::NameError;
+use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::Refused;
 use super::repo::Commit;
@@ -17,6 +18,14 @@ pub enum GitError {
     TooOld { found: String },
     #[error("Git took too long and was stopped. Try again.")]
     TimedOut,
+    /// The notes that every story needs before the next fetch. Without the name, nobody would
+    /// know which one keeps all others from it.
+    #[error(
+        "Nothing was loaded from the remote of this repo, because Git has to look into the \
+         work folder {} first and can't. {why}",
+        .folder.display()
+    )]
+    NoNotes { folder: PathBuf, why: Box<GitError> },
     #[error("Git's answer was too long, so it was stopped.")]
     TooMuchOutput,
     #[error(
@@ -92,9 +101,9 @@ pub enum GitError {
     #[error("Something else than the branch of the story is checked out here.")]
     OtherHead,
     #[error(
-        "The last agent here has work that is not on the branch. Take it over first, \
-         or put it aside. If you have removed commits with a rebase since, put it \
-         aside: taking it over would bring them back."
+        "The last agent here has work that is not on the branch. Once nothing else \
+         works on this story, start an agent for it in a terminal: before it starts, you see \
+         what that is, and can go on without it."
     )]
     AgentWork,
     /// The start has to be enough, because a question shows no more of it. Then it names
@@ -137,6 +146,8 @@ pub enum GitError {
     TooBig(#[from] TooBig),
     #[error(transparent)]
     Refused(#[from] Refused),
+    #[error(transparent)]
+    NotGiven(#[from] NotGiven),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
     #[error("This needs bubblewrap, which is missing or doesn't work here.")]

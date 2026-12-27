@@ -1,18 +1,22 @@
 //! Starts an agent for a story, after the user has seen all that it is told.
 
+use std::collections::BTreeSet;
+
 use uuid::Uuid;
 
 use super::offer::{agent_now, program};
 use super::{Claim, Live, is_taken};
+use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
 use crate::ai::Choice;
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::Opening;
+use crate::engine::hosting::folders::{NotOpen, Opening, repo_in, tools_of};
 use crate::engine::sessions::NewSession;
-use crate::engine::works::Book;
+use crate::engine::works::{Book, Failure};
+use crate::pty::Network;
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
@@ -20,6 +24,9 @@ const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
+
+const ASK_IN_FORM: &str =
+    "Start an agent for the story instead: the form shows what you can do about it.";
 
 const NO_WORKS: &str = "The database can't be read, so nobody knows whether another agent works \
      there. No agent has started. Try again in a moment.";
@@ -33,6 +40,8 @@ pub(super) struct Ready {
     pub claim: Claim,
     /// The ended session whose conversation goes on.
     pub resumes: Option<Uuid>,
+    /// Why the user wants a fresh Git folder for it.
+    pub fresh: Option<String>,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -101,6 +110,7 @@ impl Engine {
             job,
             claim,
             resumes: None,
+            fresh: start.fresh,
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -122,10 +132,21 @@ impl Engine {
             job,
             claim,
             resumes,
+            fresh,
         } = ready;
         let conversation = job.conversation.id;
-        let opening = live.folders.open(&work).await;
-        let opening = opening.map_err(|failure| format!("{}.", failure.why))?;
+        let continues = job.continues_after_limit;
+        let opening = match live.folders.open(&work, fresh.as_deref()).await {
+            Ok(opening) => opening,
+            // Only the form can ask.
+            Err(NotOpen::NeedsFresh { why, .. }) if resumes.is_some() => {
+                return Err(format!("{why} {ASK_IN_FORM}"));
+            }
+            Err(NotOpen::NeedsFresh { why, instead }) => {
+                return Ok(AgentAnswer::NeedsFresh { why, instead });
+            }
+            Err(NotOpen::Failed(failure)) => return Err(format!("{}.", failure.why)),
+        };
         let runs = Runs::Agent {
             agent: agent.id.clone(),
             story: work.story.clone(),
@@ -144,7 +165,8 @@ impl Engine {
                 None => OTHER_SETTINGS,
                 Some(_) => OTHER_MEANWHILE,
             };
-            let wanted = self.still_wants(host, &work.repo, &agent, changed).await;
+            let given = (&opening.place, continues);
+            let wanted = self.still_wants(host, &work, &agent, given, changed).await;
             // A conversation that goes on is about no story of the board.
             let is_same_board = || match resumes {
                 None => self.check_account(account),
@@ -185,20 +207,33 @@ impl Engine {
         Ok(AgentAnswer::Started(session))
     }
 
-    /// Whether the user still wants this agent to see the code of the repo. If not, it is
-    /// the error `changed`.
+    /// Whether the user still wants this agent to see the code of the repo, with all that it was
+    /// given: its place, and whether it goes on after a limit. If not, it is the error
+    /// `changed`, since the agent would have that until its end.
     async fn still_wants(
         &self,
         host: &Host,
-        repo: &str,
+        work: &WorkPlace,
         agent: &AgentKind,
+        (place, continues): (&AgentPlace, bool),
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
-        if agent_now(&config, repo, &agent.id).as_ref() != Some(agent) {
+        // How it works by itself doesn't matter in a terminal, and can depend on the story.
+        let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
+        if !agent_now(&config, &work.repo, &agent.id).is_some_and(is_same) {
             return Err(changed.into());
         }
-        Ok(())
+        let in_words = |failure: Failure| format!("{}.", failure.why);
+        let repo = repo_in(&config, &work.repo, &work.story).map_err(in_words)?;
+        let gives_the_same = config.continue_after_limit == continues
+            && servers(&repo.network) == servers(&place.network)
+            && tools_of(repo).await.map_err(in_words)? == place.tools;
+        if gives_the_same {
+            Ok(())
+        } else {
+            Err(changed.into())
+        }
     }
 
     /// Keeps all others away from the branch and the story, or says why that can't be.
@@ -230,6 +265,11 @@ impl Engine {
         let mut works = works.items.iter().map(|saved| &saved.work);
         Ok(works.any(|work| is_in_the_way(work, place)))
     }
+}
+
+/// Neither their order nor a double one matters.
+fn servers(network: &Network) -> BTreeSet<&str> {
+    network.hosts.iter().map(String::as_str).collect()
 }
 
 fn with(first: String, more: impl IntoIterator<Item = String>) -> String {

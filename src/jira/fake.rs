@@ -16,6 +16,7 @@ use crate::secrets::Secret;
 
 pub(crate) use crate::http::fake::{Reply, Seen};
 
+pub(crate) mod activity;
 pub(crate) mod create;
 pub(crate) mod data;
 mod edit;

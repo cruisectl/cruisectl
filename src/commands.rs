@@ -1,6 +1,7 @@
 //! What each command does.
 
 mod background;
+mod bug_report;
 mod connect;
 mod start;
 mod typing;
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 use crate::clean::clean_lines;
 use crate::cli::{Cli, Command, Service};
-use crate::config::setup::Talk;
+use crate::config::setup::{Lines, Talk};
 use crate::files::is_missing;
 use crate::github::{Connecting, Wanted, connect as connect_to_github};
 use crate::jira::Web;
@@ -40,6 +41,8 @@ struct Context<'a> {
     output: &'a mut dyn Write,
     /// Reads a line from the terminal without showing it.
     hidden: &'a dyn Fn() -> io::Result<String>,
+    /// What talks to the user instead of lines of text in this terminal.
+    other_talk: Option<&'a mut dyn Talk>,
     store: Arc<dyn SecretStore>,
     /// How long the keyring may take to save or to delete a token.
     keyring_limit: Duration,
@@ -55,10 +58,15 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
-    fn talk(&mut self) -> Talk<'_> {
-        Talk {
-            input: self.input,
-            output: self.output,
+    /// Says or asks something.
+    fn talk<T>(&mut self, work: impl FnOnce(&mut dyn Talk) -> T) -> T {
+        match &mut self.other_talk {
+            Some(talk) => work(*talk),
+            None => work(&mut Lines {
+                input: self.input,
+                output: self.output,
+                hidden: self.hidden,
+            }),
         }
     }
 }
@@ -68,6 +76,10 @@ pub fn run(cli: &Cli) -> ExitCode {
     // It runs in a sandbox, where none of the folders below exist.
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
+    }
+    // It has to work without a home folder.
+    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
+        return end(bug_report::run(&profile));
     }
     let result = profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
@@ -84,6 +96,7 @@ pub fn run(cli: &Cli) -> ExitCode {
                 input: &mut stdin.lock(),
                 output: &mut io::stdout(),
                 hidden: &typing::read_hidden,
+                other_talk: None,
                 store: Arc::new(Keyring::new(profile.name())),
                 keyring_limit: KEYRING_LIMIT,
                 tell_limit: background::TELL_LIMIT,
@@ -94,6 +107,10 @@ pub fn run(cli: &Cli) -> ExitCode {
             };
             dispatch(cli, &mut context)
         });
+    end(result)
+}
+
+fn end(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -123,7 +140,7 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
     match cli.command {
-        Some(Command::OpenNetwork { .. }) => Ok(()),
+        Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }
@@ -156,9 +173,9 @@ fn cannot_write(error: &io::Error) -> String {
     format!("Could not write to the terminal: {}.", error.kind())
 }
 
-/// Paths and errors may hold anything, so all that is shown gets cleaned.
 fn say(context: &mut Context, text: &str) -> Result<(), String> {
-    writeln!(context.output, "{}", clean_lines(text)).map_err(|error| cannot_write(&error))
+    let said = context.talk(|talk| talk.say(text));
+    said.map_err(|error| cannot_write(&error))
 }
 
 fn logout(context: &mut Context, service: Service) -> Result<(), String> {

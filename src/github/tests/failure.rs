@@ -5,11 +5,14 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::*;
-use crate::domain::{FailedStep, Failure, FilePlace, LineKind, Log, NoLog, Source};
+use crate::domain::{
+    FailedIn, FailedStep, Failure, FilePlace, LineKind, Log, NoLog, RunState, Source,
+};
 use crate::github::failure::{log as read_log, read as read_failure};
 use crate::github::fake::STORAGE;
 use crate::github::fake::failures::*;
 use crate::github::reader::Reader;
+use crate::github::test_history::{FailedRun, TestHistory};
 
 pub(super) const TIME: &str = "2026-12-24T10:01:00.0000000Z";
 
@@ -39,7 +42,31 @@ fn reader(client: &Client) -> Reader {
 }
 
 pub(super) async fn failure(client: &Client) -> Result<Failure, Failed> {
-    read_failure(&reader(client), "shop/pay", RUN, 2).await
+    failure_with(client, &TestHistory::default()).await
+}
+
+pub(super) async fn failure_with(
+    client: &Client,
+    history: &TestHistory,
+) -> Result<Failure, Failed> {
+    read_failure(&reader(client), history, "shop/pay", RUN, 2).await
+}
+
+/// What was read from another run, in which this test failed too.
+fn after_main(test: &str) -> TestHistory {
+    let history = TestHistory::default();
+    history.compare(FailedRun {
+        repo: "shop/pay".into(),
+        at: FailedIn {
+            run: 4,
+            attempt: 1,
+            branch: "main".into(),
+            at: "2026-12-22T10:00:00Z".parse().expect("a time"),
+        },
+        names: vec![test.into()],
+        knows_all: true,
+    });
+    history
 }
 
 pub(super) async fn log_of(client: &Client, job: u64, step: Option<u32>) -> Result<Log, Failed> {
@@ -211,6 +238,113 @@ async fn a_job_that_took_too_long_names_the_step_it_was_stopped_in() {
     let step = job.step.as_ref().expect("a step");
     assert_eq!((step.number, step.name.as_str()), (2, "Check out"));
     assert_eq!(texts(&job.log), ["the last sign of life"]);
+}
+
+/// Also a test that failed long before the end of the log.
+#[tokio::test(start_paused = true)]
+async fn a_test_that_failed_in_another_run_is_told() {
+    let log = format!("{TIME} test cart::adds ... FAILED\n{}", log_of_tests());
+    let (_fake, client) = with_log(one_failed(), ok(log)).await;
+    let history = after_main("cart::adds");
+
+    // The second look has the job from the first one.
+    for _ in 0..2 {
+        let tests = failure_with(&client, &history).await.expect("read").tests;
+
+        assert_eq!((tests.shown.len(), tests.compared), (1, 1));
+        let test = &tests.shown[0];
+        assert_eq!(test.name, "cart::adds");
+        let branches = test.elsewhere.iter().map(|at| at.branch.as_str());
+        assert_eq!(branches.collect::<Vec<_>>(), ["main"]);
+    }
+
+    // The next run is compared with this one.
+    let tests = history.compare(FailedRun {
+        repo: "shop/pay".into(),
+        at: FailedIn {
+            run: 9,
+            attempt: 1,
+            branch: "PAY-2".into(),
+            at: "2026-12-25T10:00:00Z".parse().expect("a time"),
+        },
+        names: vec!["cart::adds".into()],
+        knows_all: true,
+    });
+    let this = FailedIn {
+        run: RUN,
+        attempt: 2,
+        branch: "PAY-1".into(),
+        // When this attempt started, not the first one.
+        at: "2026-12-24T10:00:00Z".parse().expect("a time"),
+    };
+    assert_eq!(tests.shown[0].elsewhere[0], this);
+}
+
+/// More runs can come to compare with.
+#[tokio::test(start_paused = true)]
+async fn a_failed_test_is_compared_again_later() {
+    let log = format!("{TIME} test cart::adds ... FAILED\n");
+    let (_fake, client) = with_log(one_failed(), ok(log)).await;
+
+    let read = failure(&client).await.expect("a failure");
+
+    assert!(!read.is_final());
+}
+
+/// The same tests often run on several systems.
+#[tokio::test(start_paused = true)]
+async fn a_test_that_failed_in_two_jobs_is_told_once() {
+    let jobs = [failed_job(51, "linux", 3), failed_job(52, "macos", 4)];
+    let (fake, client) = start(alex().attempt(FAILED, &jobs)).await;
+    for id in [51, 52] {
+        let log = format!("{TIME} test cart::adds ... FAILED\n{}", log_of_tests());
+        put_log(&fake, id, Some(3), ok(log));
+    }
+
+    let tests = failure(&client).await.expect("a failure").tests;
+
+    let names: Vec<_> = tests.shown.iter().map(|test| &test.name[..]).collect();
+    let adds = names.iter().filter(|name| **name == "cart::adds");
+    assert_eq!(adds.count(), 1, "{names:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_passed_names_its_jobs() {
+    let jobs = [
+        job(51, "build", PASSED, 3, &[PASSED]),
+        job(52, "de\u{202e}ploy", SKIPPED, 3, &[]),
+    ];
+    let (_fake, client) = start(alex().attempt(PASSED, &jobs)).await;
+
+    let read = failure(&client).await.expect("the jobs");
+
+    let rest = read.rest.iter();
+    let rest: Vec<_> = rest.map(|job| (job.id, &job.name[..], job.state)).collect();
+    assert_eq!(
+        rest,
+        [
+            (51, "build", RunState::Passed),
+            (52, "deploy", RunState::Skipped)
+        ]
+    );
+    assert_eq!(read.rest[0].seconds, Some(180));
+    assert!(read.rest[0].steps.is_empty(), "nobody shows them");
+    assert!(read.jobs.is_empty() && read.is_final());
+}
+
+/// Its jobs that failed say why, and more would only hide them.
+#[tokio::test(start_paused = true)]
+async fn a_run_that_failed_names_no_other_jobs() {
+    let jobs = [
+        job(50, "build", PASSED, 3, &[PASSED]),
+        failed_job(51, "unit tests", 3),
+    ];
+    let data = alex().attempt(FAILED, &jobs);
+    let (_fake, client) = with_log(data, ok(log_of_tests())).await;
+
+    let read = failure(&client).await.expect("a failure");
+
+    assert_eq!((read.jobs.len(), read.rest.len()), (1, 0));
 }
 
 #[tokio::test(start_paused = true)]
@@ -516,4 +650,75 @@ async fn nothing_that_is_shown_holds_codes() {
     for code in ['\u{1b}', '\u{7}', '\u{202e}'] {
         assert!(!all.contains(&code.escape_debug().to_string()), "{all}");
     }
+}
+
+/// How many runs a new one is compared with, how many of them are known in part, and in
+/// how many this test failed.
+pub(super) fn told_of(history: &TestHistory, name: &str) -> (usize, usize, usize) {
+    let tests = history.compare(FailedRun {
+        repo: "shop/pay".into(),
+        at: FailedIn {
+            run: 9,
+            attempt: 1,
+            branch: "PAY-2".into(),
+            at: "2026-12-25T10:00:00Z".parse().expect("a time"),
+        },
+        names: vec![name.into()],
+        knows_all: true,
+    });
+    let elsewhere = tests.shown[0].elsewhere.len();
+    (tests.compared, tests.in_part, elsewhere)
+}
+
+/// Four jobs fail, and only three of their logs are read. So nobody knows whether the
+/// test of the fourth one failed there, and it did.
+#[tokio::test(start_paused = true)]
+async fn a_run_read_in_part_proves_nothing() {
+    let log = |name: &str| ok(format!("{TIME} test cart::{name} ... FAILED\n"));
+    let failed = |ids: &[u64]| -> Vec<Value> {
+        let minutes = ids.iter().zip(3..);
+        minutes
+            .map(|(id, at)| failed_job(*id, "tests", at))
+            .collect()
+    };
+    let many: String = (0..600)
+        .map(|at| format!("{TIME} test cart::t{at} ... FAILED\n"))
+        .collect();
+    let four = [51, 52, 53, 54];
+    for (why, state, jobs, logs, in_part) in [
+        ("all of it", FAILED, &four[..1], vec![log("t")], 0),
+        ("four jobs", FAILED, &four[..], vec![log("t"); 4], 1),
+        ("no second log", FAILED, &four[..2], vec![log("t")], 1),
+        ("many tests", FAILED, &four[..1], vec![ok(many)], 1),
+        ("it goes on", RUNNING, &four[..1], vec![log("t")], 1),
+    ] {
+        let (fake, client) = start(alex().attempt(state, &failed(jobs))).await;
+        for (id, log) in jobs.iter().zip(logs) {
+            put_log(&fake, *id, Some(3), log);
+        }
+        let history = TestHistory::default();
+        failure_with(&client, &history).await.expect(why);
+        assert_eq!(told_of(&history, "cart::other"), (1, in_part, 0), "{why}");
+    }
+}
+
+/// The first look has both logs, the second one only one of them.
+#[tokio::test(start_paused = true)]
+async fn what_was_read_once_stays_known() {
+    let jobs = [failed_job(51, "linux", 3), failed_job(52, "macos", 4)];
+    let history = TestHistory::default();
+    for logs in [vec![51, 52], vec![51]] {
+        // A new client has nothing kept, as after the memory was needed for others.
+        let (fake, client) = start(alex().attempt(FAILED, &jobs)).await;
+        for id in &logs {
+            put_log(
+                &fake,
+                *id,
+                Some(3),
+                ok(format!("{TIME} test cart::t{id} ... FAILED\n")),
+            );
+        }
+        failure_with(&client, &history).await.expect("read");
+    }
+    assert_eq!(told_of(&history, "cart::t52"), (1, 0, 1));
 }

@@ -27,7 +27,7 @@ pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{LiveFolders, Look, Opening};
+pub(super) use self::live::{LiveFolders, Look, NotOpen, Opening};
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, Runner, TestEnd, TestStop};
@@ -383,7 +383,7 @@ fn names_of(folder: &Path) -> Vec<String> {
 
 /// The folders with programs that the user has named. Without one of them the tests could
 /// only fail, and an agent would try to repair that in the code.
-async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
     let home = std::env::home_dir();
     let find = move || {

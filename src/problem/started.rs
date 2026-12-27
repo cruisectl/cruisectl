@@ -1,0 +1,133 @@
+//! The programs that run for the report.
+
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use rustix::process::{Pid, Signal, kill_process_group};
+use tokio::process::{Child, Command};
+
+/// Each one leads a group, so that it can be ended with its children. But then Ctrl-C
+/// in the terminal doesn't reach them, so whoever ends the report has to end them too.
+#[derive(Clone, Debug, Default)]
+pub struct Started(Arc<Mutex<Groups>>);
+
+#[derive(Debug, Default)]
+struct Groups {
+    /// Only those that nobody has waited for, so their numbers are still their own.
+    running: Vec<Pid>,
+    is_over: bool,
+}
+
+impl Started {
+    /// Ends all of them. No other one can start any more.
+    pub fn end_all(&self) {
+        let mut groups = self.groups();
+        groups.is_over = true;
+        for group in groups.running.drain(..) {
+            end(group);
+        }
+    }
+
+    pub(super) fn start(&self, command: &mut Command) -> io::Result<(Child, Pid)> {
+        command.process_group(0);
+        self.start_with(|| command.spawn())
+    }
+
+    /// Nobody may have to wait for `spawn`: it takes until the program has really begun,
+    /// and its file can be on a disk that is gone.
+    fn start_with(&self, spawn: impl FnOnce() -> io::Result<Child>) -> io::Result<(Child, Pid)> {
+        if self.groups().is_over {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let child = spawn()?;
+        let id = child.id().and_then(|id| i32::try_from(id).ok());
+        let id = id.and_then(Pid::from_raw);
+        let id = id.ok_or_else(|| io::Error::other("the program has no id"))?;
+        let mut groups = self.groups();
+        if groups.is_over {
+            end(id);
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        groups.running.push(id);
+        Ok((child, id))
+    }
+
+    /// Ends what is left of this one. Call it before you wait for the program.
+    pub(super) fn end(&self, group: Pid) {
+        let mut groups = self.groups();
+        if let Some(at) = groups.running.iter().position(|other| *other == group) {
+            end(groups.running.swap_remove(at));
+        }
+    }
+
+    fn groups(&self) -> MutexGuard<'_, Groups> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn end(group: Pid) {
+    // If it is gone already, that is fine.
+    let _ = kill_process_group(group, Signal::KILL);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use tokio::io::AsyncReadExt;
+    use tokio::time::timeout;
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(10);
+
+    /// As if its file were on a disk that is gone.
+    #[tokio::test]
+    async fn a_program_that_hangs_while_it_starts_holds_up_nobody() {
+        let started = Started::default();
+        let (starts, starting) = mpsc::channel();
+        let (ends, ended) = mpsc::channel();
+        let other = started.clone();
+        thread::spawn(move || {
+            starting.recv().expect("it should start");
+            other.end_all();
+            let _ = ends.send(());
+        });
+        let mut output = None;
+
+        let result = started.start_with(|| {
+            starts.send(()).expect("somebody waits");
+            ended.recv_timeout(LONG).expect("nobody should wait for it");
+            let mut command = Command::new("/bin/sleep");
+            let mut child = command
+                .arg("1000")
+                .process_group(0)
+                .stdout(Stdio::piped())
+                .spawn()?;
+            output = child.stdout.take();
+            Ok(child)
+        });
+
+        let error = result.expect_err("should be refused");
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        let mut output = output.expect("it has started");
+        let read = timeout(LONG, output.read_to_end(&mut Vec::new())).await;
+        read.expect("it should be ended").expect("read");
+    }
+
+    #[test]
+    fn once_it_is_over_nothing_starts() {
+        let started = Started::default();
+        started.end_all();
+
+        let error = started
+            .start_with(|| panic!("it should not even try"))
+            .err();
+
+        let kind = error.expect("should be refused").kind();
+        assert_eq!(kind, io::ErrorKind::Interrupted);
+    }
+}

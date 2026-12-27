@@ -80,7 +80,11 @@ fn again(work: &Work, spent: Spent) -> Work {
 fn a_conversation_that_never_began_gets_a_new_id() {
     let work = until(queued(), Step::Plan);
     assert!(!conversation(&work).is_started);
-    let second = again(&work, Spent::default());
+    let free = Spent {
+        micro_dollars: Some(0),
+        ..Spent::default()
+    };
+    let second = again(&work, free);
     assert_ne!(conversation(&second).id, conversation(&work).id);
     assert!(!conversation(&second).is_started);
 }

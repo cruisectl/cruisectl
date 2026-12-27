@@ -8,6 +8,7 @@ use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
 };
+use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
@@ -289,7 +290,7 @@ async fn what_fails_on_the_way_leaves_nothing_behind() {
     let start = stage.seen().await;
     let opened = format!("open {REPO} {}", start.branch);
 
-    stage.fake.now().opens = Err(failure("The disk is full"));
+    stage.fake.now().opens = Err(failure("The disk is full").into());
     let why = failed(stage.begin_with(start.clone()).await);
     assert_eq!(why, "The disk is full.");
     assert_eq!(stage.fake.did(), [&*opened]);
@@ -310,6 +311,30 @@ async fn what_fails_on_the_way_leaves_nothing_behind() {
     stage.fake.now().program = "/bin/sh".into();
     let answer = stage.begin_with(start).await;
     assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+}
+
+/// Only the user can say that what the agent before has left may go out of the way.
+#[tokio::test]
+async fn the_user_is_asked_before_an_agent_gets_a_fresh_git_folder() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    let opened = format!("open {REPO} {}", start.branch);
+    let (why, instead) = ("It has a commit.".to_string(), "Merge it.".to_string());
+    let (told, by_hand) = (why.clone(), instead.clone());
+    stage.fake.now().opens = Err(NotOpen::NeedsFresh { why, instead });
+
+    let answer = stage.begin_with(start.clone()).await;
+
+    let (why, instead) = (told.clone(), by_hand);
+    assert_eq!(answer, AgentAnswer::NeedsFresh { why, instead });
+    assert_eq!(stage.fake.did(), [&*opened]);
+
+    stage.fake.now().opens = Ok(());
+    let fresh = Some(told);
+    let answer = stage.begin_with(AgentStart { fresh, ..start }).await;
+    assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+    let did = stage.fake.did();
+    assert_eq!(did[1], format!("{opened} afresh: It has a commit."));
 }
 
 /// The next start finds the folder and has nothing to say about it.
@@ -349,6 +374,8 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     for later in [
         kept.replace("\"claude\"", ""),
         kept.replace("claude", "claude: opus"),
+        // Not every folder of the repo allows it any more.
+        of_repo("\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n"),
         String::new(),
         "repos = 1".into(),
     ] {
@@ -366,6 +393,65 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
         assert_eq!(did[1..], ["login", "login back", "leave"]);
         assert_eq!(stage.snapshot().sessions, before);
     }
+}
+
+/// It would have it until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let start = stage.seen().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.begin_with(start).await);
+
+        assert!(why.starts_with("Your settings changed, so"), "{line}{why}");
+        let did = stage.fake.did();
+        assert_eq!(did[1..], ["login", "login back", "leave"]);
+        // Without it, one can start.
+        match index {
+            0 => {}
+            1 => stage.fake.now().servers.clear(),
+            _ => stage.fake.now().tools.clear(),
+        }
+        stage.start().await;
+    }
+}
+
+#[tokio::test]
+async fn the_same_servers_written_in_another_way_stop_no_agent() {
+    let of = |servers: &str| of_repo(&format!("package_servers = [{servers}]\n"));
+    for later in [
+        "\"pypi.org\", \"registry.npmjs.org\"",
+        "\"registry.npmjs.org\", \"pypi.org\", \"pypi.org\"",
+    ] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of("\"registry.npmjs.org\", \"pypi.org\"");
+        stage.fake.now().servers = vec!["registry.npmjs.org".into(), "pypi.org".into()];
+        let (settings, later) = (stage.settings.clone(), of(later));
+        stage.fake.now().meanwhile = Some(Box::new(move || {
+            *settings.lock().expect("no panic") = later;
+        }));
+        stage.start().await;
+    }
+}
+
+/// The user has to know which one it is.
+#[tokio::test]
+async fn a_folder_with_programs_that_goes_away_meanwhile_is_named() {
+    let stage = Stage::new().await;
+    stage.give_all();
+    let start = stage.seen().await;
+    let tools = stage.dir.path().join("tools");
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        std::fs::remove_dir(tools).expect("it is there");
+    }));
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.contains("/tools is missing. Install its"), "{why}");
+    assert!(why.ends_with("in your settings."), "{why}");
 }
 
 #[tokio::test]
@@ -505,6 +591,17 @@ async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
         ActionOutcome::Done("PAY-155 is handed to claude.".into())
     );
     stage.stop().await;
+}
+
+/// What the first folder gives is not for this story.
+#[tokio::test]
+async fn what_an_agent_gets_comes_from_the_folder_for_its_story() {
+    let stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") =
+        format!("{}package_servers = [\"pypi.org\"]\n", two_folders());
+    stage.fake.now().servers = vec!["pypi.org".into()];
+    stage.start().await;
 }
 
 /// Under another name, it would be linked a second time.

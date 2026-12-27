@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::domain::NewThere;
 use crate::github::client::Client;
 use crate::github::fake::deployments::{PENDING, run, team, user, waiting};
 use crate::github::fake::{API, Data, Fake, Reply};
@@ -8,7 +9,7 @@ use crate::github::tests::start;
 
 async fn github(run: Value, pending: &[Value]) -> (Fake, Client) {
     let data = Data::default().person("ghp_made-up-by-alex", 101, "alex");
-    start(data.waits(run, pending)).await
+    start(data.waits(run, pending).deployed(&[])).await
 }
 
 async fn look(client: &Client) -> Result<Deployments, Failed> {
@@ -46,6 +47,7 @@ async fn all_that_a_run_waits_for_is_shown() {
                 may_approve: Some(true),
                 reviewers: vec!["alex".into(), "the team Back end".into()],
                 wait_minutes: 0,
+                new_there: Some(NewThere::First),
             },
             Deployment {
                 environment: 6,
@@ -53,6 +55,7 @@ async fn all_that_a_run_waits_for_is_shown() {
                 may_approve: Some(false),
                 reviewers: Vec::new(),
                 wait_minutes: 30,
+                new_there: Some(NewThere::First),
             },
         ],
     };
