@@ -86,7 +86,7 @@ pub use copilot_review::{
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
-    PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question, question_about,
+    PUSHES, PartHash, RerunWhat, StartNames, TextRef, is_copilot, plain_login, question, question_about,
     told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};

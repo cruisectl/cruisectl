@@ -401,6 +401,7 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
+                None => Event::Time,
                 _ => Event::Start,
             },
         }

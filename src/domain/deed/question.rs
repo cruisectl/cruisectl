@@ -67,14 +67,13 @@ pub fn question_about(errand: &Errand, s: &Snapshot) -> Option<Ask> {
     let notes = sending::notes(errand, s);
     ask = ask.map(|text| [vec![text], notes].concat().join("\n"));
     let ask = with_doubts(ask, &errand.deed, s);
-    Some(sending::with_word(ask, &errand.deed, s))
+    Some(sending::with_word(ask, errand, s))
 }
 
 /// The question to ask before the deed, or `None` if it stays on this computer.
 /// Everything else can be seen by others and can't be taken back.
 pub fn question(deed: &Deed, s: &Snapshot) -> Option<Ask> {
-    let ask = with_doubts(ask_about(deed, None, s)?, deed, s);
-    Some(sending::with_word(ask, deed, s))
+    Some(with_doubts(ask_about(deed, None, s)?, deed, s))
 }
 
 /// All that speaks against the deed, since others rely on it and nobody can take it back.

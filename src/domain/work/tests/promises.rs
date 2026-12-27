@@ -24,6 +24,12 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
+    if after.is_sending {
+        let is_stop = next.order.is_none() || next.order == Some(Order::Stop);
+        assert!(is_stop, "it stands still: {}", context());
+        assert!(after.pr.is_some() && !after.phase.is_over(), "{}", context());
+        assert!(before.is_sending || !after.is_pushing(), "{}", context());
+    }
     if *event == Event::Time {
         assert_eq!(after.hold, before.hold, "time asks: {}", context());
     }

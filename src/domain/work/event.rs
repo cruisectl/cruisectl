@@ -161,8 +161,15 @@ pub enum Wish {
     SendBack(String),
     /// The agent has to look into this comment. While one is at work, the next one gets it.
     Pick(Picked),
+    /// The pull request is about to go to the team, with what is on GitHub now. Nothing
+    /// begins before one of the next three.
+    StandStill,
     /// The user has sent the pull request to the team.
     Sent(Told),
+    /// It surely didn't get there.
+    NotSent,
+    /// GitHub gave no answer, or none that is clear.
+    MaybeSent,
     Drop,
 }
 

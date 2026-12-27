@@ -5,15 +5,19 @@ use super::*;
 use crate::domain::fixtures::work;
 use crate::domain::samples::{pr_id, to_team};
 use crate::domain::work::{
-    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Step, Told, WeakId, WorkView,
+    Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId, WorkView,
 };
-use crate::domain::{Cleanliness, Flaw, Gap, Pr, RemarkId, Sha, Snapshot, ToTeam};
+use crate::domain::{AboutWork, Cleanliness, Flaw, Gap, Pr, RemarkId, Sha, Snapshot, ToTeam};
 
 const HEAD: &str = "a1b2c3d4e5";
 
 fn errand() -> Errand {
+    let team = ToTeam {
+        work: Some(AboutWork::default()),
+        ..ToTeam::default()
+    };
     Errand {
-        team: Some(ToTeam::default()),
+        team: Some(team),
         ..Deed::SetDraft {
             pr: pr_id(),
             head: Sha(HEAD.into()),
@@ -174,14 +178,56 @@ fn a_missing_review_by_copilot_alone_needs_no_word() {
 }
 
 #[test]
-fn a_work_that_is_over_or_with_the_team_asks_for_no_word() {
-    for phase in [Phase::Merged, Phase::Dropped, Phase::WithTeam] {
+fn a_work_that_is_over_asks_for_no_word() {
+    for phase in [Phase::Merged, Phase::Dropped] {
         let s = with(Cleanliness::Unknown(vec![]), Some(a_work(phase)));
         assert_eq!(asks(&errand(), &s).1, None, "{phase:?}");
     }
     // This one is about another pull request.
     let other = work("PAY-1", Phase::Checking, 1);
     assert_eq!(asks(&errand(), &with(clean(), Some(other))).1, None);
+}
+
+/// Somebody has made it a draft again.
+#[test]
+fn a_draft_that_the_team_had_goes_out_like_any_other() {
+    let there = Some(a_work(Phase::WithTeam));
+    let (text, word) = asks(&errand(), &with(clean(), there.clone()));
+    assert_eq!((word, text.lines().count()), (None, 1), "{text}");
+
+    let flaws = vec![Flaw::CheckFailed("lint".into())];
+    let gaps = Vec::new();
+    let s = with(Cleanliness::NotClean { flaws, gaps }, there);
+    let (_, word) = asks(&errand(), &s);
+    assert_eq!(word.as_deref(), Some("override"));
+    let (_, told) = told_to(&errand(), &s).expect("a work");
+    assert_eq!(told.points.len(), 1);
+}
+
+/// It can't be stopped any more, so the question may not promise that.
+#[test]
+fn a_push_that_runs_does_not_stop() {
+    let pushing = WorkView {
+        step: Some(Step::Push),
+        ..a_work(Phase::Doing(Step::Push))
+    };
+    let (text, _) = asks(&errand(), &with(clean(), Some(pushing)));
+    assert!(text.contains("cruisectl is pushing to it right now."), "{text}");
+    assert!(!text.contains("That stops then."), "{text}");
+}
+
+/// No notes would look as if nothing was left.
+#[test]
+fn a_work_that_nobody_has_looked_at_needs_the_word() {
+    let s = with(clean(), Some(a_work(Phase::Clean)));
+    let unknown = "Nobody has looked yet which criteria lack a proof";
+    for team in [None, Some(ToTeam::default())] {
+        let (text, word) = asks(&Errand { team, ..errand() }, &s);
+        assert!(text.contains(unknown), "{text}");
+        assert_eq!(word.as_deref(), Some("override"));
+    }
+    let (text, _) = asks(&errand(), &s);
+    assert!(!text.contains(unknown), "{text}");
 }
 
 #[test]
@@ -280,6 +326,38 @@ fn the_work_hears_what_the_user_was_told() {
     assert_eq!(told_to(&errand, &with(clean(), None)), None);
     let over = Some(a_work(Phase::Merged));
     assert_eq!(told_to(&errand, &with(clean(), over)), None);
+}
+
+/// The question names these too.
+#[test]
+fn the_work_hears_what_its_own_question_named() {
+    let point = Open::Finding(FindingId("f1".into()));
+    let holds = [
+        Hold::Weakened(vec![WeakId("w".into())]),
+        Hold::Needs(Need::RoundsUsed(vec![point.clone(), order("Rename x")])),
+        Hold::Needs(Need::Disputed(vec![point.clone()])),
+        Hold::Needs(Need::NotCleanWithTeam(vec![point.clone()])),
+        Hold::Needs(Need::NotFinished {
+            left: left(),
+            points: vec![point.clone()],
+        }),
+        Hold::Needs(Need::NoProgress {
+            sign: Standstill::SameFailure,
+            open: vec![point.clone()],
+        }),
+        Hold::Paused,
+    ];
+    let told = holds.map(|hold| {
+        let held = WorkView {
+            hold: Some(hold),
+            ..a_work(Phase::Checking)
+        };
+        let (_, told) = told_to(&errand(), &with(clean(), Some(held))).expect("a work");
+        told.points
+    });
+    let its = || vec![point.clone()];
+    let weak = vec![Open::Weakened(WeakId("w".into()))];
+    assert_eq!(told, [weak, its(), its(), its(), its(), its(), vec![]]);
 }
 
 /// The agent has pushed something, or GitHub hasn't looked at the newest commit yet.

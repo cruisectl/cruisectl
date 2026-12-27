@@ -254,11 +254,11 @@ pub fn looks(next: &Next) -> Step {
     }
 }
 
-/// The user has sent it to the team and knew all that GitHub doesn't have.
+/// The user has sent it to the team and knew its question and all that GitHub doesn't have.
 pub fn send_knowingly(work: &Work) -> Next {
     let told = Told {
         left: work.left_over(),
-        points: Vec::new(),
+        points: work.hold.iter().flat_map(Hold::points).collect(),
     };
     wish(work, Wish::Sent(told))
 }

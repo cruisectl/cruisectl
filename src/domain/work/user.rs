@@ -33,10 +33,11 @@ impl Turn<'_> {
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
             Wish::Pick(comment) => self.pick(work, comment),
-            Wish::Sent(_) if work.pr.is_none() || work.hold == Some(Hold::TakenOver) => {
-                Next::rest(work)
-            }
             Wish::Sent(told) => self.sent(work, told),
+            Wish::StandStill => Self::stand_still(work),
+            Wish::NotSent if work.is_sending => self.not_sent(work),
+            Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
+            Wish::NotSent | Wish::MaybeSent => Next::rest(work),
             Wish::Drop => self.finish(work, Phase::Dropped),
         }
     }

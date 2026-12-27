@@ -18,7 +18,12 @@ use crate::domain::{CopilotReview, Gap};
 /// The work after the event, and what to do now. An event that doesn't fit
 /// changes nothing.
 pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Next {
-    let next = after(work.clone(), event, Turn { rules, now });
+    let turn = Turn { rules, now };
+    let next = if work.is_sending {
+        turn.while_sending(work.clone(), event)
+    } else {
+        after(work.clone(), event, turn)
+    };
     if next.work.hold == work.hold {
         return next;
     }
@@ -40,7 +45,7 @@ pub(super) fn after_that(since: Timestamp, now: Timestamp) -> Timestamp {
     later.map_or(now, |later| later.max(now))
 }
 
-fn after(work: Work, event: &Event, turn: Turn<'_>) -> Next {
+pub(super) fn after(work: Work, event: &Event, turn: Turn<'_>) -> Next {
     match event {
         Event::Ended { step, end, spent } => turn.ended(work, *step, end, *spent),
         Event::Found { step, found, spent } => turn.found(work, *step, found, *spent),

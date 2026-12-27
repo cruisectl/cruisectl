@@ -42,6 +42,9 @@ pub struct Work {
     pub is_ready: bool,
     /// The user knows that it is ready and still wants the rest to be finished.
     pub is_finishing: bool,
+    /// The pull request goes to the team at this moment, so nothing may begin.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_sending: bool,
     /// What is left to do, as far as we know.
     pub open: Vec<Open>,
     /// Orders that an agent has carried out in the folder. GitHub doesn't have
@@ -213,6 +216,7 @@ impl Work {
             pr: None,
             is_ready: false,
             is_finishing: false,
+            is_sending: false,
             open: Vec::new(),
             carried_out: Vec::new(),
             begun: Vec::new(),
@@ -255,6 +259,12 @@ impl Work {
     /// Whether it is known which story and which branch it is about.
     pub(super) fn has_place(&self) -> bool {
         ![&self.story.0, &self.repo, &self.branch].contains(&&String::new())
+    }
+
+    /// Whether a push has begun that nobody has seen the end of.
+    pub fn is_pushing(&self) -> bool {
+        let is_push = |record: &StepRecord| record.step == Step::Push && record.attempt > 0;
+        self.step.as_ref().is_some_and(is_push)
     }
 
     /// Whether an agent runs for it or may still run, also while the user is

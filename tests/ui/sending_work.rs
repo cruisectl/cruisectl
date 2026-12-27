@@ -203,16 +203,33 @@ fn what_goes_back_to_the_agent_can_be_a_draft_again_and_its_story_goes_back() {
 
 #[test]
 fn a_draft_goes_back_to_the_agent_without_a_question() {
-    let same: fn(&mut WorkView) = |_| {};
-    let cases = [
-        (ITS_STORY, DRAFT, 142, same),
-        // The team never had it.
-        (IN_REVIEW, READY, 133, |work| work.phase = Phase::Checking),
-    ];
-    for (key, number, story, change) in cases {
-        let mut ui = sent_back(working(key, number, change), story);
-        offers_nothing(&mut ui);
-    }
+    let mut ui = sent_back(working(ITS_STORY, DRAFT, |_| {}), 142);
+    offers_nothing(&mut ui);
+}
+
+/// Somebody has marked it as ready on GitHub, and the work asks about what is left.
+#[test]
+fn what_people_can_read_can_be_a_draft_again_wherever_the_work_is() {
+    let s = working(IN_REVIEW, READY, |work| work.phase = Phase::Checking);
+    let mut ui = sent_back(s, 133);
+    let asked = deeds(&tick(&mut ui));
+    assert!(
+        matches!(&asked[..], [(_, Deed::SetDraft { draft: true, .. })]),
+        "{asked:?}"
+    );
+}
+
+/// The new one may not even see it.
+#[test]
+fn another_login_at_github_is_not_asked_about_a_draft() {
+    let mut ui = sent_back(working(IN_REVIEW, READY, with_team), 133);
+    let mut news = working(IN_REVIEW, READY, with_team);
+    news.github_me = Some(Person {
+        id: "7".into(),
+        ..news.github_me.clone().expect("a login")
+    });
+    show(&mut ui, news);
+    assert_eq!(deeds(&tick(&mut ui)), []);
 }
 
 /// Only what is still so is offered.

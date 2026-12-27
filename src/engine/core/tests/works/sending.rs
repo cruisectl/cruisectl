@@ -4,9 +4,9 @@ use super::super::database;
 use super::super::fake_hands::Hands;
 use super::*;
 use crate::domain::fixtures::pr;
-use crate::domain::work::Open;
+use crate::domain::work::{Need, Open, Step};
 use crate::domain::{
-    Cleanliness, Consent, Content, Deed, Errand, Flaw, Made, Pr, Repo, RepoRight, Sha, Subject,
+    AboutWork, Cleanliness, Consent, Content, Deed, Errand, Flaw, Made, Pr, Repo, RepoRight, Sha, Subject,
     ToTeam,
 };
 use crate::engine::works::Book as _;
@@ -15,6 +15,15 @@ use ActionOutcome::{NeedsConfirmation, NeedsTyped};
 
 /// A work whose draft is in the list, and hands that send nothing for real.
 async fn office(plan: Plan, clean: impl Fn(&Sha) -> Cleanliness) -> (Office, Arc<Hands>, Pr) {
+    office_when(plan, clean, |work| work.phase == Phase::Clean).await
+}
+
+/// The same with a work that has come this far.
+async fn office_when(
+    plan: Plan,
+    clean: impl Fn(&Sha) -> Cleanliness,
+    is_there: impl Fn(&WorkView) -> bool,
+) -> (Office, Arc<Hands>, Pr) {
     let mut office = Office::closed(plan).await;
     let hands = Hands::new(database(&office.t.dir));
     let ports = Ports {
@@ -27,7 +36,7 @@ async fn office(plan: Plan, clean: impl Fn(&Sha) -> Cleanliness) -> (Office, Arc
     office.run();
     office.until("loaded", |now| now.works.is_some()).await;
     office.begin().await;
-    let work = office.until_phase(Phase::Clean).await;
+    let work = office.until_work("there", is_there).await;
     let head = office.world.truth().remote[&work.branch].sha.clone();
     let draft = Pr {
         id: work.pr.clone().expect("a pull request"),
@@ -64,8 +73,12 @@ async fn show(office: &Office, pr: &Pr) {
 }
 
 fn errand(pr: &Pr) -> Errand {
+    let team = ToTeam {
+        work: Some(AboutWork::default()),
+        ..ToTeam::default()
+    };
     Errand {
-        team: Some(ToTeam::default()),
+        team: Some(team),
         ..Deed::SetDraft {
             pr: pr.id.clone(),
             head: pr.head.clone(),
@@ -236,4 +249,140 @@ async fn another_login_during_the_look_ends_it() {
     });
     let look = office.t.engine.look_at(Subject::ToTeam(pr.id)).await;
     assert_eq!(look, Err("The login changed meanwhile.".into()));
+}
+
+/// The agent has repaired something, and somebody looks for weakened checks before the push.
+fn before_a_push(work: &WorkView) -> bool {
+    work.phase == Phase::Doing(Step::Inspect) && work.round == 1
+}
+
+fn to_fix() -> Plan {
+    Plan {
+        needs_fix: true,
+        ..Plan::default()
+    }
+}
+
+/// Says yes until it goes out. The work goes on meanwhile, so that can be more than once.
+async fn overrides(office: &Office, hands: &Hands, errand: &Errand) -> ActionOutcome {
+    let mut asked = order(office, errand, Consent::None).await;
+    for _ in 0..20 {
+        asked = match asked {
+            NeedsTyped { word, .. } => order(office, errand, Consent::Typed(word)).await,
+            outcome => panic!("{outcome:?}"),
+        };
+        if !hands.deeds().is_empty() {
+            return asked;
+        }
+    }
+    panic!("it asks again and again: {asked:?}");
+}
+
+fn on_github(office: &Office, work: &WorkView) -> Sha {
+    office.world.truth().remote[&work.branch].sha.clone()
+}
+
+/// Others would see a commit that no check, no review and no user has seen.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_pushed_between_the_yes_and_the_answer() {
+    let (office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
+    hands.take_seconds(30);
+    let made = overrides(&office, &hands, &errand(&pr)).await;
+    assert!(matches!(made, ActionOutcome::Made { .. }), "{made:?}");
+    let work = office.until_phase(Phase::WithTeam).await;
+    sleep(MINUTE).await;
+    assert_eq!(on_github(&office, &work), pr.head);
+    assert_eq!(hands.deeds().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_goes_on_where_it_was_if_github_refuses() {
+    let (office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
+    hands.answer(Err(PortError::NotSent("No.".into())));
+    let refused = overrides(&office, &hands, &errand(&pr)).await;
+    assert!(matches!(refused, ActionOutcome::Failed(_)), "{refused:?}");
+    let work = office.until_phase(Phase::Clean).await;
+    assert_ne!(on_github(&office, &work), pr.head, "the fix is there");
+}
+
+/// The team may have it, so the user has to look first.
+#[tokio::test(start_paused = true)]
+async fn without_an_answer_the_next_push_is_a_question() {
+    let (office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
+    hands.answer(Err(PortError::NoAnswer("Gone.".into())));
+    let outcome = overrides(&office, &hands, &errand(&pr)).await;
+    assert!(!matches!(outcome, ActionOutcome::Made { .. }), "{outcome:?}");
+    let held = office.until_held().await;
+    assert!(
+        matches!(held.hold, Some(Hold::Needs(Need::NotFinished { .. }))),
+        "{held:?}"
+    );
+    assert_eq!(on_github(&office, &held), pr.head);
+}
+
+/// Nobody can stop it, and what it brings isn't in the question.
+#[tokio::test(start_paused = true)]
+async fn a_push_that_runs_comes_first() {
+    let plan = Plan {
+        push_takes: Some(MINUTE),
+        ..to_fix()
+    };
+    let is_pushing = |work: &WorkView| work.step == Some(Step::Push) && work.round == 1;
+    let (office, hands, pr) = office_when(plan, unclean, is_pushing).await;
+    sleep(Duration::from_secs(5)).await;
+    let errand = errand(&pr);
+    let NeedsTyped { question, word } = order(&office, &errand, Consent::None).await else {
+        panic!("no question");
+    };
+    let says = "cruisectl is pushing to it right now.";
+    assert!(question.contains(says), "{question}");
+    let refused = order(&office, &errand, Consent::Typed(word)).await;
+    let ActionOutcome::Failed(why) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(why.contains(says), "{why}");
+    assert!(hands.deeds().is_empty());
+    let work = office.until_phase(Phase::Clean).await;
+    assert_ne!(on_github(&office, &work), pr.head, "it wasn't stopped");
+}
+
+/// The next engine doesn't know whether the team has it, and asks before it pushes.
+#[tokio::test(start_paused = true)]
+async fn an_end_of_the_engine_before_the_answer_does_not_stop_the_work_for_ever() {
+    let (mut office, hands, pr) = office_when(to_fix(), unclean, before_a_push).await;
+    hands.take_seconds(60 * 60);
+    let errand = errand(&pr);
+    let is_out = async {
+        while hands.deeds().is_empty() {
+            sleep(Duration::from_secs(1)).await;
+        }
+    };
+    tokio::select! {
+        outcome = overrides(&office, &hands, &errand) => panic!("{outcome:?}"),
+        () = is_out => {}
+    }
+    office.stop().await;
+    office.next_engine().await;
+    office.run();
+    let held = office.until_held().await;
+    assert_eq!(on_github(&office, &held), pr.head);
+    office.tell(held.id, UserWish::Go).await;
+    let work = office.until_phase(Phase::Clean).await;
+    assert_ne!(on_github(&office, &work), pr.head);
+}
+
+/// For example, because the works weren't loaded when somebody looked.
+#[tokio::test(start_paused = true)]
+async fn nobody_sends_what_an_agent_left_without_a_word_about_it() {
+    let (office, _, pr) = office(Plan::default(), clean).await;
+    let without = Errand {
+        team: Some(ToTeam::default()),
+        ..errand(&pr)
+    };
+    let asked = order(&office, &without, Consent::None).await;
+    let NeedsTyped { question, .. } = asked else {
+        panic!("{asked:?}");
+    };
+    let unknown = "Nobody has looked yet which criteria lack a proof";
+    assert!(question.contains(unknown), "{question}");
 }
