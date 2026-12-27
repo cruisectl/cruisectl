@@ -207,6 +207,37 @@ async fn a_commit_of_the_agent_with_it_is_refused() {
     assert_eq!(asks, refused([itself(FILE)]));
 }
 
+/// Its Git folder still has it, so nobody may take it for new work of the agent.
+#[tokio::test]
+async fn a_refused_commit_that_the_user_took_out_does_not_come_back() {
+    let story = with_copy().await;
+    let world = &story.world;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let agent = world.prepare(&story.folder).await;
+    world.agent_git(&agent, &["add", "--force", "--", FILE]);
+    world.agent_git(&agent, &["commit", "--quiet", "-m", "all"]);
+    let asks = story.try_commit(&story.start).await;
+    assert_eq!(asks, refused([itself(FILE)]));
+    story.git(&["reset", "--quiet", story.start.as_str()]);
+    story.write("total.rs", "more\n");
+
+    // The user hears that, and how to go on.
+    let again = story.try_commit(&story.start).await;
+    assert_eq!(again, Err(GitError::AgentWork));
+    let next = world.folders.prepare_unattended(&story.folder).await;
+    assert_eq!(next, Err(GitError::AgentWork));
+    let fresh = world.folders.prepare_fresh(&story.folder).await;
+    fresh.expect("should go on without it");
+
+    let commit = story.commit(&story.start).await;
+    assert_eq!(story.parents(&commit), std::slice::from_ref(&story.start));
+    let files = story.files_in(commit.as_str());
+    assert!(!files.contains(&FILE.to_string()), "{files:?}");
+    push(&story).await.expect("should push");
+}
+
 #[tokio::test]
 async fn a_commit_that_somebody_made_is_not_pushed() {
     let story = with_copy().await;

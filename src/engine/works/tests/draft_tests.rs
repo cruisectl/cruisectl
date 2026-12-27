@@ -6,7 +6,7 @@ use super::story_tests::failed_check;
 use super::world::weak_change;
 use super::*;
 use crate::domain::fixtures::pr_id;
-use crate::domain::{Fingerprint, JiraAccount, samples};
+use crate::domain::{BoardId, Fingerprint, JiraAccount, samples};
 use crate::ports::NamedTemplate;
 use crate::secrets::Secret;
 use crate::store::ToldStory;
@@ -50,7 +50,7 @@ pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -
     new.beside.account = Some(JiraAccount {
         site: "shop.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     let id = stage.works.add(new).await.expect("add");
     stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
@@ -232,7 +232,10 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     });
     change(&mut saved);
     match stage.words().deed(&saved, &record).await {
-        Ok(LoopDeed::Describe { part, .. }) => part,
+        Ok(Written {
+            deed: LoopDeed::Describe { part, .. },
+            ..
+        }) => part,
         _ => panic!("no text"),
     }
 }

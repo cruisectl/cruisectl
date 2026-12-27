@@ -31,6 +31,7 @@ impl Programs for MadeUp {
             login_command: String::new(),
             problem: None,
             notes: vec!["This is the demo: nothing is sent, and the answer is made up.".into()],
+            place: None,
         }
     }
 

@@ -117,13 +117,13 @@ fn the_first_steps_in_the_guide_work() {
     let home = Home::new();
     let mut ui = demo(&home);
     ui.command(":board");
-    ui.wait_for(&["To Do 3", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
     ui.press("L");
-    ui.wait_for(&["To Do 2", "In Progress 4", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 2", "In Progress 4", "▌ ○ PAY-155"]);
     ui.press("u");
-    ui.wait_for(&["To Do 3", "In Progress 3", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 3", "In Progress 3", "▌ ○ PAY-155"]);
     ui.press("llj");
-    ui.wait_for(&["┃ PAY-133"]);
+    ui.wait_for(&["▌ ○ PAY-133"]);
     ui.press("L");
     ui.wait_for(&["PAY-133 needs one more approval first."]);
     ui.quit();
@@ -178,7 +178,7 @@ fn a_story_opens_and_closes() {
     ui.press("\r");
     ui.wait_for(&["1 Overview", "6 Checks", "Cache the lookup."]);
     ui.press("6");
-    ui.wait_until("another tab", |screen| !screen.contains("No comments."));
+    ui.wait_for(&["No pull request yet."]);
     ui.press("\x1b");
 
     ui.wait_for(&["To Do", "Card right"]);

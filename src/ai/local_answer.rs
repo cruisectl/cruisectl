@@ -24,6 +24,7 @@ pub(super) struct Shown {
     pub details: Option<Object<Details>>,
     pub capabilities: Option<First<Plain>>,
     pub model_info: Option<Info>,
+    pub parameters: Plain,
     pub serving_context_length: Plain,
 }
 
@@ -45,6 +46,18 @@ pub(super) struct Running {
 pub(super) struct Process {
     pub model: Plain,
     pub context_length: Plain,
+}
+
+impl Shown {
+    /// How many tokens the settings of the model itself give it.
+    pub fn own_tokens(&self) -> Option<u64> {
+        let mut lines = self.parameters.text()?.lines();
+        let tokens = lines.find_map(|line| {
+            let (name, value) = line.trim().split_once(char::is_whitespace)?;
+            (name == "num_ctx").then(|| value.trim())
+        });
+        tokens?.parse().ok().filter(|tokens| *tokens > 0)
+    }
 }
 
 /// A value without others in it.

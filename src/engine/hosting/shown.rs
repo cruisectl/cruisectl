@@ -33,22 +33,15 @@ impl Engine {
     }
 }
 
-/// What is known about a work without asking anybody. Another site can have a story with
-/// the same key.
+/// What is known about a work without asking anybody.
 fn around(work: WorkId, snapshot: &Snapshot) -> Around {
     let mut works = snapshot.works.iter().flatten();
     let Some(work) = works.find(|known| known.id == work) else {
         return Around::default();
     };
-    let is_here = snapshot.is_same_site(work.account.as_ref());
-    let mut stories = snapshot.stories.iter().filter(|_| is_here);
-    let story = stories.find(|story| story.key == work.story);
     let mut prs = snapshot.prs.iter();
     let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
-    Around {
-        criteria: story.map(|story| story.criteria.clone()),
-        pr: pr.cloned(),
-    }
+    Around { pr: pr.cloned() }
 }
 
 /// `asks_copilot` is what the settings say about the repo of the work.
@@ -62,7 +55,9 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let (left, has_begun) = (work.left_over(), work.has_begun());
     let copilot = work.copilot_view(asks_copilot);
     let wrong_words = work.wrong_words();
-    let step = work.step.as_ref().filter(|_| is_busy);
+    let may_run = is_busy || work.may_be_in_folder();
+    let step = work.step.as_ref().filter(|_| may_run);
+    let conflict = work.conflict_for_user();
     WorkView {
         id: work.id,
         account: beside.account,
@@ -86,14 +81,14 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         has_begun,
         wrong_words,
         left,
+        conflict,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::JiraAccount;
-    use crate::domain::fixtures::{key, pr, pr_id, snapshot, story, work};
+    use crate::domain::fixtures::{pr, pr_id, snapshot, work};
     use crate::domain::work::Phase;
 
     fn known(change: impl FnOnce(&mut Snapshot)) -> Around {
@@ -103,35 +98,17 @@ mod tests {
         };
         let id = its.id;
         let mut known = Snapshot {
-            stories: vec![story("PAY-2"), story("PAY-1")],
             prs: vec![pr(1), pr(2)],
             works: Some(vec![its]),
             ..snapshot()
         };
-        known.stories[1].criteria = vec!["Visa works".into()];
         change(&mut known);
         around(id, &known)
     }
 
     #[test]
-    fn proofs_are_about_the_story_and_the_pull_request_of_the_work() {
-        let around = known(|_| {});
-        assert_eq!(around.criteria, Some(vec!["Visa works".into()]));
-        assert_eq!(around.pr.map(|pr| pr.id), Some(pr_id(2)));
-    }
-
-    /// Its criteria would be those of a stranger.
-    #[test]
-    fn a_story_with_the_same_key_on_another_site_is_another_one() {
-        let other = known(|s| {
-            s.account = Some(JiraAccount {
-                site: "other.example".into(),
-                ..crate::domain::samples::account()
-            });
-        });
-        assert_eq!(other.criteria, None);
-        let gone = known(|s| s.stories.retain(|story| story.key != key("PAY-1")));
-        assert_eq!(gone.criteria, None);
-        assert_eq!(known(|s| s.works = None).criteria, None);
+    fn proofs_are_about_the_pull_request_of_the_work() {
+        assert_eq!(known(|_| {}).pr.map(|pr| pr.id), Some(pr_id(2)));
+        assert_eq!(known(|s| s.works = None).pr, None);
     }
 }

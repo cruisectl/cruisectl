@@ -17,7 +17,7 @@ mod take_back;
 use self::support::*;
 use super::*;
 use crate::ai::{AiError, Answer, Program};
-use crate::domain::AiRequest;
+use crate::domain::{AiRequest, BoardId};
 
 const DRAFT_FIRST: &str = "[[repos]]\npath = \"/nowhere\"\njira_projects = [\"PAY\"]\n\
                            ai_stories = \"draft\"\n";
@@ -80,7 +80,7 @@ async fn everybody_sees_that_an_ai_writes_for_another_account() {
     let other = JiraAccount {
         site: "other.example".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     };
 
     a.w.t

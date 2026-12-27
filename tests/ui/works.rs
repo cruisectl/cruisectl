@@ -4,7 +4,7 @@ use cruisectl::domain::work::{
     Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, TestsEnd,
     Waiting, Why, WorkPage,
 };
-use cruisectl::domain::{JiraAccount, PrId, Snapshot, StoryKey, Subject};
+use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use jiff::SignedDuration;
 
 use super::detail_support::*;
@@ -129,6 +129,33 @@ fn a_question_about_changes_in_the_folder_says_in_every_window_that_they_are_pus
     }
 }
 
+/// Without its end, nobody could open it.
+#[test]
+fn a_question_about_another_service_shows_the_whole_address() {
+    let page = format!("https://sonar.example/pay/{}/end", "1234567890".repeat(26));
+    let need = Need::CheckElsewhere {
+        name: "sonar".into(),
+        page: Some(page.clone()),
+        more: vec!["vercel".into()],
+    };
+    let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), red_page());
+    for size in [(80, 24), (160, 45)] {
+        ui.size = size;
+        assert!(without_breaks(&words(&ui)).contains(&page), "{}", ui.text());
+        ui.keys("a");
+        let framed = framed_words(&ui);
+        for part in ["and 1 other check failed", "Go on once all", "\"vercel\""] {
+            assert!(framed.contains(part), "{part}\n{}", ui.text());
+        }
+        assert!(without_breaks(&framed).contains(&page), "{}", ui.text());
+        ui.keys("n");
+    }
+}
+
+fn without_breaks(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
 /// The words of a short one are all in the question.
 #[test]
 fn a_short_reason_is_there_only_once() {
@@ -192,6 +219,31 @@ fn every_end_of_the_tests_has_words() {
         page.tests.as_mut().expect("tests").how = how;
         let ui = open_work(one(|_| {}), page);
         assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+}
+
+/// Whoever looks for the reason would look for it in the tests.
+#[test]
+fn a_failed_setup_says_that_the_tests_did_not_run() {
+    let raise = "raise \"setup_minutes\" in your settings";
+    for (how, result, names_the_limit) in [
+        (TestsEnd::Code(1), "✗ failed with exit code 1", false),
+        (TestsEnd::Signal, "✗ was ended from outside", false),
+        (TestsEnd::TimeUp, "✗ took too long", true),
+    ] {
+        let mut page = red_page();
+        let tests = page.tests.as_mut().expect("tests");
+        tests.is_setup = true;
+        tests.how = how;
+        let ui = open_work(one(|_| {}), page);
+        let text = words(&ui);
+        assert!(ui.shows(result), "{}", ui.text());
+        assert!(
+            text.contains("This was the setup, so the tests didn't run."),
+            "{}",
+            ui.text()
+        );
+        assert_eq!(text.contains(raise), names_the_limit, "{}", ui.text());
     }
 }
 
@@ -463,7 +515,7 @@ fn the_same_key_of_another_site_is_another_story() {
         x.account = Some(JiraAccount {
             site: "other.example.com".into(),
             email: "me@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         });
     });
     let ui = tab(s, story(155), "3");

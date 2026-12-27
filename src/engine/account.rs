@@ -2,6 +2,7 @@
 //! again after a new login.
 
 use std::convert::identity;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 
@@ -15,9 +16,10 @@ use super::log::Hidden;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::cli::Service;
 use crate::config::JiraConfig;
+use crate::domain::report::Facts;
 use crate::domain::{
-    Created, IssueId, JiraAccount, NewStory, PostKind, SprintContents, SprintFacts, Status,
-    StoryDetails, StoryForm, StoryKey,
+    BoardId, Created, IssueId, JiraAccount, NewStory, PostKind, SprintContents, SprintFacts,
+    Status, StoryDetails, StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
@@ -188,7 +190,7 @@ impl Login {
             Ok((jira, board)) => AccountNow::Known(JiraAccount {
                 site: jira.site.clone(),
                 email: jira.email.clone(),
-                board: *board,
+                board: BoardId::Jira(*board),
             }),
             Err(PortError::NotConnected { .. }) => AccountNow::Nobody,
             Err(_) => AccountNow::Unknown,
@@ -383,6 +385,11 @@ impl Jira for Login {
         self.read(async |jira| jira.sprint_contents(id).await).await
     }
 
+    async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
+        self.read(async |jira| jira.activity(time.clone()).await)
+            .await
+    }
+
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {
         self.change(async |jira| jira.create_sprint(sprint).await)
             .await
@@ -485,6 +492,10 @@ impl Jira for Account {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.login_now().sprint_contents(id).await
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
+        self.login_now().activity(time).await
     }
 
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {

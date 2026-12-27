@@ -40,9 +40,17 @@ const LONGEST: SignedDuration = SignedDuration::from_hours(24 * MOST_DAYS + 1);
 /// to the service in between.
 const NEAR: SignedDuration = SignedDuration::from_mins(2);
 
+/// What somebody wants a report about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReportOf {
+    /// All days of this sprint. If it is still open, they end today.
+    Sprint(u64),
+    Days(Period),
+}
+
 /// The time that a report is about. It has only whole days in the time zone of the user:
 /// otherwise a page would lack a part of its day without a word.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "Ends")]
 pub struct Period {
     from: Timestamp,

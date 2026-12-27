@@ -270,7 +270,7 @@ async fn a_story_of_another_account_is_never_touched() {
     other.account = Some(crate::domain::JiraAccount {
         site: "other.example.com".into(),
         email: "alex@example.com".into(),
-        board: 7,
+        board: crate::domain::BoardId::Jira(7),
     });
     let errand = Errand {
         story: Some(ToReview::Goes(Box::new(other))),
@@ -634,7 +634,7 @@ async fn a_story_that_got_there_meanwhile_is_no_problem() {
         assert!(is_whole, "{text}");
         let end = " PAY-142 is in In Review already.";
         assert!(text.ends_with(end), "{text}");
-        assert_eq!(w.t.now().log[0].result, "ok");
+        assert_eq!(w.t.now().log[0].result, "ok, nothing to change");
         // It wasn't us, so there is nothing to take back.
         let undone = w.t.undo().await;
         assert!(matches!(undone, Failed(_)), "{undone:?}");

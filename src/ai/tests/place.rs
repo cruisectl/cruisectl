@@ -1,0 +1,460 @@
+//! Where the text for a model of Ollama goes. No test asks the Ollama of this computer.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use super::super::local::{LocalError, OLLAMA_PORT};
+use super::super::place::{Form, Server, wanted};
+use super::fake::sources;
+use super::*;
+use crate::ai::Status;
+
+const KINDS: [Kind; 2] = [Kind::OpenCode1, Kind::OpenCode2];
+
+fn cloud() -> LocalError {
+    LocalError::Elsewhere {
+        name: "qwen3:8b".into(),
+        host: "https://ollama.com:443".into(),
+    }
+}
+
+async fn status_of(fake: &Fake, choice: &Choice) -> Status {
+    crate::ai::status(&fake.host(), choice).await
+}
+
+/// With everything that the program would use.
+async fn agreed_to(fake: &Fake) -> (Choice, Status) {
+    let mut choice = fake.choice();
+    for _ in 0..4 {
+        let status = status_of(fake, &choice).await;
+        if let Some(AiError::OtherService { services, .. }) = status.problem {
+            choice.services.extend(services);
+        } else {
+            let place = status.place.as_ref().and_then(Place::service);
+            choice.services.extend(place);
+            return (choice, status);
+        }
+    }
+    panic!("asked again and again: {:?}", choice.services);
+}
+
+async fn send(fake: &Fake, choice: &Choice) -> Result<Reply, AiError> {
+    run(&fake.host(), choice, &job(), &CancellationToken::new()).await
+}
+
+fn place_of(choice: &Choice) -> Vec<Option<&str>> {
+    let services = choice.services.iter();
+    services.map(|one| one.address.as_deref()).collect()
+}
+
+fn put_settings(fake: &Fake, provider: &Value) {
+    let settings = json!({"provider": {"ollama": provider}}).to_string();
+    fake.put(".config/opencode/opencode.json", &settings);
+}
+
+#[tokio::test]
+async fn a_text_goes_to_the_cloud_only_if_the_user_agreed() {
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        fake.ollama.say(&[Err(cloud())]);
+
+        let error = send(&fake, &fake.choice()).await.expect_err("refused");
+        let model = "ollama/qwen3:8b".into();
+        assert_eq!(error, AiError::Moved { model });
+        assert!(!fake.has("args-1"), "the text was sent");
+
+        let (choice, status) = agreed_to(&fake).await;
+        assert_eq!(place_of(&choice), [Some("https://ollama.com")]);
+        let note = status.place.expect("a place").note();
+        assert_eq!(
+            note,
+            "qwen3:8b doesn't run on this computer: Ollama hands on your texts to \
+             https://ollama.com."
+        );
+        send(&fake, &choice).await.expect("should answer");
+    }
+}
+
+#[tokio::test]
+async fn a_model_on_this_computer_needs_no_other_yes() {
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        let (choice, status) = agreed_to(&fake).await;
+        assert_eq!((status.problem, place_of(&choice)), (None, vec![]));
+        let note = status.place.expect("a place").note();
+        assert_eq!(note, "Ollama says that qwen3:8b runs on this computer.");
+        assert_eq!(fake.ollama.asked(), [(OLLAMA_PORT, "qwen3:8b".into())]);
+        send(&fake, &choice).await.expect("should answer");
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_does_not_answer_is_not_called_local() {
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        fake.ollama.say(&[Err(LocalError::Off(OLLAMA_PORT))]);
+        let (choice, status) = agreed_to(&fake).await;
+        assert_eq!(place_of(&choice), [Some("a place that nobody knows")]);
+        assert_eq!(
+            status.place.expect("a place").note(),
+            "cruisectl can't tell whether qwen3:8b runs on this computer. Ollama doesn't answer \
+             at port 11434 of this computer. Start it with \"ollama serve\"."
+        );
+
+        // A yes to that is none to the internet.
+        fake.ollama.say(&[Err(cloud())]);
+        let error = send(&fake, &choice).await.expect_err("refused");
+        assert!(matches!(error, AiError::Moved { .. }), "{error:?}");
+        assert!(!fake.has("args-1"));
+    }
+}
+
+/// Another model can get the same name at any time.
+#[tokio::test]
+async fn ollama_is_asked_again_before_each_text() {
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        let (choice, _) = agreed_to(&fake).await;
+        // The second try would send the text once more.
+        fake.set("output-1", &fake.says("no JSON"));
+        fake.ollama.say(&[Ok(()), Err(cloud())]);
+
+        let error = send(&fake, &choice).await.expect_err("refused");
+
+        assert!(matches!(error, AiError::Moved { .. }), "{error:?}");
+        assert!(fake.has("args-1") && !fake.has("args-2"));
+    }
+}
+
+#[tokio::test]
+async fn the_ollama_at_the_address_in_the_settings_is_asked() {
+    for kind in KINDS {
+        let fake = Fake::new(kind);
+        put_settings(
+            &fake,
+            &json!({"options": {"baseURL": "http://localhost:5555/v1"}}),
+        );
+        fake.ollama.say(&[Err(cloud())]);
+        let (choice, _) = agreed_to(&fake).await;
+        let places = [Some("http://localhost:5555/v1"), Some("https://ollama.com")];
+        assert_eq!(place_of(&choice), places);
+        let asked = fake.ollama.asked();
+        assert!(asked.iter().all(|(port, _)| *port == 5555), "{asked:?}");
+    }
+}
+
+/// An organization can set it for version 1.
+#[tokio::test]
+async fn what_version_1_says_itself_counts_too() {
+    let fake = Fake::new(Kind::OpenCode1);
+    let say = |models: Value| {
+        let settings = json!({"provider": {"ollama": {"models": models}}});
+        fake.reply("debug-config", &settings.to_string());
+    };
+    say(json!({"qwen3:8b": {"id": "other"}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("give it another name"), "{note}");
+    assert!(fake.ollama.asked().is_empty());
+
+    // The other models don't get the text.
+    say(json!({"qwen3:8b": {}, "more": {"id": "x"}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.starts_with("Ollama says"), "{note}");
+}
+
+/// The settings of an organization win over those that we hand over. Version 2 lists them.
+#[tokio::test]
+async fn what_an_organization_sets_for_version_2_counts_too() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let say = |provider: Value| {
+        let settings = json!({"providers": {"ollama": provider}});
+        fake.reply("debug-config", &sources(&settings));
+    };
+    let address = "https://gw.example.com/v1";
+    say(json!({"settings": {"baseURL": address}}));
+    let error = send(&fake, &fake.choice()).await.expect_err("refused");
+    assert!(matches!(error, AiError::OtherService { .. }), "{error:?}");
+    let (choice, status) = agreed_to(&fake).await;
+    assert_eq!(place_of(&choice), [Some(address)]);
+    let model = "qwen3:8b".into();
+    assert_eq!(status.place, Some(Place::OtherServer { model }));
+
+    for provider in [
+        json!({"canonical": "ollama-cloud"}),
+        json!({"models": {"qwen3:8b": {"modelID": "x:cloud"}}}),
+    ] {
+        say(provider);
+        let place = agreed_to(&fake).await.1.place;
+        assert!(matches!(place, Some(Place::Unknown { .. })), "{place:?}");
+    }
+    assert!(fake.ollama.asked().is_empty());
+
+    // One without an address replaces the address of the user.
+    let own = json!({"options": {"baseURL": "http://127.0.0.1:11434/v1"}});
+    put_settings(&fake, &own);
+    say(json!({"canonical": "ollama-cloud"}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("can lead to another place"), "{note}");
+    assert!(fake.ollama.asked().is_empty());
+
+    // The user's own settings can have the new form too, where `options` mean nothing.
+    say(json!({}));
+    let own = json!({"canonical": "ollama-cloud", "options": {"baseURL": "http://127.0.0.1:1/v1"}});
+    let own = json!({"providers": {"ollama": own}}).to_string();
+    fake.put(".config/opencode/opencode.json", &own);
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("can lead to another place"), "{note}");
+    assert!(fake.ollama.asked().is_empty());
+
+    // Beside another address of the user, nobody knows which one counts.
+    put_settings(
+        &fake,
+        &json!({"options": {"baseURL": "http://localhost:5555/v1"}}),
+    );
+    say(json!({"settings": {"baseURL": address}}));
+    let note = agreed_to(&fake).await.1.place.expect("a place").note();
+    assert!(note.contains("more than one address"), "{note}");
+    assert!(!fake.has("args-1"));
+}
+
+#[tokio::test]
+async fn an_answer_about_the_settings_that_is_not_clear_is_not_called_local() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let is_unread = async || {
+        let note = agreed_to(&fake).await.1.place.expect("a place").note();
+        note.contains("OpenCode doesn't say what your organization has set")
+    };
+    for text in [
+        "",
+        "{}",
+        "[1]",
+        r#"[{"type": "document", "info": 5}]"#,
+        "[{}]",
+    ] {
+        fake.reply("debug-config", text);
+        assert!(is_unread().await, "{text}");
+    }
+    fake.reply("debug-config", &sources(&json!({})));
+    assert!(!is_unread().await);
+    fake.reply("debug-config.code", "1");
+    assert!(is_unread().await);
+    assert_eq!(fake.ollama.asked().len(), 1);
+}
+
+/// It takes a second.
+#[tokio::test]
+async fn version_2_only_lists_its_settings_for_a_model_of_ollama() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let mut choice = fake.choice();
+    choice.model = Some("anthropic/claude-sonnet-5".into());
+    status_of(&fake, &choice).await;
+    assert!(!fake.get("questions").contains("debug config"));
+    status_of(&fake, &fake.choice()).await;
+    assert!(fake.get("questions").contains("debug config --standalone"));
+}
+
+/// Never says anything, and tells when it is asked.
+#[derive(Default)]
+struct Silent(tokio::sync::Notify);
+
+#[async_trait::async_trait]
+impl Models for Silent {
+    async fn runs_here(&self, _: u16, _: &str) -> Result<(), LocalError> {
+        self.0.notify_one();
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn nobody_waits_for_ollama_after_a_stop() {
+    let fake = Fake::new(Kind::OpenCode2);
+    let (choice, job, cancel) = (fake.choice(), job(), CancellationToken::new());
+    let silent = Arc::new(Silent::default());
+    let mut host = fake.host();
+    host.models = silent.clone();
+    let stop = async {
+        silent.0.notified().await;
+        cancel.cancel();
+    };
+    let (result, ()) = tokio::join!(run(&host, &choice, &job, &cancel), stop);
+    assert_eq!(result.expect_err("stopped"), AiError::Cancelled);
+
+    host.limits.answer = Duration::from_millis(500);
+    let result = run(&host, &choice, &job, &CancellationToken::new()).await;
+    let late = AiError::TooSlow(Program::OpenCode);
+    assert_eq!(result.expect_err("too late"), late);
+}
+
+#[tokio::test]
+async fn no_proxy_gets_a_text_for_this_computer() {
+    for kind in KINDS {
+        let mut fake = Fake::new(kind);
+        fake.set_variable("HTTP_PROXY", "http://proxy.example.com");
+        fake.set_variable("NO_PROXY", "example.org");
+        send(&fake, &fake.choice()).await.expect("should answer");
+        let variables = fake.get("env-1");
+        for name in ["no_proxy", "NO_PROXY"] {
+            let line = format!("{name}=127.0.0.1,localhost,example.org\n");
+            assert!(variables.contains(&line), "{variables}");
+        }
+    }
+    let mut fake = Fake::new(Kind::OpenCode2);
+    fake.set_variable("NO_PROXY", "example.org");
+    let address = "https://gw.example.com/v1";
+    put_settings(&fake, &json!({"options": {"baseURL": address}}));
+    let (choice, _) = agreed_to(&fake).await;
+    send(&fake, &choice).await.expect("should answer");
+    assert!(fake.get("env-1").contains("\nNO_PROXY=example.org\n"));
+}
+
+fn server(provider: &str, model: &str, addresses: &[&str]) -> Option<Server> {
+    let addresses: Vec<_> = addresses.iter().map(ToString::to_string).collect();
+    let settings = [(Form::One, json!({}))];
+    wanted((provider, model), &settings, &addresses).map(|wanted| wanted.server)
+}
+
+#[test]
+fn only_an_address_of_this_computer_is_asked() {
+    let ask = |address: &str| server("ollama", "a:b", &[address]);
+    for (address, port) in [
+        ("http://127.0.0.1:11434/v1", 11434),
+        ("http://localhost:11434", 11434),
+        ("localhost:99/v1", 99),
+        ("http://127.0.0.1", 80),
+    ] {
+        assert_eq!(ask(address), Some(Server::Here(port)), "{address}");
+    }
+    for address in [
+        "http://192.168.1.5:11434/v1",
+        "https://localhost:11434",
+        "http://localhost.example.com:11434",
+        "http://127.0.0.1.example.com",
+        "http://[::1]:11434",
+        "file:///package",
+        "/run/ollama.sock",
+    ] {
+        assert_eq!(ask(address), Some(Server::Elsewhere), "{address}");
+    }
+}
+
+/// Whether `OpenCode` has only one place to go to, with these settings in one place and these
+/// addresses in all of them.
+fn is_clear(form: Form, settings: &Value, addresses: &[&str]) -> bool {
+    let addresses: Vec<_> = addresses.iter().map(ToString::to_string).collect();
+    let all = [(form, settings.clone())];
+    let wanted = wanted(("ollama", "a:b#high"), &all, &addresses);
+    !matches!(
+        wanted.expect("a model of Ollama").server,
+        Server::Unclear(_)
+    )
+}
+
+fn model(own: &Value) -> Value {
+    json!({"models": {"a:b": own}})
+}
+
+const HERE: &str = "http://localhost:11434/v1";
+const FORMS: [Form; 2] = [Form::One, Form::Two];
+
+#[test]
+fn settings_that_are_not_clear_are_not_called_local() {
+    for form in FORMS {
+        for settings in [
+            json!({}),
+            json!({"name": "Mine"}),
+            model(&json!({"id": "a:b", "name": "Mine", "variants": [{"id": "high"}]})),
+            model(&json!({"modelID": "a:b", "limit": {"context": 1}})),
+        ] {
+            assert!(is_clear(form, &settings, &[HERE]), "{settings}");
+            assert!(is_clear(form, &settings, &[]), "{settings}");
+        }
+        let is_clear = |addresses: &[&str]| is_clear(form, &json!({}), addresses);
+        assert!(is_clear(&[HERE, "http://127.0.0.1:11434"]));
+        assert!(!is_clear(&[HERE, "https://a.example"]));
+        assert!(!is_clear(&[HERE, "http://localhost:1"]));
+    }
+    for settings in [
+        json!({"npm": "@ai-sdk/anthropic"}),
+        model(&json!({"provider": {"npm": "@ai-sdk/anthropic"}})),
+        json!({"package": "x"}),
+        json!({"canonical": "ollama-cloud"}),
+        json!({"nobody": "knows it yet"}),
+        model(&json!({"canonical": "ollama-cloud"})),
+        model(&json!({"nobody": "knows it yet"})),
+        model(&json!({"id": "x:cloud"})),
+        model(&json!({"modelID": "x:cloud"})),
+        model(&json!({"variants": [{"id": "high", "body": {"model": "x:cloud"}}]})),
+        json!({"options": {"model": "x:cloud"}}),
+        json!({"request": {"body": {"Model_ID": "x:cloud"}}}),
+    ] {
+        for form in FORMS {
+            assert!(!is_clear(form, &settings, &[]), "{settings}");
+            // The address is from another place, and nobody knows which one counts.
+            assert!(!is_clear(form, &settings, &[HERE]), "{settings}");
+        }
+    }
+}
+
+/// `OpenCode` drops all others without a word.
+#[test]
+fn only_an_address_that_open_code_reads_counts() {
+    let there = json!({"baseURL": HERE});
+    for (form, other, field) in [
+        (Form::One, "settings", "options"),
+        (Form::Two, "options", "settings"),
+    ] {
+        for (settings, expected) in [
+            (json!({field: there}), true),
+            (json!({"canonical": "x", "npm": "x", field: there}), true),
+            (model(&json!({field: there})), true),
+            (json!({"canonical": "x", field: {"baseURL": " "}}), false),
+            (json!({"canonical": "x", field: {"baseURL": 1}}), false),
+            (
+                json!({"canonical": "x", "models": {"c:d": {field: there}}}),
+                false,
+            ),
+            (json!({"canonical": "x", other: there}), false),
+            (json!({other: there}), false),
+            (json!({other: {}}), false),
+            (model(&json!({other: {}})), false),
+            (json!({field: there, other: there}), false),
+            (json!({field: there, "body": there}), false),
+            (
+                json!({field: there, "models": {"a:b": {other: there}}}),
+                false,
+            ),
+            (model(&json!({"variants": [{field: there}]})), false),
+        ] {
+            assert_eq!(is_clear(form, &settings, &[HERE]), expected, "{settings}");
+        }
+    }
+}
+
+/// The name of the provider is only a word of the user.
+#[test]
+fn an_ollama_with_another_name_is_asked_too() {
+    let ask = |address: &str| server("mine", "a:b", &[address]);
+    assert_eq!(ask("http://localhost:11434/v1"), Some(Server::Here(11434)));
+    assert_eq!(ask("http://localhost:1234/v1"), None);
+    assert_eq!(ask("https://a.example"), None);
+    assert_eq!(server("anthropic", "a", &[]), None);
+}
+
+/// It is what a server says, and the user reads it in a question.
+#[tokio::test]
+async fn only_an_address_is_shown_as_the_place() {
+    let fake = Fake::new(Kind::OpenCode2);
+    for (host, expected) in [
+        ("ollama.com", "ollama.com"),
+        ("this computer", "another place"),
+        ("another place", "another place"),
+        ("https://me:key@a.example/?b=c", "https://a.example"),
+    ] {
+        let name = "qwen3:8b".into();
+        let host = host.into();
+        fake.ollama
+            .say(&[Err(LocalError::Elsewhere { name, host })]);
+        let (choice, _) = agreed_to(&fake).await;
+        assert_eq!(place_of(&choice), [Some(expected)]);
+    }
+}

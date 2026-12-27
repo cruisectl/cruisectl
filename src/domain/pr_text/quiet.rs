@@ -40,7 +40,7 @@ pub(super) fn quiet(text: &str) -> String {
 
 /// Puts a space between `@` and a name. Only what `is_shown` says of a place in the text
 /// can call somebody, such as nothing that is in code.
-pub(super) fn calls_nobody(text: &str, is_shown: impl Fn(usize) -> bool) -> String {
+pub(crate) fn calls_nobody(text: &str, is_shown: impl Fn(usize) -> bool) -> String {
     let mut safe = String::with_capacity(text.len());
     let mut done = 0;
     for (at, _) in text.match_indices(['@', '&']) {

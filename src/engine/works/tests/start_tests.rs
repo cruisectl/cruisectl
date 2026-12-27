@@ -115,30 +115,75 @@ async fn a_work_that_can_not_be_read_keeps_its_branch() {
 /// The name of its branch depends on whether GitHub said that the repo is public.
 #[tokio::test(start_paused = true)]
 async fn a_work_that_can_not_be_read_keeps_its_story() {
-    let with = |branch: &str| NewWork {
+    const USUAL: &str = "{type}/{key}-{title}";
+    let cases = [
+        ("PAY-1", USUAL, USUAL, true),
+        // As the text says it.
+        ("PAY-1", USUAL, "again/{key}-{title}", false),
+        ("PAY-1", "{key}", "again/{key}", false),
+        ("PAY-1", "{type}/{key}{title}", "{type}/{key}{title}", true),
+        ("shop/pay#1", USUAL, USUAL, true),
+        ("shop/pay#1", USUAL, "again/{key}-{title}", false),
+        ("shop/pay#1", "v1/{key}", "v1/again-{key}", false),
+        ("shop/pay#1", "1/{key}-{title}", "1/{key}-{title}", true),
+        ("shop/pay#1", "1/{key}-{title}", "1/again-{key}", false),
+        ("shop/pay#12", "2012/{key}", "2012/again/{key}", false),
+        ("shop/Web--x#12", USUAL, USUAL, true),
+        ("shop/a..b#12", USUAL, USUAL, true),
+    ];
+    let with = |story: &str, pattern: &str, title: &str| {
+        let story = StoryKey(story.into());
+        let of = |pattern| branch_name("shop/pay", pattern, &story, title, "Story");
+        NewWork {
+            branch: of(pattern).expect("a branch"),
+            up_to_key: of(up_to_key(pattern)).expect("a start"),
+            story: story.clone(),
+            ..new_work(1)
+        }
+    };
+    for (story, old, new, is_kept) in cases {
+        for titles in [["2 cards", ""], ["", "2 cards"]] {
+            let [first, second] = titles;
+            let (first, second) = (with(story, old, first), with(story, new, second));
+            let about = format!("{} and {}", first.branch, second.branch);
+            let mut stage = Stage::new(Plan::default(), settings());
+            stage.start().await;
+            let text = format!("An earlier work on the branch {} of", first.branch);
+            let id = stage.works.add(first).await.expect("add");
+            stage.until_step(id, Step::Plan).await;
+            stage.works.close().await;
+            stage.damage("UPDATE works SET id = 'x'");
+            stage.kill();
+            stage.works.start().await.expect("start");
+
+            let answer = stage.works.add(second).await;
+
+            let refused = answer.is_err_and(|why| why.starts_with(&text));
+            assert_eq!(refused, is_kept, "{about}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_that_can_not_be_read_keeps_only_its_story_and_its_branch() {
+    let new = |number: usize, branch: &str| NewWork {
+        story: StoryKey(format!("shop/pay#{number}")),
         branch: branch.into(),
+        up_to_key: "feat/1".into(),
         ..new_work(1)
     };
-    for (old, new, is_kept) in [
-        ("feat/PAY-1-pay-by-card", "feat/PAY-1", true),
-        ("feat/PAY-1", "feat/PAY-1-pay-by-card", true),
-        // As the text says it.
-        ("feat/PAY-1-pay-by-card", "again/PAY-1", false),
-        ("PAY-1", "again/PAY-1", false),
-    ] {
-        let mut stage = Stage::new(Plan::default(), settings());
-        stage.start().await;
-        let id = stage.works.add(with(old)).await.expect("add");
-        stage.until_step(id, Step::Plan).await;
-        stage.works.close().await;
-        stage.damage("UPDATE works SET id = 'x'");
-        stage.kill();
-        stage.works.start().await.expect("start");
+    let mut stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    let first = new(1, "feat/1-tax");
+    let id = stage.works.add(first).await.expect("add");
+    stage.until_step(id, Step::Plan).await;
+    stage.works.close().await;
+    stage.damage("UPDATE works SET id = 'x'");
+    stage.kill();
+    stage.works.start().await.expect("start");
 
-        let answer = stage.works.add(with(new)).await;
-
-        let text = format!("An earlier work on the branch {old} of shop/pay can't be read");
-        let refused = answer.is_err_and(|why| why.starts_with(&text));
-        assert_eq!(refused, is_kept, "{old} and {new}");
-    }
+    let answer = stage.works.add(new(12, "feat/1-tax")).await;
+    assert!(answer.is_err_and(|why| why.starts_with("An earlier work on the branch")));
+    let other = stage.works.add(new(12, "feat/12-tax")).await;
+    other.expect("another story");
 }

@@ -5,7 +5,7 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, JiraConfig, LoopConfig, RepoConfig, TokenFrom,
+    GitHubConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::files::is_missing;
@@ -87,7 +87,7 @@ fn about(config: &Config) -> Part {
     }
     part.say("Limits for agents", about_loop(*of_loop));
     part.say("Mouse", Words::yes_or_no(*mouse));
-    part.say("Notifications", Words::yes_or_no(*notifications));
+    part.say("Notifications", about_notifications(*notifications));
     part.say(
         "Agents go on after a usage limit",
         Words::yes_or_no(*continue_after_limit),
@@ -236,6 +236,31 @@ fn about_loop(limits: LoopConfig) -> Words {
     ])
 }
 
+fn about_notifications(wanted: Notifications) -> Words {
+    let Notifications {
+        needs_me,
+        finished,
+        failed,
+        reviews,
+        comments,
+        pipelines,
+    } = wanted;
+    if wanted == Notifications::all(needs_me) {
+        return Words::yes_or_no(needs_me);
+    }
+    let all = [
+        (needs_me, "agents that need the user"),
+        (finished, "agents that finished"),
+        (failed, "agents that failed"),
+        (reviews, "reviews"),
+        (comments, "comments"),
+        (pipelines, "pipelines"),
+    ];
+    let names = all.into_iter().filter(|(is_wanted, _)| *is_wanted);
+    let names: Vec<Words> = names.map(|(_, name)| name.into()).collect();
+    Words::of(&[&"only ", &Words::list(&names)])
+}
+
 fn about_repo(repo: &RepoConfig) -> Words {
     let RepoConfig {
         path: _,
@@ -260,6 +285,11 @@ fn about_repo(repo: &RepoConfig) -> Words {
             model,
         },
         tools,
+        prepare: Prepare {
+            setup,
+            minutes: _,
+            files,
+        },
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -268,6 +298,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (reviewer.is_some(), "a chosen reviewer"),
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
+        (setup.is_some(), "a setup"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
@@ -302,6 +333,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         ),
         (hosts.len(), "package server", "package servers"),
         (tools.len(), "folder with tools", "folders with tools"),
+        (files.len(), "file to copy", "files to copy"),
     ];
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));

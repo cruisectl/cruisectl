@@ -3,9 +3,10 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::ai::Program;
+use crate::ai::{Choice, Program};
 use crate::domain::samples;
 use crate::domain::weakened::{ControlFile, Controls};
+use crate::engine::works::words::limits_of;
 
 /// The message of a commit for the story of the tests.
 fn plan() -> Plan {
@@ -282,6 +283,7 @@ async fn red_tests_are_never_committed() {
             job.data["failed_tests"],
             json!({
                 "command": "just test",
+                "is_setup": false,
                 "how": "It ended with the code 101",
                 "output": "the form is missing",
                 "blocked": ["It wanted to reach example.com"],
@@ -361,6 +363,35 @@ async fn an_agent_gets_only_the_money_that_is_left() {
 
     let dollars: Vec<_> = jobs(&stage).iter().map(|job| job.limits.dollars).collect();
     assert_eq!(dollars, [Some(20.0), Some(7.5)]);
+}
+
+/// It says nothing before a part of the answer is done, and a slow computer needs long.
+#[test]
+fn a_slow_local_model_is_not_stalled_after_ten_minutes() {
+    let quiet = |program, model: Option<&str>, minutes: u64| {
+        let means = Means {
+            choice: Choice {
+                program,
+                model: model.map(Into::into),
+                ..crate::agent::samples::job().choice
+            },
+            rules: LoopRules {
+                step_seconds: minutes * 60,
+                ..LoopRules::default()
+            },
+            turns: 50,
+            test: None,
+        };
+        let limits = limits_of(&means, &failed_check().0).expect("there is time");
+        limits.quiet.as_secs() / 60
+    };
+    let here = Some("ollama/qwen3:8b");
+    assert_eq!(quiet(Program::OpenCode, here, 60), 45);
+    assert_eq!(quiet(Program::OpenCode, here, 30), 30);
+    // As before with a service.
+    assert_eq!(quiet(Program::OpenCode, Some("openai/gpt-5"), 60), 10);
+    assert_eq!(quiet(Program::Claude, here, 60), 10);
+    assert_eq!(quiet(Program::Claude, None, 60), 10);
 }
 
 #[tokio::test(start_paused = true)]
@@ -903,6 +934,7 @@ fn a_test_run_that_an_older_version_has_saved_can_be_read() {
 
     let expected = json!({
         "command": "just test",
+        "is_setup": false,
         "how": "It ended with the code 101",
         "output": "the form is missing",
         "blocked": ["example.com"],

@@ -38,6 +38,7 @@ mod parts;
 mod post;
 mod questions;
 mod recent;
+mod report;
 mod review_story;
 mod save_queue;
 mod saving;

@@ -46,7 +46,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
 }
 
 /// The keys for a work, and which of them do something now.
-pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 5] {
+pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 8] {
     let copilot = work.copilot.as_ref();
     [
         (Cmd::Approve, work.can_go_on() || work.asks_to_settle()),
@@ -56,7 +56,10 @@ pub(super) fn keys_for(work: &WorkView) -> [(Cmd, bool); 5] {
             work.can_check_again() || copilot.is_some_and(|it| it.can_ask),
         ),
         (Cmd::WithoutCopilot, copilot.is_some_and(|it| it.can_skip)),
+        (Cmd::Pause, work.can_pause()),
+        (Cmd::TakeOver, work.can_be_handed_back()),
         (Cmd::Stop, true),
+        (Cmd::TakeOver, work.can_be_taken_over()),
     ]
 }
 
@@ -181,11 +184,16 @@ impl Screen for Queue {
         let own = work.into_iter().flat_map(keys_for);
         let own = own.filter(|(cmd, works)| *works && *cmd != Cmd::Answer);
         let own = own.map(|(cmd, _)| cmd);
+        // A narrow window shows only the first ones, and whoever answers has to open it.
+        let is_last =
+            |cmd: &Cmd| *cmd == Cmd::TakeOver && !work.is_some_and(WorkView::can_be_handed_back);
+        let (last, own): (Vec<Cmd>, Vec<Cmd>) = own.partition(is_last);
         let moves = [Cmd::RankDown, Cmd::RankUp];
         let moves = moves
             .into_iter()
             .filter(|cmd| self.moved(*cmd, snapshot).is_ok());
-        own.chain(moves).chain(self.list.hints()).collect()
+        let first = own.into_iter().chain(moves);
+        first.chain(self.list.hints()).chain(last).collect()
     }
 
     fn set_filter(&mut self, filter: &str) {

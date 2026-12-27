@@ -24,6 +24,7 @@ fn about(name: &str) -> LocalModel {
         has_tools: true,
         most_tokens: Some(40_960),
         tokens: Some(8192),
+        own_tokens: None,
         tokens_now: None,
     }
 }

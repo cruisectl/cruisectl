@@ -536,7 +536,8 @@ impl Read {
             Err(Unread) => Some(Failed::NoAnswer(LACKS_SPRINTS.into())),
         };
         self.lacks_sprints = self.lacks_sprints.take().or(lacks_sprint);
-        if choice.is_err() || iteration.is_err() || points.is_err() {
+        let is_unknown = choice.is_err() || iteration.is_err() || points.is_err();
+        if is_unknown || issue.node.lacks_parts() {
             self.gaps.add(None);
         }
         self.cards.push(Card {
@@ -597,8 +598,7 @@ impl Plan {
             let next = "Open the Project on GitHub to see all of it.";
             let why = read.gaps.why.as_deref().unwrap_or(next);
             problems.push(format!(
-                "{name}: GitHub left out something, so issues, statuses, sprints or estimates can \
-                 be missing. {why}"
+                "{name}: GitHub left out something, so issues or parts of them can be missing. {why}"
             ));
         }
         match read.hidden {

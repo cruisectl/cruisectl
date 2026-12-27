@@ -3,6 +3,8 @@
 mod ai;
 mod github;
 mod network;
+mod notifications;
+mod prepare;
 pub(super) mod repo;
 mod templates;
 pub(super) mod tools;
@@ -24,6 +26,14 @@ const SITE_MESSAGE: &str = "Write the address of your site in Jira Cloud, like \
 const EMAIL_MESSAGE: &str = "Write the email of your Jira account, like alex@example.com.";
 const BOARD_MESSAGE: &str = "\"board\" must be the number of a board, like 42. To pick one from \
     a list, remove this line and run: cruisectl setup";
+
+/// Those that end up in a table by mistake if they come after it.
+const OF_NO_TABLE: [&str; 4] = [
+    "mouse",
+    "leave_terminal",
+    "notifications",
+    "continue_after_limit",
+];
 
 type Value<'a> = Spanned<DeValue<'a>>;
 
@@ -128,6 +138,13 @@ impl Checker<'_> {
             if known.contains(&name) || is_token(name) {
                 continue;
             }
+            if OF_NO_TABLE.contains(&name) {
+                let message = format!(
+                    "\"{name}\" belongs to no table. Move it above the first line like [this]."
+                );
+                self.report(key.span().start, message);
+                continue;
+            }
             let advice = match suggestion(name, known) {
                 Some(meant) => format!("Did you mean \"{meant}\"?"),
                 None => "Remove it.".to_string(),
@@ -167,7 +184,7 @@ impl Checker<'_> {
             of_loop: self.of_loop(document),
             mouse: self.flag(document, "mouse", true),
             leave_terminal: self.as_written(document, "leave_terminal"),
-            notifications: self.flag(document, "notifications", true),
+            notifications: self.notifications(document),
             continue_after_limit: self.flag(document, "continue_after_limit", false),
             keys: keys.map_or_else(BTreeMap::new, |value| self.keys(value)),
             key_lines: keys.map_or_else(BTreeMap::new, |value| self.key_lines(value)),

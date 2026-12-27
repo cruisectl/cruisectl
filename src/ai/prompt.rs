@@ -43,6 +43,31 @@ pub(crate) fn quote(data: &Value, clean: fn(&str) -> String) -> String {
     data.to_string().replace('@', "\\u0040")
 }
 
+/// How many characters a text takes in what [`quote`] gives, without the quotes around it.
+/// What it cleans away counts too.
+pub(crate) fn length(text: &str) -> usize {
+    text.chars().map(length_of).sum()
+}
+
+/// The longest start of the text that takes no more than `most` characters there. `None` if
+/// all of it fits.
+pub(crate) fn start(text: &str, most: usize) -> Option<&str> {
+    let mut length = 0;
+    let end = text.char_indices().find(|(_, c)| {
+        length += length_of(*c);
+        length > most
+    });
+    end.map(|(end, _)| &text[..end])
+}
+
+fn length_of(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '@' | '\0'..='\u{1f}' => 6,
+        _ => 1,
+    }
+}
+
 /// Cleans the last value that fits. If none does, this returns the problem of
 /// the last one.
 pub(super) fn judge(candidate: &Candidate, shape: &Shape) -> Result<Value, String> {
@@ -110,6 +135,29 @@ mod tests {
             values: vec![value],
             text: String::new(),
         }
+    }
+
+    #[test]
+    fn the_length_of_a_text_is_the_one_that_is_sent() {
+        let all: String = ('\0'..='\u{ff}')
+            .chain(['ä', '€', '😀', '\u{2028}'])
+            .collect();
+        for text in ["", "plain", "a \"b\" \\ @c\n", &all] {
+            // Nothing is cleaned here, as that only makes it shorter.
+            let sent = quote(&json!(text), str::to_owned).chars().count();
+            let empty = quote(&json!(""), str::to_owned).chars().count();
+            assert_eq!(length(text), sent - empty, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn the_start_of_a_text_has_room() {
+        assert_eq!(start("a@b", 8), None);
+        assert_eq!(start("a@b", 7), Some("a@"));
+        assert_eq!(start("a@b", 6), Some("a"));
+        assert_eq!(start("ää", 1), Some("ä"));
+        assert_eq!(start("a", 0), Some(""));
+        assert_eq!(start("", 0), None);
     }
 
     #[test]

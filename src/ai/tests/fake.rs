@@ -1,14 +1,18 @@
 //! A folder with a fake program in it, and what the program wrote down.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+use super::super::local::LocalError;
 use super::super::*;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ai/tests/fake.sh");
@@ -49,6 +53,39 @@ pub struct Fake {
     _folder: Option<TempDir>,
     variables: Vec<(String, String)>,
     pub limits: Limits,
+    pub ollama: Arc<FakeOllama>,
+}
+
+/// An Ollama that has every model on this computer, unless it says something else.
+#[derive(Default)]
+pub struct FakeOllama {
+    /// The answers in their order. The last one stays.
+    pub says: Mutex<VecDeque<Result<(), LocalError>>>,
+    pub asked: Mutex<Vec<(u16, String)>>,
+}
+
+impl FakeOllama {
+    pub fn say(&self, answers: &[Result<(), LocalError>]) {
+        *self.says.lock().expect("lock") = answers.iter().cloned().collect();
+    }
+
+    pub fn asked(&self) -> Vec<(u16, String)> {
+        self.asked.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl Models for FakeOllama {
+    async fn runs_here(&self, port: u16, name: &str) -> Result<(), LocalError> {
+        self.asked.lock().expect("lock").push((port, name.into()));
+        let mut says = self.says.lock().expect("lock");
+        let answer = if says.len() > 1 {
+            says.pop_front()
+        } else {
+            says.front().cloned()
+        };
+        answer.unwrap_or(Ok(()))
+    }
 }
 
 impl Fake {
@@ -80,6 +117,7 @@ impl Fake {
                 interrupt: Duration::from_millis(200),
                 terminate: Duration::from_millis(200),
             },
+            ollama: Arc::default(),
         }
     }
 
@@ -107,6 +145,7 @@ impl Fake {
             }
             Kind::OpenCode2 => {
                 self.reply("--version", "opencode v2.6.7\n");
+                self.reply("debug-config", &sources(&json!({})));
                 self.reply("auth-list", r#"[{"id": "a", "connections": [{}]}]"#);
             }
         }
@@ -149,6 +188,7 @@ impl Fake {
                 .collect(),
             folder: self.path("runs"),
             limits: self.limits,
+            models: self.ollama.clone(),
         }
     }
 
@@ -278,6 +318,18 @@ impl Fake {
             .map(|pid| pid.parse().expect("a number"));
         pids.filter(|pid| is_running(*pid)).count()
     }
+}
+
+/// How version 2 lists its settings, with those of an organization.
+pub fn sources(organization: &Value) -> String {
+    let folder = "/etc/opencode";
+    json!([
+        {"type": "directory", "path": "/tmp/settings"},
+        {"type": "document", "info": {"share": "disabled"}},
+        {"type": "document", "path": format!("{folder}/opencode.json"), "info": organization},
+        {"type": "directory", "path": folder},
+    ])
+    .to_string()
 }
 
 fn lines(events: &[Value]) -> String {

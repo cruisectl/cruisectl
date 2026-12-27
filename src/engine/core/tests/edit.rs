@@ -307,7 +307,7 @@ async fn another_account_never_sees_the_change() {
     let other = Some(crate::domain::JiraAccount {
         site: "other.example".into(),
         email: "x@example.com".into(),
-        board: 1,
+        board: crate::domain::BoardId::Jira(1),
     });
     let answer = e.t.engine.story(e.t.me, other, send(&page, false)).await;
     assert!(matches!(answer, StoryAnswer::NotSent { .. }), "{answer:?}");

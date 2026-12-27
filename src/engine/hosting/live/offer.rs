@@ -12,7 +12,8 @@ use crate::domain::{
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, missing_for, model_of, repo_for, repos_of,
+    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of, repo_for,
+    repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -102,7 +103,7 @@ impl Engine {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(&repo.branch, story, hides_title);
+        let new = branch_of(name, &repo.branch, story, hides_title);
         // Nobody can tell whether the title is in it: it could be an older one.
         let not_alone = match &kept {
             Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
@@ -176,6 +177,7 @@ fn offer_of(
             instructions: INSTRUCTIONS.into(),
             task: brief.task(),
             by_itself,
+            local: Vec::new(),
         },
         story,
     })
@@ -308,16 +310,13 @@ fn may_start(
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
     let program = match program {
-        Some(program @ (Program::Claude | Program::OpenCode)) => program,
+        Some(program @ (Program::Claude | Program::OpenCode | Program::Codex)) => program,
         Some(Program::Copilot) => {
             return Err(LiveError::UnknownRights(Program::Copilot).to_string());
         }
-        Some(Program::Codex) => {
-            return Err(LiveError::NotYet(Program::Codex.name().into()).to_string());
-        }
         None => return Err(LiveError::NotYet(clean(id)).to_string()),
     };
-    agent_of(config, repo, Some(id))?;
+    may_work(config, repo, id)?;
     let model = model_of(config, repo, id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;
     Ok(model)

@@ -12,6 +12,9 @@ mod github;
 mod github_tests;
 #[cfg(test)]
 mod loop_tests;
+mod notifications;
+#[cfg(test)]
+mod notifications_tests;
 pub mod setup;
 #[cfg(test)]
 mod tests;
@@ -27,6 +30,7 @@ pub use ai::{AiConfig, AiProject, AiStories};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
+pub use notifications::Notifications;
 
 use crate::domain::Effort;
 pub(crate) use crate::domain::{cloud_site, github_host};
@@ -49,8 +53,8 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
-    /// Whether the desktop tells when an agent needs the user.
-    pub notifications: bool,
+    /// What the desktop tells the user.
+    pub notifications: Notifications,
     /// Whether an agent in a terminal goes on by itself after a usage limit.
     pub continue_after_limit: bool,
     /// Keys the user changed, by action name.
@@ -110,6 +114,28 @@ pub struct RepoConfig {
     /// Folders with programs that its tests and agents can read and run, besides those of
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
+    pub prepare: Prepare,
+}
+
+/// What has to happen before the tests can run, and before an agent can.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prepare {
+    /// A command that installs what the repo needs.
+    pub setup: Option<String>,
+    /// For one run of it.
+    pub minutes: u32,
+    /// Files that Git ignores, as paths in the repo. They are copied from the user's folder.
+    pub files: Vec<String>,
+}
+
+impl Default for Prepare {
+    fn default() -> Self {
+        Self {
+            setup: None,
+            minutes: 15,
+            files: Vec::new(),
+        }
+    }
 }
 
 /// The limits for agents that work by themselves.
@@ -183,7 +209,7 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
-            notifications: true,
+            notifications: Notifications::default(),
             continue_after_limit: false,
             keys: BTreeMap::new(),
             key_lines: BTreeMap::new(),

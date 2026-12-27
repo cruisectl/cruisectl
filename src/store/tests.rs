@@ -47,6 +47,7 @@ pub fn story(key: &str) -> Story {
         readiness: Readiness::Ready,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 
@@ -70,6 +71,7 @@ pub fn entry(what: &str) -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 

@@ -104,7 +104,7 @@ async fn a_draft_of_another_account_is_neither_shown_nor_sent() {
     let other = JiraAccount {
         site: "other.example".into(),
         email: "lena@example.com".into(),
-        board: 7,
+        board: crate::domain::BoardId::Jira(7),
     };
 
     let ask = |page: &StoryPage| w.t.engine.new_story(Some(other.clone()), send(page));

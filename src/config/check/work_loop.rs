@@ -44,7 +44,7 @@ impl Checker<'_> {
         }
     }
 
-    fn limit(
+    pub(super) fn limit(
         &mut self,
         table: &DeTable<'_>,
         key: &str,

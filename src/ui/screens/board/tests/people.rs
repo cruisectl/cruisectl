@@ -101,10 +101,10 @@ fn a_card_names_its_status_if_its_column_has_several() {
     });
 
     let card = |data: &Snapshot, name| alone(data.clone(), name, 160);
-    assert_eq!(card(&data, "PAY-1"), "PAY-1 Title of PAY-1 3 pts / Alex");
-    let other = "PAY-2 Title of PAY-2 3 pts / Alex · B";
+    assert_eq!(card(&data, "PAY-1"), "○ PAY-1 Title of PAY-1 3 pts");
+    let other = "✓ PAY-2 Title of PAY-2 3 pts / B";
     assert_eq!(card(&data, "PAY-2"), other);
-    let other = "PAY-2 Title of PAY-2 3 pts / Alex · Released";
+    let other = "✓ PAY-2 Title of PAY-2 3 pts / Released";
     assert_eq!(card(&released, "PAY-2"), other);
 }
 
@@ -115,5 +115,5 @@ fn a_card_without_a_column_names_its_status() {
 
     let card = alone(data, "PAY-1", 160);
 
-    assert_eq!(card, "PAY-1 Title of PAY-1 3 pts / Alex · Parked[2J");
+    assert_eq!(card, "○ PAY-1 Title of PAY-1 3 pts / Parked[2J");
 }

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::stage::*;
 use crate::ai::tests::fake::wait_until;
 use crate::domain::fixtures::key;
-use crate::domain::{AgentAnswer, AgentOffer, How, JiraAccount, SessionState};
+use crate::domain::{AgentAnswer, AgentOffer, BoardId, How, JiraAccount, SessionState};
 use crate::engine::hosting::folders::Look;
 use crate::family::fake::{Started, process};
 use crate::protocol::ActionOutcome;
@@ -200,6 +200,28 @@ async fn by_itself_an_agent_goes_on_on_the_branch_of_the_last_one() {
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     let works = stage.snapshot().works.clone().expect("works");
     assert_eq!(works[0].branch, "feat/older-title");
+    stage.stop().await;
+}
+
+/// Its branch has a name already, so nothing needs the setting.
+#[tokio::test]
+async fn a_mistake_in_the_setting_for_branches_does_not_stop_a_story_that_has_one() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = stage.start().await;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_put_away(id).await;
+    stage.fake.now().before = Ok(Some("feat/older-title".into()));
+    let wrong = "public_story = true\nbranch = \"-{key}\"";
+    *stage.settings.lock().expect("no panic") = of_repo(wrong);
+
+    assert_eq!(stage.seen().await.branch, "feat/older-title");
+    let mut outcome = stage.hand_over("feat/older-title").await;
+    while is_taken(&outcome) {
+        outcome = stage.hand_over("feat/older-title").await;
+    }
+
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     stage.stop().await;
 }
 
@@ -506,7 +528,7 @@ async fn the_folder_of_another_account_is_not_gone_on_with() {
     session.account = Some(JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     stage.stop().await;
     stage.save(&[session]);
