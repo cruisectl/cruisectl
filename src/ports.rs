@@ -27,8 +27,8 @@ mod sprints;
 pub use about_repo::{AboutRepo, NamedTemplate};
 pub use error::{LoginProblem, PortError, no_connection};
 pub use github::{
-    Found, GitHub, GitHubAsk, GitHubData, GitHubFetched, GitHubHands, GitHubItem, GitHubPart,
-    PrTexts, RunId, Sent, other_login,
+    ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
+    GitHubItem, GitHubPart, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;

@@ -1,6 +1,7 @@
 //! The client against the fake server. Where no program runs, time is paused, so
 //! waiting costs none.
 
+mod activity;
 mod changes;
 mod ends;
 mod failure;

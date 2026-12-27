@@ -335,7 +335,7 @@ pub(super) enum Next {
 #[derive(Debug)]
 pub(super) struct Gather<T> {
     pub items: Vec<T>,
-    total: usize,
+    pub total: usize,
     after: Option<String>,
     has_more: bool,
     /// Whether GitHub didn't give it.

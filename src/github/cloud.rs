@@ -2,6 +2,7 @@
 //! own; this one only passes them on.
 
 use std::future::{Ready, ready};
+use std::ops::Range;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -12,11 +13,13 @@ use super::line::{WHOLE_READ_OF_USER, Whose};
 use super::reader::{Hands, Reader};
 use super::repos::{Lists, Watched};
 use super::writing::WHOLE;
-use super::{changes, deeds, deployments, failure, merge_plan, now, repos, talk, texts, workflows};
+use super::{
+    activity, changes, deeds, deployments, failure, merge_plan, now, repos, talk, texts, workflows,
+};
 use crate::domain::{Content, Deed, Evidence, Made, Pr, PrId, Subject};
 use crate::ports::{
-    AboutRepo, DEED_LIMIT, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, LOOK_LIMIT,
-    LoginProblem, PortError, PrTexts, Sent, other_login,
+    AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
+    LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
 };
 
 /// The engine waits longer than all that a deed or a look can take here.
@@ -125,6 +128,11 @@ impl GitHub for GitHubCloud {
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         Ok(texts::read(&self.reader().for_user(), pr).await?)
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        let on = self.reader().for_user().until(Whose::User.end());
+        Ok(activity::read(&on, &self.lists.watched().repos, &time).await?)
     }
 
     fn try_login_again(&self) {
