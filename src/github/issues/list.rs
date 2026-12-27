@@ -41,6 +41,7 @@ const ROUND: Duration = Duration::from_secs(15);
 /// For all pages of one repo. The engine gives up after five minutes, and then it would
 /// ask the same repo first again.
 const LIMIT: Duration = Duration::from_secs(120);
+const TOO_SLOW: &str = "GitHub took too long for all its issues.";
 const NO_OWNER: &str = "The settings need it with its owner, such as shop/pay.";
 const NO_REPO: &str = "The settings name no repo whose issues to show.";
 const SWITCHED_OFF: &str = "Issues are switched off. Switch them on in the settings of the repo \
@@ -240,8 +241,8 @@ impl Lists {
         let (failure, list) = match read {
             Ok(list) => (None, Some(list)),
             Err(error) => {
-                let is_there = may_work_later(&error) || matches!(error, Failed::Sso { .. });
-                (Some(error), old.filter(|_| is_there))
+                let old = old.filter(|_| !has_nothing(&error));
+                (Some(error), old)
             }
         };
         let look = Look {
@@ -305,9 +306,26 @@ impl Lists {
         if !is_about_repo(first) {
             return Some(first.clone());
         }
-        let texts = failures().map(|(repo, error)| format!("{repo}: {error}"));
+        let texts = failures().map(|(repo, error)| about(repo, error));
         Some(Failed::Refused(texts.collect::<Vec<_>>().join(" ")))
     }
+}
+
+/// Whether the login can't see any issues there. Every other error says nothing about
+/// them.
+fn has_nothing(error: &Failed) -> bool {
+    match error {
+        Failed::NotFound | Failed::MissingRight { .. } => true,
+        Failed::Refused(why) => why == SWITCHED_OFF,
+        _ => false,
+    }
+}
+
+/// What went wrong with this repo, as a whole sentence. GitHub's words often have no end.
+fn about(repo: &str, error: &Failed) -> String {
+    let text = format!("{repo}: {error}");
+    let is_ended = text.ends_with(['.', '!', '?']);
+    text + if is_ended { "" } else { "." }
 }
 
 /// Whether the same question can bring an answer without anybody doing something.
@@ -349,7 +367,7 @@ impl All<'_> {
                 break;
             }
             let mut pages = 0;
-            match self.read(repo, &mut pages).await {
+            match self.read_in_time(repo, &mut pages).await {
                 Err(error) if concerns_all(&error) => return Err(error),
                 read => lists.take(repo, pages, read),
             }
@@ -368,24 +386,29 @@ impl All<'_> {
         Ok(fetched)
     }
 
+    /// Reads a repo, but not for longer than its time.
+    async fn read_in_time(&self, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
+        let ends = Instant::now() + LIMIT;
+        let read = self.read(&self.on.until(ends), repo, pages).await;
+        read.map_err(|error| match error {
+            // It waited behind other requests at the end. That would sound as if no repo
+            // could be read, and then this one would always be the first again.
+            Failed::NotSent(_) if Instant::now() >= ends => Failed::NoAnswer(TOO_SLOW.into()),
+            error => error,
+        })
+    }
+
     /// Reads the open ones first, so that one that gets closed meanwhile isn't missed.
-    async fn read(&self, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
+    async fn read(&self, on: &Reader, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
         let names = repo.split_once('/');
         let names = names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))?;
-        let on = self.on.until(Instant::now() + LIMIT);
         let mut about = About::default();
         let epoch = Timestamp::UNIX_EPOCH;
-        let open = self.list(&on, names, &mut about, pages, ("OPEN", epoch, MOST_OPEN));
+        let open = self.list(on, names, &mut about, pages, ("OPEN", epoch, MOST_OPEN));
         let open = open.await?;
         let now = self.on.now().await.unwrap_or_else(Timestamp::now);
         let since = now - SHOWN_AFTER_CLOSE;
-        let closed = self.list(
-            &on,
-            names,
-            &mut about,
-            pages,
-            ("CLOSED", since, MOST_CLOSED),
-        );
+        let closed = self.list(on, names, &mut about, pages, ("CLOSED", since, MOST_CLOSED));
         let mut closed = closed.await?;
         // GitHub also lists those that somebody commented on since.
         closed
@@ -644,7 +667,7 @@ impl<'a> Board<'a> {
                     "Its issues aren't shown.".into()
                 }
             };
-            self.problems.push(format!("{repo}: {error} {next}"));
+            self.problems.push(format!("{} {next}", about(repo, error)));
         }
         let Some(list) = &look.list else {
             return;

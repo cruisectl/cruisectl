@@ -350,3 +350,21 @@ fn a_line_break_of_a_file_is_a_space() {
     ]);
     assert_eq!(words(&from_github(text)), two);
 }
+
+/// Whoever writes a story in Jira didn't write it as text.
+#[test]
+fn the_title_of_a_link_is_text_only_for_github() {
+    let link = "[ok](https://example.com \"Read this\")";
+    let words = |document: &Value| -> String {
+        let parts = document["content"][0]["content"].as_array().expect("words");
+        let parts = parts
+            .iter()
+            .map(|part| part["text"].as_str().expect("text"));
+        parts.collect()
+    };
+    let ours = from_markdown(link);
+    assert_eq!(words(&ours), "ok");
+    let mark = &ours["content"][0]["content"][0]["marks"][0];
+    assert_eq!(mark["attrs"]["title"], "Read this");
+    assert_eq!(words(&from_github(link)), "ok \"Read this\"");
+}

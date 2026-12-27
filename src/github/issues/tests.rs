@@ -187,6 +187,11 @@ impl World {
         Self::new(vec![("shop/pay", Repo::of(issues))]).await
     }
 
+    /// A repo that these settings don't name.
+    pub fn add(&self, name: &str, repo: Repo) {
+        self.repos.lock().expect("lock").insert(name.into(), repo);
+    }
+
     pub fn edit(&self, change: impl FnOnce(&mut Repo)) {
         self.edit_repo("shop/pay", change);
     }

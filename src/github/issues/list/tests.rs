@@ -6,6 +6,7 @@ use tokio::time::advance;
 use super::*;
 use crate::domain::{BoardKind, Column, Status, StatusId};
 use crate::github::fake::{Reply, Seen};
+use crate::github::issues::Issues;
 use crate::github::issues::tests::{
     Repo, World, all_statuses, closed, issue, planning, questions, time, user, with,
 };
@@ -663,6 +664,99 @@ async fn a_repo_that_takes_too_long_makes_room_for_the_others() {
     let second = world.all().await;
     assert_eq!(keys(&second), ["shop/web#2"]);
     assert_eq!(second.missing, [ALL]);
+}
+
+/// The pull requests are read with the same login, and only one request goes out at once.
+#[tokio::test(start_paused = true)]
+async fn a_slow_repo_makes_room_for_the_others_while_something_else_is_read() {
+    let slow = |seconds: u64| Repo {
+        takes: Duration::from_secs(seconds),
+        ..Repo::of((1..=500).map(issue).collect())
+    };
+    for seconds in [7, 9, 11] {
+        let web = Repo::of(vec![issue(501)]);
+        let world = World::new(vec![("shop/pay", slow(9)), ("shop/web", web)]).await;
+        world.add("shop/other", slow(seconds));
+        let other = Issues::new(world.issues.client.clone(), vec!["shop/other".into()]);
+        let busy = tokio::spawn(async move {
+            loop {
+                other.try_login_again();
+                other.fetch(&Ask::everything()).await.ok();
+                tokio::task::yield_now().await;
+            }
+        });
+        let first = world.issues.fetch(&Ask::everything()).await;
+        assert!(matches!(first, Err(PortError::NoAnswer(_))), "{first:?}");
+        let second = world.all().await;
+        assert_eq!(keys(&second), ["shop/web#501"], "{seconds}");
+        busy.abort();
+    }
+}
+
+/// Only GitHub can say that there is nothing to see any more.
+#[tokio::test(start_paused = true)]
+async fn an_error_that_says_nothing_about_the_issues_leaves_them_on_the_board() {
+    let nothing = json!({"repository": null});
+    let sso = "required; url=https://github.com/orgs/shop/sso?authorization_request=A1";
+    let off = Repo {
+        has_issues: false,
+        ..Repo::default()
+    };
+    let asked =
+        json!({"states": ["OPEN"], "since": "1970-01-01T00:00:00Z", "after": null, "first": 50});
+    for (reply, stays) in [
+        (Reply::says(500, "Oops"), true),
+        (Reply::says(400, "Bad Request"), true),
+        (Reply::graph(&nothing, &[("SOMETHING_NEW", "")]), true),
+        (Reply::says(403, "Log in").header("X-GitHub-SSO", sso), true),
+        (
+            Reply::graph(&nothing, &[("NOT_FOUND", "repository")]),
+            false,
+        ),
+        (
+            Reply::graph(&nothing, &[("FORBIDDEN", "repository")]),
+            false,
+        ),
+        (off.list("shop/pay", &asked), false),
+    ] {
+        let world = World::new(vec![
+            ("shop/pay", Repo::of(vec![issue(1)])),
+            ("shop/web", Repo::of(vec![issue(2)])),
+        ])
+        .await;
+        world.all().await;
+        world.edit(|repo| repo.broken = Some(reply));
+        world.wait().await;
+        let fetched = world.next().await;
+        let [problem] = &*fetched.problems else {
+            panic!("{:?}", fetched.problems)
+        };
+        let (count, cut, next) = if stays {
+            (2, &[][..], ". Its issues are shown as they were at 20")
+        } else {
+            (1, &[ALL][..], ". Its issues aren't shown.")
+        };
+        assert!(problem.contains(next), "{problem}");
+        assert_eq!(fetched.cut, cut, "{problem}");
+        let board = fetched.data.map_or(2, |data| data.stories.len());
+        assert_eq!(board, count, "{problem}");
+    }
+}
+
+/// The user pressed the key for it, so the rest of the limit is for that.
+#[tokio::test(start_paused = true)]
+async fn the_user_gets_repos_that_were_never_read_with_little_left() {
+    let slow = one_list("shop/pay").left("graphql", 100, 2_800);
+    let slow = Repo {
+        broken: Some(slow.after(Duration::from_secs(8))),
+        ..Repo::default()
+    };
+    let web = Repo::of(vec![issue(2)]);
+    let world = World::new(vec![("shop/pay", slow), ("shop/web", web)]).await;
+    assert_eq!(keys(&world.all().await), ["shop/pay#1"]);
+    assert_eq!(world.next().await.data, None);
+    world.issues.try_login_again();
+    assert_eq!(keys(&world.next().await), ["shop/web#2", "shop/pay#1"]);
 }
 
 /// The engine asks for everything every 20 seconds as long as it has nothing.
