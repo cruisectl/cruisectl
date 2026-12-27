@@ -249,8 +249,8 @@ impl Words {
     }
 
     /// Asks the agent that plans for the checks that are missing. The list is the one that its
-    /// answer has to be read with, also if nothing is missing. `None` if nobody can read it.
-    /// Those that build hear what was settled.
+    /// answer has to be read with, and `None` if nothing is missing. Those that build hear what
+    /// was settled.
     pub(super) async fn add_criteria(
         &self,
         briefing: &mut Briefing,
@@ -267,8 +267,8 @@ impl Words {
             return Ok(nothing);
         };
         let list = list.for_story(criteria);
-        if !needs_checks(&list) {
-            return Ok((Checks::NotAsked, Some(list)));
+        if is_small(&list) || list.left() != Left::Check {
+            return Ok(nothing);
         }
         let checks = match record.attempt.cmp(&TRIES) {
             Ordering::Less => Checks::Whole,
@@ -288,10 +288,6 @@ impl Words {
     }
 }
 
-fn needs_checks(list: &Agreed) -> bool {
-    !is_small(list) && list.left() == Left::Check
-}
-
 /// `asked` is the list from [`Words::add_criteria`].
 pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> Reading {
     let (text, asked) = match (plan::read(answer), asked) {
@@ -299,7 +295,6 @@ pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> 
         (reading, _) => return reading,
     };
     let answers = match read_checks(&answer["checks"], asked) {
-        _ if !needs_checks(asked) => Answers::default(),
         Ok(answers) => answers,
         Err(why) if attempt < TRIES => return no_answer(&why.to_string()),
         Err(_) => unanswered(asked, Left::Check),

@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::agreed::settled;
 use super::agreed_tests::{
     AMEX, VISA, YEN, by_user, list, look, meanwhile, note, note_of, office, save, texts,
     until_built,
@@ -414,21 +415,132 @@ fn list_with(states: &[State; 2]) -> Agreed {
 /// Without a yes of the settings, no story and no plan goes to a program.
 #[tokio::test(start_paused = true)]
 async fn nobody_reads_the_checks_once_the_user_forbids_agents() {
-    let (stage, team, id) = disputed([]).await;
-    let before = team.judge_jobs().len() + team.jobs().len();
+    let (stage, team, id) = office_with([], [plans()]).await;
+    stage.until_step(id, Step::Plan).await;
     let forbidden = Failure {
         why: "Agents are off for this repo".into(),
         again: false,
     };
     *team.means.lock().expect("means") = Err(forbidden);
-    stage.wish(id, Wish::SendBack("Look at it".into())).await;
     let hold = stage.until_held(id).await;
 
+    let is_judge = |step: &Step| *step == Step::Agree;
     assert!(
-        matches!(hold, Hold::Needs(Need::StepFailed { .. })),
+        matches!(&hold, Hold::Needs(Need::StepFailed { step, .. }) if is_judge(step)),
         "{hold:?}"
     );
-    assert_eq!(team.judge_jobs().len() + team.jobs().len(), before);
+    assert_eq!(team.judge_jobs().len(), 0);
+}
+
+/// The user knows the program that writes, and it can be another one.
+#[tokio::test(start_paused = true)]
+async fn a_failure_of_the_reader_names_its_program() {
+    let fails = Turn::ends(StepEnd::Failed {
+        why: "It isn't installed".into(),
+        again: false,
+    });
+    let (stage, team, id) = office_with([fails], [plans()]).await;
+    *team.reviewer.lock().expect("a program") = Some(Program::OpenCode);
+
+    let text = stage.until_held(id).await.to_string();
+
+    assert!(text.contains("\"OpenCode: It isn't installed\""), "{text}");
+}
+
+/// The reader isn't the one who has to follow the new story.
+#[tokio::test(start_paused = true)]
+async fn the_writer_hears_of_a_change_once_whoever_read_it_first() {
+    let answers = replies(json!([changes(2, "The receipt")]));
+    let turns = [plans(), answers, Turn::builds("+form")];
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    stage.until_step(id, Step::Agree).await;
+    team.change_story(|story| story.title = "Pay by yen".into());
+    stage.world.truth().plan.message = Some("PAY-1 Pay by yen".into());
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    let hears = |job: &StepJob| job.instructions.contains("The story has changed since");
+    assert_eq!(
+        jobs.iter().map(hears).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+}
+
+/// Another title could get into a public text later, through words of the agents.
+#[tokio::test(start_paused = true)]
+async fn a_title_that_only_the_reader_saw_is_known() {
+    let (stage, team, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    let title = team
+        .story
+        .lock()
+        .expect("a story")
+        .as_ref()
+        .expect("a story")
+        .title
+        .clone();
+    stage.until_step(id, Step::Plan).await;
+    // The job of the plan is written by then.
+    sleep(SHORT).await;
+    team.change_story(|story| story.title = "Pay by yen".into());
+    stage.until_step(id, Step::Agree).await;
+    sleep(SHORT).await;
+    team.change_story(|story| story.title = title);
+    until_built(&stage, id).await;
+
+    assert_eq!(team.judge_jobs()[0].data["story"]["title"], "Pay by yen");
+    let told = stage.state(id).saved.beside.told.expect("a story");
+    assert_eq!(told.other_titles, ["Pay by yen"]);
+}
+
+/// The writer answers for what the user wants, and only it knows that.
+#[tokio::test(start_paused = true)]
+async fn only_the_writer_gets_the_words_of_the_user() {
+    let answers = replies(json!([changes(2, "The receipt")]));
+    let team = Team::new([plans(), answers, Turn::builds("+form")]);
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
+    let judge = judges(&[None, Some("Too short.")]);
+    team.judges.lock().expect("judges").push_back(judge);
+    let plan = super::draft_tests::with_message("PAY-1 Pay by card");
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = Some(crate::domain::samples::own_words());
+    let id = stage.works.add(new).await.expect("add");
+    until_built(&stage, id).await;
+
+    for job in team.jobs() {
+        assert!(job.data.get("first_orders").is_some());
+    }
+    let judge = &team.judge_jobs()[0];
+    assert!(judge.data.get("first_orders").is_none());
+    assert!(!judge.data.to_string().contains("Only Visa for now"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_words_changes_nothing() {
+    let (stage, _, id) = disputed([]).await;
+    let before = note(&stage, id);
+    let empty = stage.works.wish(id, Wish::SendBack(" \n".into())).await;
+    assert!(empty.is_err());
+    assert_eq!(note(&stage, id), before);
+}
+
+/// Such a step was ended by something else, and its answer comes too late.
+#[tokio::test(start_paused = true)]
+async fn only_the_open_step_changes_the_list() {
+    let (stage, _, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    stage.until_step(id, Step::Plan).await;
+    let work = stage.work(id);
+    let open = work.step.as_ref().expect("a step").id;
+    for (step, counts) in [(open, true), (Uuid::nil(), false)] {
+        let event = Event::Ended {
+            step,
+            end: StepEnd::Done(Yield::Plan("First the form".into())),
+            spent: Spent::default(),
+        };
+        let settled = settled(&*stage.book, &work, &event, None).await;
+        assert_eq!(settled.expect("a list").is_some(), counts);
+    }
 }
 
 /// A crash in the middle costs a step at most, and never the list.
