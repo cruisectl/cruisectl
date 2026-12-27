@@ -13,11 +13,12 @@ use serde_json::to_writer;
 use super::request::is_plain;
 
 /// What a value has to be. The server ignores most names that it doesn't know, but a newer
-/// one could know more, so each name is in here or refused.
+/// one could know more, so each name is in here or refused. Only
+/// inside of a [`Shape::Free`] any name can be.
 #[derive(Clone, Copy)]
 enum Shape {
-    /// It is for the model or says how it answers. Nothing in it leads the server
-    /// elsewhere.
+    /// It is for the model or says how it answers, such as the form of a tool. Of the names
+    /// in it, only [`REFERENCES`] are looked at.
     Free,
     /// A text or nothing.
     Text,
@@ -33,6 +34,9 @@ enum Shape {
     /// Where the rest of a form is. In the form itself, or it isn't one.
     Reference,
 }
+
+/// These say in a form where the rest of it is, which could be an address.
+const REFERENCES: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
 
 #[derive(Clone, Copy)]
 struct Field {
@@ -319,7 +323,7 @@ impl<'de> Visitor<'de> for Value<'_, '_> {
         let mut is_first = true;
         while let Some(name) = from.next_key::<String>()? {
             let shape = match fields {
-                None if name == "$ref" => Shape::Reference,
+                None if REFERENCES.contains(&name.as_str()) => Shape::Reference,
                 None => Shape::Free,
                 // Also another spelling of a known name is refused. Servers can take both
                 // for the same.

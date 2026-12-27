@@ -292,7 +292,7 @@ async fn names_keep_their_order() {
     let server = Server::new().await;
     let way = Way::to(server.port);
     let body = format!(
-        r#"{{"tools":[{{"type":"function","function":{{"name":"edit","parameters":{{"type":"object","properties":{{"path":{{}},"old":{{}},"new":{{}}}},"required":["path","old"]}}}}}}],"model":"{MODEL}","response_format":{{"z":1,"a":[1,-2,0.5,true,null,[],{{}}]}},"messages":[]}}"#
+        r##"{{"tools":[{{"type":"function","function":{{"name":"edit","parameters":{{"type":"object","properties":{{"path":{{}},"old":{{}},"new":{{}}}},"required":["path","old"]}}}}}}],"model":"{MODEL}","response_format":{{"z":1,"$dynamicRef":"#a","a":[1,-2,0.5,true,null,[],{{}}]}},"messages":[]}}"##
     );
     way.answer(post(&body).as_bytes()).await;
     let asked = server.asked().concat();
@@ -510,6 +510,14 @@ async fn nothing_that_could_lead_the_server_elsewhere_goes_through() {
         (
             "response_format",
             json!({"schema": {"$ref": "https://evil.example/abc"}}),
+        ),
+        (
+            "response_format",
+            json!({"schema": {"$dynamicRef": "https://evil.example/abc"}}),
+        ),
+        (
+            "response_format",
+            json!({"schema": {"$recursiveRef": "https://evil.example/abc"}}),
         ),
         ("tools", json!(["web_search"])),
         ("tools", search.clone()),
