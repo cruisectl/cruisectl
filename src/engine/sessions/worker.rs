@@ -263,6 +263,8 @@ impl Worker {
                 Effect::Bell => self.signals.add(Signal::Bell),
                 Effect::Attention(text) => self.signals.add(Signal::Attention(text)),
                 Effect::Report(report) => self.watch.reported(report),
+                Effect::AgentNews(news) if !self.is_shell => self.watch.agent_news(&news),
+                Effect::AgentNews(_) => {}
                 Effect::CopyRequest(text) => self.signals.add(Signal::Copy(text)),
                 Effect::CopyTooLong => self.signals.add(Signal::CopyTooLong),
                 Effect::Broken => is_broken = true,
