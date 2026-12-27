@@ -543,6 +543,7 @@ dependencies = [
  "directories",
  "fastrand",
  "flate2",
+ "futures-util",
  "icu_normalizer",
  "insta",
  "jiff",
@@ -575,6 +576,7 @@ dependencies = [
  "unicode-width",
  "uuid",
  "vt100",
+ "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
 ]

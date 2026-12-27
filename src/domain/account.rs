@@ -1,14 +1,48 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+#[path = "account_tests.rs"]
+mod tests;
+
 /// The account and the board in the settings. What was read from one must not
 /// be shown for another.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub struct JiraAccount {
-    /// The host name.
+    /// The host name, that of GitHub for a board of issues.
     pub site: String,
+    /// The login, if it is on GitHub.
     pub email: String,
-    /// Jira's number of the board.
-    pub board: u64,
+    pub board: BoardId,
+}
+
+/// Which board of the site it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+#[serde(untagged)]
+pub enum BoardId {
+    /// Jira's number of it.
+    Jira(u64),
+    Issues(Box<IssueBoard>),
+}
+
+/// The issues of these repos on GitHub, on the board of a Project if there is one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+pub struct IssueBoard {
+    pub repos: Vec<String>,
+    pub project: Option<String>,
+}
+
+impl BoardId {
+    /// The same repos are the same board, in whatever order and letters the settings
+    /// have them.
+    pub fn of_issues(repos: &[String], project: Option<&str>) -> Self {
+        let mut repos: Vec<_> = repos.iter().map(|repo| repo.to_lowercase()).collect();
+        repos.sort_unstable();
+        repos.dedup();
+        Self::Issues(Box::new(IssueBoard {
+            repos,
+            project: project.map(str::to_lowercase),
+        }))
+    }
 }
 
 impl JiraAccount {

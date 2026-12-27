@@ -50,6 +50,8 @@ pub(super) fn issue(number: u32) -> Value {
         "issueType": null,
         "parent": null,
         "assignedActors": {"nodes": []},
+        "labels": {"nodes": []},
+        "milestone": null,
         "status": null,
     })
 }

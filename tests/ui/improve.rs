@@ -175,7 +175,7 @@ fn the_change_of_another_account_is_not_shown() {
     let (ask, _) = asked(&ui.command(":improve"));
     let mut data = snapshot();
     data.account = Some(JiraAccount {
-        board: 2,
+        board: cruisectl::domain::BoardId::Jira(2),
         ..account()
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
