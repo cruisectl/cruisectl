@@ -17,6 +17,7 @@ mod overview;
 pub(super) mod pager;
 mod picking;
 mod prepared;
+pub(super) mod proofs;
 mod readiness;
 mod reading;
 mod review;
@@ -170,6 +171,7 @@ impl Detail {
                 let others: Vec<_> = subject.works.iter().copied().filter(is_other).collect();
                 for work in others {
                     self.looks.read_again(&domain::Subject::Work(work.id));
+                    self.looks.read_again(&domain::Subject::Proofs(work.id));
                 }
                 self.facts = facts;
                 self.prepared = Prepared::default();
@@ -573,7 +575,7 @@ impl Detail {
         let mut doc = Doc::new(context.width, context.theme);
         let pr = self.shown_pr(subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
-            (Tab::Overview, _) => overview::draw(&mut doc, subject, context),
+            (Tab::Overview, _) => overview::draw(&mut doc, subject, &self.looks, context),
             (Tab::Story, _) => {
                 if let Some(story) = subject.story {
                     match self.details() {

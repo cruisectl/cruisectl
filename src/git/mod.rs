@@ -65,6 +65,7 @@ mod doubts;
 mod entries;
 mod error;
 mod files;
+mod files_at;
 mod filters;
 mod finish;
 mod folders;

@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab};
+use super::{Detail, Prepared, Subject, Tab, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -28,6 +28,10 @@ impl Detail {
         };
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
+            (Tab::Overview, _) => {
+                let works = proofs::works(&subject).into_iter();
+                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+            }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());
                 // Comments stand between the changes, so these come first.
