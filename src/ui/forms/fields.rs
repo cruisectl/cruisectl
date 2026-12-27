@@ -10,6 +10,7 @@ use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
 use crate::ui::screens::prompt::input::Input;
+pub use crate::ui::text::short_commit as short;
 use crate::ui::text::{clean, fit, pad, width};
 
 /// Before the number of a row of a long text, in what a click names. No line of text can
@@ -362,11 +363,6 @@ fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: 
 
 fn to_u16(number: usize) -> u16 {
     u16::try_from(number).unwrap_or(0)
-}
-
-/// So many letters of a commit are enough to tell it from others.
-pub fn short(head: &crate::domain::Sha) -> String {
-    clean(&head.0).chars().take(7).collect()
 }
 
 /// A text of others in one row, with a sign at the end if it is longer.

@@ -10,13 +10,11 @@ use crate::domain::{Deed, RerunWhat, Run, RunState, in_quotes};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::screens::View;
 use crate::ui::screens::words::run_word;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, short_commit};
 
 const FAILED: &str = "failed";
 const ALL: &str = "all";
 const NO_JOBS: &str = "Its jobs aren't known yet, so none can be chosen alone.";
-/// So many letters of a commit are enough to tell it from others.
-const SHORT: usize = 7;
 
 #[derive(Debug)]
 pub struct AgainForm {
@@ -38,7 +36,7 @@ impl AgainForm {
             .iter()
             .map(|job| Entry::new(&job.id.to_string(), &job.name, run_word(job.state)));
         let entries = failed.into_iter().chain([Entry::new(ALL, "All jobs", "")]);
-        let commit: String = clean(&run.head.0).chars().take(SHORT).collect();
+        let commit = short_commit(&run.head);
         let commit = format!(
             "This is run {}, attempt {}. It uses the same commit as before, {commit}, even if \
              there are newer ones. Jobs that need a chosen one run again too.",
