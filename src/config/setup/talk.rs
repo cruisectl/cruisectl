@@ -12,7 +12,7 @@ use crate::secrets::Secret;
 
 /// The steps know nothing else, so there is one setup, however it looks.
 ///
-/// Paths and names may hold anything, so all that is shown gets cleaned here. The error
+/// Paths and names may hold anything, so each way to talk cleans all that it shows. The error
 /// of a question can be [`SetupError::Skipped`]: then the setup goes on without the step
 /// that the question belongs to.
 pub trait Talk {

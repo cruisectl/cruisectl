@@ -423,3 +423,40 @@ fn an_empty_answer_skips_the_folder() {
     let text = fs::read_to_string(home.file()).expect("written");
     assert!(Config::parse(&text, None).expect("loads").repos.is_empty());
 }
+
+/// Nobody can tick anything there, so nothing may count as wanted that isn't at first.
+#[test]
+fn lines_of_text_leave_the_ticks_as_they_are() {
+    let mut output = Vec::new();
+    let mut lines = Lines {
+        input: &mut Cursor::new("\n"),
+        output: &mut output,
+        hidden: &NO_SECRET,
+    };
+    let options = ["a".to_string(), "b".to_string()];
+    for (are_ticked, wanted) in [(true, vec![0, 1]), (false, vec![])] {
+        let ticked = lines.tick("Which", &options, are_ticked);
+        assert_eq!(ticked.expect("should succeed"), wanted);
+    }
+}
+
+#[test]
+fn every_question_in_lines_of_text_is_cleaned() {
+    let mut output = Vec::new();
+    let mut lines = Lines {
+        input: &mut Cursor::new("1\n\n1\n"),
+        output: &mut output,
+        hidden: &|| Ok(String::new()),
+    };
+    let odd = "x\u{1b}[2J\u{202e}";
+
+    lines.ask(odd, Some(odd)).expect("asked");
+    lines.agree(odd).expect("asked");
+    lines.secret(odd).expect("asked");
+    lines.choose(odd, &[odd.to_string()]).expect("asked");
+    lines.say(odd).expect("said");
+
+    let output = String::from_utf8(output).expect("utf-8");
+    assert_eq!(output.matches("x[2J").count(), 7, "{output:?}");
+    assert!(!output.contains(['\u{1b}', '\u{202e}']), "{output:?}");
+}

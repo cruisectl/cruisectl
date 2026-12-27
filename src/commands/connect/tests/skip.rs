@@ -248,3 +248,37 @@ fn a_secret_is_never_echoed() {
         assert!(!all.contains("typed-token"), "{all}");
     }
 }
+
+/// Whoever has repos only wanted to connect Jira.
+#[test]
+fn a_skipped_account_leads_to_repos_only_if_there_are_none() {
+    let repos = "[[repos]]\npath = \"~/work/pay\"\njira_projects = []\nagents = []\n";
+    for (settings, is_asked) in [("", true), (repos, false)] {
+        let world = new_user();
+        world.write(settings);
+        let mut script = Script::with(Some((1, Instead::Skip)));
+
+        let outcome = world.with_talk(Some(&mut script), String::new(), "", |context| {
+            offer(context, &Config::default())
+        });
+
+        assert_eq!(outcome.result, Ok(()));
+        assert!(script.steps[1].starts_with("Your Jira site"));
+        let has_asked = count(&script.steps, "Folder to search") == 1;
+        assert_eq!(has_asked, is_asked, "{}", script.shown());
+    }
+}
+
+#[test]
+fn a_skipped_token_replaces_none() {
+    let world = with_settings(JIRA);
+    world.save("old-token");
+    let mut script = Script::with(Some((0, Instead::Skip)));
+
+    let outcome = world.with_talk(Some(&mut script), String::new(), "", |context| {
+        login(context, Service::Jira, false)
+    });
+
+    assert_eq!(failure(outcome), token::NONE);
+    assert_eq!(world.token(Service::Jira).as_deref(), Some("old-token"));
+}
