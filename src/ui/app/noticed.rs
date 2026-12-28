@@ -11,9 +11,9 @@ use crate::ui::{Cmd, ScreenId};
 const NOTHING_HERE: &str = "There is nothing to put away here.";
 
 impl App {
-    /// The open list, if nothing lies on top of it.
+    /// The open list, if no story lies on top of it.
     fn list_of_noticed(&self) -> Option<&dyn Screen> {
-        if self.detail.is_some() || self.help.is_some() {
+        if self.detail.is_some() {
             return None;
         }
         let page = self.pages.get(self.open)?;

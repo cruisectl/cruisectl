@@ -5,7 +5,7 @@ use cruisectl::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPutAway, Origin,
 };
 use cruisectl::domain::work::WorkRequest;
-use cruisectl::domain::{Content, Subject};
+use cruisectl::domain::{BoardId, Content, JiraAccount, Snapshot, Subject};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use serde_json::{Value, json};
@@ -452,8 +452,22 @@ fn a_story_of_another_site_does_not_open() {
 
 #[test]
 fn the_site_is_only_named_if_it_is_another_one() {
-    let ui = showing(page(four()));
-    assert!(ui.shows("From PAY-142 in shop/web"), "{}", ui.text());
+    let mut all = step(1, PAY, &json!([one(REFUND, None)]));
+    all[0].from.site = Some("example.atlassian.net".into());
+    let account = JiraAccount {
+        site: "Example.atlassian.net".into(),
+        email: "me@example.com".into(),
+        board: BoardId::Jira(1),
+    };
+    let snapshot = Snapshot {
+        account: Some(account),
+        ..real_snapshot()
+    };
+    let mut ui = open(":noticed", snapshot);
+    answer(&mut ui, Ok(page(all)));
+
+    assert!(ui.shows("From PAY-142 in shop/pay"), "{}", ui.text());
+    assert!(ui.hints().contains("Open story"), "{}", ui.hints());
 }
 
 #[test]
@@ -486,10 +500,11 @@ fn a_question_about_many_names_the_first_and_counts_the_others() {
 
 #[test]
 fn a_small_window_keeps_the_list_and_says_that_there_is_more() {
+    let what = format!("The import has no test {}", "word ".repeat(35));
     let why = "word ".repeat(95);
-    let long = json!([{ "what": "The import has no test", "why": why }]);
+    let path = format!("src/{}a.rs", "folder/".repeat(68));
+    let long = json!([{ "file": path, "what": what, "why": why }]);
     let mut ui = showing(page([four(), step(5, "shop/web", &long)].concat()));
-    ui.size = (80, 16);
 
     go_to(&mut ui, "The import has no test");
 
