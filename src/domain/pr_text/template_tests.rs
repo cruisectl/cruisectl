@@ -227,6 +227,9 @@ fn what_may_be_no_hint_for_these_words_stays() {
         "\n<!-- markdownlint disable -->\n\n## B\n",
         "\n<!-- Do not remove: the release bot reads this -->\n\n## B\n",
         "\n<!-- Please don't edit this part -->\n\n## B\n",
+        "\n<!-- Please don’t remove this line, the release needs it -->\n\n## B\n",
+        "\n<!-- Keep this line, the release needs it -->\n\n## B\n",
+        "\n<!-- The release bot reads this line -->\n\n## B\n",
         "\n<!-- START of changelog -->\n\nnone\n\n<!-- END of changelog -->\n\n## B\n",
         "\n<!-- The changelog begin -->\n\n## B\n",
         "\n<!-- This is an auto-generated comment: release notes -->\n\n## B\n",
@@ -572,9 +575,10 @@ fn an_agent_may_say_which_program_it_is_where_the_template_asks() {
             has_boxes: false,
         };
         assert_eq!(asked.state, expected);
-        let more = format!("Yes.\n\n{signature}");
+        let more = format!("{signature}\n\nI have read each line.");
         let more = filled(template, &[section(heading, &more)]);
-        assert!(!more.text.contains(signature), "{}", more.text);
+        assert!(more.text.contains(signature), "{}", more.text);
+        assert!(more.text.contains("I have read"), "{}", more.text);
     }
     let other = filled("## Main changes\n", &[section("Main changes", signature)]);
     assert!(!other.text.contains(signature), "{}", other.text);

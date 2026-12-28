@@ -582,6 +582,20 @@ fn a_line_that_was_cut_leaves_a_test_of_unittest_open() {
     assert!(!tests_in(other.lines()).is_cut);
 }
 
+/// Many lines of a log have a word and something in brackets.
+#[test]
+fn a_line_that_only_looks_like_a_test_of_unittest_leaves_nothing_open() {
+    let passed = "tests/test_pay.py::TestPay::test_visa PASSED";
+    let cut = format!("x {}", LogLine::CUT);
+    for line in ["node (20.11.0)", "node (v20.11.0)\nnpm 10", "tools (a.b)\n"] {
+        let log = format!("{line}\n{cut}\n{passed}");
+        holds(PY, "test_visa", &log);
+    }
+    // The rest of this one can have been the text of the test, with its end.
+    let log = format!("{VISA}\n{cut}\n{SUM}");
+    assert!(tests_in(log.lines()).is_cut);
+}
+
 const YEN_OK: &str = "test_yen (tests.test_pay.TestPay.test_yen) ... ok";
 
 /// Both can run after each other, and a test can also start the other one.

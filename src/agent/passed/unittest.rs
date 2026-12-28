@@ -42,7 +42,8 @@ enum At {
 }
 
 impl Open {
-    pub fn read(&mut self, line: &str) -> Told {
+    /// `is_cut` says that the line had more behind it.
+    pub fn read(&mut self, line: &str, is_cut: bool) -> Told {
         let mut told = Told::default();
         let listed = LISTED.iter().find_map(|word| line.strip_prefix(word));
         if let Some((name, _)) = listed.and_then(named) {
@@ -58,7 +59,7 @@ impl Open {
             told.is_ours = true;
             told.ends.extend(self.passed());
         } else if let Some(waiting) = self.0.take() {
-            self.go_on(waiting, line, &mut told);
+            self.go_on(waiting, line, is_cut, &mut told);
         }
         told
     }
@@ -110,7 +111,7 @@ impl Open {
         before.into_iter().chain(bad).collect()
     }
 
-    fn go_on(&mut self, waiting: Waiting, line: &str, told: &mut Told) {
+    fn go_on(&mut self, waiting: Waiting, line: &str, is_cut: bool, told: &mut Told) {
         let Waiting { name, at } = waiting;
         let end = match at {
             At::BeforeText => line.split_once(DOTS).map(|(_, end)| end),
@@ -126,6 +127,8 @@ impl Open {
             return;
         }
         let at = match (at, end) {
+            // The text of a test has the dots behind it, so there was none.
+            (At::BeforeText, None) if !is_cut => return,
             // A text can have dots too.
             (At::BeforeText, Some(PASS)) => {
                 told.is_ours = true;
@@ -161,9 +164,12 @@ pub fn is_unittest_sum(line: &str) -> bool {
 fn named(line: &str) -> Option<(&str, &str)> {
     let (test, rest) = line.split_once(" (")?;
     let (place, _) = rest.split_once(')')?;
+    // `node (20.11.0)` is none.
     let is_word = |text: &str| {
         let mut letters = text.chars();
-        !text.is_empty() && letters.all(|c| c.is_alphanumeric() || c == '_')
+        !text.is_empty()
+            && !text.starts_with(|c: char| c.is_ascii_digit())
+            && letters.all(|c| c.is_alphanumeric() || c == '_')
     };
     let mut parts = place.split('.');
     // A class can be made in a function.

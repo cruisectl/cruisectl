@@ -60,13 +60,14 @@ impl Names {
             self.forget_repeated();
             return;
         }
-        let told = self.unittest.read(line);
+        let is_cut = is_cut(line, is_long);
+        let told = self.unittest.read(line, is_cut);
         for (name, end) in &told.ends {
             if let Some((test, left_out)) = written(&Said::new(Form::Unittest, name, *end)) {
                 self.keep(test, left_out);
             }
         }
-        if is_cut(line, is_long) && self.unittest.lose() {
+        if is_cut && self.unittest.lose() {
             self.ran.is_cut = true;
         }
         if told.is_ours {

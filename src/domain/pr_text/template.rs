@@ -202,11 +202,11 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
         let below_it = &text[end..next.map_or(text.len(), |next| *next)];
         let words = section.filter(|_| left >= LEAST).map(|section| {
             let most = left.min(MOST_OF_ONE);
-            match said(&section.text, most, private) {
-                Said::Nothing if asks_for_ai(&name) || asks_for_ai(below_it) => {
-                    said_whole(&section.text, most, private)
-                }
-                said => said,
+            // The name of a program is the answer there, whatever else the agent says.
+            if asks_for_ai(&name) || asks_for_ai(below_it) {
+                said_whole(&section.text, most, private)
+            } else {
+                said(&section.text, most, private)
             }
         });
         let Some(Said::Words(words)) = words else {
@@ -308,12 +308,13 @@ fn is_hint(html: &str) -> bool {
     let Some(text) = comment(html) else {
         return false;
     };
-    let text = text.to_lowercase();
+    let text = text.to_lowercase().replace('’', "'");
     let words = text.split(|c: char| !c.is_alphanumeric() && c != '\'');
     let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
     let has = |some: &[&str]| words.iter().any(|word| some.contains(word));
     let is_fixed = has(&["not", "don't", "never"])
-        && has(&["remove", "delete", "edit", "change", "modify", "touch"]);
+        && has(&["remove", "delete", "edit", "change", "modify", "touch"])
+        || has(&["keep", "bot"]);
     let is_end =
         |word: Option<&&str>| word.is_some_and(|it| ["start", "begin", "end"].contains(it));
     let first = text.split_whitespace().next().unwrap_or_default();

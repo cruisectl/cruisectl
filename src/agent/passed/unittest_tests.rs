@@ -9,7 +9,7 @@ const SKIPPED: TestEnd = TestEnd::Skipped;
 fn read(output: &str) -> Vec<(String, TestEnd)> {
     let mut open = Open::default();
     let lines = output.lines().map(str::trim);
-    lines.flat_map(|line| open.read(line).ends).collect()
+    lines.flat_map(|line| open.read(line, false).ends).collect()
 }
 
 fn ends(output: &str, expected: &[(&str, TestEnd)]) {
@@ -168,6 +168,7 @@ fn other_lines_are_about_no_test() {
     for line in [
         "tests (all of them) ... ok",
         "build (release) ... ok",
+        "node (20.11.0) ... ok",
         "test visa (test_pay.TestPay) ... ok",
         "test_visa (test_pay.) ... ok",
         "test_visa (test-pay.TestPay) ... ok",

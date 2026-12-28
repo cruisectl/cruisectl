@@ -23,16 +23,17 @@ pub(super) fn split<'a>(path: &str, name: &'a str) -> Option<(Vec<&'a str>, &'a 
         parts.push(own);
         return without_module(path, parts);
     }
+    // Some mix the ways of the programs.
+    let parts_of = |name: &'a str| -> Vec<&'a str> {
+        let parts = name.split("::").flat_map(|part| part.split('.'));
+        parts.collect()
+    };
     if let Some(end) = name.find(".py::") {
         let (file, rest) = name.split_at(end + ".py".len());
-        let parts = rest.trim_start_matches("::").split("::").collect();
+        let parts = parts_of(rest.trim_start_matches("::"));
         return is_end(path, file).then(|| nested(parts))?;
     }
-    let parts: Vec<&str> = if name.contains("::") {
-        name.split("::").collect()
-    } else {
-        name.split('.').collect()
-    };
+    let parts = parts_of(name);
     (parts.len() > 1).then(|| without_module(path, parts))?
 }
 
@@ -62,34 +63,6 @@ fn is_end(path: &str, file: &str) -> bool {
     outer.is_some_and(|outer| outer.is_empty() || outer.ends_with('/'))
 }
 
-/// The classes around the line with this number, from outside. `None` if a function is among
-/// them.
-pub(super) fn classes_around(text: &str, line: u32) -> Option<Vec<&str>> {
-    let count = usize::try_from(line).ok()?;
-    let lines: Vec<&str> = text.lines().take(count).collect();
-    let depth = |line: &str| line.len() - line.trim_start().len();
-    let mut inner = depth(lines.last()?);
-    let mut classes = Vec::new();
-    for line in lines.iter().rev().skip(1) {
-        let words = line.trim_start();
-        // The end of brackets belongs to the line where they begin.
-        let is_code = !words.is_empty() && !words.starts_with(['#', ')', ']', '}']);
-        if !is_code || depth(line) >= inner {
-            continue;
-        }
-        inner = depth(line);
-        if words.starts_with("def ") || words.starts_with("async def ") {
-            return None;
-        }
-        if let Some(class) = words.strip_prefix("class ") {
-            let end = class.find(|c: char| !c.is_alphanumeric() && c != '_');
-            classes.push(&class[..end.unwrap_or(class.len())]);
-        }
-    }
-    classes.reverse();
-    Some(classes)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +80,8 @@ mod tests {
                 "shop/tests/test_pay.py::TestPay::test_visa",
                 vec!["TestPay"],
             ),
+            ("tests/test_pay.py::TestPay.test_visa", vec!["TestPay"]),
+            ("tests.test_pay::TestPay::test_visa", vec!["TestPay"]),
             ("tests/test_pay.py::test_visa", vec![]),
             ("test_pay.TestPay.test_visa", vec!["TestPay"]),
             ("tests.test_pay.TestPay.test_visa", vec!["TestPay"]),
@@ -126,6 +101,7 @@ mod tests {
         for name in [
             "test_visa",
             "TestPay::test_visa[amex]",
+            "test_pay.py::TestPay::test_visa[1.5]",
             "other.py::TestPay::test_visa",
             "pay.py::TestPay::test_visa",
             "TestPay..test_visa",
@@ -136,40 +112,5 @@ mod tests {
             assert_eq!(split(PATH, name), None, "{name}");
         }
         assert_eq!(split("src/pay.rs", "tests::takes_visa"), None);
-    }
-
-    #[test]
-    fn the_classes_around_a_test_are_found_by_their_depth() {
-        let text = "\
-class TestCard:
-    def test_visa(self): pass
-
-class TestPay(
-    Base,
-):
-    rate = {
-        1: 2,
-    }
-# later
-
-    class TestYen(Base):
-        if True:
-            def test_visa(self): pass
-
-    def test_visa(self): pass
-
-def make():
-    class TestMade:
-        def test_visa(self): pass
-
-def test_visa(): pass
-";
-        let around = |line| classes_around(text, line);
-        assert_eq!(around(2), Some(vec!["TestCard"]));
-        assert_eq!(around(14), Some(vec!["TestPay", "TestYen"]));
-        assert_eq!(around(16), Some(vec!["TestPay"]));
-        assert_eq!(around(20), None);
-        assert_eq!(around(22), Some(vec![]));
-        assert_eq!(around(0), None);
     }
 }

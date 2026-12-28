@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::nested::{classes_around, split};
+use super::nested::split;
 use super::ran::{has_free_names, is_duration, split_time};
 use super::{Confused, HeadTest, HeadTests, Nested, Proposal, Target, Unread, is_blank};
 use crate::domain::Sha;
-use crate::domain::weakened::{Budget, Text, can_have_tests, tests_named};
+use crate::domain::weakened::{Budget, Text, can_have_tests, classes_around, tests_named};
 
 /// The files of the head that may have the proposed tests. Give each one that is
 /// [`Self::wanted`] to [`Self::read`], and then take what is [`Self::done`].
