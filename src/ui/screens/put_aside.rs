@@ -3,6 +3,7 @@
 //! Below the list stands what is known about the one under the cursor. Only that one is looked
 //! into, since it is work for Git.
 
+mod loss;
 pub mod page;
 mod rows;
 
@@ -13,6 +14,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
+
+pub use loss::what_is_only_there;
+pub use rows::name;
 
 use super::list::ListState;
 use super::table::{Column, Table};
@@ -152,8 +156,8 @@ impl Screen for PutAsideScreen {
     }
 
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
-        let open = self.put_aside().map(|_| Cmd::Open);
-        open.into_iter().chain(self.list.hints()).collect()
+        let own = self.put_aside().map(|_| [Cmd::Open, Cmd::Rerun, Cmd::Stop]);
+        own.into_iter().flatten().chain(self.list.hints()).collect()
     }
 
     fn set_filter(&mut self, filter: &str) {
@@ -187,6 +191,14 @@ impl Screen for PutAsideScreen {
         };
         let list = self.seen.borrow();
         list.entries.iter().find(|entry| entry.id == id).cloned()
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        match cmd {
+            Cmd::Rerun => Some("Put back"),
+            Cmd::Stop => Some("Delete"),
+            _ => None,
+        }
     }
 
     fn take_notice(&mut self) -> Option<String> {

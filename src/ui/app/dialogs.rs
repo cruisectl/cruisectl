@@ -521,6 +521,10 @@ impl App {
                 self.dialogs.pop_front();
                 self.ask_works(*request)
             }
+            Answer::Aside(wish) => {
+                self.dialogs.pop_front();
+                self.ask_about_aside(*wish)
+            }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             // By now it would stop more than the user has read.
             Answer::Shutdown(named) if self.sessions_to_lose().has_more_than(&named) => {

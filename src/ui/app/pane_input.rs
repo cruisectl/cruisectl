@@ -120,6 +120,7 @@ impl App {
             | Answer::DropText
             | Answer::DropWords
             | Answer::Tell(_)
+            | Answer::Aside(_)
             | Answer::Seen(_) => Vec::new(),
         }
     }
