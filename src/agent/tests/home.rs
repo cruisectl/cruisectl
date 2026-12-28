@@ -128,7 +128,7 @@ async fn settings_left_by_an_agent_do_not_load() {
     for left in ["bad", "new-kind", "pipe", "managed-settings", "away"] {
         assert!(!seen.contains(left), "{left}: {seen}");
     }
-    assert_eq!(stage.note("settings").trim(), "{}");
+    assert_eq!(stage.note("settings").trim(), r#"{"theme":"auto"}"#);
 }
 
 /// Each has a login of its own, and changes nothing for the other one.

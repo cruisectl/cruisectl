@@ -140,7 +140,7 @@ async fn a_program_in_a_terminal_has_no_first_run() {
     if !has_sandbox() {
         return;
     }
-    let mut stage = Stage::new();
+    let stage = Stage::new();
     stage.play_only("cat \"$CLAUDE_CONFIG_DIR/.claude.json\" >\"$TMPDIR/state\"");
 
     let Opened { launch, login } = stage.open().await.expect("opens");
