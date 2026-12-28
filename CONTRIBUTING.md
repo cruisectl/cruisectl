@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. cruisectl is in early development, so please open an issue before you start on a larger change.
+Thank you for helping. cruisectl is in early development, so please open an issue before you start on a larger change. You usually hear something within a week.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems [in private](SECURITY.md).
 
@@ -9,6 +9,8 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please re
 - Errors: in the program, in a text on the screen or in these pages. A small fix can come as a PR right away.
 - Terminals and Linux distributions where something looks wrong or doesn't work
 - What the [roadmap](README.md#roadmap) names, after we have talked about it in an issue
+
+Not planned: a hosted service, a web interface, agents that merge by themselves, and any reporting about how you use cruisectl.
 
 To report an error, run `cruisectl bug-report`, or `cargo run -- bug-report` if you only have the code. It shows you the whole report first, and nothing is sent by itself.
 
