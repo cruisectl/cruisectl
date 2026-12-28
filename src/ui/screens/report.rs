@@ -199,7 +199,7 @@ impl ReportScreen {
     /// The page of what the cursor is on. It comes from outside.
     pub fn link(&self) -> Option<String> {
         if self.shows_text() {
-            return self.link_in_text();
+            return self.links_in_text().pop().map(|(_, address)| address);
         }
         self.at_cursor()?.link
     }
@@ -554,9 +554,9 @@ impl Screen for ReportScreen {
         let again = self.of.as_ref().map(|_| Cmd::Reload);
         let days = days.into_iter().flatten();
         let list = (!self.shows_text()).then(|| self.list.hints());
-        let edit = self.shows_text().then_some(Cmd::Edit);
-        edit.into_iter()
-            .chain(days)
+        let text = self.shows_text().then_some([Cmd::Back, Cmd::Edit]);
+        let text = text.into_iter().flatten();
+        text.chain(days)
             .chain(list.into_iter().flatten())
             .chain(link)
             .chain(again)

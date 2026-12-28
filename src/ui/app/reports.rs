@@ -225,6 +225,12 @@ impl App {
         }
         match cmd {
             Cmd::Browser => {
+                let links = screen.links_in_text();
+                if screen.shows_text() && links.len() > 1 {
+                    let entry = |(name, link)| (name, Target::Deed(link));
+                    self.list_choices("Which page?", links.into_iter().map(entry).collect());
+                    return Some(Vec::new());
+                }
                 let link = screen.link();
                 Some(self.open_deed(link))
             }

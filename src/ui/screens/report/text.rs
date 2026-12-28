@@ -4,20 +4,25 @@
 //! a link shows its name.
 
 use std::cell::RefCell;
+use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
+use unicode_segmentation::UnicodeSegmentation;
 use uuid::Uuid;
 
 use super::{ReportScreen, days_of};
+use crate::domain::address_beside;
 use crate::domain::report::{Detail, Page, PageToTell, ReportOf, Span, ToldPage};
-use crate::domain::{Block, Span as Words};
 use crate::ui::Cmd;
-use crate::ui::hits::{Hits, RowId, Spot, Target};
-use crate::ui::screens::detail::doc::{Doc, Link};
+use crate::ui::browser;
+use crate::ui::hits::{Hits, Pane, RowId, Spot, Target};
+use crate::ui::screens::detail::doc::{Doc, Link, MAX_PROSE};
+use crate::ui::screens::detail::flow::{Lead, Piece, flow};
 use crate::ui::screens::detail::pager::Pager;
-use crate::ui::screens::detail::rich;
 use crate::ui::screens::words::count;
+use crate::ui::text::width;
 use crate::ui::theme::Theme;
 
 #[derive(Default)]
@@ -74,10 +79,6 @@ pub enum TurnToText {
 }
 
 impl ReportTexts {
-    fn find(&self, id: Uuid) -> Option<&PageText> {
-        self.all.iter().find(|text| text.id == id)
-    }
-
     fn find_mut(&mut self, id: Uuid) -> Option<&mut PageText> {
         self.all.iter_mut().find(|text| text.id == id)
     }
@@ -234,16 +235,24 @@ impl ReportScreen {
         }
     }
 
-    /// The first link in the row with the cursor.
-    pub(super) fn link_in_text(&self) -> Option<String> {
+    /// The pages that the row with the cursor names, each once.
+    pub fn links_in_text(&self) -> Vec<(String, String)> {
         let drawn = self.texts.drawn.borrow();
-        let doc = drawn.as_ref()?;
-        let row = doc.rows.get(self.texts.pager.index(doc))?;
-        let mut links = row.links.iter();
-        links.find_map(|(_, link)| match link {
-            Link::Web(address) => Some(address.clone()),
-            Link::Story(_) => None,
-        })
+        let row = drawn.as_ref().and_then(|doc| {
+            let row = doc.rows.get(self.texts.pager.index(doc))?;
+            let text: String = row.line.spans.iter().map(|span| &*span.content).collect();
+            Some((text, &row.links))
+        });
+        let mut links: Vec<(String, String)> = Vec::new();
+        for (columns, link) in row.iter().flat_map(|(_, links)| *links) {
+            if let Link::Web(address) = link
+                && links.iter().all(|(_, known)| known != address)
+            {
+                let text = row.as_ref().map_or("", |(text, _)| text);
+                links.push((cut(text, columns), address.clone()));
+            }
+        }
+        links
     }
 
     pub(super) fn on_cmd_in_text(&mut self, cmd: Cmd) -> bool {
@@ -311,9 +320,10 @@ impl ReportScreen {
         };
         // The cursor has the first column.
         let mut doc = Doc::new(usize::from(area.width).saturating_sub(1), theme);
-        rich::draw(&mut doc, 0, &blocks(&text.text));
+        write(&mut doc, &text.text);
         let texts = &self.texts;
         let (top, bottom) = texts.pager.draw(frame, area, &doc, (true, &[]));
+        hits.add(area, Target::Pane(Pane::List));
         hits.choose(texts.pager.cursor_in(area));
         Pager::place(hits, area, &doc, (top, bottom), |row, _| {
             Target::Spot(Spot::Done(row))
@@ -322,43 +332,52 @@ impl ReportScreen {
     }
 }
 
-/// Only what a report has: headings, paragraphs and links. Anything else stays as it is.
-fn blocks(markdown: &str) -> Vec<Block> {
-    let mut blocks = Vec::new();
-    let mut paragraph: Vec<Words> = Vec::new();
-    let end = |paragraph: &mut Vec<Words>, blocks: &mut Vec<Block>| {
-        if !paragraph.is_empty() {
-            blocks.push(Block::Paragraph(std::mem::take(paragraph)));
+/// These columns of a row.
+fn cut(text: &str, columns: &Range<usize>) -> String {
+    let mut at = 0;
+    let mut cut = String::new();
+    for letter in text.graphemes(true) {
+        if columns.contains(&at) {
+            cut.push_str(letter);
         }
-    };
+        at += width(letter);
+    }
+    cut
+}
+
+/// Only what a report has: headings, paragraphs and links. Anything else stays as it is.
+fn write(doc: &mut Doc, markdown: &str) {
+    let mut paragraph: Vec<Piece> = Vec::new();
     for line in markdown.lines() {
         let marks = line.bytes().take_while(|byte| *byte == b'#').count();
         let heading = line[marks..].strip_prefix(' ');
-        if line.trim().is_empty() {
-            end(&mut paragraph, &mut blocks);
-        } else if let Some(heading) = heading.filter(|_| (1..=6).contains(&marks)) {
-            end(&mut paragraph, &mut blocks);
-            let level = u8::try_from(marks).unwrap_or(1);
-            blocks.push(Block::Heading(level, words(heading)));
-        } else {
+        let heading = heading.filter(|_| (1..=6).contains(&marks));
+        if line.trim().is_empty() || heading.is_some() {
+            end(doc, &mut paragraph);
+        }
+        if let Some(heading) = heading {
+            paragraph = pieces(heading, doc.theme.title(), doc.theme);
+            end(doc, &mut paragraph);
+        } else if !line.trim().is_empty() {
             if !paragraph.is_empty() {
-                paragraph.push(plain("\n".into()));
+                paragraph.push(Piece::new("\n", Style::new()));
             }
-            paragraph.extend(words(line));
+            paragraph.extend(pieces(line, Style::new(), doc.theme));
         }
     }
-    end(&mut paragraph, &mut blocks);
-    blocks
+    end(doc, &mut paragraph);
 }
 
-fn plain(text: String) -> Words {
-    Words {
-        text,
-        ..Words::default()
+fn end(doc: &mut Doc, paragraph: &mut Vec<Piece>) {
+    if !paragraph.is_empty() {
+        doc.gap();
+        let limit = doc.width.min(MAX_PROSE);
+        flow(doc, &Lead::default(), paragraph, limit);
+        paragraph.clear();
     }
 }
 
-fn words(line: &str) -> Vec<Words> {
+fn pieces(line: &str, style: Style, theme: Theme) -> Vec<Piece> {
     let mut all = Vec::new();
     let mut before = String::new();
     let mut rest = line;
@@ -366,11 +385,15 @@ fn words(line: &str) -> Vec<Words> {
         if first == '['
             && let Some((name, address, behind)) = link(&rest[1..])
         {
-            all.extend((!before.is_empty()).then(|| plain(std::mem::take(&mut before))));
-            all.push(Words {
-                link: Some(address),
-                ..plain(name)
+            all.push(Piece::new(std::mem::take(&mut before), style));
+            // Pages of other sites aren't opened, and a name can promise anything.
+            let beside = address_beside(&name, &address);
+            let beside = beside.filter(|_| browser::page_on_github(&address).is_none());
+            all.push(Piece {
+                link: Some(Link::Web(address)),
+                ..Piece::new(name, style.underlined())
             });
+            all.extend(beside.map(|address| Piece::new(format!(" ({address})"), theme.dim())));
             rest = behind;
             continue;
         }
@@ -378,7 +401,8 @@ fn words(line: &str) -> Vec<Words> {
         before.push(shown);
         rest = &rest[length..];
     }
-    all.extend((!before.is_empty()).then(|| plain(before)));
+    all.push(Piece::new(before, style));
+    all.retain(|piece| !piece.text.is_empty());
     all
 }
 

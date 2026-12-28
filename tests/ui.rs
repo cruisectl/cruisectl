@@ -103,6 +103,7 @@ mod ui {
     mod refreshing;
     mod report;
     mod report_hours;
+    mod report_text;
     mod reviewing;
     mod reviewing_team;
     mod runs;
