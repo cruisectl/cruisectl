@@ -59,7 +59,7 @@ pub(in crate::ui) struct PostSheet {
     /// Whether the engine is away, so that nothing can be saved.
     pub is_alone: bool,
     /// Whether the report can have these hours without Jira.
-    has_report: bool,
+    pub has_report: bool,
 }
 
 /// What stands behind an `@` before the cursor, and who could be meant.
@@ -93,11 +93,6 @@ impl PostSheet {
             has_report: false,
             page,
         }
-    }
-
-    #[must_use]
-    pub fn with_report(self, has_report: bool) -> Self {
-        Self { has_report, ..self }
     }
 
     pub fn input(&self) -> PostInput {

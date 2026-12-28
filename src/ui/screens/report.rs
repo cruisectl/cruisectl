@@ -192,10 +192,11 @@ impl ReportScreen {
 
     /// What the form for hours is about: the story under the cursor, the day, and the hours
     /// in this row if the user has entered them.
-    pub fn form_for_hours(&self) -> Option<(StoryLine, Option<Date>, Option<EnteredHours>)> {
+    pub fn form_for_hours(&self) -> Option<(StoryLine, Option<Date>, Option<&EnteredHours>)> {
         let row = self.at_cursor()?;
+        let nth = row.id().offset;
         let key = row.story?;
-        let entered = row.hours.and_then(|hours| self.hours.find(&hours)).cloned();
+        let entered = row.hours.and_then(|hours| self.hours.find(&hours, nth));
         let (story, of_page) = self.with_page(|_, page| {
             let mut stories = page.stories.iter().filter_map(|part| part.story.clone());
             let day = match page.span {
@@ -207,6 +208,12 @@ impl ReportScreen {
         Some((story, of_page.or(row.day), entered))
     }
 
+    /// Whether the page has a story whose hours could be entered.
+    pub fn has_story(&self) -> bool {
+        let has_one = |_: &Seen, page: &Page| page.stories.iter().any(|part| part.story.is_some());
+        self.with_page(has_one).unwrap_or(false)
+    }
+
     pub fn has_day(&self, day: Date) -> bool {
         let has_it = |seen: &Seen, _: &Page| {
             let mut pages = seen.pages.iter();
@@ -215,7 +222,7 @@ impl ReportScreen {
         self.with_page(has_it).unwrap_or(false)
     }
 
-    /// Those that the user has entered.
+    /// The versions of those that the user has entered.
     pub fn hours_on_page(&self) -> Vec<Uuid> {
         let hours = self.with_page(|_, page| self.hours.on(page.span));
         hours.unwrap_or_default()

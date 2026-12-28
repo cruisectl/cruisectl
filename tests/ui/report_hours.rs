@@ -13,6 +13,7 @@ use super::report::{facts, report, showing};
 use super::support::*;
 
 const NOW: &str = "2026-03-10 13:00";
+const UNCLEAR: &str = "2h of work, unclear whether Jira has it";
 
 fn form() -> PostPage {
     let mut page = page(PostKind::Time);
@@ -366,20 +367,13 @@ fn an_answer_about_other_hours_makes_nothing_clear() {
     ui.keys("1h");
     let ask = log_as(&mut ui, id);
     answer(&mut ui, ask, PostAnswer::Done("Logged.".into()));
-    assert_shows(&ui, &["Logged 1h", "It's unclear whether Jira has 2h"]);
+    assert_shows(&ui, &["Logged 1h", UNCLEAR]);
 }
 
 #[test]
 fn an_unclear_answer_keeps_the_typed_hours_and_says_so() {
     let unclear = |ui: &Ui| {
-        assert_shows(
-            ui,
-            &[
-                "It's unclear whether Jira has 2h on PAY-142",
-                "2h of work, not logged in Jira",
-                "3h 30m of work",
-            ],
-        );
+        assert_shows(ui, &[UNCLEAR, "3h 30m of work"]);
     };
     let mut ui = showing(facts());
     ui.size = (120, 40);
@@ -414,7 +408,7 @@ fn hours_on_their_way_are_unclear_if_the_engine_ends() {
     ui.app.on_disconnect();
     ui.app.on_message(same_version());
     ui.key(ESC);
-    assert_shows(&ui, &["It's unclear whether Jira has 2h on PAY-142"]);
+    assert_shows(&ui, &[UNCLEAR]);
 }
 
 /// The engine still looks for it, and its form knows more than a new one.
@@ -430,18 +424,8 @@ fn unclear_hours_open_the_form_that_was_sent() {
         ask,
         PostAnswer::Failed("Jira's answer got lost.".into()),
     );
-    let mut data = real_snapshot();
-    data.posts = vec![UnsentPost {
-        id: ID,
-        key: story_key("PAY-142"),
-        kind: PostKind::Time,
-        start: "2h".into(),
-        stage: PostStage::Missing,
-        since: now(),
-        is_on_disk: true,
-    }];
-    receive(&mut ui, data);
-    go_to(&mut ui, "of work, not logged");
+    receive(&mut ui, with_unsent("2h"));
+    go_to(&mut ui, UNCLEAR);
     let (ask, request) = asked(&ui.keys("T"));
     assert_eq!(request, PostRequest::Open { id: ID });
     let mut page = form();
@@ -449,6 +433,7 @@ fn unclear_hours_open_the_form_that_was_sent() {
     answer(&mut ui, ask, PostAnswer::Page(Box::new(page)));
     assert!(!ui.shows("Only here"), "{}", ui.text());
     let ask = log(&mut ui);
+    receive(&mut ui, real_snapshot());
     answer(
         &mut ui,
         ask,
@@ -693,4 +678,436 @@ fn a_client_reads_no_word_about_jira() {
     ui.command(":report client");
     assert_shows(&ui, &["2h of work", "3h 30m of work"]);
     assert!(!ui.shows("not logged"), "{}", ui.text());
+}
+
+/// The engine has this draft.
+fn with_unsent(spent: &str) -> Snapshot {
+    let mut data = real_snapshot();
+    data.posts = vec![UnsentPost {
+        id: ID,
+        key: story_key("PAY-142"),
+        kind: PostKind::Time,
+        start: spent.into(),
+        stage: PostStage::Missing,
+        since: now(),
+        is_on_disk: true,
+    }];
+    data
+}
+
+fn draft_that_jira_may_have() -> PostPage {
+    let mut page = form();
+    (page.input.spent, page.is_kept, page.may_be_there) = ("2h".into(), true, true);
+    page
+}
+
+fn lost() -> PostAnswer {
+    PostAnswer::Failed("Jira's answer got lost.".into())
+}
+
+fn done(text: &str) -> PostAnswer {
+    PostAnswer::Done(text.into())
+}
+
+/// 2h that stood in the report before, and whose answer got lost.
+fn with_unclear_hours() -> Ui {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, lost());
+    receive(&mut ui, with_unsent("2h"));
+    assert_shows(&ui, &[UNCLEAR, "3h 30m of work"]);
+    ui
+}
+
+/// Opens the draft of the unclear hours.
+#[track_caller]
+fn open_unclear(ui: &mut Ui, reply: PostAnswer) {
+    go_to(ui, UNCLEAR);
+    let (ask, request) = asked(&ui.keys("T"));
+    assert_eq!(request, PostRequest::Open { id: ID });
+    answer(ui, ask, reply);
+}
+
+/// Logs these hours as an entry of its own.
+fn log_new(ui: &mut Ui, number: u128, spent: &str) {
+    let id = Uuid::from_u128(number);
+    enter(ui, "Merged", PostPage { id, ..form() });
+    ui.keys(spent);
+    let ask = log_as(ui, id);
+    answer(ui, ask, done("Logged."));
+}
+
+fn in_jira(minutes: u32) -> Facts {
+    with(logged(minutes, "2026-03-10T13:00:00Z"))
+}
+
+/// The engine looks by itself, and then its draft is gone. A new form would log them twice.
+#[test]
+fn hours_that_jira_may_have_by_now_are_not_filled_in_again() {
+    let mut ui = with_unclear_hours();
+    receive(&mut ui, real_snapshot());
+    go_to(&mut ui, UNCLEAR);
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(
+        &ui,
+        &["2h on PAY-142: Jira has it by now, or it was thrown away. Read the report again"],
+    );
+    // One that was only slow comes back.
+    receive(&mut ui, with_unsent("2h"));
+    open_unclear(
+        &mut ui,
+        PostAnswer::Page(Box::new(draft_that_jira_may_have())),
+    );
+    ui.key(ESC);
+
+    receive(&mut ui, real_snapshot());
+    read_again(&mut ui, 1, facts());
+    go_to(&mut ui, UNCLEAR);
+    assert_eq!(ui.keys("T"), [], "the search of Jira can be late");
+    read_again(&mut ui, 1, in_jira(120));
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    assert_shows(&ui, &["3h 30m of work"]);
+}
+
+/// So Jira never had them, and they are as before.
+#[test]
+fn hours_whose_draft_was_thrown_away_are_only_here_again() {
+    let mut ui = with_unclear_hours();
+    receive(&mut ui, real_snapshot());
+    read_again(&mut ui, 3, facts());
+    assert_shows(&ui, &["2h of work, not logged in Jira", "3h 30m of work"]);
+    enter(&mut ui, "of work, not logged", form());
+    assert_shows(&ui, &["Only here"]);
+}
+
+/// The form stays open if the engine ends, and it doesn't know what became of its hours.
+#[test]
+fn an_open_form_knows_that_its_hours_were_sent() {
+    let sent = |is_new: bool| {
+        let mut ui = showing(facts());
+        ui.size = (120, 40);
+        if is_new {
+            enter(&mut ui, "Merged", form());
+            ui.keys("2h");
+        } else {
+            keep(&mut ui, "2h");
+            enter(&mut ui, "of work, not logged", form());
+        }
+        log(&mut ui);
+        ui.app.on_disconnect();
+        ui.app.on_message(same_version());
+        receive(&mut ui, with_unsent("2h"));
+        assert!(!ui.shows("Only here"), "{}", ui.text());
+        assert_eq!(ui.ctrl('o'), []);
+        assert_shows(&ui, &["Time spent"]);
+        ui
+    };
+    for is_new in [false, true] {
+        let mut ui = sent(is_new);
+        let (ask, _) = asked(&ui.ctrl('s'));
+        receive(&mut ui, real_snapshot());
+        answer(&mut ui, ask, done("Jira has it."));
+        assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+        assert!(!ui.shows("unclear"), "{}", ui.text());
+    }
+
+    let mut ui = sent(false);
+    ui.ctrl('x');
+    assert_shows(&ui, &["Take 2h on PAY-142 out of the report?"]);
+    ui.keys("y");
+    assert_shows(&ui, &["1h 30m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+
+    let mut ui = sent(true);
+    ui.key(ESC);
+    assert_shows(&ui, &["1h 30m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+}
+
+/// Before the user has said yes, nothing was sent.
+#[test]
+fn a_question_that_got_lost_makes_nothing_unclear() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    asked(&ui.ctrl('s'));
+    ui.app.on_disconnect();
+    ui.app.on_message(same_version());
+    assert_shows(&ui, &["Only here"]);
+    ui.key(ESC);
+    assert_shows(&ui, &["2h of work, not logged in Jira"]);
+}
+
+#[test]
+fn the_report_has_the_hours_that_jira_got() {
+    let mut ui = with_unclear_hours();
+    let page = PostAnswer::Page(Box::new(draft_that_jira_may_have()));
+    open_unclear(&mut ui, page.clone());
+    ui.keys(" 45m");
+    let ask = log(&mut ui);
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, done("Logged 2h 45m on PAY-142."));
+    assert_shows(&ui, &["Logged 2h 45m", "4h 15m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+
+    // The engine found the older ones, and the changed ones are still a draft.
+    let mut ui = with_unclear_hours();
+    open_unclear(&mut ui, page);
+    ui.keys(" 45m");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    receive(&mut ui, with_unsent("2h 45m"));
+    answer(
+        &mut ui,
+        ask,
+        done("What you changed since is kept on its own."),
+    );
+    assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+}
+
+/// The same draft, opened with another key or from the list of all drafts.
+#[test]
+fn every_way_to_the_draft_is_about_the_hours_in_the_report() {
+    let mut ui = with_unclear_hours();
+    enter(&mut ui, "Merged", draft_that_jira_may_have());
+    let ask = log(&mut ui);
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, done("Logged."));
+    assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+}
+
+/// Another draft from before, which was never in the report.
+#[test]
+fn an_older_try_is_not_shown_with_the_new_time() {
+    let mut ui = showing(facts());
+    enter(&mut ui, "Merged", draft_that_jira_may_have());
+    ui.keys(" 45m");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    receive(&mut ui, with_unsent("2h 45m"));
+    answer(
+        &mut ui,
+        ask,
+        done("What you changed since is kept on its own."),
+    );
+    assert!(!ui.shows("Logged 2h"), "{}", ui.text());
+    assert_shows(&ui, &["1h 30m of work"]);
+}
+
+#[test]
+fn hours_that_look_the_same_dont_hide_unclear_ones() {
+    let mut ui = with_unclear_hours();
+    log_new(&mut ui, 6, "2h");
+    assert_shows(&ui, &[UNCLEAR, "Logged 2h", "5h 30m of work"]);
+    read_again(&mut ui, 30, in_jira(120));
+    assert_shows(&ui, &[UNCLEAR, "Logged 2h", "5h 30m of work"]);
+    let mut both = in_jira(120);
+    both.hours.push(logged(120, "2026-03-10T14:00:00Z"));
+    read_again(&mut ui, 31, both);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    assert_shows(&ui, &["5h 30m of work"]);
+}
+
+/// The search of Jira has only the first so far.
+#[test]
+fn hours_that_were_logged_twice_count_twice() {
+    let mut ui = showing(facts());
+    log_new(&mut ui, 6, "2h");
+    log_new(&mut ui, 7, "2h");
+    assert_shows(&ui, &["5h 30m of work"]);
+    read_again(&mut ui, 1, in_jira(120));
+    assert_shows(&ui, &["5h 30m of work"]);
+}
+
+/// New ones that nobody has heard of either stay out of the report, but they are no proof.
+#[test]
+fn an_entry_that_can_be_of_other_lost_hours_makes_nothing_clear() {
+    let mut ui = with_unclear_hours();
+    let id = Uuid::from_u128(6);
+    enter(&mut ui, "Merged", PostPage { id, ..form() });
+    ui.keys("2h");
+    let ask = log_as(&mut ui, id);
+    answer(&mut ui, ask, lost());
+    assert_shows(&ui, &["3h 30m of work"]);
+    read_again(&mut ui, 30, in_jira(120));
+    assert_shows(&ui, &[UNCLEAR, "5h 30m of work"]);
+}
+
+/// The form is closed, and the report comes before the answer.
+#[test]
+fn a_report_that_comes_before_the_answer_has_them_once() {
+    let mut ui = showing(facts());
+    enter(&mut ui, "Merged", form());
+    ui.keys("2h");
+    let ask = log(&mut ui);
+    ui.key(ESC);
+    read_again(&mut ui, 1, in_jira(120));
+    answer(&mut ui, ask, done("Logged."));
+    assert_shows(&ui, &["3h 30m of work"]);
+
+    let mut ui = showing(facts());
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    let ask = log(&mut ui);
+    ui.key(ESC);
+    read_again(&mut ui, 1, in_jira(120));
+    assert_shows(&ui, &["3h 30m of work"]);
+    answer(&mut ui, ask, done("Logged."));
+    assert_shows(&ui, &["3h 30m of work"]);
+}
+
+/// Without a number from before, an entry that looks the same can be an older one.
+#[test]
+fn an_older_entry_that_nobody_counted_makes_nothing_clear() {
+    use cruisectl::domain::report::{Missing, Unread};
+    let unread = |what, place: Option<&str>| {
+        let mut facts = facts();
+        facts.hours.clear();
+        facts.unread = vec![Unread {
+            what,
+            place: place.map(Into::into),
+            why: "GitHub or Jira took too long.".into(),
+        }];
+        facts
+    };
+    for (facts_before, is_clear) in [
+        (unread(Missing::Hours, None), false),
+        (unread(Missing::Stories, None), false),
+        (unread(Missing::Stories, Some("shop/pay")), true),
+        (unread(Missing::Commits, None), true),
+    ] {
+        let mut ui = showing(facts_before);
+        ui.size = (120, 40);
+        keep(&mut ui, "1h 30m");
+        enter(&mut ui, "of work, not logged", form());
+        let ask = log(&mut ui);
+        answer(&mut ui, ask, lost());
+        read_again(&mut ui, 2, facts());
+        assert_eq!(!ui.shows("unclear"), is_clear, "{}", ui.text());
+    }
+
+    // The report that is open doesn't have the day.
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    let mut page = form();
+    page.input.started = "2026-02-10 09:00".into();
+    page.input.spent = "2h".into();
+    page.is_kept = true;
+    enter(&mut ui, "Merged", page);
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, lost());
+    assert!(quits(&mut ui), "they never were in the report");
+}
+
+/// Else an hour that Jira has just got would be missing.
+#[test]
+fn logged_hours_stay_if_jira_can_not_be_read() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    log_new(&mut ui, 6, "2h");
+    let mut down = facts();
+    down.hours.clear();
+    down.unread.push(cruisectl::domain::report::Unread {
+        what: cruisectl::domain::report::Missing::Hours,
+        place: None,
+        why: "Jira took too long.".into(),
+    });
+    read_again(&mut ui, 10, down);
+    assert_shows(&ui, &["Logged 2h"]);
+}
+
+/// Jira has the first ones by now, so the row is about the others.
+#[test]
+fn the_form_is_about_the_row_with_the_cursor() {
+    let mut ui = with_unclear_hours();
+    let id = Uuid::from_u128(6);
+    enter(&mut ui, "Merged", PostPage { id, ..form() });
+    ui.keys("2h");
+    ui.ctrl('o');
+    read_again(&mut ui, 61, in_jira(120));
+    assert_shows(&ui, &["2h of work, not logged", "5h 30m of work"]);
+    enter(&mut ui, "of work, not logged", form());
+    ui.ctrl('x');
+    ui.keys("y");
+    assert!(!ui.shows("not logged"), "{}", ui.text());
+
+    // Of two that look the same, it is the second one.
+    let mut ui = showing(facts());
+    keep(&mut ui, "2h");
+    keep(&mut ui, "2h");
+    go_to(&mut ui, "of work, not logged");
+    ui.keys("j");
+    let (ask, _) = asked(&ui.keys("T"));
+    answer(&mut ui, ask, PostAnswer::Page(Box::new(form())));
+    ui.keys(" 5m");
+    ui.ctrl('o');
+    let first = ui.place_of("2h of work, not logged").1;
+    assert!(first < ui.place_of("2h 5m of work, not logged").1);
+}
+
+/// All logged time was read, so nothing is missing in the report.
+#[test]
+fn unclear_hours_are_only_in_their_own_row() {
+    let mut ui = with_unclear_hours();
+    assert!(!ui.shows("could be read"), "{}", ui.text());
+    let text = saved(&mut ui).text;
+    assert!(
+        text.contains("Time: 3h 30m (2h of it unclear whether Jira has it)"),
+        "{text}"
+    );
+    ui.keys("h");
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    ui.keys("l");
+    ui.command(":report client");
+    assert_shows(&ui, &["2h of work", "3h 30m of work"]);
+    let text = saved(&mut ui).text;
+    for text in [ui.text(), text] {
+        assert!(!text.contains("unclear"), "{text}");
+        assert!(!text.contains("Not everything"), "{text}");
+        assert!(!text.contains("ogged time"), "{text}");
+    }
+}
+
+/// The engine finds them when it opens the draft.
+#[test]
+fn hours_that_are_found_when_the_form_opens_are_clear() {
+    let mut ui = with_unclear_hours();
+    go_to(&mut ui, UNCLEAR);
+    let (ask, _) = asked(&ui.keys("T"));
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, done("PAY-142 has your logged time."));
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+}
+
+#[test]
+fn leaving_asks_only_about_hours_that_are_nowhere_else() {
+    let mut ui = with_unclear_hours();
+    assert!(!quits(&mut ui));
+    ui.keys("n");
+    read_again(&mut ui, 61, in_jira(120));
+    assert!(quits(&mut ui));
+
+    // A file has them, and sending them changes nothing about that.
+    let mut ui = showing(facts());
+    keep(&mut ui, "2h");
+    let file = saved(&mut ui);
+    ui.app.on_saved(file, Ok(SavedFile::Done));
+    enter(&mut ui, "of work, not logged", form());
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, lost());
+    assert_shows(&ui, &[UNCLEAR]);
+    assert!(quits(&mut ui));
+}
+
+#[test]
+fn a_page_without_stories_says_where_to_enter_hours() {
+    let mut ui = showing(facts());
+    ui.keys("h");
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(&ui, &["Go to one on another day, press T there"]);
 }

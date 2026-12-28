@@ -21,8 +21,7 @@ impl App {
         let Some(at) = asked.position(|asked| asked.ask == ask) else {
             return;
         };
-        let mut asked = self.posts.asked.remove(at);
-        let (draft, sent) = (asked.draft, asked.hours.take());
+        let asked = self.posts.asked.remove(at);
         let Asked { account, what, .. } = &asked;
         let is_foreign = *account != self.account();
         let is_awaited = self
@@ -32,9 +31,7 @@ impl App {
             // Also after a failure: Jira can have it.
             self.read_changed(Some(key));
         }
-        if matches!(what, What::Send(_)) && !is_foreign {
-            self.follow_hours(draft, sent, Some(&answer));
-        }
+        self.follow_hours(&asked, Some(&answer));
         match answer {
             PostAnswer::Page(page) if is_awaited => self.show_post(*page),
             // The user has closed the form meanwhile.
@@ -101,17 +98,15 @@ impl App {
 
     fn show_post(&mut self, mut page: PostPage) {
         let found = page.found.take();
+        let hours = self.hours_of_page(&mut page);
         if let Some(posting) = self.posting() {
             posting.saves.begin(page.version);
             posting.is_typed = page.is_kept;
             posting.prefill(&mut page);
-            // Jira may have it, and then it can't count only here.
-            let can_stay_here = posting.hours.is_some() && !page.may_be_there;
-            if let Some(hours) = &mut posting.hours {
-                hours.fill_in(&mut page);
-            }
-            let sheet = PostSheet::new(page);
-            posting.sheet = Some(sheet.with_report(can_stay_here));
+            let mut sheet = PostSheet::new(page);
+            sheet.has_report = hours.as_ref().is_some_and(|hours| hours.can_stay_here);
+            posting.hours = hours;
+            posting.sheet = Some(sheet);
         }
         if let Some(found) = found {
             self.offer_left(found);
@@ -184,9 +179,7 @@ impl App {
         let is_unknown = asked.any(|asked| matches!(asked.what, What::Send(_)));
         let is_unsaved = self.posts.is_saving();
         for asked in std::mem::take(&mut self.posts.asked) {
-            if matches!(asked.what, What::Send(_)) {
-                self.follow_hours(asked.draft, asked.hours, None);
-            }
+            self.follow_hours(&asked, None);
         }
         if is_unsaved {
             self.say_unknown_save();

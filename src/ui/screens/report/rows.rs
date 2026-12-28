@@ -211,6 +211,9 @@ impl Writer<'_> {
             (_, Detail::ForClient) => format!("{time} of work"),
             (HoursSource::Jira, Detail::All) => format!("Logged {time}"),
             (HoursSource::Typed, Detail::All) => format!("{time} of work, not logged in Jira"),
+            (HoursSource::Unclear, Detail::All) => {
+                format!("{time} of work, unclear whether Jira has it")
+            }
         };
         let when = match hours.day {
             Day::At(at) => self.when(Some(at)),
