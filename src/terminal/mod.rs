@@ -28,7 +28,7 @@ mod view;
 
 use serde::{Deserialize, Serialize};
 
-pub use address::link_host;
+pub use address::{link_host, web_address};
 pub use answers::{Colors, Rgb};
 pub use effects::Effect;
 pub use focus::encode_focus;
