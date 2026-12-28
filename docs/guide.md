@@ -48,6 +48,27 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 `H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done.
 
+## What was done on each day
+
+`:report` shows what you and your agents did in the active sprint, day by day, or in the last 14 days if there is no sprint: stories you moved, commits, pull requests, reviews, answers, approved deployments and logged time. It asks Jira and GitHub, so it also has what you did outside of cruisectl. `:report 2026-12-01 2026-12-14` takes other days, 92 at most, and one date is enough for a single day. Of a longer sprint you see the last 92 days.
+
+`h` goes to the day before and `l` to the day after, and `Tab` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
+
+If you log in to GitHub or Jira as somebody else, the report is gone and is made anew.
+
+`y` copies the page as Markdown, and `:report save` offers a name for a file. `:report save ~/week.csv` saves it for a spreadsheet, and a name that ends with `.md` as Markdown. cruisectl asks before it replaces a file, and names the one behind a link. `:report client` leaves out agents, the IDs of commits and the names of repos, on the screen, in the copy and in the file, until you type `:report full`. Titles stay as they are, so read them before you send it to anybody.
+
+If something couldn't be read, the report says so above the list. How long an agent ran is no time of work, so it never counts as such. This is what a report can't know:
+
+- stories in projects from which your board shows nothing
+- commits on a branch without a pull request, and commits whose email address belongs to no account on GitHub
+- which commits an agent made if cruisectl didn't start that agent
+- time that you logged for a day in the future, if the search of Jira doesn't find it yet
+- approvals of a deployment that had been waiting since long before these days
+- answers in a conversation that you began on your own pull request
+
+If cruisectl never learned how one of its actions ended, the report names it only if Jira or GitHub couldn't be read completely. Otherwise it goes by what they say.
+
 ## Kanban boards
 
 A board without sprints shows all of its stories in their columns. If it has a backlog, `:backlog` lists the board and the backlog, and `b` takes a story from one to the other. In a company-managed project the backlog is a column of the board, so there the story gets another status. In a team-managed project, finished stories stay on the board.
@@ -64,7 +85,7 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## The changes of a pull request
 
-The Changes tab lists the files and shows their lines. `]c` and `[c` go to the next and to the previous change. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
+The Changes tab lists the files and shows their lines. `)` and `(` go to the next and to the previous change, and so do `]c` and `[c`. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
 
 Comments stand below the line that they are about. A resolved conversation takes one row, and a long one shows its first and its last comments. `Enter` on a comment goes to its conversation in the Review tab, where you can answer it. Comments on code that has changed since are only counted at the file.
 
@@ -159,7 +180,7 @@ ai_stories = "draft"
 
 Without a note, `:ai` looks for stories that are missing: in the epic of the story under the cursor, or in the whole backlog. It shows up to five suggestions and marks those that are like a story you have. `v` picks several, `a` answers a question of the AI, `x` never shows a suggestion again (`u` brings it back), `:ai` once more stops the search, and `Enter` writes and creates the picked ones. For this, the AI gets the titles of the stories on your board, the text of the epic and that of two stories.
 
-If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.3.4 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
+If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.17.0 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
 
 Ollama also has models that run on the internet. If OpenCode uses a model of Ollama, cruisectl asks Ollama where that runs, before it asks you and again before each text. The question then names the place, or says that nobody knows it. If all `agents` of a repo are models of Ollama, such as `agents = ["opencode: ollama/*"]`, its stories only go to a model on this computer. A model with a name like `gpt-oss:120b-cloud` in that list lifts this limit. cruisectl has to rely on what Ollama says.
 

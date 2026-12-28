@@ -15,7 +15,6 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
-use crate::cli::Service;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
@@ -23,7 +22,6 @@ use crate::domain::{
 };
 use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
-use crate::engine::sync::Feed;
 use crate::protocol::{
     DraftRequest, FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame,
 };
@@ -232,12 +230,14 @@ impl Server {
                 }
                 Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
-                    self.engine.login_changed(service);
-                    self.logged_in(feed_of(service));
+                    for feed in self.engine.login_changed(service) {
+                        self.logged_in(*feed);
+                    }
                 }
                 Some(ToEngine::LoggedOut(service)) => {
-                    self.engine.logged_out(service);
-                    self.logged_in(feed_of(service));
+                    for feed in self.engine.logged_out(service) {
+                        self.logged_in(*feed);
+                    }
                 }
                 Some(ToEngine::Shutdown) => self.stop.cancel(),
                 Some(message) => looking.take(message, &outcomes, &self.actions).await?,
@@ -451,13 +451,6 @@ impl Server {
 fn place_in(outcomes: &mpsc::Sender<ToUi>) -> Result<mpsc::OwnedPermit<ToUi>, ConnectionError> {
     let place = outcomes.clone().try_reserve_owned();
     place.map_err(|_| ConnectionError::TooSlow)
-}
-
-fn feed_of(service: Service) -> Feed {
-    match service {
-        Service::Jira => Feed::Jira,
-        Service::Github => Feed::GitHub,
-    }
 }
 
 fn newest(updates: &mut watch::Receiver<Arc<Snapshot>>) -> Snapshot {

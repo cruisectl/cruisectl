@@ -134,6 +134,7 @@ impl App {
             | Answer::Post(_)
             | Answer::Sprint(_)
             | Answer::Quit
+            | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords

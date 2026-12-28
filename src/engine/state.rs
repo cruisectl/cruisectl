@@ -35,9 +35,11 @@ use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
 use crate::domain::work::WorkView;
-use crate::domain::{BoardKind, Mute, Person, PrId, Session, Snapshot, Story, StoryKey};
+use crate::domain::{
+    BoardKind, JiraAccount, Mute, Person, PrId, Session, Snapshot, Story, StoryKey,
+};
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
-use crate::store::{Loaded, Store, StoreError};
+use crate::store::{Loaded, OldGitHub, Store, StoreError};
 
 /// Without news, only the age of the data changes. If the last one gets lost, the
 /// next start shows an older one, and syncs at once.
@@ -207,9 +209,17 @@ impl State {
             Ok(account) => self.whose.account = account,
             Err(error) => self.trouble.add(Source::SavedBoard, [error.to_string()]),
         }
-        let has_to_go = self.store.is_marked();
+        // Issues go together with all else that GitHub told.
+        let is_on_github = self
+            .whose
+            .account
+            .as_ref()
+            .is_some_and(JiraAccount::is_on_github);
+        let is_logged_out = is_on_github && self.store.old_github() == Some(OldGitHub::All);
+        let has_to_go = self.store.is_marked() || is_logged_out;
         if has_to_go || self.is_foreign(now) {
-            return self.change_account(now.known(), has_to_go);
+            let for_good = has_to_go || self.has_left_for(now);
+            return self.change_account(now.known(), for_good);
         }
         self.board.sprints = self.loaded(Source::SavedBoard, self.store.load());
         self.board.stories = self.loaded(Source::SavedBoard, self.store.load());
@@ -219,9 +229,8 @@ impl State {
     /// wrong there.
     pub fn empty_board(&mut self) {
         self.board = NO_BOARD;
-        self.fetched = None;
+        self.forget_answer();
         self.unread = Unread::default();
-        self.lacks_answer = true;
         self.synced_at = None;
         self.offline = false;
         for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
@@ -329,6 +338,12 @@ impl State {
             .chain(shells)
             .filter(|state| !state.is_over())
             .count()
+    }
+
+    /// "Nothing changed" can't be about what the next fetch asks for.
+    pub fn forget_answer(&mut self) {
+        self.fetched = None;
+        self.lacks_answer = true;
     }
 
     /// What the next fetch has to ask for. Until its answer is taken, it

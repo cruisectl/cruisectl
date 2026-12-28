@@ -9,6 +9,7 @@ use crate::ports::{
     Ask, Found, GitHubAsk, GitHubData, JiraData, LoginProblem, PortError, Ports, Sent,
 };
 
+mod activity;
 mod changes;
 mod checks;
 mod deeds;

@@ -63,7 +63,7 @@ fn matching_commands_are_shown_while_typing() {
 #[test]
 fn an_empty_prompt_lists_every_command_in_full() {
     let mut ui = Ui::demo();
-    ui.size = (160, 24);
+    ui.size = (170, 24);
     ui.keys(":");
 
     let line = bottom(&ui);
@@ -158,9 +158,9 @@ fn a_click_on_an_unknown_command_opens_the_help() {
 #[test]
 fn a_command_that_comes_later_says_so() {
     let mut ui = Ui::demo();
-    ui.command(":report");
+    ui.command(":demo");
 
-    assert_eq!(bottom(&ui), "\":report\" isn't available yet.");
+    assert_eq!(bottom(&ui), "\":demo\" isn't available yet.");
 }
 
 #[test]
