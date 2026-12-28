@@ -19,6 +19,7 @@ mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
+mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
 pub(super) mod slides;
@@ -242,5 +243,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
         Page::new(ScreenId::Slides, "Slides", slides::screen()),
+        Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
     ]
 }

@@ -8,10 +8,10 @@ use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
-use crate::ui::browser;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
+use crate::ui::{ScreenId, browser};
 
 impl App {
     /// The site of Jira, whose pages may be opened in the browser.
@@ -237,7 +237,11 @@ impl App {
     }
 
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
-        self.messages.inform("Reading GitHub again.");
+        self.messages.inform(if self.is_on(ScreenId::PutAside) {
+            "Reading the saved work again."
+        } else {
+            "Reading GitHub again."
+        });
         self.sync()
     }
 

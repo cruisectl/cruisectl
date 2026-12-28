@@ -94,6 +94,7 @@ mod ui {
     mod prompt;
     mod proofs;
     mod pull_requests;
+    mod put_aside;
     mod questions;
     mod read_after_change;
     mod reading;

@@ -19,6 +19,8 @@ pub enum ScreenId {
     Report,
     /// The slides for the demo of a sprint.
     Slides,
+    /// Work folders and commits of agents that were put aside.
+    PutAside,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -295,6 +297,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the work that was put aside"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
@@ -475,6 +478,7 @@ mod tests {
             (":pipelines", Cmd::Show(ScreenId::Pipelines)),
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
+            (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
