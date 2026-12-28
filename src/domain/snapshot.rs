@@ -205,6 +205,11 @@ pub struct Snapshot {
     pub is_cut: bool,
 }
 
+/// How a problem with a service that is not set up begins, and every message about it.
+pub fn no_connection(service: &str) -> String {
+    format!("No connection to {service} yet.")
+}
+
 /// A service that nobody asks for new data right now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pause {

@@ -30,6 +30,7 @@ mod mouse;
 mod muting;
 mod names;
 mod new_story;
+mod news;
 mod next_step;
 mod on_screen;
 mod pane_frame;
@@ -484,6 +485,7 @@ impl App {
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_news();
                 self.follow_why();
             }
             ToUi::Synced(ages) => {
@@ -520,6 +522,11 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::News {
+                text,
+                account,
+                cause,
+            } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }
