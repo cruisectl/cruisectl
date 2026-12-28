@@ -124,6 +124,13 @@ impl AboutChecks {
     }
 }
 
+/// Whether the folder may have other files than at the start. A step that was cut short can
+/// have ended before its agent began, and only the files show that.
+fn is_built(saved: &SavedWork, record: &StepRecord) -> bool {
+    let tree = record.before.tree.as_ref();
+    tree.is_none() || tree != saved.work.files.trees.first()
+}
+
 /// Whether nobody settles anything about this story.
 pub(super) fn is_small(list: &Agreed) -> bool {
     list.points().len() < FEWEST
@@ -269,7 +276,7 @@ impl Words {
     ) -> Result<(Checks, Option<Agreed>), NoJob> {
         let nothing = (Checks::NotAsked, None);
         if record.step != Step::Plan {
-            let is_first = record.step == Step::Build && !has_begun;
+            let is_first = record.step == Step::Build && !(has_begun && is_built(saved, record));
             self.add_agreed(briefing, saved.work.id, criteria, is_first)
                 .await?;
             return Ok(nothing);

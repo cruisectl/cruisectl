@@ -384,6 +384,10 @@ fn what_the_user_says_in_words_becomes_a_check_that_nobody_asks_about_again() {
         assert_eq!(list.points()[1].way(), Some(&run("Secrets")));
         assert_eq!(list.left(), Left::Nothing);
         assert_eq!(list.clone().with(&self::told(&list)), list);
+
+        let without = list.clone().for_story(&criteria(&[VISA]));
+        let back = without.for_story(&criteria(&[VISA, LOG]));
+        assert_eq!(state(&back, LOG), State::AsTold(run("Secrets")));
     }
 }
 

@@ -281,7 +281,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         },
         Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
-        Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story has a new criterion".into()),
+        Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
     }
 }

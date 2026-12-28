@@ -342,6 +342,14 @@ async fn a_criterion_from_the_time_of_the_question_gets_a_check_too() {
     ];
     assert_eq!(states.collect::<Vec<_>>(), expected);
     assert_eq!(jobs[3].data["agreed"].as_array().map(Vec::len), Some(3));
+
+    let page = stage.works.page(id).await.expect("a page");
+    let mut steps = page.steps.into_iter();
+    let build = steps
+        .find(|step| step.step == Step::Build)
+        .expect("a build");
+    let why = HowEnded::Found("the story needs another plan".into());
+    assert!(build.end.expect("an end").how == why);
 }
 
 /// The one who reviews has read the story by then, and the build is what comes next.
@@ -394,6 +402,33 @@ async fn whoever_goes_on_without_a_check_is_not_asked_again() {
         build.data["agreed"][0],
         json!({ "criterion": VISA, "check": null })
     );
+}
+
+/// Nobody knows how such a build ended, but its files show whether something is there.
+#[tokio::test(start_paused = true)]
+async fn after_a_crash_a_new_criterion_gets_a_check_until_something_is_built() {
+    let build = || Turn::builds("+form");
+    let [yen, _] = yen_turns();
+    for (half, turns, is_planned) in [
+        ("", vec![plans(), build(), yen, build()], true),
+        ("+half", vec![plans(), build(), build()], false),
+    ] {
+        let (mut stage, team, id) = office_with([], turns).await;
+        stage.until_soon(id, |_| team.jobs().len() == 2).await;
+        stage.kill();
+        let mut truth = stage.world.truth();
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files += half;
+        drop(truth);
+        team.change_story(|story| story.criteria = texts(&[VISA, AMEX, YEN]));
+        stage.start().await;
+        until_built(&stage, id).await;
+
+        let jobs = team.jobs();
+        assert_eq!(jobs[2].rights == Rights::Read, is_planned, "{half}");
+        let last = jobs.last().expect("a build");
+        assert_eq!(last.data["agreed"][2]["check"].is_null(), !is_planned);
+    }
 }
 
 /// Once something is there, a plan would begin anew each time that the story changes.
