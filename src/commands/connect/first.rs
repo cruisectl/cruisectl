@@ -83,7 +83,8 @@ pub(in crate::commands) fn offer(
         return Ok(Offered::Asked);
     }
     let reached = add_jira(context, &runtime()?, &now, None, !now.has_repos)?;
-    if !now.has_repos {
+    // Lines of text don't ask how to log in, and the engine says the rest.
+    if !now.has_repos && context.has_guide() {
         set_up_repos(context, &reached)?;
     }
     Ok(Offered::Asked)

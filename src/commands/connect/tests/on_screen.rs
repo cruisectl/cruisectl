@@ -38,6 +38,8 @@ pub(super) const LOGIN: [&str; 6] = [
 ];
 
 /// So large that nothing is cut or wrapped.
+const LARGE: (u16, u16) = (250, 60);
+
 struct Screen {
     terminal: Terminal<TestBackend>,
     keys: VecDeque<char>,
@@ -107,11 +109,21 @@ pub(super) fn on_screen(
     keys: &[&str],
     work: impl FnOnce(&mut Context) -> Result<(), String>,
 ) -> Shown {
+    on_screen_of(LARGE, world, keys, work)
+}
+
+/// The same in a window with so many columns and rows.
+pub(super) fn on_screen_of(
+    (columns, rows): (u16, u16),
+    world: &World,
+    keys: &[&str],
+    work: impl FnOnce(&mut Context) -> Result<(), String>,
+) -> Shown {
     let frames = Rc::<RefCell<Vec<String>>>::default();
     let (all, keys) = (frames.clone(), keys.concat());
     let mut guide = Guide::new(move || {
         let screen = Screen {
-            terminal: Terminal::new(TestBackend::new(250, 60)).expect("a terminal"),
+            terminal: Terminal::new(TestBackend::new(columns, rows)).expect("a terminal"),
             keys: keys.chars().collect(),
             frames: all.clone(),
         };
@@ -156,8 +168,10 @@ fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
     let shown = on_screen(&other, &[&LOGIN[..], &rest].concat(), set_up);
 
     assert_eq!(shown.outcome.result, Ok(()));
-    let login = "\n[github]\nlogin = \"gh\"\n";
-    assert_eq!(other.settings(), world.settings() + login);
+    let settings = other.settings();
+    let without = settings.replacen("\n[github]\nlogin = \"gh\"\n", "", 1);
+    assert_ne!(settings, without, "{settings}");
+    assert_eq!(without, world.settings());
     assert_eq!(other.token(Service::Jira), world.token(Service::Jira));
     let folder = world.temp.path().display().to_string();
     let other_folder = other.temp.path().display().to_string();
@@ -180,7 +194,10 @@ fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
             let said = said
                 .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')
                 .trim();
-            if is_question || said.is_empty() {
+            // The screen asks for the agents instead.
+            let is_about_agents =
+                said == "No agent may see their code yet. List agents for a repo to allow them.";
+            if is_question || is_about_agents || said.is_empty() {
                 continue;
             }
             compared += 1;

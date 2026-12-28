@@ -110,10 +110,25 @@ pub fn add_repo(
 
 /// Says which login cruisectl uses for GitHub.
 pub fn set_login(file: &Path, home: Option<&Path>, login: TokenFrom) -> Result<(), EditError> {
+    change_login(file, home, login, |old| old != login)
+}
+
+/// Keeps cruisectl from the login of gh until the user says yes to it. Settings that name a
+/// login stay as they are.
+pub fn close_login(file: &Path, home: Option<&Path>) -> Result<(), EditError> {
+    change_login(file, home, TokenFrom::Own, |old| old == TokenFrom::Any)
+}
+
+fn change_login(
+    file: &Path,
+    home: Option<&Path>,
+    login: TokenFrom,
+    is_wanted: impl Fn(TokenFrom) -> bool,
+) -> Result<(), EditError> {
     let setting = format!("login = {}", quoted(login.name()));
     let try_it = || {
         let old = Old::read(file, home)?;
-        if old.config.github.token == login {
+        if !is_wanted(old.config.github.token) {
             return Ok(());
         }
         let mut wanted = old.config.clone();

@@ -171,12 +171,20 @@ pub fn run(cli: &Cli) -> ExitCode {
             let ended = context.end_talk();
             result.and_then(|next| ended.map(|()| next))
         });
+    match next.map(|next| what_follows(cli, next)) {
+        Ok(Some(cli)) => run(&cli),
+        other => end(other.map(drop)),
+    }
+}
+
+/// What the program does after this, as if the user had typed it.
+fn what_follows(cli: &Cli, next: Next) -> Option<Cli> {
     let (demo, profile) = match next {
-        Ok(Next::Demo) => (true, None),
-        Ok(Next::Work) => (false, cli.profile.clone()),
-        next => return end(next.map(drop)),
+        Next::End => return None,
+        Next::Demo => (true, None),
+        Next::Work => (false, cli.profile.clone()),
     };
-    run(&Cli {
+    Some(Cli {
         demo,
         profile,
         command: None,

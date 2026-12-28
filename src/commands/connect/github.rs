@@ -110,7 +110,8 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         }) => (connected, is_saved),
         Ok(LoginEnd::LeftOut(why)) => {
             end(context, SetupStep::GitHub, why);
-            if !context.has_guide() {
+            // Without a login in the settings, the engine goes on as before.
+            if !context.has_guide() || tries.github.token == TokenFrom::Any {
                 return Ok(());
             }
             let next = format!("run: cruisectl setup{}", context.flags);

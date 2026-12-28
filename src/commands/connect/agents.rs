@@ -11,7 +11,7 @@ use crate::ai::{Installed, Program};
 use crate::blocking::within;
 use crate::config::edit::{Allowed, allow_agent};
 use crate::config::setup::{
-    AboutQuestion, NO_AGENT_YET, SetupError, SetupStep, StepEnd, TickOption, Ticks, shorten,
+    AboutQuestion, SetupError, SetupStep, StepEnd, TickOption, Ticks, shorten,
 };
 use crate::config::{AgentEntry, Config, expand_home};
 use crate::engine::github_account::with_names;
@@ -84,7 +84,8 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         return Ok(());
     }
     begin(context, SetupStep::Agents);
-    for program in ready_programs(context)? {
+    let installed = installed(context);
+    for program in ready_programs(context, installed)? {
         let ticked = match ask(context, program, &repos) {
             Ok(ticked) => ticked,
             Err(SetupError::Skipped) => break,
@@ -102,7 +103,9 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
     }
     let allowed = repos.iter().filter(|repo| !repo.agents.is_empty()).count();
     let reached = if allowed == 0 {
-        say(context, NO_AGENT_YET)?;
+        let flags = &context.flags;
+        let next = format!("No agent was allowed. To choose again, run: cruisectl setup{flags}");
+        say(context, &next)?;
         StepEnd::LeftOut("none allowed".into())
     } else {
         StepEnd::Done(format!("allowed in {}", count_of(allowed, "repo")))
@@ -112,9 +115,13 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
 }
 
 /// Those that are installed and need nothing but a yes. Says what the others need.
-fn ready_programs(context: &mut Context) -> Result<Vec<Program>, String> {
+/// `None` is that the disk didn't answer.
+pub(super) fn ready_programs(
+    context: &mut Context,
+    installed: Option<Installed>,
+) -> Result<Vec<Program>, String> {
     let again = format!("run: cruisectl setup{}", context.flags);
-    let Some(installed) = installed(context) else {
+    let Some(installed) = installed else {
         let text = "Your disk didn't say in time which agents are installed. To try again,";
         say(context, &format!("{text} {again}"))?;
         return Ok(Vec::new());
@@ -155,12 +162,14 @@ fn ask(
         }
     };
     let options: Vec<_> = repos.iter().map(option).collect();
-    let question = format!("Which repos may {} work on?", program.name());
-    let about = AboutQuestion::meaning(format!(
-        "Its agents read the code and send it to {}. Other AI programs then get no stories of \
-         that repo any more.",
+    // In a small window the meaning gives way, but not what the user says yes to.
+    let question = format!(
+        "Which repos may {} work on? It sends their code to {}.",
+        program.name(),
         program.receiver()
-    ));
+    );
+    let about =
+        AboutQuestion::meaning("Other AI programs then get no stories of that repo any more.");
     let ticked = context.talk(|talk| {
         talk.explain(about);
         talk.tick_or_name(&Ticks {

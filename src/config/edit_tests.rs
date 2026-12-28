@@ -748,6 +748,20 @@ fn an_agent_is_allowed_above_topics_for_tidying_up() {
     }
 }
 
+/// Somebody may have written an answer since the settings were read.
+#[test]
+fn a_login_is_closed_only_if_there_is_none() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        ("[github]\nlogin = \"gh\"\n", "[github]\nlogin = \"gh\"\n"),
+        ("[github]\nlogin = \"own\"\n", "[github]\nlogin = \"own\"\n"),
+    ] {
+        let settings = Settings::new(text);
+        close_login(&settings.file, None).expect("no error");
+        assert_eq!(settings.text(), expected);
+    }
+}
+
 fn with_login(text: &str, login: TokenFrom) -> Result<String, EditError> {
     let settings = Settings::new(text);
     set_login(&settings.file, None, login).map(|()| settings.text())

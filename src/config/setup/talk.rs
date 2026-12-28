@@ -149,6 +149,8 @@ pub struct AboutQuestion {
     pub meaning: String,
     /// What the user typed before, to correct it. Never what could be a token.
     pub typed: String,
+    /// The place of the answer that has the arrow at first, in a list for one answer.
+    pub first: usize,
     /// Whether no answer is one too.
     pub can_be_empty: bool,
     /// What it means to leave the question, if that isn't the whole step.

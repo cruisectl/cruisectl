@@ -16,7 +16,7 @@ pub use talk::{
     wait_for, wait_for_thread,
 };
 
-use super::edit::{Added, EditError, add_repo, has_repo};
+use super::edit::{Added, EditError, add_repo, close_login, has_repo};
 use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
 
 const SEARCH_DEPTH: usize = 3;
@@ -41,10 +41,12 @@ pub struct Target<'a> {
     pub home: Option<&'a Path>,
     /// Where to look for repos first, if there is a screen to choose from them.
     pub started_in: Option<PathBuf>,
+    /// Whether nobody was asked yet about the login of gh. The engine takes it as soon as
+    /// there is a repo, unless the settings say something else by then.
+    pub is_login_open: bool,
 }
 
-pub const NO_AGENT_YET: &str =
-    "No agent may see their code yet. List agents for a repo to allow them.";
+const NO_AGENT_YET: &str = "No agent may see their code yet. List agents for a repo to allow them.";
 
 /// Offers the repos of the usual folders, or asks for a folder. Saves each of the wanted
 /// ones as soon as its projects are known.
@@ -159,6 +161,9 @@ fn add_new(
         };
         let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
         let projects: Vec<_> = projects.map(str::to_string).collect();
+        if target.is_login_open {
+            close_login(target.file, target.home)?;
+        }
         let said = match add_repo(target.file, target.home, path, &projects)? {
             Added::Now => {
                 has_added = true;

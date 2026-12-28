@@ -1,6 +1,10 @@
 //! The questions of the setup, in a real terminal. No token is typed here: it could reach
 //! the real keyring.
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
 use cruisectl::paths::Profile;
 use rustix::fs::{CWD, Mode, mkfifoat};
 use rustix::process::Signal;
@@ -9,6 +13,7 @@ use super::home::Home;
 use super::ui::Ui;
 
 const ESC: &str = "\x1b";
+const NO_REPO: &str = "Add a repo that is on GitHub";
 const OTHER_SCREEN: &str = "\x1b[?1049h";
 
 /// The settings of the terminal, its modes and its text.
@@ -172,6 +177,85 @@ fn repos_of_the_first_start_are_there_in_the_ui() {
     let settings = std::fs::read_to_string(home.paths(&Profile::default()).config_file);
     let settings = settings.expect("saved");
     assert!(settings.contains("login = \"own\""), "{settings}");
+}
+
+/// With a repo on GitHub, and a program called gh that has no login and notes that it was asked.
+fn with_gh(home: &Home) -> (Vec<(&'static str, String)>, PathBuf) {
+    let git = home.path().join("work/pay/.git");
+    std::fs::create_dir_all(&git).expect("create");
+    let config = "[remote \"origin\"]\n\turl = git@github.com:shop/pay.git\n";
+    std::fs::write(git.join("config"), config).expect("write");
+    let (bin, mark) = (home.path().join("bin"), home.path().join("asked"));
+    std::fs::create_dir_all(&bin).expect("create");
+    let gh = bin.join("gh");
+    let script = format!("#!/bin/sh\necho \"$@\" >> {}\nexit 1\n", mark.display());
+    std::fs::write(&gh, script).expect("write");
+    std::fs::set_permissions(&gh, Permissions::from_mode(0o755)).expect("chmod");
+    let mut env = home.env();
+    env.push(("PATH", format!("{}:/usr/bin:/bin", bin.display())));
+    (env, mark)
+}
+
+fn to_the_login_for_github(home: &Home, env: &[(&'static str, String)]) -> Ui {
+    let mut ui = Ui::start(home.program(), &["setup"], env, 80, 24);
+    ui.wait_for(&["Your Jira site"]);
+    ui.press(ESC);
+    ui.wait_for(&["[ ] ~/work/pay"]);
+    ui.press(" \r");
+    ui.wait_for(&["Jira projects for ~/work/pay"]);
+    ui.press("\r");
+    ui.wait_for(&["How should cruisectl log in to GitHub?"]);
+    ui
+}
+
+/// The engine has tried to connect, and the pipelines say why it couldn't.
+fn until_the_engine_has_tried(ui: &Ui) {
+    ui.wait_until("a try to connect", |screen| {
+        let is_out = screen.contains("No connection to GitHub yet.") && !screen.contains(NO_REPO);
+        is_out || screen.contains("GitHub: ")
+    });
+}
+
+/// The engine hears of the new repos while the question about gh is still open.
+#[test]
+fn a_running_engine_does_not_ask_gh_before_the_yes() {
+    let home = Home::new();
+    let (env, mark) = with_gh(&home);
+    let mut ui = Ui::start(home.program(), &[], &env, 80, 24);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press(ESC);
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.command(":pipelines");
+    ui.wait_for(&[NO_REPO]);
+
+    let mut setup = to_the_login_for_github(&home, &env);
+    until_the_engine_has_tried(&ui);
+    assert!(!mark.exists(), "gh was asked while the question is open");
+    // The yes for it.
+    setup.press("\r");
+    setup.wait_for(&["GitHub is not connected yet."]);
+    assert!(mark.exists());
+    setup.press("\x03");
+    assert_eq!(setup.ended(), 1);
+    ui.quit();
+}
+
+#[test]
+fn a_start_after_a_stop_does_not_ask_gh_either() {
+    let home = Home::new();
+    let (env, mark) = with_gh(&home);
+    let mut ui = to_the_login_for_github(&home, &env);
+    ui.press("\x03");
+    assert_eq!(ui.ended(), 1);
+
+    let mut ui = Ui::start(home.program(), &[], &env, 80, 24);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press(ESC);
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.command(":pipelines");
+    until_the_engine_has_tried(&ui);
+    ui.quit();
+    assert!(!mark.exists(), "nobody has said yes");
 }
 
 /// Nobody is locked out.

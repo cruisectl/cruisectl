@@ -11,7 +11,7 @@ use crate::config::edit::set_login;
 use crate::config::setup::{AboutQuestion, SetupError, StepEnd, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::FOREIGN;
-use crate::github::{Connected, Failed};
+use crate::github::{Connected, Failed, THEN_LOG_IN};
 use crate::ports::PortError;
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Reading, Secret, or_variable};
@@ -37,6 +37,9 @@ pub(super) struct LoginTries {
     pub github: GitHubConfig,
     /// Whether the user has answered here how to log in.
     pub is_answered: bool,
+    /// What was chosen or tried last. The arrow comes back to it, as one more `Enter` than
+    /// needed must not choose the other one.
+    last: Option<TokenFrom>,
     has_looked: bool,
     wrong_tokens: usize,
 }
@@ -55,6 +58,7 @@ impl LoginTries {
         Self {
             github: github.clone(),
             is_answered: false,
+            last: None,
             has_looked: false,
             wrong_tokens: 0,
         }
@@ -66,13 +70,16 @@ impl LoginTries {
         runtime: &Runtime,
     ) -> Result<LoginEnd, SetupError> {
         // What the settings say is an answer from before.
-        let mut has_way = self.github.token != TokenFrom::Any;
+        let mut way = Some(self.github.token).filter(|way| *way != TokenFrom::Any);
         while self.wrong_tokens < MOST_TRIES {
-            if !has_way && !self.ask_way(context)? {
+            let asked = match way.take() {
+                None => self.ask_way(context)?,
+                known => known,
+            };
+            let Some(from) = asked else {
                 return Ok(LoginEnd::LeftOut(StepEnd::skipped()));
-            }
-            has_way = false;
-            let (tried, own) = if self.github.token == TokenFrom::Own {
+            };
+            let (tried, own) = if from == TokenFrom::Own {
                 let own = match self.own_token(context, runtime) {
                     Err(SetupError::Skipped) => return Ok(LoginEnd::LeftOut(StepEnd::skipped())),
                     own => own?,
@@ -82,12 +89,18 @@ impl LoginTries {
                 };
                 (self.try_token(context, runtime, &own)?, Some(own))
             } else {
-                (connect(context, runtime, &self.github)?, None)
+                let github = GitHubConfig {
+                    token: from,
+                    ..self.github.clone()
+                };
+                (connect(context, runtime, &github)?, None)
             };
+            self.last = Some(from);
             let typed = own.filter(|own| own.is_typed);
             match tried {
                 Ok(connected) => {
                     let is_saved = self.save(context, typed)?;
+                    self.keep(context, from)?;
                     return Ok(LoginEnd::Connected {
                         connected,
                         is_saved,
@@ -95,7 +108,13 @@ impl LoginTries {
                 }
                 Err(error) => {
                     self.wrong_tokens += usize::from(typed.is_some());
-                    let why = not_connected(error, &context.flags);
+                    let mut why = not_connected(error, &context.flags);
+                    if self.wrong_tokens < MOST_TRIES {
+                        let elsewhere = format!("{THEN_LOG_IN}{}", context.flags);
+                        if let Some(first) = why.strip_suffix(&elsewhere) {
+                            why = format!("{first}. You can try again here.");
+                        }
+                    }
                     say(context, &why)?;
                 }
             }
@@ -103,16 +122,19 @@ impl LoginTries {
         Ok(LoginEnd::LeftOut(StepEnd::LeftOut("not connected".into())))
     }
 
-    /// Asks how to log in, and writes the answer into the settings at once. Returns whether
-    /// there is one.
-    fn ask_way(&mut self, context: &mut Context) -> Result<bool, SetupError> {
-        self.is_answered = true;
+    /// Asks how to log in. A yes for gh counts from now on, but a token of the user only once
+    /// there is one that works: until then, what worked before goes on. `None` if the user
+    /// leaves the question.
+    fn ask_way(&mut self, context: &mut Context) -> Result<Option<TokenFrom>, SetupError> {
         // If nobody knows, the try with gh says it.
         let has_gh = agents::installed(context).is_none_or(|installed| installed.gh);
-        let way = if has_gh {
+        let mut way = TokenFrom::Own;
+        if has_gh {
             let ways = WAYS.map(|(text, _)| text.to_string());
+            let is_last = |(_, way): &(&str, TokenFrom)| Some(*way) == self.last;
             let about = AboutQuestion {
                 question: Some("How should cruisectl log in to GitHub?".into()),
+                first: WAYS.iter().position(is_last).unwrap_or(0),
                 ..AboutQuestion::meaning(
                     "It reads the pull requests and builds of your repos. gh is GitHub's own program.",
                 )
@@ -121,25 +143,30 @@ impl LoginTries {
                 talk.explain(about);
                 talk.choose("your login", &ways)
             });
-            match chosen {
-                Ok(at) => Some(WAYS[at].1),
-                Err(SetupError::Skipped) => None,
+            way = match chosen {
+                Ok(at) => WAYS[at].1,
+                Err(SetupError::Skipped) => return Ok(None),
                 Err(error) => return Err(error),
-            }
-        } else {
-            Some(TokenFrom::Own)
-        };
-        // Without an answer the engine would take the login of gh by itself.
-        let is_open = self.github.token == TokenFrom::Any;
-        let login = way.or(is_open.then_some(TokenFrom::Own));
-        if let Some(login) = login.filter(|login| *login != self.github.token) {
-            let set = set_login(&context.paths.config_file, context.home, login);
-            if let Err(error) = set {
-                say(context, &error.to_string())?;
-            }
-            self.github.token = login;
+            };
         }
-        Ok(way.is_some())
+        self.is_answered = true;
+        self.last = Some(way);
+        if way == TokenFrom::Gh {
+            self.keep(context, way)?;
+        }
+        Ok(Some(way))
+    }
+
+    /// Writes this answer into the settings.
+    fn keep(&mut self, context: &mut Context, login: TokenFrom) -> Result<(), SetupError> {
+        if self.github.token == login {
+            return Ok(());
+        }
+        if let Err(error) = set_login(&context.paths.config_file, context.home, login) {
+            say(context, &error.to_string())?;
+        }
+        self.github.token = login;
+        Ok(())
     }
 
     /// The one that is there already, or else one that the user types. `None` if there is
@@ -159,7 +186,13 @@ impl LoginTries {
                 return Ok(None);
             }
         }
-        let typed = token::ask(context, Service::Github)?;
+        let about = format!(
+            "Make a classic token with the scopes repo and read:org at \
+             https://{}/settings/tokens and paste it here. It is tested first, and then kept in \
+             the keyring of your system, never in a file.",
+            self.github.host
+        );
+        let typed = token::ask(context, Service::Github, &about)?;
         if typed.is_none() {
             say(context, token::TYPE_IT)?;
         }

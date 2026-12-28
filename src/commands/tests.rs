@@ -413,6 +413,21 @@ fn demo_mode_asks_for_nothing() {
 }
 
 #[test]
+fn the_work_opens_in_the_same_profile_and_the_demo_in_none() {
+    let args = ["cruisectl", "--profile", "work", "setup"];
+    let cli = Cli::try_parse_checked(args).expect("should parse");
+
+    let work = what_follows(&cli, Next::Work).expect("the UI");
+    assert_eq!(work.profile.as_deref(), Some("work"));
+    assert!(!work.demo && work.command.is_none());
+
+    let demo = what_follows(&cli, Next::Demo).expect("the demo");
+    assert!(demo.demo && demo.profile.is_none() && demo.command.is_none());
+
+    assert!(what_follows(&cli, Next::End).is_none());
+}
+
+#[test]
 fn hints_keep_the_profile() {
     let work = Profile::parse("work").expect("a valid name");
     assert_eq!(work.flags(), " --profile work");

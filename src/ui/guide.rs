@@ -291,7 +291,9 @@ impl Talk for Guide<'_> {
 
     fn choose(&mut self, what: &str, options: &[String]) -> Result<usize, SetupError> {
         let question = format!("Choose {what}");
-        match self.answer(&question, GuideAnswer::One(OneOf::new(options)))? {
+        let mut one = OneOf::new(options);
+        one.at = self.about.first.min(options.len().saturating_sub(1));
+        match self.answer(&question, GuideAnswer::One(one))? {
             GuideAnswer::One(one) => Ok(one.at),
             _ => Err(SetupError::Cancelled),
         }

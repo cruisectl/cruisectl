@@ -60,7 +60,7 @@ cruisectl reads the board, its sprints and its stories, your name, and what you 
 
 ## Connect GitHub
 
-`cruisectl setup` asks how to log in to GitHub, and writes the answer into your settings as `login`. If you go on without an answer, that is `"own"`, so cruisectl doesn't use gh.
+On the whole screen, `cruisectl setup` asks how to log in to GitHub, and writes the answer into your settings as `login`: `"gh"` as soon as you choose it, `"own"` once your token works. If you skip the question, `login` stays as it is. Before the setup adds your first repo on GitHub, it writes `"own"` if there is no `login` yet, so that cruisectl doesn't use gh before you say so. If you have saved a token of your own already, it takes that one and doesn't ask.
 
 If you use [gh](https://cli.github.com), the program of GitHub, and are logged in there, you need no token. Otherwise make a [classic token](https://github.com/settings/tokens) with the scopes `repo` and `read:org`, and run:
 
