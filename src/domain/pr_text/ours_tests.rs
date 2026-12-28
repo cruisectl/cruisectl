@@ -5,6 +5,7 @@ use crate::domain::pr_text::{
     Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
     own_part, summary,
 };
+use crate::domain::work::LeftOut;
 
 const PAGE: &str = "https://shop.example/browse/PAY-12";
 
@@ -18,6 +19,7 @@ fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
         template: None,
         summary: "### Checked\n",
         accepted: None,
+        left_out: &[],
     };
     change(&mut facts);
     our_part(&facts)
@@ -79,6 +81,7 @@ fn only_a_harmless_address_becomes_a_link() {
         template: None,
         summary: "",
         accepted: None,
+        left_out: &[],
     };
     let part = our_part(&facts);
     assert!(part.contains("\nStory: `PAY-1](x) @anna`\n"), "{part}");
@@ -212,4 +215,24 @@ fn the_longest_text_fits() {
         "{}",
         whole.chars().count()
     );
+}
+
+/// Without it, the work of a colleague would be gone and nobody would know.
+#[test]
+fn what_a_merge_lacks_is_named_and_calls_nobody() {
+    let files = [LeftOut {
+        name: "src/@anna `x`.rs".into(),
+        lines: Some(3),
+    }];
+    let text = with(|facts| facts.left_out = &files);
+
+    let expected = "
+
+When the main branch was merged here, 3 lines of its changes may have been left out, in \
+``src/@anna `x`.rs``. The person who started the agent has looked at that and kept the merge as \
+it is.
+
+### Checked
+";
+    assert!(text.ends_with(expected), "{text}");
 }

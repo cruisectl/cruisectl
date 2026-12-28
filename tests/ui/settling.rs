@@ -28,7 +28,7 @@ const NEXT: KeyCode = KeyCode::Right;
 const BEFORE: KeyCode = KeyCode::Left;
 const WHY: &str = "Nobody pays in yen";
 
-fn told(minutes: i64, what: UserWish) -> WorkRequest {
+pub fn told(minutes: i64, what: UserWish) -> WorkRequest {
     WorkRequest::Tell {
         work: id(1),
         seen: ago(minutes),
@@ -36,7 +36,7 @@ fn told(minutes: i64, what: UserWish) -> WorkRequest {
     }
 }
 
-fn asking(hold: Hold) -> Snapshot {
+pub fn asking(hold: Hold) -> Snapshot {
     one(|x| {
         x.hold = Some(hold);
         x.since = ago(9);
@@ -94,7 +94,7 @@ fn weakened(ids: &[&str]) -> Hold {
     Hold::Weakened(ids.iter().map(|id| weak(id)).collect())
 }
 
-fn page(minutes: i64, what: Unsettled) -> WorkPage {
+pub fn page(minutes: i64, what: Unsettled) -> WorkPage {
     WorkPage {
         to_settle: Some(ToSettle {
             since: ago(minutes),
@@ -118,7 +118,7 @@ pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     settling(asking(Hold::Weakened(ids)), changes(9, all))
 }
 
-fn settling(s: Snapshot, page: WorkPage) -> Ui {
+pub fn settling(s: Snapshot, page: WorkPage) -> Ui {
     let mut ui = open_work(s, page.clone());
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("a")), []);
@@ -326,7 +326,7 @@ fn dispute_page(dispute: Dispute) -> Ui {
 }
 
 /// All that a page says, in one high window and without the borders of the rows.
-fn all_of(mut ui: Ui) -> String {
+pub fn all_of(mut ui: Ui) -> String {
     ui.size = (120, 70);
     ui.text()
 }
@@ -1329,7 +1329,7 @@ fn how_the_page_looks() {
 }
 
 /// The page of the same question, read once more.
-fn look_again(ui: &mut Ui, seconds: u64, page: WorkPage) {
+pub fn look_again(ui: &mut Ui, seconds: u64, page: WorkPage) {
     let later = now() + Duration::from_secs(seconds);
     let (ask, at) = ui.looks_for(later).expect("a new look at the work");
     let answer = Ok(Box::new(Content::Work(Box::new(page))));

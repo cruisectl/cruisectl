@@ -98,7 +98,8 @@ fn ask_first_wish(context: &mut Context) -> Result<FirstWish, SetupError> {
     ];
     let texts = ways.each_ref().map(|(text, _)| text.to_string());
     let meaning = format!(
-        "The demo needs no account. You can connect Jira at any time with: cruisectl setup{}",
+        "The demo needs no account, and :connect leads on from there. You can also connect \
+         Jira at any time with: cruisectl setup{}",
         context.flags
     );
     let chosen = context.talk(|talk| {

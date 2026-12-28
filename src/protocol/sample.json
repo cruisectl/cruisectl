@@ -2172,6 +2172,12 @@
                     "what": "An export of all payments"
                   }
                 ],
+                "left_out": [
+                  {
+                    "lines": 2,
+                    "name": "a.rs"
+                  }
+                ],
                 "more_needless": 2,
                 "notes": [
                   "Some of what the review has said can't be read any more."
@@ -2640,6 +2646,46 @@
                     }
                   ],
                   "text": "Also for Visa"
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "DecideLoss": {
+                  "agreed": "s1",
+                  "file": {
+                    "id": "l1",
+                    "name": "a.rs"
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "DecideLoss": {
+                  "agreed": null,
+                  "file": {
+                    "id": "l1",
+                    "name": "a.rs"
+                  }
                 }
               },
               "work": "00000000-0000-0000-0000-000000000001"
@@ -8528,6 +8574,7 @@
               "number": 12,
               "repo": "shop/pay"
             },
+            "puts_back": true,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8579,6 +8626,7 @@
             "phase": "Queued",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8617,6 +8665,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8655,6 +8704,7 @@
             "phase": "Clean",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8691,6 +8741,7 @@
             "phase": "WithTeam",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8722,6 +8773,7 @@
             "phase": "Merged",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8760,6 +8812,7 @@
             "phase": "Dropped",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8798,6 +8851,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8836,6 +8890,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8872,6 +8927,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8907,6 +8963,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8952,6 +9009,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -8994,6 +9052,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9040,6 +9099,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9083,6 +9143,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9116,6 +9177,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9158,6 +9220,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9200,6 +9263,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9242,6 +9306,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9280,6 +9345,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9313,6 +9379,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9355,6 +9422,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9431,6 +9499,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9510,6 +9579,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9552,6 +9622,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9585,6 +9656,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9625,6 +9697,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9701,6 +9774,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9826,6 +9900,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9864,6 +9939,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9902,6 +9978,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9942,6 +10019,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -9984,6 +10062,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10030,6 +10109,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10104,6 +10184,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10139,6 +10220,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10183,6 +10265,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10225,6 +10308,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10274,6 +10358,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10314,6 +10399,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10349,6 +10435,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10399,6 +10486,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10439,6 +10527,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10487,6 +10576,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10538,6 +10628,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -10623,6 +10714,7 @@
             "phase": "Checking",
             "place": null,
             "pr": null,
+            "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
             "since": "1970-01-01T00:00:01Z",
@@ -15041,6 +15133,328 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Lost": [
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Lines"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Deletion"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "LineEnds"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Kind"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": true,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Content"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "TooLong"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "is_gone": false,
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Besides"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": "Nothing",
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": "Agreed",
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Unread": "the disk takes too long"
+                        },
+                        "reason": "It is meant so."
+                      }
+                    ]
+                  }
+                },
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "Proofs": {
                 "commit": "a1b2c3",
                 "criteria": [
@@ -16455,6 +16869,12 @@
                       },
                       "reason": null,
                       "what": "An export of all payments"
+                    }
+                  ],
+                  "left_out": [
+                    {
+                      "lines": 2,
+                      "name": "a.rs"
                     }
                   ],
                   "more_needless": 2,

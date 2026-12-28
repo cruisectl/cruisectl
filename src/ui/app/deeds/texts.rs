@@ -12,7 +12,7 @@ use crate::domain::{
 use crate::protocol::{DraftRequest, ToEngine};
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::questions::Question;
-use crate::ui::app::{App, Effect, Engine, Note};
+use crate::ui::app::{App, Effect, Engine, Leaving, Note};
 use crate::ui::forms::Form;
 use crate::ui::screens::detail::Detail;
 
@@ -323,6 +323,11 @@ impl App {
     }
 
     pub(in crate::ui::app) fn ask_to_quit(&mut self) -> Vec<Effect> {
+        self.ask_to_leave(Leaving::ForGood)
+    }
+
+    /// Asks only if something would be lost.
+    pub(in crate::ui::app) fn ask_to_leave(&mut self, leaving: Leaving) -> Vec<Effect> {
         let slides = self.unsaved_slides();
         let why = if self.has_text_at_risk() {
             "Your text is still on its way.".into()
@@ -331,9 +336,10 @@ impl App {
         } else if let Some(why) = slides {
             why
         } else {
-            return self.quit();
+            return self.leave(leaving);
         };
-        self.dialogs.push_front(Question::quit(&why).into());
+        self.dialogs
+            .push_front(Question::leave(&why, leaving).into());
         Vec::new()
     }
 

@@ -30,6 +30,22 @@ fn quitting_asks_while_a_text_is_on_its_way() {
     assert_eq!(ui.click("Yes"), [Effect::Quit]);
 }
 
+/// The setup closes the UI as well.
+#[test]
+fn connecting_asks_while_a_text_is_on_its_way() {
+    let mut ui = on_its_way();
+    let connect = |ui: &mut Ui| {
+        ui.types(":connect");
+        ui.key(KeyCode::Enter)
+    };
+    assert_eq!(connect(&mut ui), []);
+    ui.shows("Your text is still on its way. Open the setup anyway?");
+    assert_eq!(ui.key(KeyCode::Char('n')), []);
+
+    assert_eq!(connect(&mut ui), []);
+    assert_eq!(ui.click("Yes"), [Effect::SetUp]);
+}
+
 #[test]
 fn quitting_asks_nothing_once_the_text_is_there() {
     let mut ui = on_its_way();

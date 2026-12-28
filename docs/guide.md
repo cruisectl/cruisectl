@@ -16,6 +16,8 @@ The demo needs no login and no network. Type `:board`, move a card with `L`, and
 
 `:ai pay by invoice` shows how a story is written. The AI of the demo is made up.
 
+To go on with your own stories, type `:connect`. It closes the demo and opens [the setup](setup.md).
+
 ## New stories
 
 `w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself.
