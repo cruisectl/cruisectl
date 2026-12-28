@@ -29,7 +29,7 @@ const SETTLING: Duration = Duration::from_secs(60);
 const SURELY_OLD: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
 /// The rules of a branch seldom change.
 const RULES: Duration = Duration::from_secs(10 * 60);
-/// The same after they were known and couldn't be read once more.
+/// The same if they couldn't be read, but maybe can the next time.
 const RULES_AGAIN: Duration = Duration::from_secs(60);
 /// In one round, so that the lists stay fresh.
 const MOST: usize = 8;
@@ -70,17 +70,11 @@ struct Detail {
 /// The rules of a branch.
 #[derive(Clone, Debug)]
 struct Known {
-    read: Instant,
+    /// When to read them again.
+    next: Instant,
     /// `None` if nobody could read them.
     rules: Option<Arc<Rules>>,
     problem: Option<String>,
-}
-
-impl Known {
-    fn is_due(&self) -> bool {
-        let is_kept = self.problem.is_some() && self.rules.is_some();
-        self.read.elapsed() >= if is_kept { RULES_AGAIN } else { RULES }
-    }
 }
 
 impl Detail {
@@ -156,7 +150,9 @@ impl Details {
 
     /// Reads everything again, but keeps what is known until then.
     pub fn read_all_soon(&mut self) {
-        self.rules.clear();
+        for known in self.rules.values_mut() {
+            known.next = Instant::now();
+        }
         for detail in self.prs.values_mut() {
             detail.is_due = true;
             detail.looks = 0;
@@ -283,7 +279,7 @@ impl Round<'_> {
             };
             let branch = (id.repo.clone(), detail.mark.base.clone());
             let known = details.rules.get(&branch);
-            let is_due = known.is_none_or(Known::is_due);
+            let is_due = known.is_none_or(|known| known.next <= Instant::now());
             if is_due && !branches.contains(&branch) {
                 branches.push(branch);
             }
@@ -293,24 +289,24 @@ impl Round<'_> {
                 break;
             }
             let read = rules::read(self.on, &repo, &branch).await;
-            let (rules, problem) = match read {
-                Ok(rules) => (Some(Arc::new(rules)), None),
+            let (rules, problem, pause) = match read {
+                Ok(rules) => (Some(Arc::new(rules)), None, RULES),
                 Err(error) if concerns_all(&error) => return Err(error),
                 Err(error) => {
                     let what = format!("What `{branch}` asks for before a merge");
                     let problem = format!("{repo}: {what} couldn't be read. {error}");
                     // A login that may not see them any more can't know them either.
-                    let is_refused = matches!(
-                        error,
-                        Failed::MissingRight { .. } | Failed::NotFound | Failed::Sso { .. }
-                    );
-                    let branch = (repo.clone(), branch.clone());
-                    let known = details.rules.get(&branch).filter(|_| !is_refused);
-                    (known.and_then(|known| known.rules.clone()), Some(problem))
+                    if error.is_closed_to_us() {
+                        (None, Some(problem), RULES)
+                    } else {
+                        let known = details.rules.get(&(repo.clone(), branch.clone()));
+                        let rules = known.and_then(|known| known.rules.clone());
+                        (rules, Some(problem), RULES_AGAIN)
+                    }
                 }
             };
             let known = Known {
-                read: Instant::now(),
+                next: Instant::now() + pause,
                 rules,
                 problem,
             };
@@ -360,6 +356,10 @@ impl Round<'_> {
             Err(error) if concerns_all(&error) => return Err(error),
             Err(error) => {
                 self.note_right(&error);
+                // As with the rules of a branch.
+                if error.is_closed_to_us() {
+                    detail.full = None;
+                }
                 let what = "Its reviews and checks couldn't be read.";
                 detail.fails(format!("{id}: {what} {error}"));
             }

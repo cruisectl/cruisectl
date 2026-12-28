@@ -93,6 +93,60 @@ async fn what_was_ready_stays_ready_while_github_is_away() {
     }
 }
 
+/// The message about the lost connection asks for exactly this.
+#[tokio::test(start_paused = true)]
+async fn what_was_ready_stays_ready_after_a_sync_by_hand_without_github() {
+    for reply in [
+        Reply::json(200, &json!({})).lost(),
+        Reply::says(502, "Bad gateway"),
+    ] {
+        for on_screen in [false, true] {
+            for requests in 0..4 {
+                let mut watching = Watching::new(fine(), on_screen).await;
+                for _ in 0..6 {
+                    watching.round().await;
+                    after(20).await;
+                }
+                watching.goes_away_after(requests, &reply);
+                watching.world.cloud.try_login_again();
+                for round in 0..8 {
+                    if round == 2 {
+                        watching.comes_back();
+                    }
+                    watching.round().await;
+                    let pr = watching.pr();
+                    let when = format!("{on_screen} {requests} {round}");
+                    assert!(is_mergeable(&pr) && is_clean(&pr), "{when}: {:?}", pr.clean);
+                    after(20).await;
+                }
+                let problems = &watching.problems;
+                assert_eq!(*problems, [""; 0], "{on_screen} {requests}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_look_that_breaks_off_is_soon_made_up_for() {
+    for requests in 0..8 {
+        let mut watching = Watching::new(fine(), true).await;
+        watching.goes_away_after(requests, &Reply::says(502, "Bad gateway"));
+        watching.round().await;
+        watching.comes_back();
+        for _ in 0..5 {
+            after(20).await;
+            watching.round().await;
+        }
+        let pr = watching.pr();
+        assert!(
+            is_mergeable(&pr) && is_clean(&pr),
+            "{requests}: {:?}",
+            pr.clean
+        );
+        assert_eq!(watching.problems, [""; 0], "{requests}");
+    }
+}
+
 /// Nothing else would ask for it again.
 #[tokio::test(start_paused = true)]
 async fn a_failed_look_is_repeated_after_the_user_has_gone_on() {

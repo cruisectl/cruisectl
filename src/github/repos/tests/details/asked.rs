@@ -186,6 +186,28 @@ async fn known_rules_stay_only_if_nobody_refuses_them() {
     }
 }
 
+/// The same for all that was read of a pull request in full.
+#[tokio::test(start_paused = true)]
+async fn a_known_look_stays_only_if_nobody_refuses_the_next_one() {
+    for (status, stays) in [(500, true), (403, false), (404, false)] {
+        let world = world(fine()).await;
+        assert!(is_clean(&only(world.fetch(&whole()).await)));
+        world.answers_in_full(Reply::says(status, "No."));
+        // Whoever has it on the screen looks again soon.
+        let shown = GitHubAsk {
+            on_screen: Some(ItemRef::Pr(id(PAY, 7))),
+            ..next()
+        };
+        after(65).await;
+
+        let fetched = world.fetch(&shown).await;
+
+        assert_eq!(fetched.problems.len(), 1, "{:?}", fetched.problems);
+        let pr = only(fetched);
+        assert_eq!(is_clean(&pr), stays, "{status}: {:?}", pr.clean);
+    }
+}
+
 /// Nobody can compare them with the checks.
 #[tokio::test(start_paused = true)]
 async fn rules_that_name_no_check_leave_a_doubt() {
