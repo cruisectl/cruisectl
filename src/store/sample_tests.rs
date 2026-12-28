@@ -245,6 +245,16 @@ fn answers() -> [RemarkAnswer; 6] {
     })
 }
 
+/// What rules for a repo are made of, and the rules.
+fn insert_of_rules(store: &Store, kind: &str, row: &Value) -> rusqlite::Result<usize> {
+    let sql = match kind {
+        "repo_rules" => "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)",
+        "commented_pr" => "INSERT INTO commented_prs VALUES ('shop/pay', 12, 'a1', 0, ?1)",
+        _ => return insert_comment(store, row),
+    };
+    store.conn.execute(sql, [row.to_string()])
+}
+
 fn insert_comment(store: &Store, row: &Value) -> rusqlite::Result<usize> {
     let id = row["from"]["id"].as_object();
     let (kind, id) = id.and_then(|id| id.iter().next()).expect("an ID");
@@ -332,14 +342,8 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO noticed_gaps VALUES (?1 ->> '$.from.step', ?1)";
                     store.conn.execute(sql, [json])
                 }
-                "review_comment" => insert_comment(&store, row),
-                "repo_rules" => {
-                    let sql = "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)";
-                    store.conn.execute(sql, [json])
-                }
-                "commented_pr" => {
-                    let sql = "INSERT INTO commented_prs VALUES ('shop/pay', 12, 'a1', 0, ?1)";
-                    store.conn.execute(sql, [json])
+                "review_comment" | "repo_rules" | "commented_pr" => {
+                    insert_of_rules(&store, kind, row)
                 }
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
