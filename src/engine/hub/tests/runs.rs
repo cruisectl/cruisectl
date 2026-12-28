@@ -321,6 +321,17 @@ fn a_run_of_the_pr_on_the_screen_that_is_gone_is_asked_for_once() {
     assert_eq!(hub.next_ask(at(7)).runs, [named(2), named(1)]);
 }
 
+#[test]
+fn another_login_asks_again_for_a_run_that_was_gone() {
+    let mut hub = hub_showing(pr_with_runs([2]), Vec::new());
+    hub.of_checks.note_gone(&[GitHubItem::Run(named(2))]);
+    assert_eq!(hub.next_ask(at(5)).runs, []);
+
+    hub.login_changed();
+
+    assert_eq!(hub.next_ask(at(6)).runs, [named(2)]);
+}
+
 /// The next answer would drop it again, and it would come and go on the screen.
 #[test]
 fn an_old_run_of_the_pr_on_the_screen_is_asked_for_each_time() {

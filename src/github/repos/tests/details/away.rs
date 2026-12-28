@@ -118,6 +118,24 @@ async fn a_failed_look_is_repeated_after_the_user_has_gone_on() {
     assert_eq!(watching.problems, [""; 0]);
 }
 
+/// Each look costs a part of what GitHub allows in an hour.
+#[tokio::test(start_paused = true)]
+async fn a_failure_that_lasts_is_looked_at_less_and_less_often() {
+    let mut watching = Watching::new(fine(), false).await;
+    watching.world.gives_only_lists();
+    let mut looks = Vec::new();
+    for _ in 0..3 {
+        let before = watching.world.asked("WholePr").len();
+        for _ in 0..30 {
+            watching.round().await;
+            after(20).await;
+        }
+        looks.push(watching.world.asked("WholePr").len() - before);
+    }
+    assert!(looks[0] > looks[2] && looks[2] <= 3, "{looks:?}");
+    assert_eq!(watching.problems.len(), 1, "{:?}", watching.problems);
+}
+
 /// Then nobody knows what was read before about the older commit.
 #[tokio::test(start_paused = true)]
 async fn a_new_commit_that_can_not_be_read_is_not_ready() {

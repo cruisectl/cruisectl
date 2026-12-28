@@ -33,14 +33,12 @@ impl RunsOfChecks {
         let pr = data.prs.iter().find(|pr| pr.id == *id);
         let checks = pr.into_iter().flat_map(|pr| &pr.checks);
         let ids: HashSet<u64> = checks.filter_map(|check| check.run).collect();
-        let is_there = |run_id: &u64| {
-            let mut runs = data.runs.iter().filter(|run| run.repo == id.repo);
-            runs.any(|run| run.id == *run_id && is_kept_for_now(run, now))
-        };
-        let lacking = ids.into_iter().filter(|id| !is_there(id));
+        let there = data.runs.iter().filter(|run| is_kept_for_now(run, now));
+        let there: HashSet<u64> = there.map(|run| run.id).collect();
+        let lacking = ids.difference(&there);
         let named = lacking.map(|run| RunId {
             repo: id.repo.clone(),
-            id: run,
+            id: *run,
         });
         let mut named: Vec<RunId> = named.filter(|run| !self.gone.contains(run)).collect();
         named.sort_by_key(|run| Reverse(run.id));
