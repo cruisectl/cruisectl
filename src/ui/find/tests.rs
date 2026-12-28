@@ -260,7 +260,9 @@ fn ticket_finds_story() {
 
 #[test]
 fn the_setup_is_found_by_every_name_for_it() {
-    for typed in ["setup", "set up", "settings", "login", "log in", "account"] {
+    for typed in [
+        "setup", "set up", "settings", "login", "log in", "account", "github",
+    ] {
         assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
     }
 }

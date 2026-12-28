@@ -217,20 +217,26 @@ impl Column<'_> {
     }
 }
 
-/// The most columns that fit into the width, as low as possible.
+/// The most columns that fit into the width, about equally high.
 fn arrange(groups: &[Group], limit: usize) -> Vec<Column<'_>> {
     let fits = |columns: &Vec<Column>| {
         let widths: usize = columns.iter().map(|column| column.width() + GAP).sum();
         widths <= limit + GAP
     };
+    (2..=MOST_COLUMNS)
+        .rev()
+        .map(|count| split(groups, count))
+        .find(fits)
+        .unwrap_or_else(|| vec![Column(groups)])
+}
+
+/// Splits the groups into at most `count` columns, as low as possible.
+fn split(groups: &[Group], count: usize) -> Vec<Column<'_>> {
     let total: usize = groups.iter().map(|group| group.height() + 1).sum();
-    // Lower columns can be wider, if two groups with long texts then stand side by side.
-    let of = |count| {
-        let mut columns = (1..=total).map(|height| fill(groups, height));
-        columns.find(|columns| columns.len() == count && fits(columns))
-    };
-    let most = (2..=MOST_COLUMNS).rev().find_map(of);
-    most.unwrap_or_else(|| vec![Column(groups)])
+    (1..=total)
+        .map(|height| fill(groups, height))
+        .find(|columns| columns.len() <= count)
+        .unwrap_or_else(|| vec![Column(groups)])
 }
 
 /// Starts a new column whenever a group would go beyond the height.
@@ -268,6 +274,15 @@ mod tests {
         let mut known: Vec<_> = COMMANDS.iter().flat_map(|x| x.names).copied().collect();
         known.sort_unstable();
         assert_eq!(explained, known);
+    }
+
+    /// Its name takes the place of Jira's, also where both were in the text.
+    #[test]
+    fn no_text_names_github_twice() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::GitHub);
+        for row in groups.iter().flat_map(|group| &group.rows) {
+            assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
+        }
     }
 
     #[test]

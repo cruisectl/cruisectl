@@ -318,7 +318,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
-    command(Cmd::Connect, &["connect"], "Connect Jira and GitHub"),
+    command(Cmd::Connect, &["connect"], "Connect your accounts"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
     command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),

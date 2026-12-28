@@ -18,7 +18,7 @@ expression: "ui.text().replace(&all, \" of all\")"
  ▌   Edit a story or code                                                     e
      Comment on the story                                                     c
      Complete a sprint                                            :sprint close
-     Connect Jira and GitHub                                           :connect
+     Connect your accounts                                             :connect
      Type a command                                                           :
 
  Not possible now

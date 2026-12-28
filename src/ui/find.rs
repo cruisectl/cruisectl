@@ -28,7 +28,7 @@ const SAME: &[&[&str]] = &[
     &["key", "shortcut"],
     &["quit", "exit"],
     &[
-        "connect", "setup", "set up", "settings", "log in", "login", "account",
+        "connect", "setup", "set up", "settings", "log in", "login", "account", "github",
     ],
 ];
 
