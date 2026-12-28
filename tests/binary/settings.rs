@@ -52,7 +52,7 @@ fn a_profile_has_its_own_settings_and_engine() {
     let home = Home::new();
     home.write_settings("work", &format!("{JIRA}[keys]\nhelp = [\"z\"]\n"));
     let mut ui = home.open(&["--profile", "work"]);
-    ui.wait_for(&[NO_JIRA, "z All keys"]);
+    ui.wait_for(&[NO_JIRA, "z Keys"]);
 
     ui.press("z");
 

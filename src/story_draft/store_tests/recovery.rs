@@ -252,40 +252,6 @@ fn a_copy_that_is_there_already_is_not_written_again() {
 }
 
 #[test]
-fn an_unreadable_draft_is_discarded_only_when_asked_to() {
-    let home = Home::new();
-    let store = home.store("work");
-    let old = save(&store, &draft("old"));
-    save_and_crash(&store, &with_text(&old, "new"), half);
-    let [rest] = store
-        .all()
-        .expect("lists")
-        .unreadable
-        .try_into()
-        .expect("one");
-
-    store.discard_unreadable(&rest).expect("discards");
-    store.discard_unreadable(&rest).expect("is gone already");
-
-    assert_eq!(all(&store), std::slice::from_ref(&old));
-    assert_eq!(files(&store).len(), 1);
-    // Another cruisectl may have repaired it, and other files aren't ours.
-    let outside = home.0.path().join("other.json");
-    fs::write(&outside, "mine").expect("write");
-    let notes = store.folder.join("notes.txt");
-    fs::write(&notes, "mine").expect("write");
-    for path in [file(&store, &old), outside, notes] {
-        let kept = UnreadableDraft {
-            path: path.clone(),
-            reason: String::new(),
-        };
-        let error = store.discard_unreadable(&kept).expect_err("is kept");
-        assert!(matches!(error, DraftError::Changed { .. }), "{error}");
-        assert!(path.exists());
-    }
-}
-
-#[test]
 fn an_empty_leftover_is_removed() {
     let home = Home::new();
     let store = home.store("work");

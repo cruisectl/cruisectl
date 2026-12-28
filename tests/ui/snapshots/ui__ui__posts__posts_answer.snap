@@ -2,9 +2,7 @@
 source: tests/ui/posts.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Answer on PAY-142 ─────────────────────────────────────────────────────────┐
  │ │ Lena Brandt: Does it work offline?                                       │
@@ -23,5 +21,8 @@ expression: ui.text()
  │                                                                            │
  │                                                                            │
  │                                                                            │
+ │                                                                            │
  │ Ctrl+s Send   Ctrl+e Editor   Esc Close   Ctrl+x Throw away                │
  └────────────────────────────────────────────────────────────────────────────┘
+
+                                                                synced just now

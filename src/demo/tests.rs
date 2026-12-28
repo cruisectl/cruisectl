@@ -64,6 +64,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
         shells: Vec::new(),
         works: Some(Vec::new()),
         checks: None,
+        is_at_work: false,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),

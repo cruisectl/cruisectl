@@ -16,7 +16,7 @@ use super::save_queue::{Job, Part, SaveQueue};
 use super::trouble::Source;
 use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
-    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, SavedDeed, SavedReady,
+    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, SavedDeed, SavedHints, SavedReady,
     SavedSession, Store, StoreError,
 };
 
@@ -96,6 +96,10 @@ impl Disk {
 
     pub fn is_muted(&self) -> Result<bool, StoreError> {
         lock(&self.0.store).is_muted()
+    }
+
+    pub fn hints(&self) -> Result<Loaded<SavedHints>, StoreError> {
+        lock(&self.0.store).hints()
     }
 
     pub fn load_sessions(&self) -> Result<Loaded<SavedSession>, StoreError> {

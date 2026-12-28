@@ -2,13 +2,12 @@
 source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- Ctrl+q Stop typing
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
 ─ TYPING TOO ─ shell in alpha ─ ● running ──────────────────────────────────────
 $ cargo test
 all fine in alpha
 $
+
 
 
 
@@ -19,3 +18,11 @@ $
 $ cargo test
 all fine in bravo
 $
+
+
+
+
+
+
+
+ Ctrl+q Stop typing                                             synced just now

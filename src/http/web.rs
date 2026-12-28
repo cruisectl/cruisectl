@@ -7,7 +7,7 @@ use reqwest::header::HeaderMap;
 use reqwest::{ClientBuilder, Request, redirect, retry};
 
 use super::login::Login;
-use super::names::{self, Lookup, NOT_PUBLIC, Names, PublicNames};
+use crate::host_names::{self, Lookup, NOT_PUBLIC, Names, PublicNames};
 use crate::ports::PortError;
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
@@ -55,25 +55,25 @@ pub(crate) enum Failure {
 
 impl Web {
     pub fn new() -> Result<Self, PortError> {
-        Self::of(only_https(names::system))
+        Self::of(only_https(host_names::system))
     }
 
     /// For a service whose answers are long enough to be packed on their way.
     /// Their limit counts for the unpacked size.
     pub fn unpacking() -> Result<Self, PortError> {
-        Self::of(only_https(names::system).gzip(true))
+        Self::of(only_https(host_names::system).gzip(true))
     }
 
     /// For addresses that somebody else chose. They can't lead into the network of
     /// the user, unless a proxy looks up the names.
     pub fn to_strangers() -> Result<Self, PortError> {
-        Self::of(for_strangers(names::system).gzip(true))
+        Self::of(for_strangers(host_names::system).gzip(true))
     }
 
     /// Only for addresses of this computer, which have no encryption. No proxy hears of
     /// what is asked there.
     pub fn to_this_computer() -> Result<Self, PortError> {
-        let web = Self::of(for_this_computer(limited(names::system)))?;
+        let web = Self::of(for_this_computer(limited(host_names::system)))?;
         Ok(Self {
             scheme: "http",
             ..web
@@ -119,7 +119,7 @@ impl Web {
     /// The same as [`Web::to_this_computer`], although there is a proxy.
     #[cfg(test)]
     pub fn real_to_this_computer(proxy: reqwest::Proxy) -> Self {
-        let http = for_this_computer(limited(names::system).proxy(proxy));
+        let http = for_this_computer(limited(host_names::system).proxy(proxy));
         Self {
             http: http.build().expect("should build"),
             scheme: "http",
@@ -129,13 +129,13 @@ impl Web {
     /// Sends everything to the fake server, whatever the host is.
     #[cfg(test)]
     pub fn to_fake<S: super::fake::Service>(fake: &super::fake::Fake<S>) -> Self {
-        Self::over_socket(limited(names::system), fake)
+        Self::over_socket(limited(host_names::system), fake)
     }
 
     /// The same as [`Web::unpacking`].
     #[cfg(test)]
     pub fn unpacking_to_fake<S: super::fake::Service>(fake: &super::fake::Fake<S>) -> Self {
-        Self::over_socket(limited(names::system).gzip(true), fake)
+        Self::over_socket(limited(host_names::system).gzip(true), fake)
     }
 
     #[cfg(test)]

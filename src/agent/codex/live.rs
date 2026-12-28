@@ -38,7 +38,7 @@ impl Runner {
     /// Makes the home for a conversation in a terminal, with the key.
     ///
     /// It has to be a new one, since nothing of an earlier one is kept.
-    pub(in crate::agent) async fn codex_in_terminal(
+    pub(super) async fn codex_in_terminal(
         &self,
         place: &AgentPlace,
         conversation: Conversation,
@@ -78,7 +78,7 @@ impl Runner {
     }
 
     /// Whether Codex would ask the user in this home.
-    pub(in crate::agent) async fn codex_asks(
+    pub(super) async fn codex_asks(
         &self,
         home: &AgentHome,
         place: &AgentPlace,

@@ -8,6 +8,7 @@ pub mod deploy;
 mod fields;
 pub mod link;
 pub mod merge;
+mod noted;
 pub mod open;
 pub mod posting;
 pub mod review;
@@ -33,8 +34,6 @@ use crate::domain::{
 };
 use crate::protocol::DraftRequest;
 
-/// For what has no form yet.
-pub const NOT_YET: &str = "Not available yet.";
 const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to Changes.";
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =

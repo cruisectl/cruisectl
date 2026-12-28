@@ -13,9 +13,8 @@
 //!
 //! An answer settles little. [`Settled::Fixed`] and [`Settled::Rejected`] are
 //! claims until the next review, and a point without an answer stays open.
-//! Whether nothing is left, only
-//! [`ReviewAnswer::is_settled`](crate::domain::review::ReviewAnswer::is_settled)
-//! says.
+//! That no finding is open doesn't mean that nothing is left: see
+//! [`ReviewAnswer::open_for`].
 
 mod answers;
 mod checks;
@@ -30,7 +29,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::Open;
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -132,6 +131,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let mut named = HashSet::new();
     let mut unmerged = None;
     let mut picked: Vec<Value> = Vec::new();
+    let mut noted: Vec<Value> = Vec::new();
     for (index, point) in told.iter().enumerate() {
         if told[..index].contains(point) {
             continue;
@@ -161,6 +161,10 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
             Open::Remark(id) => comments::remark(id, known, answers.as_ref(), &texts),
             Open::Picked { comment, .. } => {
                 picked.push(comments::picked(comment, &texts));
+                continue;
+            }
+            Open::Noted { note, .. } => {
+                noted.push(comments::noted(note, &texts));
                 continue;
             }
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
@@ -202,6 +206,10 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     if !picked.is_empty() {
         let picked = picked.into();
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
+    }
+    if !noted.is_empty() {
+        let noted = noted.into();
+        order.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
     }
     if !files.is_empty() {
         let files = conflicts(&files, &texts);
@@ -300,17 +308,13 @@ impl Texts<'_> {
 
     /// So many characters of the text, and whether that is all of it.
     fn start(&self, text: &str, most: usize) -> (String, bool) {
-        cut(self.whole(text).trim_end(), most)
+        let text = self.whole(text);
+        let text = text.trim_end();
+        let is_whole = text.chars().nth(most).is_none();
+        (cut_after(text, most), is_whole)
     }
 
     fn start_of_line(&self, text: &str, most: usize) -> String {
-        cut(&self.line(text), most).0
-    }
-}
-
-fn cut(text: &str, most: usize) -> (String, bool) {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => (format!("{}…", &text[..end]), false),
-        None => (text.to_owned(), true),
+        cut_after(&self.line(text), most)
     }
 }

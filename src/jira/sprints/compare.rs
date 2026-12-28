@@ -278,7 +278,9 @@ impl Writer<'_> {
             (None, place) => {
                 let place = place.and_then(|place| place.as_ref().ok());
                 let now = place.and_then(|place| place.elsewhere(story.expected));
-                let gone = || format!("Jira's list of {was} doesn't show it any more.");
+                let gone = || {
+                    format!("Jira's list of {was} doesn't show it any more. Look for it in Jira.")
+                };
                 Some(now.map_or_else(gone, moved))
             }
         }

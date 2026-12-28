@@ -77,10 +77,12 @@ fn undone(id: u64, name: &str, text: &str) -> ToUi {
 #[test]
 fn a_no_right_after_it_came_closes_nothing() {
     for answer_ in [replaced("Theirs"), partly("Theirs")] {
-        for no in [KeyCode::Esc, KeyCode::Char('n')] {
+        for (no, name) in [(KeyCode::Esc, "Esc"), (KeyCode::Char('n'), "n")] {
             let (mut ui, ask) = sent();
             answer(&mut ui, ask, answer_.clone());
             assert_eq!(ui.key_after(399, no), []);
+            let too_soon = format!("! That key came too soon. Press {name} again.");
+            assert!(ui.shows(&too_soon), "{}", ui.text());
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
             assert!(is_shown(&ui.key_after(400, no)));
             assert!(!ui.shows("│ Theirs"), "{}", ui.text());
@@ -109,6 +111,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
     assert!(!ui.shows("n No"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
+        assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
     }
     for _ in 0..70 {
@@ -116,6 +119,18 @@ fn a_no_waits_for_the_end_of_the_text() {
     }
     assert!(ui.shows("Line 59"), "{}", ui.text());
     assert!(is_shown(&ui.click("No")));
+}
+
+/// Before the text was on the screen, too: another no would still not count.
+#[test]
+fn a_no_that_came_first_says_that_it_waits_for_the_end() {
+    for no in [KeyCode::Char('n'), KeyCode::Esc] {
+        let (mut ui, ask) = sent();
+        answer(&mut ui, ask, replaced(&long()));
+        assert_eq!(ui.blind_key(no), []);
+        let waits = "! Read to the end, then you can answer.";
+        assert!(ui.shows(waits), "{no} {}", ui.text());
+    }
 }
 
 /// Any other question can be left at once: a no there changes nothing.
