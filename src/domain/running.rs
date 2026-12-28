@@ -56,6 +56,19 @@ impl Snapshot {
         }
     }
 
+    /// Whether an end of the engine would interrupt something. `None` as long as nobody
+    /// knows.
+    pub fn is_busy(&self) -> Option<bool> {
+        if self.is_at_work || !self.sessions_to_lose().is_empty() {
+            return Some(true);
+        }
+        match &self.works {
+            Some(works) => Some(works.iter().any(WorkView::is_working)),
+            // A demo has none, and never says so.
+            None => self.demo.then_some(false),
+        }
+    }
+
     fn stories_of_works(&self, are_meant: impl Fn(&WorkView) -> bool) -> Vec<String> {
         let works = self.works.iter().flatten();
         let works = works.filter(|work| are_meant(work));

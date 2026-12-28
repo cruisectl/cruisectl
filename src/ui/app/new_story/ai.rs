@@ -70,6 +70,7 @@ impl Request {
                 | AiRequest::CountChecks { .. }
                 | AiRequest::CheckMany { .. }
                 | AiRequest::Improve { .. }
+                | AiRequest::Hints { .. }
         )
     }
 }
@@ -237,7 +238,7 @@ impl App {
         stories.find(|story| story.key == key)?.epic.clone()
     }
 
-    /// What an AI does right now, for the top of the screen: its card may be out
+    /// What an AI does right now, for the last line: its card may be out
     /// of sight.
     pub(in crate::ui::app) fn ai_at_work(&self) -> Option<String> {
         if let Some(checks) = self.snapshot.as_ref().and_then(|s| s.checks) {
@@ -588,6 +589,12 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             story,
             note,
+            agreed: Some(target),
+        },
+        AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
+            id,
+            pr,
+            head,
             agreed: Some(target),
         },
         other => other,

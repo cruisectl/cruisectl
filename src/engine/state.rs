@@ -17,6 +17,7 @@ use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
+use super::hints::Hints;
 use super::hub::Hub;
 use super::last_looks::LastLooks;
 use super::linking::Links;
@@ -94,6 +95,7 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
+    pub hints: Hints,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -119,6 +121,8 @@ pub struct State {
     pub posts: Posts,
     /// Which stories can be started, as far as somebody has checked.
     pub marks: Marks,
+    /// How much goes on that nothing else here shows, see `begin_work`.
+    pub at_work: usize,
     pub stop: Stop,
     pub undo: HashMap<Uuid, Vec<Undo>>,
     /// Set by an offline error, until Jira answers anything again.
@@ -154,6 +158,7 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
+            hints: Hints::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -168,6 +173,7 @@ impl State {
             edits: Edits::default(),
             posts: Posts::default(),
             marks: Marks::default(),
+            at_work: 0,
             stop: Stop::default(),
             undo: HashMap::new(),
             offline: false,
@@ -225,6 +231,7 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
+        self.load_hints();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -279,6 +286,7 @@ impl State {
             shells: self.own.shells(),
             works: self.works.clone(),
             checks: self.new_stories.checks(),
+            is_at_work: self.is_at_work(),
             pending: self.pending(),
             putting_back: self.putting_back(),
             under_way: self.deeds.under_way(),

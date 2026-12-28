@@ -140,8 +140,26 @@ impl Dialog {
         }
     }
 
+    /// Questions say why a click on one of their answers did nothing yet.
+    pub fn on_early_click(&mut self) {
+        match self {
+            Self::Question(question) => question.on_early_click(),
+            Self::Choices(choices) => choices.on_early_click(),
+            Self::Sprint(sprint) => sprint.on_early_click(),
+            Self::Typed(typed) => typed.on_early_click(),
+            Self::Address(_)
+            | Self::Menu(_)
+            | Self::All(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Agent(_)
+            | Self::Form(_) => {}
+        }
+    }
+
     pub fn is_restart(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::Restart(_)))
+        matches!(self, Self::Question(question) if question.is_restart())
     }
 
     /// Whether it is the form that a question about its sprint lies on top of. It
@@ -178,7 +196,7 @@ impl Dialog {
     /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
         match self {
-            Self::Question(question) => matches!(question.yes, Answer::Replace(_)),
+            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
             Self::Menu(menu) => menu.is_about_report(),
             _ => false,
         }
@@ -349,7 +367,7 @@ impl App {
         }
     }
 
-    /// Every key except the answers and those for scrolling is ignored. Nothing
+    /// Every key except the answers and those for scrolling only gets a word why. Nothing
     /// counts before the question was drawn. A yes or a skip has to wait for a
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
@@ -358,13 +376,18 @@ impl App {
             return Vec::new();
         };
         if !question.was_drawn() {
+            question.on_other_key(event, now);
             return Vec::new();
         }
         if let Some(id) = question.undo().filter(|_| is_plain(event, SKIP)) {
             if question.takes_answers(now) {
                 return self.skip_undo(id);
             }
+            question.on_other_key(event, now);
             return Vec::new();
+        }
+        if question.keeps_and_quits(event, now) {
+            return self.ask_to_quit();
         }
         if let Some(doubt) = question.is_not_there(event, now) {
             return self.settle_doubt(doubt, false);
@@ -374,13 +397,7 @@ impl App {
         let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
-            match event.code {
-                KeyCode::Down => question.scroll_down(),
-                KeyCode::Up => question.scroll_up(),
-                _ if is_plain(event, 'j') => question.scroll_down(),
-                _ if is_plain(event, 'k') => question.scroll_up(),
-                _ => {}
-            }
+            question.on_other_key(event, now);
             return Vec::new();
         }
         let shown = question.notice;
@@ -452,7 +469,7 @@ impl App {
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Quit => self.quit(),
-            Answer::Replace(file) => {
+            Answer::ReplaceFile(file) => {
                 self.dialogs.pop_front();
                 self.write(*file)
             }
@@ -481,16 +498,20 @@ impl App {
                 self.ask_for_shutdown();
                 Vec::new()
             }
-            Answer::Restart(named) if self.sessions_to_lose().has_more_than(&named) => {
-                self.dialogs.pop_front();
-                self.ask_for_restart(self.sessions_to_lose());
-                Vec::new()
-            }
+            Answer::Restart => match self.not_yet() {
+                None => self.restart_engine(),
+                // An agent may have begun meanwhile.
+                Some(why) => {
+                    self.dialogs.pop_front();
+                    self.offer_later(why);
+                    Vec::new()
+                }
+            },
             Answer::Shutdown(_) => {
                 self.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
-            Answer::Restart(_) => self.restart_engine(),
+            Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.on_sprint_yes(yes),

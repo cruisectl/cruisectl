@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ✗ Nightly e2e   failed   shop/billing-api   main
 
@@ -23,5 +21,8 @@ expression: ui.text()
        ok  1 cart.spec.ts:12 adds an item (2.1s)
        ok  2 cart.spec.ts:31 removes an item (1.8s)
      Warning: Retry 1 of 2 for checkout.spec.ts
-                                                                     1-15 of 20
+   > Timed out waiting for #pay-button
+                                                                     1-16 of 20
  Enter Whole log   / Search   Esc Close
+
+                                                                synced just now

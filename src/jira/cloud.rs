@@ -78,7 +78,7 @@ impl State {
 }
 
 impl JiraCloud {
-    /// `me` is the owner of the login, as [`super::connect`] returns it.
+    /// `me` is the owner of the login, as `connect_over` returns it.
     pub fn new(client: Client, site: &str, me: Person, board: u64, memory: Arc<Memory>) -> Self {
         memory.keep_for(Some(&me.id));
         Self {

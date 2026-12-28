@@ -74,7 +74,7 @@ fn days_are_named_as_short_as_possible() {
         ..material()
     };
     for (days, name) in [
-        ("2026-01-05", " 5 January 2026 "),
+        ("2026-01-05", "  5 January 2026 "),
         ("2026-01-05 2026-01-09", " 5 January to 9 January 2026 "),
         (
             "2025-12-29 2026-01-09",

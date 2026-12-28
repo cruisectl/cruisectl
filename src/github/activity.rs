@@ -31,6 +31,8 @@ struct Asking<'a> {
     on: Reader,
     /// Accounts of people that count as an AI.
     ai_reviewers: &'a [String],
+    /// Whether stories are issues on GitHub.
+    issues: bool,
     time: &'a Range<Timestamp>,
 }
 
@@ -62,6 +64,7 @@ pub(super) async fn read(
     let asking = Asking {
         on,
         ai_reviewers: &watched.ai_reviewers,
+        issues: watched.issues,
         time,
     };
     let mut repos: Vec<Repo> = watched.repos.iter().map(|name| Repo::new(name)).collect();

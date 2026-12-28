@@ -327,7 +327,7 @@ impl App {
             Ok(SavedFile::Done) => self.tell_saved(&file, &[]),
             Ok(SavedFile::WithoutPictures(missing)) => self.tell_saved(&file, &missing),
             Ok(SavedFile::IsThere(behind)) => {
-                let question = Question::replace(file, behind);
+                let question = Question::replace_file(file, behind);
                 self.dialogs.push_back(question.into());
             }
             Err(why) => self.messages.fail(&why),

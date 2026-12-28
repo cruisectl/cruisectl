@@ -2,9 +2,7 @@
 source: tests/ui/work_copilot.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                                         6 need you   0 working   1 waiting
- My work  Board                                                                      synced 20s ago
- Esc Back   a Go on   r Ask Copilot   A Skip Copilot   C Answer   …   : Type a command   ? All keys
+[My work 6] Board                                                            Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-155  Cache customer lookup                                                               To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -30,4 +28,7 @@ expression: ui.text()
 
  Steps  the newest first
  ! testing   30m ago   3m 2s   $0.20
-                                                                                         1-21 of 28
+   │ the tests failed
+                                                                                         1-22 of 28
+
+ r Ask Copilot   Esc Back   a Go on   A Skip Copilot   C Answer   x Drop   Space Menu   ? Keys

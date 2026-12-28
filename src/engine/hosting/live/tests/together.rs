@@ -647,6 +647,29 @@ async fn nothing_is_taken_over_while_nobody_knows_who_else_works_there() {
     assert_eq!(stage.fake.did(), [""; 0]);
 }
 
+/// A new work folder can take minutes, and until then there is no session.
+#[tokio::test]
+async fn everybody_sees_that_an_agent_is_being_started() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    assert!(!stage.snapshot().is_at_work, "a look is no start");
+    stage.fake.now().opens_slowly = true;
+    let mut starting = std::pin::pin!(stage.begin_with(start.clone()));
+    let is_early = timeout(Duration::from_millis(100), &mut starting).await;
+    assert!(is_early.is_err(), "it didn't wait");
+    assert!(stage.snapshot().is_at_work);
+
+    stage.fake.go_on.notify_one();
+    let id = started(&starting.await);
+    let now = stage.until(|now| !now.is_at_work).await;
+    let session = now.sessions.iter().find(|x| x.id == id);
+    assert!(session.is_some_and(|x| !x.state.is_over()));
+
+    // Also if it comes to nothing.
+    assert!(is_busy(&stage.begin_with(start).await));
+    assert!(!stage.snapshot().is_at_work);
+}
+
 /// Otherwise its folder and its login would be left behind.
 #[tokio::test]
 async fn the_engine_ends_only_after_an_agent_on_its_way_is_there_or_not() {

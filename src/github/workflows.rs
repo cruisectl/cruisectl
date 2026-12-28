@@ -3,8 +3,8 @@
 use serde::Deserialize;
 use serde_json::json;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::{Failed, unreadable};
-use super::found::{Found, Missing};
 use super::log_text::tidy;
 use super::reader::Reader;
 use super::workflow_file::{self, BadWorkflow};
@@ -186,7 +186,7 @@ pub(super) async fn inputs(
     let id = workflow.to_string();
     let at = ["repos", owner, name, "actions", "workflows", &id];
     let listed = on.get::<Listed>(&at, &[]).await?.into_inner();
-    let (Found::Whole(listed) | Found::Part(listed, _)) = &*listed;
+    let (GitHubAnswer::Whole(listed) | GitHubAnswer::Part(listed, _)) = &*listed;
     if listed.state.starts_with("disabled") {
         let name = listed.name();
         let why = format!("{name} is turned off on GitHub. Turn it on there first.");
@@ -232,7 +232,7 @@ async fn read(text: String) -> Result<Result<Option<Vec<Input>>, BadWorkflow>, F
 
 /// An answer that lacks something is none, since what is missing would look like a
 /// branch or a file that isn't there.
-pub(super) fn whole<T>(found: Found<T>) -> Result<T, Failed> {
+pub(super) fn whole<T>(found: GitHubAnswer<T>) -> Result<T, Failed> {
     match found.split() {
         (value, None) => Ok(value),
         (_, Some(Missing::Denied(denied))) => {

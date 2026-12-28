@@ -11,7 +11,8 @@ use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, Zone};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::{Phase, Step as LoopStep, WorkId, Yield};
 use crate::domain::{
-    Actor, BoardKind, Content, PrId, PrState, SprintFinish, SprintState, Status, StatusId, Subject,
+    Actor, BoardKind, Content, Link, PrId, PrIssues, PrState, SprintFinish, SprintState, Status,
+    StatusId, Story, Subject,
 };
 use crate::engine::report::slides;
 use crate::engine::report::tests::*;
@@ -102,6 +103,7 @@ fn merged(repo: &str, number: u32, branch: &str, names: &[&str]) -> MergedPr {
             title: "Add card form".into(),
             branch: branch.into(),
             names: names.iter().map(|name| key(name)).collect(),
+            issues: PrIssues::default(),
             commits: Vec::new(),
         },
     }
@@ -393,6 +395,37 @@ async fn what_github_lacks_is_named() {
     });
 
     assert_eq!(t.material().await.unread, [unread]);
+}
+
+/// With a board of issues on GitHub.
+#[tokio::test(start_paused = true)]
+async fn an_issue_has_the_pull_requests_that_close_it() {
+    let t = with_sprint().await;
+    let issue = "shop/pay#3";
+    t.engine.change(|state| {
+        let mut stories = state.board.stories.iter();
+        let other = stories.find(|story| story.key == key(STORY));
+        let other = other.expect("the story").clone();
+        let key = key(issue);
+        state.board.stories.push(Story { key, ..other });
+    });
+    let mut found = Vec::new();
+    for (closes, knows_closed) in [(true, true), (false, true), (false, false)] {
+        let mut pr = merged(REPO, 9, "patch-1", &[]);
+        let closes = closes.then(|| (key("Shop/Pay#3"), Link::Closes));
+        pr.pr.issues = PrIssues {
+            named: closes.into_iter().collect(),
+            knows_closed,
+        };
+        merged_on_github(&t, [pr]);
+        let material = t.days().await;
+        let unread = material.unread.iter();
+        let mut unread = unread.filter(|unread| unread.what == Missing::PullRequests);
+        let place = unread.next().map(|unread| unread.place.clone());
+        found.push((of(&material, issue).prs.len(), place));
+    }
+    let unread = Some(Some(REPO.into()));
+    assert_eq!(found, [(1, None), (0, None), (0, unread)]);
 }
 
 /// A board without sprints has no list of what was finished when.

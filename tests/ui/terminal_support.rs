@@ -30,7 +30,7 @@ pub fn with_shell() -> Snapshot {
 pub fn room((columns, rows): (u16, u16)) -> Size {
     Size {
         columns,
-        rows: rows - 5,
+        rows: rows - 4,
     }
 }
 

@@ -2,9 +2,7 @@
 source: tests/ui/report.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log  Report         synced 20s ago
- h Earlier day   Tab All days   …   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Report]       4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Today  Tue 10 March 2026   1h 30m of work                        read just now
 
@@ -19,3 +17,12 @@ expression: ui.text()
 
  Without a story
    08:30  Approved shop/billing-api#88: Audit log endpoint
+
+
+
+
+
+
+
+
+ Enter See what is finished   h Earlier day   Space Menu   ? Keys

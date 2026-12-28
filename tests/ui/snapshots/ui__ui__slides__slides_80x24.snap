@@ -2,9 +2,7 @@
 source: tests/ui/slides.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log  Slides         synced 20s ago
- v No slide   J Move down   K Move up   …   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Slides]       4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Sprint 42                                                        read just now
  Exports customers can rely on
@@ -19,3 +17,12 @@ expression: ui.text()
 
  Comes next
       PAY-142  Retry failed webhooks
+
+
+
+
+
+
+
+
+ v No slide   J Move down   K Move up   e Edit slide   Space Menu   ? Keys

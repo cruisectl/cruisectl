@@ -17,12 +17,12 @@ use crate::domain::report::{Done, MOST_DAYS, Missing, Period, ReportOf, StoryLin
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::Phase;
 use crate::domain::{
-    PrId, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory, Story, StoryKey,
-    is_done,
+    PrId, PrIssues, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory, Story,
+    StoryKey, is_done,
 };
 use crate::engine::Engine;
 use crate::engine::details::LOGIN_CHANGED;
-use crate::engine::linking::Links;
+use crate::engine::linking::{LinkStories, Links};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, MergedPrs};
 
 /// How many keys a gap names.
@@ -33,6 +33,9 @@ const NOT_SHOWN: &str = "Jira doesn't show these stories right now.";
 const NO_DAY: &str = "This is not the list of a sprint. These are the finished stories on the \
     board that changed since the first of these days. Some can be older, and some can be \
     missing, such as those that Jira hides.";
+
+const CLOSES_UNREAD: &str = "GitHub didn't tell which issues some pull requests close, so these \
+    can be missing here.";
 
 /// Why nobody can say that a story is finished. The keys follow.
 const NO_COLUMN: &str = "The board has no column for the status of";
@@ -105,7 +108,8 @@ impl Engine {
             unread.push(gap(Missing::PullRequests, why));
             MergedPrs::default()
         });
-        let mut prs = prs_of(&material, &shown, &merged, &mut works, &state.links);
+        let (mut prs, unlinked) = prs_of(&material, &shown, &merged, &mut works, &state.links);
+        unread.extend(unlinked);
         // A story that has moved to another project has another key there. Only Jira could tell
         // that, and it would have to be asked for every story that an agent ever worked on. So
         // such a story looks as if none had.
@@ -368,21 +372,23 @@ fn has_built(trace: &Trace, shown: &Snapshot, merged: &MergedPrs) -> bool {
 }
 
 /// Those that anybody here knows of: on the board, merged in this time, and of agents. One
-/// that was closed without a merge has nothing to show.
+/// that was closed without a merge has nothing to show. Also the repos where some can be
+/// missing.
 fn prs_of(
     material: &DemoMaterial,
     shown: &Snapshot,
     merged: &MergedPrs,
     works: &mut Works,
     links: &Links,
-) -> HashMap<StoryKey, Vec<PrLine>> {
+) -> (HashMap<StoryKey, Vec<PrLine>>, Vec<Unread>) {
     let stories = material.stories.iter();
-    let keys: HashSet<StoryKey> = stories.map(|x| x.story.key.clone()).collect();
+    let keys: LinkStories = stories.map(|x| x.story.key.clone()).collect();
     let on_board = shown.prs.iter().map(|pr| ActivePr {
         id: pr.id.clone(),
         title: pr.title.clone(),
         branch: pr.branch.clone(),
         names: Vec::new(),
+        issues: PrIssues::default(),
         commits: Vec::new(),
     });
     let mut did = GitHubActivity {
@@ -407,6 +413,11 @@ fn prs_of(
         found.map(|merged| &merged.url)
     };
     let known = KnownPrs::new(&did.prs[..count], &works.traces, &keys, links);
+    let unread = known.unread().into_iter().map(|unread| Unread {
+        place: unread.place,
+        ..gap(Missing::PullRequests, CLOSES_UNREAD.into())
+    });
+    let unread = unread.collect();
     let known = known.0.iter();
     let known = known.filter_map(|pr| Some((pr.story.clone()?, &pr.pr.id, page(&pr.pr.id))));
     let of_agents = works.traces.iter();
@@ -427,5 +438,5 @@ fn prs_of(
             });
         }
     }
-    prs
+    (prs, unread)
 }

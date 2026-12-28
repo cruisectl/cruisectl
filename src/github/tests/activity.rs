@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::domain::report::{Done, Facts, Item, Missing as Lacks, Place, Source, Unread, Who};
-use crate::domain::{PrId, Sha, StoryKey, Verdict};
+use crate::domain::{Link, PrId, PrIssues, Sha, StoryKey, Verdict};
 use crate::github::cloud::GitHubCloud;
 use crate::github::fake::activity::{Repo, with_repos};
 use crate::github::repos::Watched;
@@ -175,11 +175,16 @@ fn mine(prs: Vec<Value>) -> Repo {
 }
 
 async fn cloud(data: Data, repos: &[&str]) -> (Fake, GitHubCloud) {
+    cloud_for(data, repos, false).await
+}
+
+async fn cloud_for(data: Data, repos: &[&str], issues: bool) -> (Fake, GitHubCloud) {
     let (fake, client) = start(data).await;
     let repos = repos.iter().map(ToString::to_string).collect();
     let watched = Watched {
         repos,
         ai_reviewers: vec!["Reviewer-AI".into()],
+        issues,
         ..Watched::default()
     };
     (fake, GitHubCloud::new(client, watched))
@@ -1075,9 +1080,63 @@ async fn each_pull_request_tells_what_it_names() {
         names: ["PAY-7", "PAY-142", "PAY-133"]
             .map(|key| StoryKey(key.into()))
             .into(),
+        issues: PrIssues::default(),
         commits: vec![Sha("a1".into())],
     };
     assert_eq!(done.prs, [expected]);
+}
+
+/// Both questions ask for it, and only if issues are stories.
+#[tokio::test(start_paused = true)]
+async fn each_pull_request_tells_which_issues_it_closes() {
+    let issue = json!({"number": 3, "repository": {"nameWithOwner": "shop/web"}});
+    let closing = |pr| with(pr, "closingIssuesReferences", list(vec![issue.clone()]));
+    let hidden = with(pr(9, me()), "createdAt", json!(NOON));
+    let repo = Repo {
+        merged: vec![merged(closing(pr(8, lena())), me(), NOON)],
+        ..mine(vec![
+            closing(with(pr(7, me()), "createdAt", json!(NOON))),
+            hidden,
+        ])
+    };
+    for issues in [true, false] {
+        let data = with_repos(alex(), &[(SHOP, repo.clone())]);
+        let (fake, cloud) = cloud_for(data, &[SHOP], issues).await;
+
+        let done = cloud.activity(day()).await.expect("what was done");
+
+        let named = |number| {
+            let pr = done.prs.iter().find(|pr| pr.id.number == number);
+            pr.expect("a pull request").issues.clone()
+        };
+        let closes = PrIssues {
+            named: vec![(StoryKey("shop/web#3".into()), Link::Closes)],
+            knows_closed: true,
+        };
+        let expected = if issues { closes } else { PrIssues::default() };
+        assert_eq!([named(7), named(8)], [expected.clone(), expected]);
+        assert_eq!(named(9), PrIssues::default());
+        for asked in asked(&fake) {
+            assert_eq!(asked.json()["variables"]["closes"], issues);
+        }
+    }
+}
+
+/// What it closes says nothing about what the user did there.
+#[tokio::test(start_paused = true)]
+async fn refused_issues_are_no_gap_among_what_was_done() {
+    for (question, path) in [
+        ("DoneInPrs", "prs.nodes.0.closingIssuesReferences"),
+        ("DoneInRepo", "merged.nodes.0.closingIssuesReferences"),
+    ] {
+        let repo = Repo {
+            refused: vec![(question, path)],
+            ..mine(vec![with(pr(7, me()), "createdAt", json!(NOON))])
+        };
+        let facts = read_one(repo).await;
+        assert_eq!(words(&facts), ["opened shop/pay#7"], "{path}");
+        assert_eq!(gaps(&facts), [], "{path}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -9,7 +9,7 @@ use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
-use super::{Input, PrId, Sha, StoryKey, ToReview, ToTeam};
+use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -75,6 +75,8 @@ pub enum Subject {
     Proofs(WorkId),
     /// The file with one of these proofs.
     Proof(WorkId, CriterionId),
+    /// What an AI said last about a pull request. The engine has this too.
+    Hints(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -106,6 +108,8 @@ pub enum Content {
     Work(Box<WorkPage>),
     Proofs(ProofPage),
     Proof(ProofFile),
+    /// `None` if nobody has asked one.
+    Hints(Option<Box<KnownHints>>),
     ToReview(ToReview),
     Report(Box<Report>),
     Slides(Box<DemoMaterial>),
