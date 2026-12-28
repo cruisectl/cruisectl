@@ -247,9 +247,9 @@ impl MergeForm {
             .is_some_and(|way| way.method == MergeMethod::Rebase)
         {
             about.push("The commits keep their texts.".into());
-        } else if self
-            .way()
-            .is_some_and(|way| [way.title, way.body].iter().any(|text| has_address(text)))
+        } else if self.refusal().is_none()
+            && let Some(way) = self.way()
+            && [way.title, way.body].iter().any(|text| has_address(text))
         {
             about.push(format!(
                 "The text has an email address. It stays in the history of {}.",
@@ -276,26 +276,43 @@ impl MergeForm {
 /// Whether a text gives away the email address of somebody. GitHub proposes those of the
 /// commits, and nobody can take them out of a branch later.
 fn has_address(text: &str) -> bool {
-    text.split(|c: char| c.is_whitespace() || "<>()[],;\"'`".contains(c))
-        .any(is_private_address)
+    text.match_indices('@')
+        .any(|(at, sign)| is_private_address(&text[..at], &text[at + sign.len()..]))
 }
 
-/// Not the ones that lead to nobody, nor a version such as `tool@1.2` or the place of a
-/// repo such as `git@example.com:shop/pay`.
-fn is_private_address(word: &str) -> bool {
-    let word = word.trim_matches(|c: char| !c.is_alphanumeric());
-    let Some((name, host)) = word.rsplit_once('@') else {
-        return false;
-    };
-    let host = host.to_lowercase();
-    let is_host = host
-        .chars()
-        .all(|c| c.is_alphanumeric() || "-.".contains(c));
-    let end = host.rsplit_once('.').map(|(_, end)| end);
-    let has_end = end.is_some_and(|end| end.starts_with(char::is_alphabetic));
-    let is_nobody = ["noreply", "no-reply"].contains(&&*name.to_lowercase())
-        || host.split('.').any(|part| part == "noreply");
-    is_host && has_end && !is_nobody
+/// Any other sign ends the name or the host, since an address can stand in quotes, links and
+/// tables.
+fn is_private_address(before: &str, after: &str) -> bool {
+    let is_part = |c: char| c.is_alphanumeric() || "-._+".contains(c);
+    let name = before.rsplit(|c| !is_part(c)).next().unwrap_or_default();
+    let end = after.find(|c: char| !(c.is_alphanumeric() || "-.".contains(c)));
+    let (host, rest) = after.split_at(end.unwrap_or(after.len()));
+    let host = host.trim_end_matches(['-', '.']).to_lowercase();
+    let parts: Vec<_> = host.split('.').collect();
+    let last = parts.last().filter(|_| parts.len() > 1);
+    let has_end = last.is_some_and(|last| last.chars().count() > 1);
+    let is_nobody =
+        ["noreply", "no-reply"].contains(&&*name.to_lowercase()) || parts.contains(&"noreply");
+    let is_named = name.contains(char::is_alphanumeric);
+    is_named && has_end && !is_nobody && !is_version(&parts) && !is_place(rest)
+}
+
+/// Such as `18.3.0-next.canary`, or `2x.png` in the name of a picture. The host of an address
+/// can be a number too, such as `163.com`.
+fn is_version(parts: &[&str]) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    let first = parts.first().copied().unwrap_or_default();
+    let has_more = parts
+        .get(1)
+        .is_some_and(|next| next.starts_with(|c: char| c.is_ascii_digit()));
+    first.strip_suffix('x').is_some_and(is_number)
+        || has_more && is_number(first.trim_start_matches('v'))
+}
+
+/// Whether a path follows, as in the place of a repo: `git@example.com:shop/pay`.
+fn is_place(rest: &str) -> bool {
+    let path = rest.strip_prefix([':', '/']);
+    path.is_some_and(|path| path.starts_with(|c: char| !c.is_whitespace()))
 }
 
 fn name_of(method: MergeMethod) -> &'static str {

@@ -216,6 +216,22 @@ fn an_address_in_the_text_is_told_while_it_is_there() {
     assert!(!ui.shows("email address"), "{}", ui.text());
 }
 
+/// Then nobody can see the text, nor change it.
+#[test]
+fn an_address_is_not_told_if_the_text_is_not_shown() {
+    let ui = form(|plan| {
+        plan.ways
+            .iter_mut()
+            .for_each(|way| way.body = "By alex@example.com".into());
+        plan.merge = MergeState::Blocked {
+            by: vec![MergeBlock::Conflict],
+            gaps: Vec::new(),
+        };
+    });
+    assert!(!ui.shows("By alex"), "{}", ui.text());
+    assert!(!ui.shows("email address"), "{}", ui.text());
+}
+
 #[test]
 fn only_the_address_of_somebody_is_told() {
     for (text, is_told) in [
@@ -223,6 +239,12 @@ fn only_the_address_of_somebody_is_told() {
         ("Ask alex.b+pay@mail.example.com.", true),
         ("mailto:ALEX@EXAMPLE.COM", true),
         ("Ask \"alex@example.com\"'s team", true),
+        ("This is alex@example.com\u{2019}s idea", true),
+        ("alex@example.com\u{2014}thanks", true),
+        ("|alex@example.com|Bob|", true),
+        ("mailto:alex@example.com?subject=x", true),
+        ("Ask alex@example.com: they know it", true),
+        ("Ask alex@163.com...", true),
         (
             "<1+alex@users.noreply.github.com> and alex@example.com",
             true,
@@ -235,6 +257,13 @@ fn only_the_address_of_somebody_is_told() {
         ("Signed-off-by: Bot <No-Reply@example.com>", false),
         ("Thanks to @alex and @shop/pay", false),
         ("Update tool@1.2.3 and actions/checkout@v4", false),
+        (
+            "Update lodash@4.17.x, node@20.x and react@18.3.0-next.canary",
+            false,
+        ),
+        ("Update tool@v2.0.0-rc.one and @types/node@20.x", false),
+        ("Add logo@2x.png", false),
+        ("cc:@shop.team", false),
         ("Clone git@example.com:shop/pay", false),
         ("See https://alex@example.com/pay", false),
         ("Costs 3 @ 5.", false),
