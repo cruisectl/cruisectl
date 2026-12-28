@@ -13,7 +13,7 @@ use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
 use crate::ports::PrTexts;
 
-const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
+pub(super) const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
                               nothing was sent. Look at it yourself.";
 
 pub(super) struct ForReviewer {
@@ -23,16 +23,16 @@ pub(super) struct ForReviewer {
 }
 
 /// All that a question needs, as it was just read.
-struct Material {
+pub(super) struct Material {
     texts: PrTexts,
     story: Option<StoryDetails>,
     /// What the pull request names, whether they are stories or not.
-    keys: Vec<StoryKey>,
-    changes: Changes,
+    pub keys: Vec<StoryKey>,
+    pub changes: Changes,
 }
 
 impl Material {
-    fn about(&self) -> ToReviewWithHints<'_> {
+    pub fn about(&self) -> ToReviewWithHints<'_> {
         ToReviewWithHints {
             title: &self.texts.title,
             text: &self.texts.body,
@@ -71,27 +71,10 @@ impl Wish for ForReviewer {
         account: &Account,
         logins: &Logins,
     ) -> Result<Question<ReviewHints>, String> {
-        let pr = &self.pr;
-        let named = engine.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } = named.ok_or_else(|| not_open(pr))?;
-        let changes = engine.changes_now(logins, self).await?;
-        let texts = engine.texts_of_pr(logins, pr).await?;
-        let story = match story {
-            StoryOfPr::Unread => return Err(unread(pr, &keys)),
-            StoryOfPr::None | StoryOfPr::Unsure => None,
-            StoryOfPr::Known(key) => Some(engine.story_for_hints(account, pr, key, "").await?),
-            StoryOfPr::Elsewhere(key) => {
-                let but = " If it isn't its story, link the pull request to another one or to \
-                           none.";
-                Some(engine.story_for_hints(account, pr, key, but).await?)
-            }
-        };
-        let material = Material {
-            texts,
-            story,
-            keys: keys.clone(),
-            changes,
-        };
+        let material = engine
+            .material_of(account, logins, &self.pr, &self.head)
+            .await?;
+        let keys = material.keys.clone();
         let asked = in_background(move || {
             let job = hints_job(&material.about())?;
             let read = move |value: &_| {
@@ -108,6 +91,36 @@ impl Wish for ForReviewer {
 }
 
 impl Engine {
+    /// The commit is the one that the user sees.
+    pub(super) async fn material_of(
+        &self,
+        account: &Account,
+        logins: &Logins,
+        pr: &PrId,
+        head: &Sha,
+    ) -> Result<Material, String> {
+        let named = self.lock().named_by_pr(pr);
+        let NamedByPr { story, keys } = named.ok_or_else(|| not_open(pr))?;
+        let changes = self.changes_now(logins, pr, head).await?;
+        let texts = self.texts_of_pr(logins, pr).await?;
+        let story = match story {
+            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::None | StoryOfPr::Unsure => None,
+            StoryOfPr::Known(key) => Some(self.story_for_hints(account, pr, key, "").await?),
+            StoryOfPr::Elsewhere(key) => {
+                let but = " If it isn't its story, link the pull request to another one or to \
+                           none.";
+                Some(self.story_for_hints(account, pr, key, but).await?)
+            }
+        };
+        Ok(Material {
+            texts,
+            story,
+            keys,
+            changes,
+        })
+    }
+
     pub(super) async fn texts_of_pr(&self, logins: &Logins, pr: &PrId) -> Result<PrTexts, String> {
         let (github, pr) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&pr).await };
@@ -115,17 +128,16 @@ impl Engine {
     }
 
     /// The changes, if they still lead to the commit that the user sees.
-    async fn changes_now(&self, logins: &Logins, wanted: &ForReviewer) -> Result<Changes, String> {
+    async fn changes_now(&self, logins: &Logins, pr: &PrId, head: &Sha) -> Result<Changes, String> {
         let github = self.ports().github.clone();
-        let at = Subject::Changes(wanted.pr.clone());
+        let at = Subject::Changes(pr.clone());
         let look = async move { github.look(&at).await };
         let Content::Changes(changes) = self.ask_github_for_user(logins.github, look).await? else {
             return Err(REPORT.into());
         };
-        if changes.head != wanted.head {
+        if changes.head != *head {
             return Err(format!(
-                "{} has new commits, so nothing was sent. Look at them first, then ask again.",
-                wanted.pr
+                "{pr} has new commits, so nothing was sent. Look at them first, then ask again."
             ));
         }
         Ok(changes)

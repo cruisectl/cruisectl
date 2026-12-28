@@ -72,6 +72,7 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Split { .. }
         )
     }
 }
@@ -595,6 +596,12 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Replies { id, pr, .. } => AiRequest::Replies {
             id,
             pr,
+            agreed: Some(target),
+        },
+        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+            id,
+            pr,
+            head,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {

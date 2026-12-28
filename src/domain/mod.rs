@@ -78,7 +78,7 @@ pub(crate) mod samples;
 
 pub use cruisectl_weakened as weakened;
 
-pub use about_pr::{AboutPr, KnownHints, KnownReplies};
+pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};
 pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};

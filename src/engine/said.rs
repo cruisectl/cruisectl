@@ -5,7 +5,7 @@ use std::mem;
 use super::state::State;
 use super::trouble::Source;
 use crate::domain::replies::Replies;
-use crate::domain::{Person, PrId, ReviewHints};
+use crate::domain::{Person, PrId, ProposedSplit, ReviewHints};
 use crate::store::{Said, SavedSaid, Store};
 
 /// Of so many pull requests, for each kind.
@@ -50,6 +50,18 @@ impl KeptSaid for Replies {
 
     fn of_mut(state: &mut State) -> &mut SaidByAi<Self> {
         &mut state.replies
+    }
+}
+
+impl KeptSaid for ProposedSplit {
+    const SOURCE: Source = Source::SavedSplits;
+
+    fn of(state: &State) -> &SaidByAi<Self> {
+        &state.splits
+    }
+
+    fn of_mut(state: &mut State) -> &mut SaidByAi<Self> {
+        &mut state.splits
     }
 }
 
@@ -99,6 +111,7 @@ impl State {
     pub fn load_said(&mut self) {
         self.load_kind::<ReviewHints>();
         self.load_kind::<Replies>();
+        self.load_kind::<ProposedSplit>();
     }
 
     fn load_kind<T: KeptSaid>(&mut self) {
@@ -126,6 +139,7 @@ impl State {
     pub fn drop_old_said(&mut self) {
         self.drop_old_kind::<ReviewHints>();
         self.drop_old_kind::<Replies>();
+        self.drop_old_kind::<ProposedSplit>();
     }
 
     fn drop_old_kind<T: KeptSaid>(&mut self) {
@@ -150,6 +164,7 @@ impl State {
     pub fn empty_said(&mut self) {
         self.empty_kind::<ReviewHints>();
         self.empty_kind::<Replies>();
+        self.empty_kind::<ProposedSplit>();
     }
 
     fn empty_kind<T: KeptSaid>(&mut self) {
@@ -166,6 +181,7 @@ impl State {
     pub fn keep_only_said_to(&mut self, me: &Person) {
         self.keep_only_kind::<ReviewHints>(me);
         self.keep_only_kind::<Replies>(me);
+        self.keep_only_kind::<ProposedSplit>(me);
     }
 
     fn keep_only_kind<T: KeptSaid>(&mut self, me: &Person) {

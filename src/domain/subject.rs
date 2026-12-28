@@ -9,7 +9,7 @@ use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
-use super::{Input, KnownHints, KnownReplies, PrId, Sha, StoryKey, ToReview, ToTeam};
+use super::{Input, KnownHints, KnownReplies, KnownSplit, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -79,6 +79,8 @@ pub enum Subject {
     Hints(PrId),
     /// What an AI prepared for its comments. The engine has this too.
     Replies(PrId),
+    /// How an AI would split it. The engine has this too.
+    Split(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -114,6 +116,8 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     /// The same.
     Replies(Option<Box<KnownReplies>>),
+    /// The same.
+    Split(Option<Box<KnownSplit>>),
     ToReview(ToReview),
     Report(Box<Report>),
     Slides(Box<DemoMaterial>),

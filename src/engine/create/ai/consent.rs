@@ -35,10 +35,12 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. This one and the next get code.
+    /// What a reviewer should look at. This one and the next ones get code.
     Hints,
     /// Answers to the comments of colleagues.
     Replies,
+    /// How to split a change that is too big.
+    Split,
 }
 
 impl Purpose {
@@ -99,12 +101,24 @@ impl Purpose {
                      yes counts for all repos that let {name} see their code.{cost}"
                 )
             }
+            Self::Split => {
+                let cost = cost("time");
+                format!(
+                    "May {name} propose how to split pull requests of {project}? It gets each \
+                     one that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story from Jira, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. Only you see the proposal. A yes \
+                     counts for all repos that let {name} see their code.{cost}"
+                )
+            }
         }
     }
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if matches!(self, Self::Hints | Self::Replies) {
+        if matches!(self, Self::Hints | Self::Replies | Self::Split) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."

@@ -36,6 +36,10 @@ impl Engine {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
+            Subject::Split(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Split(known.map(Box::new))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

@@ -37,7 +37,8 @@ use super::wish::Wish;
 use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, JiraAccount, Mute, Person, PrId, ReviewHints, Session, Snapshot, Story, StoryKey,
+    BoardKind, JiraAccount, Mute, Person, PrId, ProposedSplit, ReviewHints, Session, Snapshot,
+    Story, StoryKey,
 };
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, OldGitHub, Store, StoreError};
@@ -102,6 +103,7 @@ pub struct State {
     pub mute: Mute,
     pub hints: SaidByAi<ReviewHints>,
     pub replies: SaidByAi<Replies>,
+    pub splits: SaidByAi<ProposedSplit>,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -167,6 +169,7 @@ impl State {
             mute: Mute::default(),
             hints: SaidByAi::default(),
             replies: SaidByAi::default(),
+            splits: SaidByAi::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),

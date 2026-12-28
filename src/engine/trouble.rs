@@ -41,6 +41,7 @@ pub enum Source {
     /// What an AI said about pull requests, for the reviewer and for the author.
     SavedHints,
     SavedReplies,
+    SavedSplits,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,
