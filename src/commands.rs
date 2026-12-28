@@ -27,6 +27,7 @@ use crate::secrets::{
     KEYRING_LIMIT, Keyring, SecretError, SecretStore, from_env, variable, within,
 };
 use crate::ui::guide::{Guide, GuideWindow};
+use crate::ui::link::{self, LinkError};
 use crate::ui::terminal::{can_ask, end_on_panic, for_questions};
 use background::Told;
 
@@ -224,20 +225,23 @@ impl Start {
     /// Replaces this process, since the threads of the UI go on: they would take keys and
     /// signals from the setup. Returns only if that fails, and why.
     fn become_setup(&self) -> String {
-        let error = match std::env::current_exe() {
-            Ok(program) => self.setup(program).exec(),
+        let error = match link::program() {
+            Ok(program) => LinkError::Start(self.setup(program).exec()),
             Err(error) => error,
         };
         self.without_setup(&error)
     }
 
-    /// Such as after an update, which has put another program in the place of this one.
-    fn without_setup(&self, error: &io::Error) -> String {
+    fn without_setup(&self, error: &LinkError) -> String {
         let profile = self.own_profile.as_deref().map(Profile::parse);
         let flags = profile.and_then(Result::ok).map(|profile| profile.flags());
         let flags = flags.unwrap_or_default();
-        let kind = error.kind();
-        format!("Could not open the setup: {kind}. Run: cruisectl setup{flags}")
+        let why = match error {
+            LinkError::Replaced => "cruisectl was updated or removed.".to_string(),
+            LinkError::Start(error) => format!("Could not open the setup: {}.", error.kind()),
+            LinkError::Client(error) => error.to_string(),
+        };
+        format!("{why} Run: cruisectl setup{flags}")
     }
 
     fn setup(&self, program: PathBuf) -> process::Command {

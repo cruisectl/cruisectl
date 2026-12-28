@@ -268,7 +268,7 @@ async fn closed(orders: &mut UnboundedReceiver<Order>) {
 
 /// The file of this program. Asked again each time, because an update replaces
 /// it while the program runs.
-fn program() -> Result<PathBuf, LinkError> {
+pub fn program() -> Result<PathBuf, LinkError> {
     let program = std::env::current_exe().map_err(LinkError::Start)?;
     // Linux adds " (deleted)" to the path of a file that is gone.
     if program.exists() {

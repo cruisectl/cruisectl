@@ -453,7 +453,7 @@ fn the_setup_is_for_the_profile_that_the_demo_was_opened_from() {
 /// Such as after an update of cruisectl.
 #[test]
 fn a_setup_that_does_not_open_names_its_command() {
-    let error = io::Error::from(io::ErrorKind::NotFound);
+    let refused = || LinkError::Start(io::ErrorKind::PermissionDenied.into());
     for (args, command) in [
         (&["cruisectl", "--demo"][..], "cruisectl setup"),
         (
@@ -462,8 +462,10 @@ fn a_setup_that_does_not_open_names_its_command() {
         ),
     ] {
         let start = Start::of(Cli::try_parse_checked(args).expect("should parse"));
-        let expected = format!("Could not open the setup: entity not found. Run: {command}");
-        assert_eq!(start.without_setup(&error), expected);
+        let expected = format!("Could not open the setup: permission denied. Run: {command}");
+        assert_eq!(start.without_setup(&refused()), expected);
+        let expected = format!("cruisectl was updated or removed. Run: {command}");
+        assert_eq!(start.without_setup(&LinkError::Replaced), expected);
     }
 }
 
