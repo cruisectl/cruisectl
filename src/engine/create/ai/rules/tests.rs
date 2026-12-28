@@ -189,45 +189,130 @@ async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
     assert_eq!(known.stays_here.as_deref(), Some(why));
 }
 
+/// A repo of PAY.
+fn of_pay(path: &str, agents: &str) -> String {
+    repo(path, "jira_projects = [\"PAY\"]\n", agents)
+}
+
+fn in_ai(programs: &str) -> String {
+    format!("[ai]\nprograms = [{programs}]\n")
+}
+
+async fn rules_of(settings: &str, project: &str) -> Rules {
+    let dir = TempDir::new().expect("a folder");
+    let desk = desk(&dir, "");
+    fs::write(dir.path().join("settings.toml"), settings).expect("write");
+    desk.rules(project).await.expect("rules")
+}
+
+/// Why no program may read stories of PAY, without what is always said.
+async fn why_none(settings: &str) -> String {
+    let rules = rules_of(settings, "PAY").await;
+    assert_eq!(programs(&rules), [], "{settings}");
+    let why = rules
+        .refusal
+        .unwrap_or_else(|| panic!("silent: {settings}"));
+    let start = "Your settings allow no AI program for PAY, because the models differ. ";
+    let rest = why.strip_prefix(start);
+    rest.unwrap_or_else(|| panic!("{why}")).into()
+}
+
 /// Each repo allows the program, so the user would look for the reason in vain.
 #[tokio::test]
-async fn if_only_the_models_differ_the_refusal_names_them() {
-    let dir = TempDir::new().expect("a folder");
-    let refusal = async |settings: &str| {
-        let desk = desk(&dir, "");
-        fs::write(dir.path().join("settings.toml"), settings).expect("write");
-        let rules = desk.rules("PAY").await.expect("rules");
-        assert_eq!(programs(&rules), [], "{settings}");
-        rules.refusal
-    };
-    let of = |path: &str, agents: &str| repo(path, "jira_projects = [\"PAY\"]\n", agents);
-    let haiku = of("/one", "\"claude: haiku\", \"codex\"");
-    let sonnet = of("/two", "\"claude: sonnet\"");
-    let both = format!("{haiku}{sonnet}");
-    let start = "Your settings allow no AI program for PAY, because the models differ: ";
-    let end = "Name the same model in \"programs\" and in each \"agents\".";
-
-    let named = "[ai]\nprograms = [\"copilot\", \"claude: haiku\"]\n";
-    let expected = format!(
-        "{start}\"programs\" under [ai] names \"claude: haiku\", and \"agents\" of its repos name \
-         \"claude: haiku\" and \"claude: sonnet\". {end}"
-    );
-    assert_eq!(refusal(&format!("{named}{both}")).await, Some(expected));
+async fn a_model_that_every_repo_allows_is_named() {
+    let haiku = of_pay("/one", "\"claude: haiku\"");
+    let both = of_pay("/two", "\"claude: haiku\", \"claude: sonnet\"");
+    let any = of_pay("/three", "\"claude\"");
+    let expected = "Every repo of PAY allows \"claude: haiku\", so add that to \"programs\" \
+                    under [ai].";
+    for settings in [
+        in_ai("\"copilot\", \"claude: sonnet\"") + &haiku + &both,
+        in_ai("\"claude: sonnet\"") + &both + &haiku + &any,
+        in_ai("\"claude\"") + &any + &haiku,
+    ] {
+        assert_eq!(why_none(&settings).await, expected, "{settings}");
+    }
 
     // One repo is enough, and nobody has to name a program.
-    let expected = format!(
-        "{start}without \"programs\" under [ai], cruisectl uses \"claude\" without a model, and \
-         \"agents\" of its repos name \"claude: sonnet\". {end}"
-    );
-    assert_eq!(refusal(&sonnet).await, Some(expected));
+    let expected =
+        format!("{expected} Then only the programs in this list are asked, for all projects.");
+    assert_eq!(why_none(&haiku).await, expected);
+}
 
-    // Here one repo doesn't allow the program at all.
-    let codex = of("/three", "\"codex\"");
+#[tokio::test]
+async fn a_pattern_is_no_name_of_a_model() {
+    let settings = of_pay("/one", LOCAL) + &of_pay("/two", "\"opencode: ollama/q*\"");
+
+    let expected = "Every repo of PAY allows \"opencode: ollama/q*\", so add the name of one such \
+                    model to \"programs\" under [ai].";
+    let why = why_none(&(in_ai("\"opencode: anthropic/x\"") + &settings)).await;
+    assert_eq!(why, expected);
+    assert!(why_none(&settings).await.starts_with(expected));
+}
+
+#[tokio::test]
+async fn a_model_for_all_repos_is_said_to_see_their_code() {
+    let settings = of_pay("/one", "\"claude: haiku\"") + &of_pay("/two", "\"claude: sonnet\"");
+
+    let why = why_none(&(in_ai("\"claude: haiku\"") + &settings)).await;
+
+    let expected = "No model is in \"agents\" of every repo of PAY. Name one in each, and in \
+                    \"programs\" under [ai]. An agent with it may then see the code there too.";
+    assert_eq!(why, expected);
+}
+
+/// Whoever follows the message keeps the limit.
+#[tokio::test]
+async fn nobody_is_told_to_let_a_service_into_a_repo_with_only_local_models() {
+    let local = of_pay("/one", "\"opencode: ollama/qwen3:8b\"");
+    let service = in_ai("\"opencode: anthropic/x\"");
+    let why = why_none(&format!("{service}{local}")).await;
+    let expected = "Every repo of PAY allows \"opencode: ollama/qwen3:8b\", so add that to \
+                    \"programs\" under [ai].";
+    assert_eq!(why, expected);
+    let followed = in_ai("\"opencode: anthropic/x\", \"opencode: ollama/qwen3:8b\"") + &local;
+    let after = rules_of(&followed, "PAY").await;
+    assert_eq!(programs(&after), [OpenCode]);
+    assert!(after.stays_here.is_some());
+
+    let other = of_pay("/two", "\"opencode: anthropic/x\"");
+    let why = why_none(&format!("{service}{local}{other}")).await;
+    let expected = "No model is in \"agents\" of every repo of PAY, and one of them allows only \
+                    models on this computer. Name such a model in \"agents\" of each, and in \
+                    \"programs\" under [ai].";
+    assert_eq!(why, expected);
+}
+
+/// An issue belongs to a repo, which can have several folders.
+#[tokio::test]
+async fn the_folders_of_a_repo_can_differ_too() {
+    let of = |path: &str, agents: &str| repo(path, "github = \"shop/pay\"\n", agents);
+    let settings = in_ai("\"claude\"")
+        + &of("/one", "\"claude: haiku\"")
+        + &of("/two", "\"claude: haiku\", \"codex\"");
+
+    let why = rules_of(&settings, "shop/pay").await.refusal;
+
+    let expected = "Your settings allow no AI program for shop/pay, because the models differ. \
+                    Every folder of shop/pay allows \"claude: haiku\", so add that to \
+                    \"programs\" under [ai].";
+    assert_eq!(why.as_deref(), Some(expected));
+}
+
+#[tokio::test]
+async fn models_are_not_the_reason_if_a_repo_lacks_the_program() {
+    let claude = of_pay("/one", "\"claude: haiku\"");
+    let codex = of_pay("/two", "\"codex\"");
     for settings in [
-        format!("{named}{both}{codex}"),
-        format!("[ai]\nprograms = []\n{both}"),
-        "[ai]\nprograms = []\n".into(),
+        in_ai("\"claude: sonnet\"") + &claude + &codex,
+        in_ai("") + &claude,
+        in_ai(""),
     ] {
-        assert_eq!(refusal(&settings).await, None, "{settings}");
+        let rules = rules_of(&settings, "PAY").await;
+        assert_eq!(
+            (programs(&rules), rules.refusal),
+            (vec![], None),
+            "{settings}"
+        );
     }
 }

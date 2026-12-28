@@ -11,8 +11,9 @@ const A_SERVICE: &str = "Your code goes to";
 /// Who gets the code.
 #[derive(Debug, PartialEq, Eq)]
 enum Seen {
-    /// Nobody can say it. The warning about the model says why.
-    Unknown,
+    /// Nobody can say it of the agent's model, and the warning about that says why. These get
+    /// it anyway.
+    Unknown(Vec<String>),
     /// Only models on this computer.
     OnlyHere,
     /// The agent's model runs on this computer, but these get it afterwards.
@@ -30,7 +31,11 @@ impl AgentSheet {
     /// A model on this computer is only good news if nobody else gets the code afterwards.
     pub(super) fn about_code(&self) -> Vec<String> {
         let who = match self.seen() {
-            Seen::Unknown => None,
+            Seen::Unknown(others) if others.is_empty() => None,
+            Seen::Unknown(others) => Some(format!(
+                "For the review, your code goes to {}.",
+                others.join(" and to ")
+            )),
             Seen::OnlyHere => Some(NOBODY_ELSE.into()),
             Seen::AlsoBy(others) => Some(format!(
                 "As far as Ollama says, the agent's model runs on this computer, but your code \
@@ -68,27 +73,24 @@ impl AgentSheet {
         let is_here = |note: Option<&LocalNote>| note.is_some_and(|note| note.is_here);
         let [writer, second] = self.local_notes();
         let [of_writer, of_second] = self.receivers();
-        let mut all = Vec::new();
-        if !is_here(writer) {
-            let Some(service) = of_writer else {
-                return Seen::Unknown;
-            };
-            all.push(service);
-        }
-        if let Some(alone) = self.alone().filter(|_| !is_here(second)) {
+        let is_known = is_here(writer) || of_writer.is_some();
+        let mut all: Vec<String> = of_writer.filter(|_| !is_here(writer)).into_iter().collect();
+        let alone = self.alone();
+        if let Some(alone) = alone.filter(|_| !is_here(second)) {
             let Reviewer { id, name, model } = &alone.reviewer;
             // The review is described above, with the model. Only the same program needs it here.
             let is_same = self.agent().is_some_and(|agent| agent.id == *id);
-            let who =
-                of_second.unwrap_or_else(|| named(name, model.as_deref().filter(|_| is_same)));
-            if !all.contains(&who) {
-                all.push(who);
-            }
+            let by_name = || named(name, model.as_deref().filter(|_| is_same));
+            // Without a service, a warning says why nobody knows where its model runs.
+            let who = of_second.or_else(|| is_known.then(by_name));
+            all.extend(who.filter(|who| !all.contains(who)));
         }
-        if self.is_alone && self.repo().is_some_and(|repo| repo.asks_copilot) {
+        if alone.is_some() && self.repo().is_some_and(|repo| repo.asks_copilot) {
             all.push("Copilot".into());
         }
-        if !is_here(writer) {
+        if !is_known {
+            Seen::Unknown(all)
+        } else if !is_here(writer) {
             Seen::Services(all)
         } else if all.is_empty() {
             Seen::OnlyHere

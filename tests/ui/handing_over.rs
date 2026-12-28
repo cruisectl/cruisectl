@@ -1391,6 +1391,43 @@ fn a_service_is_named_beside_a_model_on_this_computer() {
     }
 }
 
+/// Ollama can be slow, and the agent can start all the same.
+#[test]
+fn who_reviews_is_named_also_if_ollama_has_not_answered() {
+    let away = LocalNote {
+        is_here: false,
+        ..note(QWEN, None)
+    };
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![away]);
+    says_nothing_of_services(&by_itself(offer.clone()));
+    offer.notes = vec![AgentNote {
+        agent: "claude".into(),
+        model: Some("opus".into()),
+        receiver: Some("Anthropic".into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: None,
+    }];
+    let mut ui = by_itself(offer.clone());
+    says(&ui, "For the review, your code goes to Anthropic.");
+    assert!(!hands_over(&mut ui).1.only_here);
+
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    says(
+        &ui,
+        "For the review, your code goes to Anthropic and to Copilot.",
+    );
+    // In a terminal, nobody reviews.
+    ui.click(BY_ITSELF);
+    says_nothing_of_services(&ui);
+}
+
+fn says_nothing_of_services(ui: &Ui) {
+    let words = words(ui);
+    assert!(!words.contains("code goes to"), "{}", ui.text());
+}
+
 #[test]
 fn a_conversation_that_can_not_go_on_is_named_only_in_a_terminal() {
     let mut ui = with_form(with_notes(CODEX, CODEX));
