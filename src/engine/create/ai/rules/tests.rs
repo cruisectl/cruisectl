@@ -139,7 +139,13 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     assert_eq!(texts.refusal.as_deref(), Some(why));
 
     let desk = desk(&dir, &repos);
-    let of_code = |issues: &str| desk.rules_for_code("shop/web", vec![issues.into()]);
+    let of_code = |issues: &str| {
+        let named = NamedProjects {
+            of_story: Some(issues.into()),
+            mentioned: vec![issues.into()],
+        };
+        desk.rules_for_code("shop/web", named)
+    };
     let code = of_code("shop/pay").await.expect("rules");
     assert_eq!(programs(&code), []);
     assert_eq!(code.refusal.as_deref(), Some(why));
@@ -154,4 +160,31 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     .expect("write");
     let off = desk.rules("shop/pay").await.expect("rules");
     assert_eq!(off.refusal, None);
+}
+
+/// Nobody could add a folder for it, and nothing of the issue is sent.
+#[tokio::test]
+async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
+    let dir = TempDir::new().expect("a folder");
+    let named = |name: &str| format!("github = \"shop/{name}\"\n");
+    let repos = repo("/web", &named("web"), "\"claude\"") + &repo("/app", &named("app"), LOCAL);
+    let desk = desk(&dir, &repos);
+    let with = async |mentioned: &str| {
+        let named = NamedProjects {
+            of_story: Some("shop/web".into()),
+            mentioned: vec!["shop/web".into(), mentioned.into()],
+        };
+        let rules = desk.rules_for_code("shop/web", named).await;
+        rules.expect("rules")
+    };
+
+    let foreign = with("rust-lang/rust").await;
+    assert_eq!(programs(&foreign), [Claude]);
+    assert_eq!((foreign.refusal, foreign.stays_here), (None, None));
+
+    // Whatever the settings say about a repo counts.
+    let known = with("Shop/App").await;
+    assert_eq!(programs(&known), []);
+    let why = "Your settings allow only models on this computer for Shop/App, so nothing was sent.";
+    assert_eq!(known.stays_here.as_deref(), Some(why));
 }

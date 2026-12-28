@@ -20,6 +20,13 @@ pub(super) struct Rules {
     pub refusal: Option<String>,
 }
 
+/// What a pull request names, by the projects or the repos of issues.
+pub(super) struct NamedProjects {
+    /// That of the story whose text goes along.
+    pub of_story: Option<String>,
+    pub mentioned: Vec<String>,
+}
+
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
         let usual: Vec<_> = Program::usual().map(Program::command).collect();
@@ -48,7 +55,7 @@ impl Rules {
 
     /// For code of this repo, together with stories of these projects. A program needs a yes
     /// for each folder of the repo, and has to be allowed for each project too.
-    fn of_code(config: &Config, repo: &str, projects: &[String]) -> Self {
+    fn of_code(config: &Config, repo: &str, named: &NamedProjects) -> Self {
         let mut rules = Self::of(config, "");
         if rules.programs.is_empty() {
             rules.refusal = Some(ALL_OFF.into());
@@ -71,7 +78,10 @@ impl Rules {
         if rules.programs.is_empty() {
             rules.refusal = Some(not_for_repo(repo));
         }
-        for project in projects {
+        // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
+        let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
+        let mentioned = named.mentioned.iter().filter(|x| !is_foreign(x));
+        for project in named.of_story.iter().chain(mentioned) {
             let of_project = Self::of(config, project);
             let theirs = &of_project.programs;
             rules.programs.retain(|program| theirs.contains(program));
@@ -216,14 +226,14 @@ impl Desk {
     pub(super) async fn rules_for_code(
         &self,
         repo: &str,
-        projects: Vec<String>,
+        named: NamedProjects,
     ) -> Result<Rules, String> {
         // The demo has no settings that could allow it, and its AI is made up.
         if self.settings.is_none() {
             return self.rules("").await;
         }
         let repo = repo.to_string();
-        let read = move |config| Rules::of_code(&with_names(config), &repo, &projects);
+        let read = move |config| Rules::of_code(&with_names(config), &repo, &named);
         self.read_rules(read).await
     }
 

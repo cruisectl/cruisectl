@@ -115,7 +115,7 @@ Before an AI program gets texts from your Jira account, or issues from GitHub, f
 
 Before an AI program looks at a pull request, cruisectl asks you as well:
 
-- Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names.
+- Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names. An issue in a repo that your settings don't know counts only if it is the issue of the pull request, since the AI gets no text of the others.
 - Your yes counts for all repos that let this program see their code. As for issues, cruisectl asks each time if Ollama doesn't say where a model runs, and before it uses another program than your first one.
 - cruisectl leaves out files that look like a key or a login and hides what looks like a token, but it doesn't recognize every password.
 - The answer stays on this computer until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100.

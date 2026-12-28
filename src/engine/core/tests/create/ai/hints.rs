@@ -1439,6 +1439,66 @@ async fn a_promise_counts_also_for_a_story_that_the_board_lacks() {
     }
 }
 
+/// The settings don't know its repo, but cruisectl knows what it promised.
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_also_for_an_issue_that_is_only_mentioned() {
+    for is_promised in [false, true] {
+        let settings = repo("/nowhere", "\"claude\"")
+            + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+        let a = reviewer_with(&settings).await;
+        a.agree_to("Hints");
+        a.hands_over("rust-lang/rust#123", |saved| {
+            saved.work.repo = "shop/other".into();
+            saved.work.branch = "x".into();
+            saved.work.pr = None;
+            saved.beside.only_here = is_promised;
+        });
+        a.turns(|pr| {
+            pr.issues.named = vec![(issue("rust-lang/rust#123"), Link::Guess)];
+        })
+        .await;
+        a.ai.say(Ok(answer()));
+
+        let answer = a.asks().await;
+
+        if is_promised {
+            let why = failed(answer);
+            let promise = "When you handed over rust-lang/rust#123";
+            assert!(why.contains(promise), "{why}");
+            assert!(a.sent().is_empty());
+        } else {
+            assert_eq!(answer, done(LOOKED));
+        }
+    }
+}
+
+/// The settings have to allow the program for it, since the AI gets its text.
+#[tokio::test(start_paused = true)]
+async fn the_story_of_a_pull_request_counts_also_if_nobody_knows_its_repo() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    let a = reviewer_with(&settings).await;
+    a.agree_to("Hints");
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues.named = vec![(issue("shop/pay#1"), Link::Closes)];
+    })
+    .await;
+    a.w.t.engine.change(|state| {
+        let mut stories = state.board.stories.iter_mut();
+        let story = stories.find(|story| story.key.0 == STORY);
+        story.expect("it").key = issue("shop/pay#1");
+    });
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue("shop/pay#1"), issue(STORY)));
+    a.ai.say(Ok(answer()));
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("don't say which repo is shop/pay"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
 /// Its code can be in there as well.
 #[tokio::test(start_paused = true)]
 async fn a_promise_counts_for_each_story_that_the_pull_request_names() {

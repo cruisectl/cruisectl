@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
+use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
@@ -75,9 +76,12 @@ impl Material {
         }
     }
 
-    fn projects(&self) -> Vec<String> {
-        let projects = self.keys.iter().filter_map(StoryKey::project);
-        projects.map(String::from).collect()
+    fn projects(&self) -> NamedProjects {
+        let of = |key: &StoryKey| key.project().map(String::from);
+        NamedProjects {
+            of_story: self.story.as_ref().and_then(|story| of(&story.key)),
+            mentioned: self.keys.iter().filter_map(of).collect(),
+        }
     }
 }
 
