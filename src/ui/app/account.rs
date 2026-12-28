@@ -27,7 +27,10 @@ impl App {
         self.forget_reports();
         self.forget_slides();
         self.offers.retain(|offer| !offer.is_about_story());
-        self.way.clear();
+        self.way.forget_stories();
+        if let Some(detail) = &mut self.detail {
+            detail.need_round = None;
+        }
         let detail = self.detail.as_ref();
         if detail.is_some_and(|detail| detail.reading().is_some()) {
             self.close_detail(&self.says(STORY_CLOSED));
@@ -41,6 +44,7 @@ impl App {
         let mut closed = Vec::new();
         for (pane, shelved) in stories {
             shelved.way.clear();
+            shelved.detail.need_round = None;
             if shelved.detail.reading().is_some() {
                 closed.push(*pane);
             }

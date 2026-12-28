@@ -63,7 +63,11 @@ impl App {
         }
         self.follow_typing();
         let subject = self.subject();
-        let (optional, fixed) = self.hints_behind();
+        let (mut optional, fixed) = self.hints_behind();
+        if self.leads_to_screen() {
+            // The way back is for no item, and it would move the numbers of the others.
+            optional.retain(|hint| hint.target != Some(Target::Cmd(Cmd::Back)));
+        }
         let entry = |hint: Hint| {
             let label = format!("{} ({})", hint.what, hint.keys);
             let target = hint.target.filter(|target| subject.is_meant_by(target));
@@ -79,6 +83,7 @@ impl App {
         // Below the rest, because a small window shows only the first ones at once.
         let entries = entries
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         let title = subject.name().unwrap_or_else(|| "What to do".into());
         let entries = entries.collect();

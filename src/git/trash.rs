@@ -14,8 +14,10 @@ use super::import::{AGENT, in_trash};
 use super::lock::Lock;
 use super::own_port::forget_port;
 use super::repack::Most;
+use super::repo::RepoName;
 use super::walk::{Entry, Place, delete};
 use super::work_folder::{WorkFolder, WorkFolders, name_of, read_branch};
+use crate::files::was_never_there;
 
 /// The Git folder of a work folder.
 const DATA: &str = ".git";
@@ -75,12 +77,33 @@ impl Trashed {
 }
 
 impl TrashList {
+    /// As [`WorkFolders::trash`], but it needs nothing outside of our data folder. The user can
+    /// have taken the repo out of the settings, moved it, or have it on a disk that hangs.
+    pub fn of_work_folders(data_dir: &Path, repo: &RepoName) -> Self {
+        Self::of(data_dir, "trash", repo)
+    }
+
+    /// The same for [`WorkFolders::old_agents`].
+    pub fn of_old_agents(data_dir: &Path, repo: &RepoName) -> Self {
+        Self::of(data_dir, "git/old", repo)
+    }
+
+    fn of(data_dir: &Path, kind: &str, repo: &RepoName) -> Self {
+        // The store has the same path for it, without links.
+        let data = data_dir.canonicalize();
+        let data = data.unwrap_or_else(|_| data_dir.to_path_buf());
+        let place = |kind: &str| data.join(kind).join(repo.as_str());
+        Self::read(&place(kind), &place("git/names"))
+    }
+
     fn read(folder: &Path, names: &Path) -> Self {
         let mut list = Self::default();
         let entries = match fs::read_dir(folder) {
             Ok(entries) => entries,
             // Nothing was ever put there.
-            Err(error) if error.kind() == ErrorKind::NotFound => return list,
+            Err(error) if error.kind() == ErrorKind::NotFound && was_never_there(folder) => {
+                return list;
+            }
             Err(error) => {
                 list.miss(folder, GitError::file(folder, &error));
                 return list;

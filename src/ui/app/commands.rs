@@ -69,6 +69,7 @@ impl App {
             }
             Cmd::Mute => return self.mute(),
             Cmd::OpenNews => self.open_last_news(),
+            Cmd::NextNeed => self.go_to_next_need(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
@@ -96,7 +97,7 @@ impl App {
                 self.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
+            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -147,16 +148,26 @@ impl App {
             // Who asks for the list again wants to see it.
             return self.show_in_pane(LIST);
         }
-        if was_shown {
+        self.leave_for(index);
+        self.enter_screen(index);
+    }
+
+    /// The panes keep their stories.
+    pub(super) fn leave_screen(&mut self) {
+        if self.panes.is_shown {
             self.follow_story();
             self.put_story_away();
             self.end_drag();
             self.end_together();
         }
+    }
+
+    pub(super) fn enter_screen(&mut self, index: usize) {
         self.leave_stories();
         self.open = index;
         self.settle_report();
-        self.panes.is_shown = is_shown;
+        let page = self.pages.get(index);
+        self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();
         self.panes.settle();
         self.follow_typing();
@@ -176,7 +187,7 @@ impl App {
         if self.fell_back.get() {
             return Vec::new();
         }
-        if self.run_around_panes(cmd) {
+        if self.run_around(cmd) {
             return Vec::new();
         }
         if let Some(effects) = self.run_on_session(cmd) {
@@ -200,8 +211,8 @@ impl App {
             let given = self.give_comment();
             return given.unwrap_or_else(|| self.begin_agent());
         }
-        if let Cmd::Ready(cmd) = cmd {
-            return self.run_ready(cmd);
+        if let Some(effects) = self.run_with_ai(cmd) {
+            return effects;
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
@@ -277,13 +288,31 @@ impl App {
         self.dispatch(effects)
     }
 
-    /// For the way to another pane, and for a pane whose story isn't there yet.
+    /// What an AI says about a story or a pull request. `None` if the command is for
+    /// something else.
+    fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        match cmd {
+            Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
+            Cmd::Hints => Some(self.run_hints()),
+            _ => None,
+        }
+    }
+
+    /// For the way to another pane or back to a screen, and for a pane whose story isn't there yet.
     /// `false` if the command is for something else.
-    fn run_around_panes(&mut self, cmd: Cmd) -> bool {
+    fn run_around(&mut self, cmd: Cmd) -> bool {
         if self.panes.is_shown
             && let Some(to) = direction(cmd)
         {
             self.go_to_pane(to);
+            return true;
+        }
+        if cmd == Cmd::Back && self.detail.is_none() {
+            // Nothing closes here that could end the round through what needs the user.
+            self.way.seen_needs.clear();
+        }
+        if cmd == Cmd::Back && self.leads_to_screen() {
+            self.go_back_to_screen();
             return true;
         }
         let awaits = self.awaits_story();

@@ -2,9 +2,10 @@
 //! whoever tries it learns why.
 
 use crossterm::event::KeyCode;
+use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
     BoardId, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
-    no_connection,
+    Subject, no_connection,
 };
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
@@ -63,6 +64,18 @@ fn backlog() -> Ui {
     let mut ui = open(":backlog", on_github(real_snapshot()));
     ui.size = (100, 30);
     ui
+}
+
+/// Nobody can ask GitHub for one sprint of a Project, so the question would fail.
+#[test]
+fn a_report_and_slides_of_issues_are_about_the_last_days() {
+    for command in [":report", ":demo"] {
+        let mut ui = open(command, on_github(real_snapshot()));
+        let Some((_, Subject::Report(of) | Subject::Slides(of))) = ui.looks_for(now()) else {
+            panic!("no question");
+        };
+        assert!(matches!(of, ReportOf::Days(_)), "{command}: {of:?}");
+    }
 }
 
 /// With the details of this issue open.

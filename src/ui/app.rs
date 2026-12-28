@@ -32,6 +32,7 @@ mod muting;
 mod names;
 mod new_story;
 mod news;
+mod next_need;
 mod next_step;
 mod on_screen;
 mod pane_frame;
@@ -50,6 +51,7 @@ mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod review_hints;
 mod right_click;
 mod shown;
 mod slides;
@@ -205,8 +207,8 @@ pub struct App {
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
     names: Names,
-    /// The stories whose links led to the open one, oldest first.
-    way: Vec<Detail>,
+    /// Where `Esc` leads.
+    way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
     fell_back: Cell<bool>,
     snapshot: Option<Snapshot>,
@@ -322,7 +324,7 @@ impl App {
             detail: None,
             panes,
             names: Names::default(),
-            way: Vec::new(),
+            way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),
@@ -548,7 +550,10 @@ impl App {
 
     fn close_detail(&mut self, why: &str) {
         self.messages.inform(why);
+        let seen = self.need_round().map(|round| round.seen.clone());
         self.leave_stories();
+        // Only the user ends the way through what needs them.
+        self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
         self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
     }

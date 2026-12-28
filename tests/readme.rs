@@ -162,12 +162,22 @@ fn the_example_for_templates_works() {
 }
 
 #[test]
-fn the_example_for_agents_has_the_usual_branch() {
+fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
     let home = tempfile::tempdir().expect("temp dir");
     std::fs::create_dir_all(home.path().join("work/web")).expect("create");
     let text = block_with(REFERENCE, "branch =");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
+    assert_eq!(config.repos[0].agent.as_deref(), Some("claude"));
+}
+
+#[test]
+fn the_example_for_issues_works() {
+    let text = example(SETUP, "## Issues on GitHub instead of Jira");
+    let config = Config::parse(&text, None).expect("valid settings");
+    let issues = config.issues.expect("the stories are issues");
+    assert_eq!(issues.repos, ["shop/pay", "shop/web"]);
+    assert_eq!(issues.project.as_deref(), Some("shop/7"));
 }
 
 #[test]
