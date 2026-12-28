@@ -936,6 +936,22 @@ async fn each_part_of_a_long_change_is_compared_again() {
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert_eq!(refused[0].key, key(17));
     assert_eq!(world.list(sprint).await, keys(&[1, 11, 12, 13, 14, 15, 16]));
+
+    // Only those of the next change are asked for.
+    let seen = crate::github::issues::tests::questions(&world.fake);
+    let looks = seen.iter().map(Seen::json);
+    let looks = looks.filter_map(|body| Some(body["variables"]["items"].as_array()?.len()));
+    assert_eq!(looks.collect::<Vec<_>>(), [5, 2]);
+}
+
+/// Nothing is left to compare.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_is_not_in_a_long_project_needs_no_other_look() {
+    let world = long().await;
+    let sprint = world.sprint("Sprint 8").await;
+    let planned = world.plan(&[999], None, sprint).await;
+    assert_eq!(planned.expect("only refused").len(), 1);
+    assert!(!world.asked().contains(&"SprintsNow".into()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -945,7 +961,11 @@ async fn if_the_last_look_tells_nothing_no_issue_moves() {
         shop.broken_again = Some(Reply::graph(&json!({"nodes": []}), &[]));
     };
     let denied = |shop: &mut Shop| shop.errors_again = vec![("FORBIDDEN", "nodes.0.sprint")];
-    let changes: [fn(&mut Shop); 3] = [nothing, one_less, denied];
+    let hidden = |shop: &mut Shop| {
+        let error = [("FORBIDDEN", "nodes.0")];
+        shop.broken_again = Some(Reply::graph(&json!({"nodes": [null]}), &error));
+    };
+    let changes: [fn(&mut Shop); 4] = [nothing, one_less, denied, hidden];
     for change in changes {
         let world = long().await;
         let sprint = world.sprint("Sprint 8").await;
@@ -1021,6 +1041,14 @@ async fn a_project_that_is_too_long_for_the_time_says_what_helps() {
     world.edit(|shop| shop.takes = Duration::from_secs(9));
     let why = "GitHub didn't answer in time. Try again.";
     assert_eq!(world.refusal(&wish).await, why);
+
+    // Neither if a later page fails at once.
+    world.edit(|shop| {
+        shop.takes = Duration::ZERO;
+        shop.then = Some(|shop| shop.broken_items = Some(Reply::text(502, "")));
+    });
+    let why = world.refusal(&wish).await;
+    assert!(!why.contains("archive"), "{why}");
     assert!(world.changes().is_empty());
 }
 
@@ -1059,6 +1087,10 @@ async fn a_closed_issue_does_not_leave_its_sprint_for_the_backlog() {
 
     assert_eq!(world.plan(&[2], sprint, next_sprint).await, Ok(Vec::new()));
     assert_eq!(world.list(next_sprint).await, keys(&[2]));
+
+    // It never was in one, so nothing keeps it there.
+    world.edit(|shop| shop.items.push(item(closed(3, 5), &json!({}))));
+    assert_eq!(world.plan(&[3], None, None).await, Ok(Vec::new()));
 }
 
 /// Another change holds this one up. The engine would take it for lost by then.
