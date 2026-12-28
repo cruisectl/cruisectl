@@ -24,8 +24,8 @@ use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
-    SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reason, reviewed, safe_words, stricter, summary,
+    SummaryFacts, Template, TemplateAt, TitleStory, UntoldKey, accepted, add_part, choose_template,
+    fill, headings, name, our_part, proven, reason, reviewed, safe_words, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -77,6 +77,8 @@ pub struct PrMeans {
     pub template: Option<String>,
     /// Whether everybody may read about the story in a public repo.
     pub public_story: bool,
+    /// Whether nobody may read the key of the story, also in a repo that isn't public.
+    pub hides_key: bool,
     /// How thoroughly Copilot reviews it, if it should.
     pub copilot: Option<Effort>,
     /// The model that writes the change, if the settings name one.
@@ -104,6 +106,8 @@ struct KeptPrivate {
     texts: Vec<String>,
     site: Option<String>,
     tells_story: bool,
+    /// If nobody may read it.
+    key: Option<String>,
     hidden: Hidden,
     logins: LoginValues,
 }
@@ -123,6 +127,10 @@ impl KeptPrivate {
         write(&Private {
             places: &self.places,
             story: (!self.tells_story).then_some(story),
+            key: self.key.as_deref().map(|key| UntoldKey {
+                key,
+                site: self.site.as_deref(),
+            }),
             without_logins: &|text| self.without_logins(text),
         })
     }
@@ -355,7 +363,7 @@ impl Words {
         let Some(was) = was.filter(|_| facts.means.pattern.is_none()) else {
             return Ok(None);
         };
-        let key = facts.tells_story().then_some(saved.work.story.0.as_str());
+        let key = facts.key().filter(|_| facts.tells_story());
         let kind = self.kind_soon(saved).await;
         let title = stricter(&was, key, &kind.map_err(without(Why::Jira))?);
         // The repo can have been a private one when the first title was written.
@@ -444,6 +452,11 @@ impl Facts<'_> {
         is_public == Some(false) || self.means.public_story
     }
 
+    /// `None` if nobody may read it.
+    fn key(&self) -> Option<&str> {
+        (!self.means.hides_key).then_some(&*self.saved.work.story.0)
+    }
+
     fn site(&self) -> Option<&str> {
         let account = self.saved.beside.account.as_ref();
         account.map(|account| account.site.as_str())
@@ -480,6 +493,10 @@ impl Facts<'_> {
             texts: told.map_or_else(Vec::new, |told| told.texts.clone()),
             site: self.site().map(str::to_owned),
             tells_story: self.tells_story(),
+            key: match self.key() {
+                Some(_) => None,
+                None => Some(self.saved.work.story.0.clone()),
+            },
             hidden: self.words.hidden.clone(),
             logins: self.logins.clone(),
         }
@@ -576,9 +593,9 @@ impl Facts<'_> {
         let seen = beside.weakened.as_ref();
         let seen: Option<Vec<SeenChange>> =
             seen.map(|seen| seen.iter().map(|one| self.agreed(one)).collect());
-        let key = &work.story.0;
-        let address = self.site().filter(|_| self.tells_story());
-        let address = address.map(|site| format!("https://{site}/browse/{key}"));
+        let key = self.key();
+        let address = self.site().filter(|_| self.tells_story()).zip(key);
+        let address = address.map(|(site, key)| format!("https://{site}/browse/{key}"));
         let user = self.about.as_ref().map(|about| about.me.name.as_str());
         let part = our_part(&PartFacts {
             key,
