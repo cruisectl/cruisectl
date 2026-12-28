@@ -5,6 +5,7 @@ use cruisectl::domain::*;
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{Effect, NewFile, SavedFile};
 use jiff::{SignedDuration, Timestamp};
+use uuid::Uuid;
 
 use super::lists::*;
 use super::posts_support::{ID, answer, asked, dropped, page};
@@ -39,11 +40,15 @@ fn keep(ui: &mut Ui, spent: &str) {
 
 /// Says yes to the question of the engine, and gives the number of the last request.
 fn log(ui: &mut Ui) -> u64 {
+    log_as(ui, ID)
+}
+
+fn log_as(ui: &mut Ui, id: Uuid) -> u64 {
     let (ask, request) = asked(&ui.ctrl('s'));
     assert!(matches!(request, PostRequest::Send { agreed: None, .. }));
     let agree = super::posts_support::AGREE;
     let question = PostAnswer::Ask {
-        id: ID,
+        id,
         question: "Log 2h on PAY-142?".into(),
         agree,
         audience: None,
@@ -120,6 +125,9 @@ fn a_story_that_is_not_on_the_board_gets_hours_too() {
     let mut ui = showing(facts());
     let mut page = form();
     page.key = story_key("OLD-7");
+    ui.size = (160, 40);
+    go_to(&mut ui, "Answered");
+    assert_shows(&ui, &["Enter hours"]);
     enter(&mut ui, "Answered", page);
     ui.keys("45m");
     ui.ctrl('o');
@@ -166,6 +174,7 @@ fn the_form_has_two_ends() {
         ui.keys("1h");
         ui.click("Ctrl+o");
         assert_shows(&ui, &["1h of work, not logged in Jira"]);
+        assert!(!ui.shows("doesn't have that day"), "{}", ui.text());
     }
 }
 
@@ -298,6 +307,66 @@ fn what_is_logged_from_the_report_is_in_it() {
     );
     assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
     assert!(quits(&mut ui));
+
+    // More time is another entry, so nothing of the last one is filled in.
+    enter(&mut ui, "Logged 2h", form());
+    assert_eq!(super::posts_support::typed(&ui.ctrl('s')).input.spent, "");
+}
+
+/// Else hours would be missing, because Jira has others.
+#[test]
+fn other_entries_are_not_taken_for_the_new_one() {
+    let others = |change: fn(&mut Hours)| {
+        let mut hours = logged(120, "2026-03-10T13:00:00Z");
+        change(&mut hours);
+        with(hours)
+    };
+    let of_another_story = others(|hours| hours.story = story_key("OLD-7"));
+    let of_another_day = logged(120, "2026-03-08T13:00:00Z");
+    for (facts_now, sum) in [
+        (of_another_story, "5h 30m of work"),
+        (with(logged(60, "2026-03-10T13:00:00Z")), "4h 30m of work"),
+        (with(of_another_day), "3h 30m of work"),
+    ] {
+        let mut ui = showing(facts());
+        enter(&mut ui, "Merged", form());
+        ui.keys("2h");
+        let ask = log(&mut ui);
+        answer(&mut ui, ask, PostAnswer::Done("Logged.".into()));
+        read_again(&mut ui, 1, facts_now);
+        assert_shows(&ui, &[sum]);
+    }
+}
+
+/// They were never in the report, and the form that was sent stays with those not sent.
+#[test]
+fn an_unclear_answer_puts_nothing_new_into_the_report() {
+    let mut ui = showing(facts());
+    enter(&mut ui, "Merged", form());
+    ui.keys("2h");
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, PostAnswer::Failed("It got lost.".into()));
+    ui.key(ESC);
+    assert_shows(&ui, &["1h 30m of work"]);
+    assert!(!ui.shows("not logged"), "{}", ui.text());
+}
+
+#[test]
+fn an_answer_about_other_hours_makes_nothing_clear() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, PostAnswer::Failed("It got lost.".into()));
+    ui.key(ESC);
+
+    let id = Uuid::from_u128(6);
+    enter(&mut ui, "Merged", PostPage { id, ..form() });
+    ui.keys("1h");
+    let ask = log_as(&mut ui, id);
+    answer(&mut ui, ask, PostAnswer::Done("Logged.".into()));
+    assert_shows(&ui, &["Logged 1h", "It's unclear whether Jira has 2h"]);
 }
 
 #[test]
@@ -457,13 +526,33 @@ fn a_day_outside_of_the_report_is_said() {
         &["Added 2h on PAY-142 for 10 February 2026. This report doesn't have that day."],
     );
     assert!(!quits(&mut ui));
+    ui.keys("n");
+
+    // All days of the report don't have it either.
+    ui.key(TAB);
+    let file = saved(&mut ui);
+    ui.app.on_saved(file, Ok(SavedFile::Done));
+    assert!(!quits(&mut ui));
+}
+
+#[test]
+fn all_days_in_a_file_have_the_hours_too() {
+    let mut ui = showing(facts());
+    keep(&mut ui, "2h");
+    ui.key(TAB);
+    let file = saved(&mut ui);
+    assert!(file.text.contains("2h"), "{}", file.text);
+    ui.app.on_saved(file, Ok(SavedFile::Done));
+    assert!(quits(&mut ui));
 }
 
 #[test]
 fn leaving_with_typed_hours_asks() {
     let mut ui = showing(facts());
     assert!(quits(&mut ui));
-    keep(&mut ui, "2h");
+    // Each story is named once.
+    keep(&mut ui, "1h");
+    keep(&mut ui, "1h");
     assert!(!quits(&mut ui));
     assert_shows(
         &ui,
@@ -540,6 +629,48 @@ fn another_account_gets_no_hours() {
         &["The login changed, so your hours in the report are gone."],
     );
     assert!(quits(&mut ui));
+}
+
+#[test]
+fn another_account_without_hours_hears_nothing_of_them() {
+    let mut ui = showing(facts());
+    enter(&mut ui, "Merged", form());
+    ui.keys("2h");
+    let ask = log(&mut ui);
+    let mut other = real_snapshot();
+    other.account = Some(JiraAccount {
+        site: "other.atlassian.net".into(),
+        email: "alex@shop.example".into(),
+        board: BoardId::Jira(1),
+    });
+    receive(&mut ui, other);
+    assert!(!ui.shows("your hours"), "{}", ui.text());
+    // The answer is for the account from before.
+    answer(&mut ui, ask, PostAnswer::Done("Logged.".into()));
+    ui.key(ESC);
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Ok(Box::new(Content::Report(Box::new(report(facts())))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert_shows(&ui, &["1h 30m of work"]);
+    assert!(!ui.shows("Logged 2h"), "{}", ui.text());
+}
+
+/// The question goes to the terminal, and the key comes from Jira.
+#[test]
+fn keys_are_made_safe() {
+    let key = || StoryKey("OLD\u{202e}-7".into());
+    let mut strange = facts();
+    strange.stories[1].key = key();
+    strange.items[4].story = Some(key());
+    let mut ui = showing(strange);
+    let mut page = form();
+    page.key = key();
+    enter(&mut ui, "Answered", page);
+    ui.keys("2h");
+    ui.ctrl('o');
+    assert_shows(&ui, &["Added 2h on OLD-7 for 10 March 2026."]);
+    assert!(!quits(&mut ui));
+    assert_shows(&ui, &["Your hours for OLD-7 are in no file yet."]);
 }
 
 #[test]

@@ -343,7 +343,6 @@ impl App {
             Cmd::Pane(PaneCmd::PreviousTab) => is_offered(Cmd::Pane(PaneCmd::NextTab)),
             // The last one shows the list again.
             Cmd::Pane(PaneCmd::Close) => self.panes.is_shown && !self.is_list(self.panes.focused()),
-            Cmd::LogTime => self.can_enter_hours(),
             Cmd::Edit => self.code_at_cursor().is_none() && self.has_story_here(),
             Cmd::Reload => self.detail.as_ref().is_some_and(|x| x.reading().is_some()),
             Cmd::Why => self.why_item().is_ok(),

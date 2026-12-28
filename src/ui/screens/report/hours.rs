@@ -79,8 +79,7 @@ impl EnteredHours {
     /// doesn't count, since the engine can have another time zone.
     fn others_in(&self, report: &Report, zone: &TimeZone) -> usize {
         let is_same = |hours: &&Hours| {
-            hours.source == HoursSource::Jira
-                && hours.story == self.story.key
+            hours.story == self.story.key
                 && hours.minutes == self.minutes
                 && hours.day.date(zone) == self.day
         };
