@@ -19,7 +19,7 @@ use crate::protocol::ActionOutcome;
 const REMARK: &str = "There are other Git repos in its folder.";
 const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".env.test\"]\n";
 
-fn run(code: i32) -> TestRun {
+pub(super) fn run(code: i32) -> TestRun {
     TestRun {
         command: "npm ci".into(),
         is_setup: true,

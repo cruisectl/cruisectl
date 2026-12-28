@@ -167,14 +167,25 @@ fn a_command_for_the_container_alone_is_no_suggestion() {
 
 #[test]
 fn a_command_that_cannot_be_shown_as_it_is_is_refused() {
-    let unfit = "has a setup that is too long or not in plain ASCII";
-    // A line of its own, what a terminal obeys, a turned text and an invisible sign.
-    for hidden in ["\\n", "\\t", "\\u001b[2K", "\\u202e", "\\u200b", "\\r"] {
+    // The reason is true for each: a tab and what a terminal obeys are ASCII too.
+    let (lines, signs) = (
+        "has a setup with several lines",
+        "has a setup with more than visible ASCII characters and spaces",
+    );
+    for (hidden, unfit) in [
+        ("\\n", lines),
+        ("\\r", lines),
+        ("\\t", signs),
+        ("\\u001b[2K", signs),
+        ("\\u202e", signs),
+        ("\\u200b", signs),
+        ("\u{e9}", signs),
+    ] {
         let text = format!(r#"{{ "postCreateCommand": "npm ci{hidden}rm x" }}"#);
         assert_eq!(why(&text), unfit, "{hidden}");
     }
     let with = |letters: usize| format!(r#"{{ "postCreateCommand": "{}" }}"#, "x".repeat(letters));
-    assert_eq!(why(&with(201)), unfit);
+    assert_eq!(why(&with(201)), "has a setup with more than 200 characters");
     let found = SetupIdea::of(&root(&[], Some(&with(200))));
     assert_eq!(found, Some(command(FILE, &"x".repeat(200))));
 }
