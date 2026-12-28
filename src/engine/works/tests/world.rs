@@ -4,6 +4,7 @@
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
+use crate::domain::tidy_up::TidyChange;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -150,6 +151,8 @@ pub struct Plan {
     pub bad_read: Option<PortError>,
     /// The ID of a check that the agent weakened. See [`weak_change`].
     pub weakened: Option<String>,
+    /// What becomes of the next looks at a tidy-up, the last one first. The others are small.
+    pub tidied: Vec<TidyChange>,
     /// The files below `.github` that every pull request changes.
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
@@ -246,6 +249,8 @@ pub struct Truth {
     pub attempts: BTreeMap<u64, u32>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
+    /// How often somebody has looked at the size of a tidy-up.
+    pub judged_tidy_ups: usize,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
     /// The title that each run of the check for titles has seen.

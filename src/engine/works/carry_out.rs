@@ -14,6 +14,7 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
+use super::tidy_up;
 use crate::agent::{AgentEnd, AgentPlace, PriceBefore, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -149,6 +150,21 @@ impl Task {
         if self.record.step == Step::Inspect {
             let commit = self.record.before.head.as_ref();
             let commit = commit.ok_or_else(|| unknown("commit"));
+            let is_new = self.saved.work.pushed.is_none();
+            if let Ok(commit) = &commit
+                && is_new
+                && tidy_up::is_tidy_up(&self.saved.work.story)
+            {
+                let folders = &self.hub.outside.folders;
+                match folders.judge_tidy_up(&place, commit).await {
+                    Ok(change) => {
+                        if let Some(result) = tidy_up::judged(&change) {
+                            return Ending::Is(StepEnd::Done(result));
+                        }
+                    }
+                    Err(failure) => return Ending::Is(failed(failure)),
+                }
+            }
             let seen = match commit {
                 Ok(commit) => self.inspect(&place, commit).await,
                 Err(failure) => Err(failure),

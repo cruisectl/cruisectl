@@ -4,8 +4,11 @@ use serde_json::{Value, json};
 
 use super::page::start_of;
 use super::words::cannot;
-use crate::clean::clean_lines;
-use crate::domain::tidy_up::{MOST_FILES, MOST_LINES, TidyTopic};
+use crate::clean::{clean, clean_lines};
+use crate::domain::tidy_up::{
+    MOST_FILES, MOST_LINES, NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic,
+};
+use crate::domain::work::Yield;
 use crate::domain::{OwnTask, OwnTaskKind, StoryKey};
 
 /// The part of a plan that says that nothing is worth it.
@@ -53,11 +56,11 @@ pub(super) fn plan((task, mut shape): (String, Value)) -> (String, Value) {
     if let Some(required) = shape["required"].as_array_mut() {
         required.push(PART.into());
     }
-    (change(format!("{task}\n\n{FIND}")), shape)
+    (change(&format!("{task}\n\n{FIND}")), shape)
 }
 
 /// The order for whoever changes the files.
-pub(super) fn change(task: String) -> String {
+pub(super) fn change(task: &str) -> String {
     let rules = rules();
     format!("{task}\n\n{rules}")
 }
@@ -76,6 +79,35 @@ fn rules() -> String {
         counts twice, since one goes and one comes. Generated files don't count.\n\
         A change that breaks one of them is thrown away."
     )
+}
+
+/// The order after a build whose change was too large.
+pub(super) fn less(task: &str) -> String {
+    format!(
+        "You have tidied up in this folder already, but the change is too large: at most \
+        {MOST_LINES} lines in at most {MOST_FILES} files may come and go. It is committed. Take \
+        back the parts that matter least until the rest is small enough. What is left has to be \
+        whole and has to work without them.\n\n{task}"
+    )
+}
+
+/// What the look at the commit means. `None` if it can be pushed.
+pub(super) fn judged(change: &TidyChange) -> Option<Yield> {
+    match change {
+        TidyChange::Small => None,
+        TidyChange::TooLarge => Some(Yield::TooMuchTidied),
+        TidyChange::Nothing => Some(Yield::NoTidyUp("nothing is changed any more".into())),
+        TidyChange::Refused(RefusedTidyUp { why, path }) => {
+            let why = match why {
+                NoTidyUp::WeakerCheck => "a check finds less than before",
+                NoTidyUp::Test => "a test that was there is changed or gone",
+                NoTidyUp::Dependency => "a dependency is changed",
+                NoTidyUp::Settings => "the settings of checks or of an AI are changed",
+                NoTidyUp::Unreadable => "nobody can read what is changed",
+            };
+            Some(Yield::NoTidyUp(format!("{why}: {}", clean(path))))
+        }
+    }
 }
 
 /// Why nothing is worth a change, if the agent says so.

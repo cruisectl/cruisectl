@@ -393,6 +393,14 @@ fn a_check_of_the_story_says_how_it_ended() {
             found("nothing is worth a change: Each file is short"),
         ),
         (
+            Yield::TooMuchTidied,
+            found("the change is too large for tidying up"),
+        ),
+        (
+            Yield::NoTidyUp("a test\u{1b} is changed: a.rs".into()),
+            found("a test is changed: a.rs"),
+        ),
+        (
             Yield::Outdated,
             found("the story has changed since its check"),
         ),

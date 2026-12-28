@@ -59,3 +59,64 @@ fn what_the_user_has_said_meanwhile_is_not_thrown_away() {
     assert_eq!(*told, [order(1, "Look at the sums")]);
     assert_eq!(finds_nothing(&again).work.phase, Phase::Dropped);
 }
+
+/// Before the first push, when its commit is looked at.
+fn inspecting() -> Work {
+    until(tidying(), Step::Inspect)
+}
+
+fn says(work: &Work, result: Yield) -> Next {
+    send(work, &ends(work, StepEnd::Done(result)))
+}
+
+fn no_tidy_up() -> Yield {
+    Yield::NoTidyUp("a test is changed: a.rs".into())
+}
+
+#[test]
+fn an_agent_is_asked_once_to_take_less() {
+    let next = says(&inspecting(), Yield::TooMuchTidied);
+    assert_eq!(next.work.phase, Phase::Doing(Step::Build));
+    assert!(next.work.counts.is_less_asked);
+
+    let again = until(next.work, Step::Inspect);
+    let small = says(&again, Yield::Inspected(Vec::new()));
+    assert_eq!(small.work.phase, Phase::Doing(Step::Push));
+    let next = says(&again, Yield::TooMuchTidied);
+    assert_eq!(next.work.phase, Phase::Dropped);
+    assert_eq!((next.work.hold, next.work.pushed), (None, None));
+}
+
+#[test]
+fn what_is_no_tidy_up_is_thrown_away_at_once() {
+    let next = says(&inspecting(), no_tidy_up());
+    assert_eq!(next.work.phase, Phase::Dropped);
+    assert_eq!((next.work.hold, next.work.pushed), (None, None));
+}
+
+/// Its pull request is there, so people decide about it.
+#[test]
+fn a_story_and_a_pushed_tidy_up_are_never_thrown_away() {
+    let story = until(queued(), Step::Inspect);
+    let pushed = checking(tidying());
+    let pushed = until(orders(&pushed, "Look at the sums"), Step::Inspect);
+    for work in [story, pushed] {
+        for result in [Yield::TooMuchTidied, no_tidy_up()] {
+            let next = says(&work, result);
+            assert_eq!(need(&next.work), &Need::StepUnclear(Step::Inspect));
+        }
+    }
+}
+
+#[test]
+fn a_tidy_up_that_the_user_works_on_is_a_question() {
+    let paused = wish(&until(tidying(), Step::Build), Wish::Pause).work;
+    let work = orders(&paused, "Look at the sums");
+    let work = until(looked(Next::rest(work)).work, Step::Inspect);
+    assert!(!work.carried_out.is_empty() || work.open.iter().any(|open| open.order().is_some()));
+
+    let next = says(&work, no_tidy_up());
+    let why = "a test is changed: a.rs".into();
+    let step = Step::Inspect;
+    assert_eq!(need(&next.work), &Need::StepFailed { step, why });
+}

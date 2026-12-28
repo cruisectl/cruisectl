@@ -42,6 +42,8 @@ fn ends_of_steps_are_kept() {
         Yield::NotJudged("no answer".into()),
         Yield::Plan("First the form".into()),
         Yield::NothingToTidy("Each file is short".into()),
+        Yield::TooMuchTidied,
+        Yield::NoTidyUp("A test is changed: a.rs".into()),
         Yield::Outdated,
         Yield::Files {
             tree: tree(),

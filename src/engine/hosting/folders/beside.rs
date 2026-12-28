@@ -13,6 +13,7 @@ use crate::agent::AgentPlace;
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
@@ -231,6 +232,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.inspect(&work, &commit).await })
+            .await
+    }
+
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.judge_tidy_up(&work, &commit).await })
             .await
     }
 

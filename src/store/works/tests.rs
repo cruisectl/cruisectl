@@ -104,6 +104,7 @@ fn full() -> Work {
             more: 1,
             rounds: 0,
             is_round_due: false,
+            is_less_asked: false,
         },
         ..queued(1)
     }
@@ -615,6 +616,11 @@ pub fn step_lines() -> Vec<StepLine> {
         (
             Step::Plan,
             Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
         ),
     ]);
     let later = later.map(|(step, result)| done(step, result));

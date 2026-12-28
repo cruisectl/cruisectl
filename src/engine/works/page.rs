@@ -284,6 +284,8 @@ fn what_it_found(what: &Yield) -> HowEnded {
             let why = start_of(clean(why).trim(), MOST_WORDS);
             HowEnded::Found(format!("nothing is worth a change: {why}"))
         }
+        Yield::TooMuchTidied => HowEnded::Found("the change is too large for tidying up".into()),
+        Yield::NoTidyUp(why) => HowEnded::Found(start_of(clean(why).trim(), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
         _ => HowEnded::Done,
     }

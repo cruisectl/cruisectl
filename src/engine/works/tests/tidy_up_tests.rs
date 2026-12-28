@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::form_tests::find;
 use super::*;
 use crate::domain::OwnTaskKind;
-use crate::domain::tidy_up::TidyTopic;
+use crate::domain::tidy_up::{NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic};
 use crate::engine::works::plan::{Checks, order};
 use crate::engine::works::tidy_up::{self, tidy_up_task};
 
@@ -48,6 +48,22 @@ async fn office(
     let stage = Stage::with_team(plan, settings(), Some(team.clone()));
     stage.start().await;
     let id = stage.works.add(new).await.expect("add");
+    (stage, team, id)
+}
+
+fn too_large() -> [Turn; 3] {
+    [
+        finds_a_place(),
+        Turn::builds("+form"),
+        Turn::builds("+less"),
+    ]
+}
+
+/// With these looks at the change, the last one first.
+async fn judged(tidied: Vec<TidyChange>, kind: OwnTaskKind) -> (Stage, Arc<Team>, WorkId) {
+    let (stage, team, id) = office(Some(kind), []).await;
+    stage.world.truth().plan.tidied = tidied;
+    team.add_turns(too_large());
     (stage, team, id)
 }
 
@@ -131,7 +147,7 @@ async fn an_agent_with_a_story_or_a_rule_hears_nothing_of_it() {
 
 #[test]
 fn a_fix_of_a_tidy_up_stays_small_too() {
-    let task = tidy_up::change("Fix it.".into());
+    let task = tidy_up::change("Fix it.");
     assert!(task.starts_with("Fix it."));
     assert!(task.contains("200 lines"));
 }
@@ -170,4 +186,71 @@ fn an_agent_that_asks_or_says_no_word_has_not_found_nothing() {
     let long = said(json!("ä".repeat(9_000)), Value::Null).expect("words");
     assert_eq!(long.chars().count(), 1_001);
     assert!(long.ends_with('…'));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_has_tidied_too_much_takes_less() {
+    let looks = vec![TidyChange::Small, TidyChange::TooLarge];
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp).await;
+    until_opened(&stage, id).await;
+
+    let jobs = team.jobs();
+    let less = "is too large";
+    assert!(!jobs[1].instructions.contains(less));
+    assert!(jobs[2].instructions.contains(less));
+    assert!(!jobs[2].instructions.contains("go on from there"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tidy_up_that_stays_too_large_is_never_pushed() {
+    let looks = vec![TidyChange::TooLarge, TidyChange::TooLarge];
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp).await;
+    stage.until_phase(id, Phase::Dropped).await;
+    assert_eq!(team.jobs().len(), 3);
+    assert_eq!(stage.work(id).pushed, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_changed_test_is_no_tidy_up() {
+    let refused = TidyChange::Refused(RefusedTidyUp {
+        why: NoTidyUp::Test,
+        path: "tests/\u{1b}pay.rs".into(),
+    });
+    for (look, why) in [
+        (
+            refused,
+            "a test that was there is changed or gone: tests/pay.rs",
+        ),
+        (TidyChange::Nothing, "nothing is changed any more"),
+    ] {
+        let (stage, _, id) = judged(vec![look], OwnTaskKind::TidyUp).await;
+        stage.until_phase(id, Phase::Dropped).await;
+        assert_eq!(stage.work(id).pushed, None);
+        let said = StepResult::Said(StepEnd::Done(Yield::NoTidyUp(why.into())));
+        let steps = stage.steps(id).into_iter();
+        let mut ends = steps.filter_map(|line| match line.part {
+            StepPart::Ended { result, .. } => Some(result),
+            _ => None,
+        });
+        assert!(ends.any(|end| end == said));
+    }
+}
+
+/// A rule can need a new test or another setting, and that is what the user has said yes to.
+#[tokio::test(start_paused = true)]
+async fn only_a_tidy_up_before_its_first_push_is_judged() {
+    let (stage, _, id) = judged(Vec::new(), OwnTaskKind::Rule).await;
+    until_opened(&stage, id).await;
+    assert_eq!(stage.world.truth().judged_tidy_ups, 0);
+
+    let (stage, team, id) = judged(Vec::new(), OwnTaskKind::TidyUp).await;
+    team.add_turns([review_tests::finds_nothing(), Turn::fixes("+sums")]);
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(stage.world.truth().judged_tidy_ups, 1);
+    stage
+        .wish(id, Wish::SendBack("Look at the sums".into()))
+        .await;
+    let is_fixed = |state: &WorkState| state.saved.work.pushed != state.saved.work.reviewed;
+    stage.until(id, "pushed again", is_fixed).await;
+    assert_eq!(stage.world.truth().judged_tidy_ups, 1);
 }

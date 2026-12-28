@@ -18,6 +18,7 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
@@ -304,6 +305,10 @@ pub trait Folders: Send + Sync {
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
+
+    /// Whether all that the branch has changed up to this commit is only a small tidy-up. Fails
+    /// like [`Folders::inspect`].
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure>;
 
     /// Pushes this commit, and never over one that somebody else has pushed.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;

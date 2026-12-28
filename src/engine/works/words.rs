@@ -375,6 +375,34 @@ fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
     }
 }
 
+/// What to do in this step, and the form of the answer.
+fn order_of(
+    saved: &SavedWork,
+    step: Step,
+    checks: plan::Checks,
+    fix: Option<&fix::Order>,
+    undo: &Undo,
+) -> (String, Value) {
+    let is_tidy_up = tidy_up::is_tidy_up(&saved.work.story);
+    if step == Step::Plan {
+        let order = plan::order(checks);
+        return if is_tidy_up {
+            tidy_up::plan(order)
+        } else {
+            order
+        };
+    }
+    let (task, shape) = match fix {
+        None => (build::task(undo), build::shape()),
+        Some(fix) => (fix::task(fix, undo), fix::shape()),
+    };
+    if is_tidy_up {
+        (tidy_up::change(&task), shape)
+    } else {
+        (task, shape)
+    }
+}
+
 /// What the writer was told, with a title that somebody else has read since. `None` if it was
 /// told nothing.
 pub(super) fn also_called(saved: &SavedWork, title: &str) -> Option<ToldStory> {
@@ -497,22 +525,15 @@ impl Script for Words {
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria)
             .await?;
-        let is_tidy_up = tidy_up::is_tidy_up(&saved.work.story);
-        let (mut task, shape) = match &fix {
-            _ if step == Step::Plan && is_tidy_up => tidy_up::plan(plan::order(checks)),
-            _ if step == Step::Plan => plan::order(checks),
-            None => (build::task(&wanted.undo), build::shape()),
-            Some(fix) => {
-                briefing.add_order(&fix.text);
-                (fix::task(fix, &wanted.undo), fix::shape())
-            }
-        };
-        if is_tidy_up && step != Step::Plan {
-            task = tidy_up::change(task);
+        if let Some(fix) = &fix {
+            briefing.add_order(&fix.text);
         }
+        let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), &wanted.undo);
         // That task says it already.
         let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
-        if has_begun && !is_said {
+        if step == Step::Build && saved.work.counts.is_less_asked {
+            task = tidy_up::less(&task);
+        } else if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
             } else {

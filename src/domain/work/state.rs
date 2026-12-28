@@ -195,6 +195,9 @@ pub struct Counts {
     /// user can plan it anew as often as they like.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_round_due: bool,
+    /// Whether the agent had to take less for its tidy-up. It is asked only once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_less_asked: bool,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
@@ -218,6 +221,7 @@ impl Counts {
             more: 0,
             rounds: 0,
             is_round_due: false,
+            is_less_asked: true,
         }
     }
 }

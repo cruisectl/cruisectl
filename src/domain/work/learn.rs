@@ -134,6 +134,12 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         {
             work
         }
+        // Once it is pushed, people can see it, and they decide about it.
+        (Step::Inspect, Yield::TooMuchTidied | Yield::NoTidyUp(_))
+            if work.story.own_task() == Some(OwnTaskKind::TidyUp) && work.pushed.is_none() =>
+        {
+            work
+        }
         (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })

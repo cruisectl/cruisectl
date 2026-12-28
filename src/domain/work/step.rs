@@ -144,6 +144,10 @@ pub enum Yield {
     Plan(String),
     /// Nothing in the repo is worth tidying up, and why the agent thinks so.
     NothingToTidy(String),
+    /// The commit is larger than tidying up may be.
+    TooMuchTidied,
+    /// The commit does what tidying up never may, and what that is.
+    NoTidyUp(String),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the

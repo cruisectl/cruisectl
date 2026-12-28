@@ -14,6 +14,7 @@ use super::{
     StepRecord, Why, Work, Yield,
 };
 
+const TOO_MUCH: &str = "the change is still too large for tidying up";
 /// Short enough to be read as a whole in the question.
 const WRONG_WORDS: &str = "the title or the description is wrong. Correct it on GitHub, or leave \
     the finding for a reason";
@@ -277,6 +278,15 @@ impl Turn<'_> {
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
             (_, Yield::Commit(new)) => self.committed(work, new.is_some()),
+            (_, Yield::TooMuchTidied) if !work.counts.is_less_asked => {
+                let counts = Counts {
+                    is_less_asked: true,
+                    ..work.counts
+                };
+                self.go_to(Work { counts, ..work }, Step::Build)
+            }
+            (_, Yield::TooMuchTidied) => self.no_tidy_up(work, TOO_MUCH),
+            (_, Yield::NoTidyUp(why)) => self.no_tidy_up(work, why),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
                 self.hold(work, Hold::Weakened(ids.clone()))
@@ -308,6 +318,17 @@ impl Turn<'_> {
         let open = orders.chain(points).cloned().collect();
         let work = self.enter(Work { open, ..work }, Phase::Checking);
         let (step, why) = (Step::Fix, WRONG_WORDS.into());
+        self.ask(work, Need::StepFailed { step, why })
+    }
+
+    /// Nobody has asked for this change, so nobody is asked about it, unless the user has had a
+    /// say in it.
+    fn no_tidy_up(self, work: Work, why: &str) -> Next {
+        let has_order = work.open.iter().any(|open| open.order().is_some());
+        if !has_order && work.carried_out.is_empty() {
+            return self.finish(work, Phase::Dropped);
+        }
+        let (step, why) = (Step::Inspect, why.into());
         self.ask(work, Need::StepFailed { step, why })
     }
 
