@@ -54,7 +54,7 @@ fn question() -> StoryAnswer {
     }
 }
 
-fn made(names: &[&str]) -> StoryAnswer {
+pub fn made(names: &[&str]) -> StoryAnswer {
     let story = |(id, name): (u128, &&str)| AiStory {
         id: Uuid::from_u128(id),
         key: StoryKey((*name).into()),

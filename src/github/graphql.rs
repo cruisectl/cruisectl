@@ -75,7 +75,11 @@ pub(super) fn answer<T: DeserializeOwned>(
         Ok(data) if denied.is_empty() => {
             Ok(GitHubAnswer::new(data, is_cut.then_some(Missing::Items)))
         }
-        Ok(data) => Ok(GitHubAnswer::Part(data, Missing::Denied(denied))),
+        Ok(data) => {
+            let (parts, and_items) = (denied, is_cut);
+            let missing = Missing::Denied { parts, and_items };
+            Ok(GitHubAnswer::Part(data, missing))
+        }
         // The errors explain best why something is missing.
         Err(_) => {
             let first = denied.into_iter().next().map(|denied| denied.why);
@@ -107,7 +111,10 @@ pub(super) fn result(body: &[u8], sso: Option<&Failed>, secrets: &[Secret]) -> C
             let (path, why) = (String::new(), unreadable());
             denied.push(Denied { path, why });
         }
-        let missing = (!denied.is_empty()).then_some(Missing::Denied(denied));
+        let missing = (!denied.is_empty()).then_some(Missing::Denied {
+            parts: denied,
+            and_items: false,
+        });
         Ok(GitHubAnswer::new(data, missing))
     } else if is_certain {
         Err(denied.swap_remove(0).why)
@@ -165,13 +172,19 @@ fn is_refusal(error: &Value) -> bool {
 }
 
 fn is_limit(error: &Value) -> bool {
-    let message = error["message"].as_str().unwrap_or_default();
-    error["type"] == "RATE_LIMITED" || is_about_limit(message)
+    error["type"] == "RATE_LIMITED" || is_about_limit(words(error))
 }
 
 fn wants_sso(error: &Value) -> bool {
-    let message = error["message"].as_str().unwrap_or_default();
-    error["extensions"]["saml_failure"] == true || message.contains("SAML")
+    error["extensions"]["saml_failure"] == true || words(error).contains("SAML")
+}
+
+/// What GitHub says, if its words tell the reason. For something that isn't there, they have
+/// its name, and a file or a repo can be called `SAML`.
+fn words(error: &Value) -> &str {
+    let message = error["message"].as_str();
+    let message = message.filter(|_| error["type"] != "NOT_FOUND");
+    message.unwrap_or_default()
 }
 
 fn path(error: &Value, secrets: &[Secret]) -> String {

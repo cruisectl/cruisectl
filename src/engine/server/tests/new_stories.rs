@@ -67,7 +67,7 @@ async fn a_form_that_jira_puts_off_stops_everything_for_a_while() {
 
     for ask in 1..=2 {
         send(&mut syncing.client, start(ask)).await;
-        let answer = StoryAnswer::Failed(busy.to_string());
+        let answer = StoryAnswer::Failed(format!("The form didn't open. {busy}"));
         assert_eq!(told(&mut syncing.client).await, (ask, answer));
     }
 

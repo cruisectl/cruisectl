@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 mod details;
+pub(crate) mod living;
 mod pipelines;
 
 use super::*;
@@ -892,6 +893,26 @@ async fn a_list_that_github_shortens_is_cut() {
     let problem = "shop/pay: GitHub left out some of the open pull requests. \
                    Open the repo on GitHub to see all of them.";
     assert_eq!(fetched.problems, [problem]);
+}
+
+/// Then the header says it, and the error something else.
+#[tokio::test(start_paused = true)]
+async fn a_shortened_list_is_cut_beside_an_error_too() {
+    let world = World::new(&SHOP[..1], &[7]).await;
+    let list = world.edit(|shop| shop.list(&json!({"owner": "shop", "name": "pay", "first": 10})));
+    let error = json!({
+        "type": "FORBIDDEN",
+        "path": ["repository", "pullRequests", "nodes", 0, "reviewThreads"],
+        "message": "Resource not accessible",
+    });
+    let list = list.changed(|body| body["errors"] = json!([error]));
+    let sso = "partial-results; organizations=21955855";
+    world.breaks("shop/pay", list.header("X-GitHub-SSO", sso));
+
+    let fetched = world.fetch(&whole()).await;
+
+    assert_eq!(ids(&fetched), ["shop/pay#7"]);
+    assert_eq!(fetched.cut, [prs_of("shop/pay")]);
 }
 
 /// It would never end, or its other pull requests would count as closed.

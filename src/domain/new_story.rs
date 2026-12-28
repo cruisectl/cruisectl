@@ -128,8 +128,8 @@ impl FormField {
     }
 
     /// The value for Jira, from a typed text or from the ID of an option. `None`
-    /// for an empty text. An error says what is wrong.
-    pub fn value(&self, typed: &str) -> Result<Option<Value>, String> {
+    /// for an empty text. An error says what is wrong. `before` is what the field had.
+    pub fn value(&self, typed: &str, before: Option<&Value>) -> Result<Option<Value>, String> {
         let text = typed.trim();
         if text.is_empty() {
             return Ok(None);
@@ -156,7 +156,7 @@ impl FormField {
             FormKind::One(options) => json!({ "id": picked(options)? }),
             FormKind::Many(options) => json!([{ "id": picked(options)? }]),
             FormKind::Person(options) => json!({ "accountId": picked(options)? }),
-            FormKind::Labels => json!(text.split_whitespace().collect::<Vec<_>>()),
+            FormKind::Labels => json!(labels(text, before)),
             FormKind::Parent => {
                 let key = text.to_uppercase();
                 let number = key.rsplit_once('-').map(|(_, number)| number);
@@ -194,6 +194,31 @@ impl FormField {
             _ => plain(value),
         }
     }
+}
+
+/// Between labels is a space or a comma. But Jira takes a comma in a label too, and one
+/// that is there already stays as it is.
+fn labels<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
+    let there = before.and_then(Value::as_array).into_iter().flatten();
+    let there: Vec<_> = there.filter_map(Value::as_str).collect();
+    let mut labels = Vec::new();
+    for mut rest in text.split_whitespace() {
+        while !rest.is_empty() {
+            let is_next = |old: &&str| {
+                let after = rest.strip_prefix(old);
+                after.is_some_and(|after| after.is_empty() || after.starts_with(','))
+            };
+            let old = there.iter().filter(|old| is_next(old));
+            let end = old.map(|old| old.len()).max();
+            let end = end.or_else(|| rest.find(',')).unwrap_or(rest.len());
+            let (label, after) = rest.split_at(end);
+            if !label.is_empty() {
+                labels.push(label);
+            }
+            rest = after.strip_prefix(',').unwrap_or(after);
+        }
+    }
+    labels
 }
 
 fn plain(value: &Value) -> String {

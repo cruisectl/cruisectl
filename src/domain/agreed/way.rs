@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::proof::Target;
+use crate::domain::proof::{Fit, SeenWay, Target};
 use crate::domain::review::{LONGEST_WORDS, Said};
 
 /// How to see that a criterion is met. The words come from an agent or the user. The path is
@@ -65,6 +65,38 @@ impl Way {
             (Self::Run { name: one }, Self::Run { name: other })
             | (Self::Look { at: one }, Self::Look { at: other }) => spelled(one) == spelled(other),
             _ => false,
+        }
+    }
+
+    /// How this proof compares with the check.
+    pub(super) fn fit(&self, proof: &Target) -> Fit {
+        match (self, proof) {
+            _ if !self.is_shown_by(proof) => Fit::OtherKind,
+            (
+                Self::Test {
+                    path: Some(planned),
+                    ..
+                },
+                Target::Test { path, .. },
+            ) if from_root(Some(planned)) != from_root(Said::of(path).as_ref()) => Fit::OtherFile,
+            (Self::Run { name: planned }, Target::Check { name })
+                if Said::of(name).is_none_or(|name| spelled(&name) != spelled(planned)) =>
+            {
+                Fit::OtherRun
+            }
+            _ => Fit::Fits,
+        }
+    }
+
+    pub(super) fn seen(&self) -> SeenWay {
+        let text = |said: &Said| said.as_str().to_owned();
+        match self {
+            Self::Test { shows, path } => SeenWay::Test {
+                shows: text(shows),
+                path: path.as_ref().map(text),
+            },
+            Self::Run { name } => SeenWay::Run { name: text(name) },
+            Self::Look { at } => SeenWay::Look { at: text(at) },
         }
     }
 

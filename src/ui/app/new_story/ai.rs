@@ -455,7 +455,10 @@ impl App {
             1 => NOTE_IS_THERE,
             _ => NOTES_ARE_THERE,
         });
-        self.dialogs.push_front(question.into());
+        // The picks that weren't saved are in the box, which waited for this.
+        self.ask_before(question, |dialog| {
+            kept_picks && matches!(dialog, Dialog::Ideas(_))
+        });
     }
 
     /// All notes of this request are drafts, except for `unsaved`. Returns whether
