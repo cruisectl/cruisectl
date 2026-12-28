@@ -88,12 +88,16 @@ pub struct Plan {
     pub has_moved_main: bool,
     /// GitHub makes the next deed, but its answer gets lost.
     pub loses_answer: bool,
+    /// The model that the settings name for agents.
+    pub model: Option<String>,
     /// Agents go on until somebody stops them.
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
+    /// The program of the next agent doesn't start, as with a wrong name of a model.
+    pub has_no_start: bool,
     /// Nobody can tell whether a program of the last engine still runs.
     pub is_loud: bool,
     /// The agent changes nothing and is stopped by the limit of its provider.
