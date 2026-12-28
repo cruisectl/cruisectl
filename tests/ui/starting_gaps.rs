@@ -2,13 +2,15 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::repo_check::{RepoPage, RepoPointState};
-use cruisectl::domain::{Content, Subject};
+use cruisectl::domain::{AgentAnswer, Content, Subject};
 use cruisectl::protocol::ToUi;
 use jiff::SignedDuration;
 
 use super::starting::*;
 use super::support::*;
 
+/// Its page asks GitHub about more.
+const WITH_PULL_REQUEST: &str = "PAY-142";
 const SAYS_WHAT_TO_DO: &str = ":repos says what to do.";
 
 fn page_of(repo: &str) -> RepoPage {
@@ -129,7 +131,15 @@ fn a_repo_without_a_gap_says_nothing() {
 /// The engine answers only the last question, and the screen behind asks again and again.
 #[test]
 fn the_screen_behind_does_not_take_the_question_away() {
-    let mut ui = form();
+    let mut ui = Ui::showing(snapshot());
+    ui.command(":work");
+    ui.click(WITH_PULL_REQUEST);
+    ui.key(ENTER);
+    ui.keys("5");
+    assert!(ui.looks_for(now()).is_some(), "{}", ui.text());
+    let (at_first, _) = asked(&ui.keys("s"));
+    let offer = AgentAnswer::Offer(Box::new(offer(WITH_PULL_REQUEST)));
+    answer(&mut ui, at_first, offer);
     let (ask, at) = ui.looks_for(now()).expect("a question");
     let later = now() + SignedDuration::from_secs(50);
     assert_eq!(ui.looks_for(later), None);

@@ -344,12 +344,14 @@ fn texts_from_outside_change_nothing_on_the_terminal() {
             return;
         };
         let tests = last.tests.as_mut().expect("they ran");
-        tests.seen.output = "evil \u{1b}[2J\u{202e}text".into();
-        tests.seen.blocked = vec!["bad\u{1b}[2J.example.com".into()];
+        tests.seen.output = "evil \u{1b}[2J\u{202e}text\ta".into();
+        tests.seen.blocked = vec!["bad\u{1b}[2J\u{202e}.example.com\ta".into()];
     });
     go_to(&mut ui, "Tests on the main branch");
     let text = ui.text();
-    assert!(text.contains("evil"), "{text}");
+    // As the user reads it: a tab that is lost would make one word of two.
+    assert!(text.contains("evil [2Jtext a"), "{text}");
+    assert!(text.contains("bad[2J.example.com a"), "{text}");
     assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text}");
 }
 
