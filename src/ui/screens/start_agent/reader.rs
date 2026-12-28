@@ -1,13 +1,13 @@
 //! A long text that can only be read.
 
 use std::cell::{Cell, RefCell};
+use std::fmt;
 use std::rc::Rc;
 
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::ui::screens::post::Area;
 
-#[derive(Debug)]
 pub(super) struct Reader {
     text: String,
     /// The first visible row.
@@ -15,6 +15,15 @@ pub(super) struct Reader {
     height: Cell<usize>,
     /// The rows in so many columns. The text can be long, so they are made only once.
     rows: RefCell<(usize, Rc<[String]>)>,
+}
+
+/// Its text can hold a secret, and must not get into a log.
+impl fmt::Debug for Reader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reader")
+            .field("top", &self.top)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Reader {
@@ -25,6 +34,13 @@ impl Reader {
             height: Cell::new(1),
             rows: RefCell::new((0, Rc::new([]))),
         }
+    }
+
+    /// Shows the end first, where errors usually are.
+    pub fn at_end(text: String) -> Self {
+        let reader = Self::new(text);
+        reader.top.set(usize::MAX);
+        reader
     }
 
     pub fn is_at_top(&self) -> bool {
@@ -67,5 +83,18 @@ impl Reader {
         let seen: Vec<_> = rows.iter().skip(top).take(height).cloned().collect();
         let place = [top + 1, top + seen.len(), rows.len()];
         (seen, place)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_log_has_the_text() {
+        let reader = Reader::at_end("a secret".into());
+        reader.view(80, 24);
+        let text = format!("{reader:?}");
+        assert!(!text.contains("secret"), "{text}");
     }
 }

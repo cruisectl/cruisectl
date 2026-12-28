@@ -282,6 +282,22 @@ fn with_picked_comment() -> SavedWork {
     }
 }
 
+/// The user has sent it back with a note on some lines.
+fn with_note() -> SavedWork {
+    let note = Open::Noted {
+        id: OrderId(3),
+        note: noted(),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            open: vec![note],
+            ..queued(116)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_price(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::PriceUnknown { .. }))
 }
@@ -472,6 +488,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_picked_comment(),
         without_price(),
         failed_elsewhere(),
+        with_note(),
         work_with_rounds(),
     ];
     works.chain(last).collect()

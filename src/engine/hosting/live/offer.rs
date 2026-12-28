@@ -2,12 +2,15 @@
 
 use super::super::settings::copilot_effort;
 use super::Live;
-use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
+use super::prepare::preparing;
+use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
+use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
 use crate::domain::{
-    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Story, StoryDetails, StoryKey,
+    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
+    StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
@@ -63,7 +66,11 @@ impl Engine {
             };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
-            repos.push(offer_of_repo(&config, repo, name, branch.await));
+            let offered = offer_of_repo(&config, repo, name, branch.await);
+            repos.push(AgentRepo {
+                prepare: preparing(live, repo).await,
+                ..offered
+            });
         }
         let limits = config.of_loop;
         let by_itself = host.closed.is_none().then_some(ByItself {
@@ -221,6 +228,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         agents,
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     })
 }
 
@@ -238,6 +246,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     }
 }
 
@@ -299,7 +308,7 @@ fn alone(config: &Config, repo: &RepoConfig, id: &str) -> Result<Alone, String> 
 }
 
 pub(super) fn program(id: &str) -> Option<Program> {
-    Program::ALL.into_iter().find(|one| one.command() == id)
+    Program::named(id)
 }
 
 /// The model that it has to use there, if the settings name one.
@@ -309,13 +318,8 @@ fn may_start(
     id: &str,
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
-    let program = match program {
-        Some(program @ (Program::Claude | Program::OpenCode | Program::Codex)) => program,
-        Some(Program::Copilot) => {
-            return Err(LiveError::UnknownRights(Program::Copilot).to_string());
-        }
-        None => return Err(LiveError::NotYet(clean(id)).to_string()),
-    };
+    let program = program.ok_or_else(|| LiveError::NotYet(clean(id)).to_string())?;
+    check_program(program).map_err(|error| error.to_string())?;
     may_work(config, repo, id)?;
     let model = model_of(config, repo, id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;

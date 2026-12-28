@@ -10,6 +10,7 @@ mod local;
 mod place;
 mod privacy;
 mod processes;
+mod programs;
 mod services;
 mod status;
 

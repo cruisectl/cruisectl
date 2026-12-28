@@ -208,6 +208,7 @@ impl Engine {
             Latest::Unclear(key) => return ActionOutcome::Failed(unclear(&key)),
             Latest::Edit(undo) => undo,
         };
+        let _at_work = self.begin_work();
         let outcome = self.take_back_edit(client, &undo).await;
         let mut state = self.lock();
         if let Some(undoing) = state.edits.undoing.get_mut(&client) {
@@ -222,7 +223,7 @@ impl Engine {
         let Some(back) = &undo.back else {
             let why = format!(
                 "Not undone: cruisectl doesn't know for sure what {key} had before your last \
-                 change. Jira's history has it."
+                 change. Look it up in Jira's history and put it back yourself."
             );
             self.change(|state| state.log_action(&Label::refused_edit(key), &why));
             return ActionOutcome::Failed(why);
@@ -298,7 +299,8 @@ impl Engine {
                     .map(|x: &Conflict| field_name(story, &x.field));
                 let names = names.collect::<Vec<_>>().join(", ");
                 let why = format!(
-                    "Not undone: somebody changed {} since. This has another value now: {names}.",
+                    "Not undone: somebody changed {} since. This has another value now: {names}. \
+                     Look at it before you change it again.",
                     change.key
                 );
                 (failed(why), Next::Older)
@@ -341,7 +343,7 @@ fn told(story: &OpenStory, change: &StoryChange, text: String, all: &[Replaced])
 fn unclear(key: &StoryKey) -> String {
     format!(
         "Nothing was undone: it's unclear whether your last change of {key} was saved. \
-         cruisectl looks for it."
+         cruisectl looks for it. Try again in a moment."
     )
 }
 

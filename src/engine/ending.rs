@@ -265,15 +265,35 @@ impl State {
         checked: bool,
     ) -> String {
         let error = match failure {
-            Failure::NotSent if change.done.is_empty() => return text::unchanged(text::NOT_SENT),
+            Failure::NotSent if change.done.is_empty() => {
+                let next = if change.undoes.is_some() {
+                    text::change_back(&change.keys)
+                } else {
+                    text::NEXT_START.into()
+                };
+                return format!("{} {next}", text::unchanged(text::NOT_SENT));
+            }
             Failure::NotSent => return self.with_rest("", change, 0),
-            Failure::Overtaken => return self.with_rest(text::OVERTAKEN, change, 0),
+            Failure::Overtaken => {
+                let why = self.with_rest(text::OVERTAKEN, change, 0);
+                return format!("{why} {}", text::LOOK_AGAIN);
+            }
             Failure::NotLogged(why) => return text::unchanged(&text::not_logged(why)),
             Failure::NoAnswer => None,
             Failure::Port(error) => Some(error),
         };
         let why = match error {
-            Some(PortError::Changed { now }) if !unclear => self.theirs(change, step, now),
+            Some(PortError::Changed { now }) if !unclear => {
+                let why = self.theirs(change, step, now);
+                let why = if change.done.is_empty() {
+                    why
+                } else {
+                    self.with_rest(&why, change, 0)
+                };
+                let is_told = change.is_exact
+                    || (change.undoes.is_some() && matches!(step, Step::Move { .. }));
+                return if is_told { why } else { text::look_first(&why) };
+            }
             Some(PortError::Offline) if !unclear && change.done.is_empty() => text::OFFLINE.into(),
             Some(error @ (PortError::NotSent(_) | PortError::Busy { .. })) => {
                 return self.with_rest(&text::one_line(&error.to_string()), change, 0);

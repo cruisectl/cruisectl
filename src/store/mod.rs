@@ -7,6 +7,7 @@ mod cache;
 mod deeds;
 mod drafts;
 mod go_back;
+mod hints;
 mod last_looks;
 mod links;
 mod log;
@@ -43,10 +44,13 @@ use thiserror::Error;
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
+pub use hints::SavedHints;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
+#[cfg(test)]
+pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
     StepResult, StoryCheck, ToldStory,
@@ -195,6 +199,15 @@ const MIGRATIONS: &[&str] = &[
     // Which commits the user has seen is their own too.
     "
     CREATE TABLE last_looks (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
+    // What an AI said to a reviewer. It costs usage to get it again.
+    "
+    CREATE TABLE review_hints (
         repo TEXT NOT NULL,
         number INTEGER NOT NULL,
         json TEXT NOT NULL,

@@ -10,7 +10,9 @@ use crate::agent::live::NotOpened;
 use crate::domain::{
     Actor, AgentAnswer, AgentRequest, BoardId, How, JiraAccount, OpenWork, Session, SessionState,
 };
-use crate::engine::hosting::folders::NotOpen;
+use crate::engine::hosting::folders::{NotOpen, NotReady};
+use crate::engine::works::{Prepared, TestRun};
+use crate::git::{Had, Harmless};
 use crate::protocol::ActionOutcome;
 use crate::store::{Program, SavedSession};
 
@@ -496,6 +498,33 @@ async fn an_agent_goes_on_with_the_model_that_the_settings_name_now() {
     assert_eq!(stage.fake.job().choice.model.as_deref(), Some("opus"));
 }
 
+#[tokio::test]
+async fn everybody_sees_that_an_agent_is_about_to_go_on() {
+    for minutes in [None, Some(7)] {
+        let stage = Stage::new().await;
+        let session = stage.ended().await;
+        stage.until_free().await;
+        let request = match minutes {
+            None => AgentRequest::Resume(session),
+            Some(minutes) => {
+                let settings = of_repo("setup = \"npm ci\"\nsetup_minutes = 7\n");
+                *stage.settings.lock().expect("no panic") = settings;
+                stage.fake.now().had = Ok(Had::RunsAgain);
+                AgentRequest::ResumeAfterSetup { session, minutes }
+            }
+        };
+        stage.fake.now().opens_slowly = true;
+        let mut going_on = std::pin::pin!(stage.ask(request));
+        let is_early = timeout(Duration::from_millis(100), &mut going_on).await;
+        assert!(is_early.is_err(), "it didn't wait");
+        assert!(stage.snapshot().is_at_work, "{minutes:?}");
+
+        stage.fake.go_on.notify_one();
+        started(going_on.await);
+        assert!(!stage.snapshot().is_at_work, "{minutes:?}");
+    }
+}
+
 /// Otherwise its folder and its login would be left behind.
 #[tokio::test]
 async fn the_engine_ends_only_after_an_agent_that_goes_on_is_there_or_not() {
@@ -577,4 +606,113 @@ async fn a_look_that_takes_too_long_says_so() {
     stage.fake.now().open_work_hangs = true;
     let answer = stage.ask(AgentRequest::OpenWork(id)).await;
     assert_eq!(failed(answer), "The look took too long.");
+}
+
+/// Only the form for a new agent has room for what a setup writes.
+#[tokio::test]
+async fn an_agent_whose_setup_fails_now_does_not_go_on() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    // It counts as it is now, and the user has it in the settings.
+    *stage.settings.lock().expect("no panic") = of_repo("setup = \"npm ci\"\n");
+    let end = crate::agent::TestEnd {
+        how: crate::agent::TestStop::TimeUp,
+        code: None,
+        output: "a secret".into(),
+        tests: Vec::new(),
+        is_whole: true,
+        is_memory_open: false,
+        blocked: Vec::new(),
+    };
+    let run = TestRun {
+        command: "npm ci".into(),
+        is_setup: true,
+        end,
+    };
+    stage.fake.now().prepared = Some(Ok(Prepared::Failed {
+        run,
+        left: Some("The setup changed total.rs".into()),
+    }));
+    stage.fake.now().lost = Some("All changes in a.rs are gone.".into());
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "All changes in a.rs are gone. The setup failed, so the agent can't go on. Start an agent \
+         for the story instead: the form shows what you can do about it. The setup changed total.rs."
+    );
+    assert!(!stage.fake.has_job());
+    stage.fake.now().prepared = Some(Ok(Prepared::Already));
+    started(stage.resume(id).await);
+}
+
+/// The command runs with what the agent can read, so the user sees it first.
+#[tokio::test]
+async fn an_agent_does_not_go_on_with_a_setup_that_nobody_was_shown() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    let before = stage.fake.did().len();
+    stage.fake.now().had = Ok(Had::NotAll);
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "Your settings name a setup or files that its work folder hasn't had yet, so the agent \
+         can't go on. Start an agent for the story instead: the form shows what you can do about it."
+    );
+    let is_look = |what: &String| what.starts_with("branch of");
+    assert!(stage.fake.did()[before..].iter().all(is_look));
+    stage.fake.now().had = Err(failure("Nobody could look there"));
+    assert_eq!(failed(stage.resume(id).await), "Nobody could look there.");
+    // The branch is free again.
+    stage.fake.now().had = Ok(Had::All);
+    started(stage.resume(id).await);
+}
+
+/// Nobody sees the files before that, so the copies tell what the user knew.
+#[tokio::test]
+async fn an_agent_does_not_go_on_with_a_new_secret() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    stage.fake.now().not_ready = Some(NotReady::MayBeSecret("plain.toml".into()));
+
+    let why = failed(stage.resume(id).await);
+
+    assert_eq!(
+        why,
+        "The agent can't go on, because this may hold secrets by now: plain.toml. Start an agent \
+         for the story instead: the form shows what you can do about it."
+    );
+    assert!(!stage.fake.has_job());
+    let agreed = stage.fake.agreed.lock().expect("no panic").clone();
+    assert_eq!(agreed.expect("asked").harmless, Harmless::AsCopied);
+    stage.fake.now().not_ready = None;
+    started(stage.resume(id).await);
+}
+
+#[tokio::test]
+async fn the_user_hears_how_long_a_setup_can_take_before_an_agent_goes_on() {
+    let stage = Stage::new().await;
+    let id = stage.ended().await;
+    *stage.settings.lock().expect("no panic") = of_repo("setup = \"npm ci\"\nsetup_minutes = 7\n");
+    stage.fake.now().had = Ok(Had::RunsAgain);
+    let answer = stage.resume(id).await;
+    assert!(
+        matches!(answer, AgentAnswer::SetsUp { minutes: 7 }),
+        "{answer:?}"
+    );
+    assert!(!stage.fake.has_job());
+    let after = |minutes| {
+        let session = id;
+        stage.ask(AgentRequest::ResumeAfterSetup { session, minutes })
+    };
+    // They know another time.
+    let answer = after(6).await;
+    assert!(
+        matches!(answer, AgentAnswer::SetsUp { minutes: 7 }),
+        "{answer:?}"
+    );
+    started(after(7).await);
 }

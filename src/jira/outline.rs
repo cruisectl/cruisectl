@@ -107,15 +107,31 @@ impl Outline {
             .or_else(|| columns.any(has_it).then_some(false))
     }
 
+    /// The place of the column that shows this status. `None` if none does.
+    pub fn column_of(&self, status: &StatusId) -> Option<usize> {
+        let mut columns = self.columns.iter();
+        columns.position(|column| column.statuses.contains(status))
+    }
+
+    /// How to call a status, such as `Done (column Closed)`. The cards and the board often
+    /// show only the name of the column.
+    pub fn status_name(&self, id: &StatusId, name: &str) -> String {
+        let column = self.column_of(id).map(|at| &self.columns[at].name);
+        match column.filter(|column| column.to_lowercase() != name.to_lowercase()) {
+            Some(column) => format!("{name} (column {column})"),
+            None => name.into(),
+        }
+    }
+
     /// How to call the target of a move: a single status, or a column.
     pub fn target_name(&self, to: &[StatusId]) -> String {
-        let column = |id: &StatusId| {
-            let mut columns = self.columns.iter();
-            let column = columns.find(|column| column.statuses.contains(id))?;
-            Some(column.name.clone())
-        };
+        let column = |id: &StatusId| Some(self.columns[self.column_of(id)?].name.clone());
         let name = match to {
-            [only] => self.statuses.get(only).cloned().or_else(|| column(only)),
+            [only] => {
+                let name = self.statuses.get(only);
+                let name = name.map(|name| self.status_name(only, name));
+                name.or_else(|| column(only))
+            }
             _ => to.iter().find_map(column),
         };
         name.unwrap_or_else(|| "that status".into())

@@ -16,7 +16,6 @@ use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, LineRemark, Person, Pr, ReviewDraft, SeenCommit,
     Side, Skipped, Subject, Talk,
 };
-use crate::ui::forms::review::place;
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, width};
 
@@ -213,7 +212,7 @@ fn draw_lost(doc: &mut Doc, lost: &[LineRemark]) {
          its text.",
     );
     for note in lost {
-        diff::draw_note(doc, &format!("{}: ", place(note)), &note.body);
+        diff::draw_note(doc, &format!("{}: ", note.place()), &note.body);
     }
     doc.gap();
 }

@@ -264,6 +264,11 @@ impl Deeds {
         taken.collect()
     }
 
+    /// Whether something waits to be sent or is on its way.
+    pub fn is_at_work(&self) -> bool {
+        !self.lines.is_empty()
+    }
+
     /// What is being changed, each once.
     pub fn under_way(&self) -> Vec<ItemRef> {
         let mut items = Vec::new();

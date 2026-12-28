@@ -170,7 +170,7 @@ async fn a_story_is_kept_only_after_a_late_removal() {
                 answer = w.t.engine.new_story(None, yes.clone()) => answer,
                 () = passing => unreachable!(),
             };
-            let too_long = StoryAnswer::Failed("The disk took too long.".into());
+            let too_long = StoryAnswer::Failed("The disk took too long. Try again.".into());
             if answer != too_long {
                 hangs.store(false, Ordering::SeqCst);
             }
