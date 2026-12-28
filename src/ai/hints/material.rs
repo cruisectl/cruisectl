@@ -33,7 +33,7 @@ const CUT: &str = "[cut here]";
 
 /// It is the same each time for the same pull request, so an answer can be compared with
 /// what was asked.
-pub(super) struct Material<'a> {
+pub(in crate::ai) struct Material<'a> {
     title: String,
     text: String,
     story: Option<Story>,
@@ -50,7 +50,7 @@ struct Story {
 }
 
 /// A file with the lines that the AI gets.
-pub(super) struct Shown<'a> {
+pub(in crate::ai) struct Shown<'a> {
     pub file: &'a FileChange,
     /// As the AI gets them, without anything that looks like a secret.
     pub path: String,
