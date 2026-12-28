@@ -237,7 +237,11 @@ fn a_failure_that_is_over_stays_in_normal_text() {
 /// Somebody still has to look at it.
 #[test]
 fn what_is_over_but_left_something_behind_is_not_quiet() {
-    let mut data = showing_works(snapshot(), &[("PAY-148", Phase::Merged, None)]);
+    let works = [
+        ("PAY-151", Phase::Doing(Step::Build), None),
+        ("PAY-148", Phase::Merged, None),
+    ];
+    let mut data = showing_works(snapshot(), &works);
     for work in data.works.iter_mut().flatten() {
         work.left = Some(LeftOver {
             change: Change::Yes,
