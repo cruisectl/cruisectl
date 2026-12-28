@@ -10,15 +10,7 @@ use crate::domain::{closes_nothing, work_time};
 
 /// All that is missing in the report is named, whoever gets it.
 pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
-    let mut blocks = vec![match page.span {
-        Span::Whole { first, last } => format!("# {first} to {last}"),
-        Span::Day(day) => format!("# {day}"),
-    }];
-    let gaps = gaps(page, detail);
-    if !gaps.is_empty() {
-        blocks.push("Not everything could be read:".into());
-        blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
-    }
+    let mut blocks = top(page, detail);
     let stories = page.stories.iter().filter(|part| !part.is_empty(detail));
     let before = blocks.len();
     for part in stories {
@@ -28,6 +20,20 @@ pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
         blocks.push(page.nothing(detail).into());
     }
     blocks.join("\n\n") + "\n"
+}
+
+/// The days, and what could not be read.
+pub(super) fn top(page: &Page, detail: Detail) -> Vec<String> {
+    let mut blocks = vec![match page.span {
+        Span::Whole { first, last } => format!("# {first} to {last}"),
+        Span::Day(day) => format!("# {day}"),
+    }];
+    let gaps = gaps(page, detail);
+    if !gaps.is_empty() {
+        blocks.push("Not everything could be read:".into());
+        blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
+    }
+    blocks
 }
 
 struct Writer<'a> {
@@ -120,7 +126,7 @@ fn list(entries: impl IntoIterator<Item = String>) -> String {
     entries.collect::<Vec<_>>().join("\n")
 }
 
-fn linked(text: &str, address: Option<&str>) -> String {
+pub(super) fn linked(text: &str, address: Option<&str>) -> String {
     let text = escaped(text);
     address.map_or_else(|| text.clone(), |address| format!("[{text}]({address})"))
 }
@@ -137,7 +143,7 @@ fn after(what: &str, title: &str) -> String {
 /// One line of text that stays only text, also for readers that know more than plain
 /// Markdown, such as formulas and footnotes. On GitHub it calls nobody, closes no issue and
 /// links to no address, but the number of an issue or a pull request still becomes a link.
-fn escaped(line: &str) -> String {
+pub(super) fn escaped(line: &str) -> String {
     let line = closes_nothing(line);
     let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
     let digits = line.len() - digits.len();

@@ -129,6 +129,19 @@ pub struct AgentTime {
     pub seconds: u64,
 }
 
+/// The stories that a pull request names, also in its text and in the name of its branch,
+/// which stand nowhere in a report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrNames {
+    pub pr: PrId,
+    /// Those of its commits that are in the report.
+    pub commits: Vec<Sha>,
+    /// All that looks like the key of a story, also `UTF-8`.
+    pub keys: Vec<StoryKey>,
+    /// `false` if it can close an issue of which GitHub didn't tell.
+    pub is_whole: bool,
+}
+
 /// Something that is missing in a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unread {
