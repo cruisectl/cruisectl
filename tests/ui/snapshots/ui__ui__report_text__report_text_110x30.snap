@@ -8,7 +8,7 @@ expression: ui.text()
  Claude Code wrote this. Read it before you give it to somebody.
  2 entries of the list aren't in it.
 
- ▌2026-03-10
+ ❯2026-03-10
 
   Failed webhooks are sent again (PAY-142, shop/billing-api#93, 4f2a9c1, by claude).
 
