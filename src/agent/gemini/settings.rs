@@ -12,10 +12,10 @@ use crate::agent::Rights;
 /// With the rules. Gemini CLI names it when it tells which rules count.
 pub(super) const RULES: &str = "cruisectl.toml";
 /// The settings of `rg`, with which Gemini CLI searches. It has no option of its own for this:
-/// a file `.ignore` or `.rgignore` would hide others, and the search would say that nothing is
-/// there.
+/// a file `.ignore` or `.rgignore` would hide others, and `rg` leaves out all whose name begins
+/// with a dot, such as `.github`. The search would say that nothing is there.
 pub(super) const SEARCH: &str = "ripgreprc";
-pub(super) const HIDES_NOTHING: &str = "--no-ignore-dot\n";
+pub(super) const HIDES_NOTHING: &str = "--no-ignore-dot\n--hidden\n";
 /// So it says which of the rules are of the kind that nothing can overrule.
 const HIGHEST: u32 = 5;
 

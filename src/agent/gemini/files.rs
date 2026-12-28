@@ -39,7 +39,8 @@ impl Runner {
 }
 
 /// In a folder with trust, Gemini CLI takes all variables from this file, whatever our settings
-/// say. One of them could change what it is told, or which rules count.
+/// say. One of them could change what it is told, or which rules count. A step has no trust in
+/// it, so for a step this only matters if a later version forgets that.
 pub(super) async fn check_folder(place: &AgentPlace) -> Result<(), Refusal> {
     let own = place.folder.join(".gemini");
     let looking = spawn_blocking(move || {

@@ -139,7 +139,7 @@ async fn a_reading_step_can_change_nothing() {
     assert!(!stage.0.fake.folder.join("made").exists());
     assert!(!stage.0.fake.folder.join(".git/bad").exists());
     assert!(!stage.0.fake.temp.join("ran-hooks").exists());
-    assert_eq!(stage.0.note("search"), "--no-ignore-dot\n");
+    assert_eq!(stage.0.note("search"), "--no-ignore-dot\n--hidden\n");
     let rules = stage.0.note("rules");
     assert!(
         !rules.contains("replace") && !rules.contains("shell"),
