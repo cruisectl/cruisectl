@@ -92,6 +92,11 @@ fn the_ui_opens_after_the_offer() {
     ui.click("Neither");
     ui.press("\r");
     ui.wait_for(&["My work", "Space Menu"]);
+    // Whoever has no Jira hears of the other way, also on the board.
+    let both = "Run: cruisectl setup (also for issues on GitHub)";
+    ui.wait_for(&[both]);
+    ui.command(":board");
+    ui.wait_for(&["[Board]", both]);
     ui.press(" ");
     ui.wait_for(&["Search"]);
     ui.press(ESC);
