@@ -154,7 +154,6 @@ fn a_comment_of_jira_whose_text_was_deleted_still_asks() {
     assert!(ui.shows("Throw this text away?"), "{}", ui.text());
 }
 
-/// One answer settles it.
 /// Logged time as the engine opens it, with the time of now as its start.
 fn time_page() -> PostPage {
     let mut page = page(PostKind::Time);
@@ -187,6 +186,7 @@ fn a_draft_that_has_only_a_start_is_asked_about() {
     assert!(ui.shows("Throw this text away?"), "{}", ui.text());
 }
 
+/// One answer settles it.
 #[test]
 fn the_form_behind_a_question_is_not_counted_as_another_one() {
     let mut ui = form();
