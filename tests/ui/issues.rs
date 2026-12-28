@@ -331,9 +331,16 @@ fn a_missing_connection_to_github_is_named_once() {
             problems: vec![problem.clone()],
             ..on_github(without_data(snapshot()))
         };
-        let ui = open(command, data);
-        let times = ui.text().matches("No connection to").count();
-        assert_eq!(times, 1, "{command}\n{}", ui.text());
+        let times = |ui: &Ui| ui.text().matches("No connection to").count();
+        let mut ui = open(command, data);
+        assert_eq!(times(&ui), 1, "{command}\n{}", ui.text());
+        // Where the last known issues are on the screen, the message line says it.
+        let old = Snapshot {
+            problems: vec![problem.clone()],
+            ..on_github(snapshot())
+        };
+        show(&mut ui, old);
+        assert_eq!(times(&ui), 1, "{command}\n{}", ui.text());
     }
 }
 
