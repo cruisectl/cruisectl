@@ -442,12 +442,15 @@ fn what_looks_like_a_key_is_never_sent() {
         old_path: Some(".env".into()),
         ..secret("env.txt", "SECRET=1")
     };
-    let key = "-----BEGIN PRIVATE KEY-----";
+    let key = format!("-----BEGIN {}-----", "PRIVATE KEY");
     let files = vec![
         card(),
         secret("app/.env", "SECRET=1"),
-        secret("notes.md", key),
+        secret("notes.md", &key),
         secret("copied.md", &key.replace(' ', " \u{200b}")),
+        secret("page.md", &key.replace("E K", "E\u{a0}K")),
+        // Only the last lines were changed.
+        secret("end.md", &key.replace("BEGIN", "END")),
         renamed,
     ];
     let whole = data(&about(&changes(files.clone()), None)).to_string();
@@ -456,7 +459,14 @@ fn what_looks_like_a_key_is_never_sent() {
         !whole.contains("SECRET") && !whole.contains("PRIVATE"),
         "{whole}"
     );
-    let wanted = ["app/.env", "notes.md", "copied.md", "env.txt"];
+    let wanted = [
+        "app/.env",
+        "notes.md",
+        "copied.md",
+        "page.md",
+        "end.md",
+        "env.txt",
+    ];
     assert_eq!(
         gaps(files),
         wanted.map(|path| no_lines(path, NoLines::Private))

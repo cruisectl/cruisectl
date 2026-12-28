@@ -6,7 +6,8 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use super::aside::original;
-use crate::clean::clean;
+use crate::clean::clean_but_tabs;
+use crate::domain::{is_long_line, key_edges};
 
 const NAMES: [&str; 9] = [
     ".env",
@@ -22,6 +23,8 @@ const NAMES: [&str; 9] = [
 const ENDS: [&str; 7] = ["jks", "kdbx", "key", "keystore", "p12", "pfx", "ppk"];
 /// After `.env.`: these show others what to fill in.
 const EXAMPLES: [&str; 5] = ["defaults", "dist", "example", "sample", "template"];
+/// So many in a row look like the middle of a key. A picture can look the same.
+const LONG_LINES: usize = 3;
 
 /// `start` is the beginning of the content. The name of a rescued file counts as
 /// it was before.
@@ -38,22 +41,35 @@ pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
 
 /// Looks for the line that such a file begins with, for any kind of key.
 fn has_key(text: &[u8]) -> bool {
-    text.split(|byte| *byte == b'\n').any(|line| {
-        let line = line.trim_ascii();
-        line.starts_with(b"-----BEGIN ")
-            && (line.ends_with(b"PRIVATE KEY-----") || line.ends_with(b"PRIVATE KEY BLOCK-----"))
+    let text = clean_but_tabs(&String::from_utf8_lossy(text));
+    text.lines().map(str::trim).any(|line| {
+        // In code, something else is in this line too.
+        let mut edges = key_edges(line);
+        edges.any(|edge| edge.is_begin && edge.at == (0..line.len()))
     })
 }
 
-/// Whether a private key begins in this line and goes on in the next ones. One that ends in
-/// the same line can be taken out there.
-pub(crate) fn begins_key(line: &str) -> bool {
-    // Signs that nobody sees are gone before anybody gets the line.
-    clean(line).split("-----BEGIN ").skip(1).any(|key| {
-        let name = key.split("-----").next().unwrap_or_default();
-        let is_private = name.ends_with("PRIVATE KEY") || name.ends_with("PRIVATE KEY BLOCK");
-        is_private && !key.contains("-----END ")
+/// Whether a private key is in these lines, or a part of one: the first line, the last one,
+/// or some from the middle. A key that is whole within one line can be taken out there.
+pub(crate) fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
+    let mut long = 0;
+    lines.into_iter().any(|line| {
+        let line = clean_but_tabs(line);
+        long = if is_long_line(&line) { long + 1 } else { 0 };
+        long == LONG_LINES || has_part_of_key(&line)
     })
+}
+
+/// Whether a key goes on after this line, or began before it.
+fn has_part_of_key(line: &str) -> bool {
+    let mut is_inside = false;
+    for edge in key_edges(line) {
+        if !edge.is_begin && !is_inside {
+            return true;
+        }
+        is_inside = edge.is_begin;
+    }
+    is_inside
 }
 
 #[cfg(test)]
@@ -100,5 +116,44 @@ mod tests {
         assert!(has(&format!("x\n{}\n", line("RSA PRIVATE KEY"))));
         assert!(!has(&line("PUBLIC KEY")));
         assert!(!has(&format!("find(\"{}\")", line("PRIVATE KEY"))));
+        assert!(!has(&line("PRIVATE KEY").replace("BEGIN", "END")));
+        assert!(!has(&format!("{} is how it begins", line("PRIVATE KEY"))));
+        // Some programs write a mark before the first line, and pages have odd spaces.
+        assert!(has(&format!("\u{feff}{}\nabc", line("PRIVATE KEY"))));
+        assert!(has(&line("PRIVATE\u{a0}KEY")));
+        assert!(has(&format!("\t{} \n", line("PRIVATE  KEY"))));
+    }
+
+    #[test]
+    fn a_part_of_a_key_is_enough() {
+        let edge = |word: &str| format!("-----{word} PRIVATE KEY-----");
+        let (begin, end) = (edge("BEGIN"), edge("END"));
+        let long = "a1B2".repeat(16);
+        let whole = format!("\"{begin}\\nabc\\n{end}\"");
+        let quoted = format!("    \"{long}\\n\",");
+        let nearly = &long[..59];
+        for (lines, expected) in [
+            (vec!["a", &begin], true),
+            (vec![&format!("\"{}", begin.replace(' ', "\u{ad} "))], true),
+            (vec![&end, "a"], true),
+            (vec![&format!("+ \"{end}\\n\"")], true),
+            (vec![&end.replace(' ', "\u{202f}")], true),
+            (vec![&whole], false),
+            (vec![&format!("{whole} {begin}")], true),
+            (vec![&format!("{end} {whole}")], true),
+            (vec!["a", &long, &long, &long], true),
+            (vec![&quoted, &quoted, &quoted], true),
+            (vec![&long, &long, "a", &long], false),
+            (vec![nearly, nearly, nearly], false),
+            (vec![&format!("{long} a.rs"); 3], false),
+            // Checksums, and a path.
+            (vec![&long.to_lowercase(); 3], false),
+            (vec![&long.to_uppercase(); 3], false),
+            (vec![&long.replacen("a1", "a1.", 1); 3], false),
+            (vec![&long.replace(['1', '2'], "/"); 3], false),
+            (vec![], false),
+        ] {
+            assert_eq!(have_key(lines.iter().copied()), expected, "{}", lines.len());
+        }
     }
 }

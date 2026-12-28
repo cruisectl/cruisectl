@@ -10,7 +10,7 @@ use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadKind};
-use crate::git::{begins_key, is_private};
+use crate::git::{have_key, is_private};
 
 /// In characters, as they are sent: some signs take several there. GitHub takes no title
 /// that is half as long.
@@ -368,8 +368,7 @@ fn has_all_lines(thread: &Thread) -> bool {
 /// By the name of the file, and by what is in the lines.
 fn are_private(path: &str, rows: &[Row]) -> bool {
     let texts: Vec<_> = rows.iter().map(|row| row.text.as_str()).collect();
-    texts.iter().any(|text| begins_key(text))
-        || is_private(Path::new(path), texts.join("\n").as_bytes())
+    have_key(texts.iter().copied()) || is_private(Path::new(path), texts.join("\n").as_bytes())
 }
 
 /// The last lines, since the comment stands below them, and whether anything is missing.

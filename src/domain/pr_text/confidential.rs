@@ -5,6 +5,7 @@
 //! look for exactly those.
 
 use crate::clean::clean_but_tabs;
+use crate::domain::{key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
 const HIDDEN: &str = "(hidden)";
@@ -40,12 +41,10 @@ const TOKENS: [(&str, usize); 15] = [
     ("pypi-", 30),
     ("hf_", 30),
     ("eyJ", 20),
-    ("Bearer ", 20),
+    (BEARER, 20),
 ];
-const KEY_START: &str = "-----BEGIN ";
-const KEY_NAMES: [&str; 2] = ["PRIVATE KEY-----", "PRIVATE KEY BLOCK-----"];
-const KEY_END: &str = "-----END ";
-const DASHES: &str = "-----";
+/// A row of spaces follows this one.
+const BEARER: &str = "Bearer";
 /// Where the folders of the users are.
 const HOMES: [&str; 4] = ["/home/", "/var/home/", "/Users/", "/mnt/c/Users/"];
 
@@ -158,17 +157,22 @@ fn is_word_start(before: &str) -> bool {
 
 /// How long the token is that starts here.
 fn token(text: &str, at: usize, run: &mut Run) -> Option<usize> {
-    let of = |tokens: &[(&str, usize)]| {
+    let of = |tokens: &[(&'static str, usize)]| {
         let found = tokens
             .iter()
             .find(|(start, _)| text[at..].starts_with(start));
-        found.map(|(start, least)| (at + start.len(), *least))
+        found.map(|(start, least)| (*start, *least))
     };
     let known = of(&CLEAR_TOKENS);
-    let (from, least) = known.or_else(|| {
+    let (start, least) = known.or_else(|| {
         let other = of(&TOKENS);
         other.filter(|_| is_word_start(&text[..at]))
     })?;
+    let mut from = at + start.len();
+    if start == BEARER {
+        let spaces = text[from..].len() - text[from..].trim_start().len();
+        from += (spaces > 0).then_some(spaces)?;
+    }
     let is_part = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
     run.reach(text, from, is_part, |c| c.is_ascii_digit());
     // A full stop ends the sentence.
@@ -201,23 +205,30 @@ fn password(text: &str, at: usize, run: &mut Run) -> Option<usize> {
 
 /// How long the login of a request is, as in `Authorization: Basic YTpi`.
 fn basic_login(text: &str, at: usize) -> Option<usize> {
-    const KIND: &[u8] = b"basic ";
-    const HEADER: &[u8] = b"authorization";
-    let before = &text.as_bytes()[..at];
-    let start = before.len().checked_sub(KIND.len())?;
-    if !before[start..].eq_ignore_ascii_case(KIND) {
+    if text[at..].starts_with(char::is_whitespace) {
         return None;
     }
+    let before = &text[..at];
+    let kind = before.trim_end();
+    if kind.len() == before.len() {
+        return None;
+    }
+    let before = without_word(kind, "basic")?;
     // Quotes and a colon can stand between them.
-    let near = &before[start.saturating_sub(HEADER.len() + 5)..start];
-    let mut words = near.windows(HEADER.len());
-    if !words.any(|word| word.eq_ignore_ascii_case(HEADER)) {
-        return None;
-    }
+    without_word(
+        before.trim_end_matches(|c: char| !c.is_alphanumeric()),
+        "authorization",
+    )?;
     let end = text[at..].find(|c: char| c.is_whitespace() || "\"'`".contains(c));
     let login = &text[at..end.map_or(text.len(), |end| at + end)];
     let is_word = login.chars().all(|c| c.is_ascii_lowercase());
     (!is_word).then_some(login.len())
+}
+
+/// What stands before this word, however it is written.
+fn without_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let (before, end) = text.split_at_checked(text.len().checked_sub(word.len())?)?;
+    end.eq_ignore_ascii_case(word).then_some(before)
 }
 
 /// How long the start of a path is that leads to the folder of a user.
@@ -244,31 +255,30 @@ fn folder_of_user(text: &str) -> Option<(usize, char)> {
     folder.or_else(|| Some((named(&format!(r"{}:\Users\", drive?))?, '\\')))
 }
 
-/// Leaves out private keys, each up to its end or else all that follows.
+/// Leaves out private keys, each up to its end or else all that follows. Of one without its
+/// beginning, the lines before its end go.
 fn without_keys(text: &str) -> String {
     let mut safe = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find(KEY_START) {
-        let (before, key) = rest.split_at(at);
-        let line = key.lines().next().unwrap_or_default();
-        let name = &line[KEY_START.len()..];
-        let is_private = name.find(DASHES).is_some_and(|end| {
-            let name = &name[..end + DASHES.len()];
-            KEY_NAMES.iter().any(|end| name.ends_with(end))
-        });
-        safe += before;
-        if !is_private {
-            safe += KEY_START;
-            rest = &key[KEY_START.len()..];
-            continue;
+    let mut done = 0;
+    let mut is_inside = false;
+    for edge in key_edges(text) {
+        if !is_inside {
+            let before = &text[done..edge.at.start];
+            let kept = if edge.is_begin {
+                before.len()
+            } else {
+                start_of_rest(before)
+            };
+            safe += &before[..kept];
+            safe += HIDDEN;
         }
-        safe += HIDDEN;
-        let end = key.find(KEY_END).map(|at| &key[at + KEY_END.len()..]);
-        rest = end
-            .and_then(|end| end.split_once(DASHES))
-            .map_or("", |(_, rest)| rest);
+        is_inside = edge.is_begin;
+        done = edge.at.end;
     }
-    safe + rest
+    if !is_inside {
+        safe += &text[done..];
+    }
+    safe
 }
 
 #[cfg(test)]
@@ -355,6 +365,24 @@ mod tests {
             let text = piece.repeat(400_000 / piece.len());
             assert_eq!(without_tokens(&text), text, "{piece}");
         }
+        let dashes = "-----";
+        for piece in [
+            format!("{dashes}BEGIN "),
+            format!("{dashes}BEGIN a{dashes}"),
+            "-".into(),
+            "Bearer  ".into(),
+            "basic  : ".into(),
+            format!("basic{}", " ".repeat(399_995)),
+            "\u{1b}[".into(),
+        ] {
+            let text = piece.repeat(400_000 / piece.len());
+            assert_eq!(code_without_secrets(&text).is_empty(), text.is_empty());
+        }
+        let edge = |word: &str| format!("{dashes}{word} PRIVATE KEY{dashes}");
+        let ends = format!("ab\n{}", edge("END")).repeat(30_000);
+        assert_eq!(code_without_secrets(&ends), "(hidden)".repeat(30_000));
+        let keys = (edge("BEGIN") + "a" + &edge("END")).repeat(30_000);
+        assert_eq!(code_without_secrets(&keys), "(hidden)".repeat(30_000));
     }
 
     #[test]
@@ -444,6 +472,7 @@ mod tests {
             "a (hidden) b"
         );
         assert_eq!(without_secrets(&format!("a {start}")), "a (hidden)");
+        assert_eq!(without_secrets(&format!("a --{start}")), "a --(hidden)");
         assert_eq!(
             without_secrets(&format!("{start}{end}{start}{end}")),
             "(hidden)(hidden)"
@@ -452,6 +481,10 @@ mod tests {
             "{dashes}BEGIN PGP PRIVATE KEY BLOCK{dashes}\nabc\n{dashes}END PGP PRIVATE KEY BLOCK{dashes}"
         );
         assert_eq!(without_secrets(&whole), "(hidden)");
+        assert_eq!(
+            without_secrets(&format!("{start}{dashes}ENDx{dashes} b")),
+            "(hidden)"
+        );
         let public = format!("{dashes}BEGIN PUBLIC KEY{dashes} the PRIVATE KEY{dashes}");
         assert_eq!(without_secrets(&public), public);
     }
@@ -469,16 +502,99 @@ mod tests {
             let token = split(&made_up("ghp_"), sign);
             let key = format!("{}\nabc", split(&begin, sign));
             for secret in [token, key, format!("x://a:{sign}b@")] {
-                let safe = without_secrets(&format!("a {secret}"));
-                assert!(safe.contains("(hidden)"), "{secret:?}: {safe}");
-                assert!(!safe.contains("a1B2") && !safe.contains("abc"), "{safe}");
-                assert_eq!(code_without_secrets(&format!("a {secret}")), safe);
+                let text = format!("a {secret}");
+                for safe in [without_secrets(&text), code_without_secrets(&text)] {
+                    let is_safe = !safe.contains("a1B2") && !safe.contains("abc");
+                    assert!(is_safe && safe.contains("(hidden)"), "{sign:?}");
+                }
             }
             assert_eq!(without_secrets(&split("/home/anna/a.rs", sign)), "~/a.rs");
         }
         // This one becomes a space.
         let key = begin.replace("PRIVATE ", "PRIVATE\u{2028}") + "abc";
         assert_eq!(code_without_secrets(&key), "(hidden)");
+    }
+
+    /// Pages have spaces that break no line, and these come along too.
+    #[test]
+    fn any_space_counts_as_one() {
+        let dashes = "-----";
+        let edge = |word: &str| format!("{dashes}{word} RSA PRIVATE KEY{dashes}");
+        let key = format!("{}\nabc\n{}", edge("BEGIN"), edge("END"));
+        let bearer = made_up("Bearer ");
+        for space in ["\u{a0}", "\u{202f}", "\t", "  ", " \u{a0}\t"] {
+            for secret in [&key, &bearer] {
+                let safe = without_secrets(&format!("a {} b", secret.replace(' ', space)));
+                assert_eq!(safe, "a (hidden) b", "{space:?}");
+            }
+            for between in [":", "\":", ": \"", "\\\":\\\""] {
+                let start = format!("Authorization{between}{space}basic{space}");
+                let safe = without_secrets(&format!("{start}YTpiCg== b"));
+                assert_eq!(safe, format!("{start}(hidden) b"), "{between} {space:?}");
+            }
+        }
+        assert_eq!(without_secrets("10\u{a0}€"), "10\u{a0}€");
+    }
+
+    /// GitHub shows only the last lines above a comment, and people copy only a part.
+    #[test]
+    fn the_end_of_a_key_is_hidden_without_its_beginning() {
+        let dashes = "-----";
+        let end = format!("{dashes}END RSA PRIVATE KEY{dashes}");
+        let long = "a1B2".repeat(16);
+        for (text, expected) in [
+            (
+                format!("Why?\n{long}\n{long}\nab+/=\n{end}\nb"),
+                "Why?\n(hidden)\nb",
+            ),
+            (
+                format!("It is here:\n\n{long}\n\n{end}"),
+                "It is here:\n\n(hidden)",
+            ),
+            (
+                format!("> a b\n> {long}\n> ab=\n> {end}"),
+                "> a b\n(hidden)",
+            ),
+            (
+                format!("a\r\n\t\"{long}\\n\" +\r\n\t\"{end}\""),
+                "(hidden)\"",
+            ),
+            (
+                format!("key = \"{long}\\nab=\\n{end}\\n\""),
+                "key = \"(hidden)\\n\"",
+            ),
+            (format!("Word\nkey = \"ab{end}"), "Word\nkey = \"(hidden)"),
+            (
+                format!("The last line is {end}"),
+                "The last line is (hidden)",
+            ),
+            (
+                format!("Two words\n{end} b {end}"),
+                "Two words\n(hidden) b (hidden)",
+            ),
+        ] {
+            assert_eq!(without_secrets(&text), expected);
+        }
+        let public = format!("{long}\n{}", end.replace("PRIVATE", "PUBLIC"));
+        assert_eq!(without_secrets(&public), public);
+    }
+
+    /// Programs color what they found, also only a part of it.
+    #[test]
+    fn colors_hide_no_secret() {
+        let token = made_up("ghp_");
+        let (start, rest) = token.split_at(4);
+        for text in [
+            format!("\u{1b}[01;31m\u{1b}[K{start}\u{1b}[m\u{1b}[K{rest}\u{1b}[0m"),
+            format!("{start}\u{1b}[1;38:5:9m{rest}"),
+            // Neither ends where the token begins, so nothing of it may go with them.
+            format!("\u{1b}{token}"),
+            format!("\u{1b}[31{token}"),
+        ] {
+            let safe = without_secrets(&text);
+            assert!(safe.ends_with("(hidden)"), "{}", text.len());
+        }
+        assert_eq!(without_secrets("a \u{1b}[1mb\u{1b}[0m [1m"), "a b [1m");
     }
 
     #[test]
@@ -514,6 +630,8 @@ mod tests {
             "authorization: a, b, c, d, e, f, g, and Basic A1",
             "a -----BEGIN b",
             "Bearer of good news, 1",
+            "Bearera1B2a1B2a1B2a1B2a1B2a1B2",
+            "authorization: basicA1",
         ] {
             assert_eq!(without_secrets(text), text);
         }

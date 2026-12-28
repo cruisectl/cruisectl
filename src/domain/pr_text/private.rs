@@ -17,6 +17,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use super::confidential::without_secrets;
 use super::parts::{Which, is_phrase, parts};
 use crate::clean::clean_lines;
+use crate::domain::key_edges;
 
 /// Stands for the folder itself.
 const WORK: &str = "(work folder)";
@@ -303,6 +304,12 @@ fn ways_to_read(markdown: &str) -> Vec<String> {
     // They stay where they do nothing, and everybody reads on after them.
     let unsigned = texts.iter().map(|text| text.replace(SIGNS, "")).collect();
     [texts, addresses, unsigned].concat()
+}
+
+/// Whether a reader of this Markdown sees where a private key begins or ends.
+pub(super) fn shows_key(markdown: &str) -> bool {
+    let texts = ways_to_read(markdown);
+    texts.iter().any(|text| key_edges(text).next().is_some())
 }
 
 /// Only the words, with the addresses of links at the end.

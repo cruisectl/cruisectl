@@ -11,7 +11,7 @@ use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, HintGap, HintLine, Hunk, LeftOut, NoLines, Row,
     RowKind, Side, StoryDetails, is_cut, missing, plain_without_names,
 };
-use crate::git::{begins_key, is_private};
+use crate::git::{have_key, is_private};
 
 /// In characters, as they are sent: some signs take several there. Neither GitHub nor Jira
 /// takes a title that is half as long.
@@ -319,7 +319,7 @@ fn looks_private(file: &FileChange, hunks: &[Hunk]) -> bool {
         rows.chain([hunk.header.as_str()])
     });
     let text: Vec<_> = rows.collect();
-    if text.iter().any(|line| begins_key(line)) {
+    if have_key(text.iter().copied()) {
         return true;
     }
     let text = text.join("\n");
