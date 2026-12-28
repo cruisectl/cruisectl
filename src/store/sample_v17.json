@@ -15903,5 +15903,201 @@
       },
       "whose": "a1"
     }
+  ],
+  "repo_rules": [
+    {
+      "asked": "5ca1ab1e",
+      "repo": "shop/pay",
+      "rules": {
+        "answer": {
+          "at": "1970-01-01T00:00:05Z",
+          "by": "Claude Code",
+          "gaps": {
+            "files": [
+              "CLAUDE.md"
+            ],
+            "older": 2,
+            "unknown": 1,
+            "unread": [
+              "1 comment of a review couldn't be read."
+            ]
+          },
+          "said": {
+            "dropped": {
+              "Declined": 1,
+              "InGuide": 1,
+              "MadeUp": 1,
+              "NoWholeEntry": 1,
+              "TooFew": 1,
+              "TooMany": 1,
+              "Twice": 1,
+              "Unclear": 1
+            },
+            "good": [
+              {
+                "Rule": {
+                  "comments": [
+                    {
+                      "id": {
+                        "Remark": "a"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    },
+                    {
+                      "id": {
+                        "Finding": "5ca1ab1e"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    }
+                  ],
+                  "way": "Linter",
+                  "words": "Find calls of Instant::now."
+                }
+              },
+              {
+                "Rule": {
+                  "comments": [
+                    {
+                      "id": {
+                        "Remark": "a"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    },
+                    {
+                      "id": {
+                        "Finding": "5ca1ab1e"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    }
+                  ],
+                  "way": "Test",
+                  "words": "Fail if the domain reads a clock."
+                }
+              },
+              {
+                "Rule": {
+                  "comments": [
+                    {
+                      "id": {
+                        "Remark": "a"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    },
+                    {
+                      "id": {
+                        "Finding": "5ca1ab1e"
+                      },
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      }
+                    }
+                  ],
+                  "way": {
+                    "Sentence": {
+                      "why": "No tool knows what a clock is."
+                    }
+                  },
+                  "words": "Pass the time in."
+                }
+              },
+              {
+                "Removal": {
+                  "entry": {
+                    "first": 3,
+                    "lines": [
+                      "- Read no clock"
+                    ]
+                  },
+                  "file": "AGENTS.md",
+                  "same_as": {
+                    "first": 7,
+                    "lines": [
+                      "- Pass the time in"
+                    ]
+                  },
+                  "why": "Another line says the same."
+                }
+              },
+              {
+                "Removal": {
+                  "entry": {
+                    "first": 3,
+                    "lines": [
+                      "- Read no clock"
+                    ]
+                  },
+                  "file": "AGENTS.md",
+                  "same_as": null,
+                  "why": "Another line says the same."
+                }
+              }
+            ]
+          }
+        },
+        "declined": [
+          {
+            "Rule": {
+              "comments": [
+                {
+                  "id": {
+                    "Remark": "a"
+                  },
+                  "pr": {
+                    "number": 12,
+                    "repo": "shop/pay"
+                  }
+                },
+                {
+                  "id": {
+                    "Finding": "5ca1ab1e"
+                  },
+                  "pr": {
+                    "number": 12,
+                    "repo": "shop/pay"
+                  }
+                }
+              ],
+              "way": "Linter",
+              "words": "Find calls of Instant::now."
+            }
+          },
+          {
+            "Removal": {
+              "entry": {
+                "first": 3,
+                "lines": [
+                  "- Read no clock"
+                ]
+              },
+              "file": "AGENTS.md",
+              "same_as": {
+                "first": 7,
+                "lines": [
+                  "- Pass the time in"
+                ]
+              },
+              "why": "Another line says the same."
+            }
+          }
+        ]
+      },
+      "whose": "a1"
+    }
   ]
 }

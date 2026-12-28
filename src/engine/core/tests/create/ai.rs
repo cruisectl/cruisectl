@@ -10,6 +10,7 @@ mod known;
 mod log;
 mod older;
 mod replies;
+mod repo_rules;
 mod same_note;
 mod stops;
 mod suggest;
