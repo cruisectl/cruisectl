@@ -79,7 +79,7 @@ async fn a_window_that_is_behind_misses_only_the_older_news() {
     send(&mut client, ToEngine::Mute(true)).await;
     loop {
         match read(&mut client).await.expect("a message") {
-            ToUi::Snapshot(s) if s.is_muted => break,
+            ToUi::Snapshot(s) if s.is_muted() => break,
             _ => {}
         }
     }

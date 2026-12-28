@@ -293,7 +293,7 @@ fn whoever_mutes_hears_of_nothing_more() {
     tell(&mut ui, RED);
     says(&ui, COMMENT);
     let muted = Snapshot {
-        is_muted: true,
+        mute: Mute::On,
         ..real_snapshot()
     };
     receive(&mut ui, muted);

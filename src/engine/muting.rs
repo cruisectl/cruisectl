@@ -3,20 +3,8 @@
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
+use crate::domain::Mute;
 use crate::store::Store;
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum Mute {
-    #[default]
-    Off,
-    On,
-}
-
-impl From<bool> for Mute {
-    fn from(is_muted: bool) -> Self {
-        if is_muted { Self::On } else { Self::Off }
-    }
-}
 
 impl Engine {
     /// For all windows, until the user changes it again, also after a restart.

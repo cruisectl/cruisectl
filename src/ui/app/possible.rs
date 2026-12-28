@@ -193,7 +193,7 @@ impl App {
         let own = own.chain(in_terminal.iter().copied());
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
-        let is_muted = self.snapshot.as_ref().is_some_and(|s| s.is_muted);
+        let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
         let own = own.chain(is_muted.then_some((Cmd::Mute, "Unmute notifications")));
         let is_there = self.is_for_work(Cmd::Shell);
         let own = own.chain(is_there.then_some((Cmd::Shell, "Open a shell in the work folder")));

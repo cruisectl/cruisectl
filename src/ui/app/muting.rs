@@ -1,6 +1,7 @@
 //! No notifications for now.
 
 use super::{App, Effect, Engine};
+use crate::domain::Snapshot;
 use crate::protocol::ToEngine;
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
@@ -13,7 +14,7 @@ impl App {
         let Some(snapshot) = &self.snapshot else {
             return Vec::new();
         };
-        let is_muted = !snapshot.is_muted;
+        let is_muted = !snapshot.is_muted();
         self.set_muted(is_muted)
     }
 
@@ -45,7 +46,7 @@ impl App {
     /// Another window can end it or begin it again. Only a change counts, because the engine
     /// may not have heard yet of what was done here.
     pub(super) fn follow_muting(&mut self, was_muted: Option<bool>) {
-        let is_muted = self.snapshot.as_ref().map(|s| s.is_muted);
+        let is_muted = self.snapshot.as_ref().map(Snapshot::is_muted);
         match (was_muted, is_muted) {
             (Some(true), Some(false)) => {
                 let text = self.muted_text();

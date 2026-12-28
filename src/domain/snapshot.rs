@@ -117,6 +117,20 @@ pub struct Denied {
     pub right: Right,
 }
 
+/// Whether the user wants no notifications until they say so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mute {
+    #[default]
+    Off,
+    On,
+}
+
+impl From<bool> for Mute {
+    fn from(is_muted: bool) -> Self {
+        if is_muted { Self::On } else { Self::Off }
+    }
+}
+
 /// How long an ordinary cancel has to end a run.
 const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 
@@ -181,8 +195,7 @@ pub struct Snapshot {
     pub synced_at: Option<Timestamp>,
     pub problems: Vec<String>,
     pub pauses: Vec<Pause>,
-    /// The user wants no notifications until they say so.
-    pub is_muted: bool,
+    pub mute: Mute,
     /// Some of it was too long and is left out, so what is missing here can still be
     /// there.
     pub is_cut: bool,
@@ -210,6 +223,10 @@ pub struct Ages {
 }
 
 impl Snapshot {
+    pub fn is_muted(&self) -> bool {
+        self.mute == Mute::On
+    }
+
     /// Whether nothing differs but the ages and the revision.
     pub fn shows_the_same(&self, other: &Self) -> bool {
         let mut same_time = Self {

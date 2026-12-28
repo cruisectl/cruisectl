@@ -169,7 +169,7 @@ impl App {
         // A window that is behind hears of it late.
         let snapshot = self.snapshot.as_ref();
         let is_so = snapshot.is_some_and(|s| {
-            s.account.as_ref() == account && !s.is_muted && still_calls(s)(about.as_ref())
+            s.account.as_ref() == account && !s.is_muted() && still_calls(s)(about.as_ref())
         });
         if !is_so || about.as_ref().is_some_and(|cause| self.is_in_view(cause)) {
             return;
@@ -193,7 +193,7 @@ impl App {
         let news = &mut self.messages.engine;
         if let Some(snapshot) = self.snapshot.as_ref().filter(|_| !news.waits.is_empty()) {
             let still = still_calls(snapshot);
-            news.keep_true(|about| !snapshot.is_muted && still(about.as_ref()));
+            news.keep_true(|about| !snapshot.is_muted() && still(about.as_ref()));
         }
     }
 
