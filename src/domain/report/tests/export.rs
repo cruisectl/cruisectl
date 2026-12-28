@@ -212,10 +212,10 @@ fn time_that_got_lost_on_its_way_says_so() {
     assert!(as_markdown(both(), Detail::All).contains(expected));
     let table = as_csv(both(), Detail::All);
     assert!(
-        table.contains("\"Time, unclear whether Jira has it\""),
+        table.contains(",\"Time, unclear whether Jira has it\","),
         "{table}"
     );
-    assert!(table.contains(",120,"), "{table}");
+    assert!(table.ends_with(",120\n"), "{table}");
     for text in [
         as_markdown(both(), Detail::ForClient),
         as_csv(both(), Detail::ForClient),

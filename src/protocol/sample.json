@@ -16038,6 +16038,14 @@
                       "minutes": 90,
                       "source": "Typed",
                       "story": "PAY-1"
+                    },
+                    {
+                      "day": {
+                        "On": "1970-01-03"
+                      },
+                      "minutes": 90,
+                      "source": "Unclear",
+                      "story": "PAY-1"
                     }
                   ],
                   "items": [
