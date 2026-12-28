@@ -29,6 +29,7 @@ impl Answers {
 
     /// Leaves the rest of what the agent was asked to the user, see [`unanswered`]. `list` is
     /// the one that the agent got.
+    #[must_use]
     pub fn with_rest(mut self, list: &Agreed, left: Left) -> Self {
         let mut rest = unanswered(list, left).0;
         rest.retain(|answer| self.0.iter().all(|said| said.criterion != answer.criterion));
