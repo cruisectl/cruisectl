@@ -187,12 +187,7 @@ impl App {
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.is_dragging();
         let columns = usize::from(bottom.width);
-        // Asking for it counts as showing it.
-        let is_told = !is_dragging && self.prompt.is_none();
-        if !is_told {
-            self.messages.engine.is_covered();
-        }
-        let message = is_told.then(|| self.message()).flatten();
+        let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));
         let extra = u16::try_from(words.rows.len() - 1).unwrap_or(0);
         let bottom = Rect {
@@ -545,6 +540,16 @@ impl App {
             offers,
             pending,
         }
+    }
+
+    /// The message for before the rest is drawn. Asking for it counts as showing it, so there
+    /// is none while the line is needed for something else.
+    fn first_message(&self, is_dragging: bool) -> Option<Message> {
+        if is_dragging || self.prompt.is_some() {
+            self.messages.engine.is_covered();
+            return None;
+        }
+        self.message()
     }
 
     /// The most important message. It counts as seen.
