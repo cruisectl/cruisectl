@@ -409,29 +409,29 @@ fn unknown_types_give_the_text_inside() {
     assert_eq!(shown(node("sparkle", &[text("a"), text("b")])), "ab");
 }
 
-#[path = "adf_criteria_aside_tests.rs"]
+#[path = "criteria_aside_tests.rs"]
 mod criteria_aside_cases;
-#[path = "adf_criteria_tests.rs"]
+#[path = "criteria_tests.rs"]
 mod criteria_cases;
-#[path = "adf_criteria_group_tests.rs"]
+#[path = "criteria_group_tests.rs"]
 mod criteria_group_cases;
-#[path = "adf_criteria_remark_tests.rs"]
+#[path = "criteria_remark_tests.rs"]
 mod criteria_remark_cases;
-#[path = "adf_criteria_scope_tests.rs"]
+#[path = "criteria_scope_tests.rs"]
 mod criteria_scope_cases;
-#[path = "adf_criteria_section_tests.rs"]
+#[path = "criteria_section_tests.rs"]
 mod criteria_section_cases;
-#[path = "adf_criteria_unread_tests.rs"]
+#[path = "criteria_unread_tests.rs"]
 mod criteria_unread_cases;
-#[path = "adf_input_tests.rs"]
+#[path = "input_tests.rs"]
 mod input_cases;
-#[path = "adf_scenario_tests.rs"]
+#[path = "scenario_tests.rs"]
 mod scenario_cases;
-#[path = "adf_scenario_form_tests.rs"]
+#[path = "scenario_form_tests.rs"]
 mod scenario_form_cases;
-#[path = "adf_scenario_limits_tests.rs"]
+#[path = "scenario_limits_tests.rs"]
 mod scenario_limit_cases;
-#[path = "adf_story_tests.rs"]
+#[path = "story_tests.rs"]
 mod story_cases;
-#[path = "adf_unread_tests.rs"]
+#[path = "unread_tests.rs"]
 mod unread_cases;

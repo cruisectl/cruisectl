@@ -35,13 +35,13 @@ fn a_pane_moves_to_a_tab_of_its_own() {
 #[test]
 fn a_click_opens_a_tab() {
     let mut split = two_tabs();
-    let line = split.ui.lines().swap_remove(3);
+    let line = split.ui.lines().swap_remove(1);
     assert!(
         line.contains("1 bravo") || line.contains("1 shell"),
         "{line}"
     );
     let x = line.find("1 ").expect("the first tab");
-    split.mouse(LEFT, (u16::try_from(x).expect("narrow"), 3));
+    split.mouse(LEFT, (u16::try_from(x).expect("narrow"), 1));
     assert_eq!(split.titles(), ["alpha", "bravo"]);
 }
 

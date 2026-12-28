@@ -2,9 +2,7 @@
 source: tests/ui/runs.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6  Board  Backlog [Pipelines] Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Start "Deploy staging" (staging.yml) in shop/billing-api on "main"
  It has to be filled in. The tag or branch to deploy.
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  Enter Start   ↓ Down   ↑ Up   Esc Back
+
+                                                                synced just now

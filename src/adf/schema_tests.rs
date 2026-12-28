@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::jira::adf::node::{attr, kind};
+use crate::adf::node::{attr, kind};
 
 const INLINE: &str = "text hardBreak mention emoji date status inlineCard placeholder \
     inlineExtension mediaInline";

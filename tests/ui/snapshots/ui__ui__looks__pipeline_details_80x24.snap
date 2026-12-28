@@ -2,9 +2,7 @@
 source: tests/ui/looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- Ctrl+w h Left pane   / Filter   Enter Open   : Type a command   ? All keys
+ My work 6  Board  Backlog [Pipelines] Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  CI
  shop/billing-api   PAY-148-fix-date-parsing   4m ago
@@ -22,3 +20,9 @@ expression: ui.text()
    parse_date_utc FAILED
      expected 2026-03-29T01:00
      got      2026-03-29T02:00
+
+
+
+
+
+ Enter See what failed   Ctrl+w h Left pane   / Filter   Space Menu   ? Keys
