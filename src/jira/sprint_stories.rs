@@ -96,9 +96,13 @@ impl Writer<'_> {
         closed: Timestamp,
     ) -> Result<(), PortError> {
         let finished = stories.iter_mut();
-        let finished = finished.filter(|(story, _)| story.finish == SprintFinish::Done);
-        let (by_column, by_category): (Vec<_>, Vec<_>) =
-            finished.partition(|(_, now)| outline.is_done(&now.status).is_some());
+        let finished = finished.filter(|(story, _)| {
+            // Many teams release what they have finished only after the sprint.
+            matches!(story.finish, SprintFinish::Done | SprintFinish::NoColumn)
+        });
+        let (by_column, by_category): (Vec<_>, Vec<_>) = finished.partition(|(story, now)| {
+            story.finish == SprintFinish::NoColumn || outline.is_done(&now.status).is_some()
+        });
         for (story, now) in by_category {
             story.finish = match now.in_category_since {
                 Some(since) if since <= closed => SprintFinish::Done,
@@ -115,6 +119,7 @@ impl Writer<'_> {
             story.finish = match outline.is_done(then) {
                 Some(true) => SprintFinish::Done,
                 Some(false) => SprintFinish::Later,
+                None if story.finish == SprintFinish::NoColumn => SprintFinish::NoColumn,
                 None => SprintFinish::Unclear,
             };
         }

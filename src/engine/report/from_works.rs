@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use super::board::Board;
 use super::past::Past;
 use crate::domain::report::{AgentTime, Done, Item, Missing, Source, Unread, Who};
-use crate::domain::work::{Merged, StepEnd, StepRecord, WorkId, Yield};
+use crate::domain::work::{Merged, Phase, StepEnd, StepRecord, WorkId, Yield};
 use crate::domain::{PrId, Sha, StoryKey};
 use crate::ports::ActivePr;
 use crate::store::{StepLine, StepPart, StepResult};
@@ -30,13 +30,20 @@ pub struct Trace {
     pub pr: Option<PrId>,
     /// Those that the agent made for sure. Others on its branch can be the user's.
     pub commits: HashSet<Sha>,
+    /// How far the work got. `None` once it is forgotten: nobody has written that down.
+    pub phase: Option<Phase>,
 }
 
 impl Trace {
     pub fn has(&self, pr: &ActivePr) -> bool {
+        self.has_opened(&pr.id, &pr.branch)
+    }
+
+    /// Whether this pull request is from this work.
+    pub fn has_opened(&self, pr: &PrId, branch: &str) -> bool {
         let is_same = |one: &str, other: &str| one.eq_ignore_ascii_case(other);
-        let is_pr = |own: &PrId| own.number == pr.id.number && is_same(&own.repo, &pr.id.repo);
-        let is_branch = self.branch == pr.branch && is_same(&self.repo, &pr.id.repo);
+        let is_pr = |own: &PrId| own.number == pr.number && is_same(&own.repo, &pr.repo);
+        let is_branch = self.branch == branch && is_same(&self.repo, &pr.repo);
         self.pr.as_ref().is_some_and(is_pr) || is_branch
     }
 }
@@ -70,6 +77,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
             branch: work.branch.clone(),
             pr: work.pr.clone(),
             commits: HashSet::new(),
+            phase: Some(work.phase),
         };
         works.add(trace, steps(past, work.id), time);
     }
@@ -81,6 +89,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
             branch: farewell.branch.clone(),
             pr: farewell.pr.clone(),
             commits: HashSet::new(),
+            phase: None,
         };
         works.add(trace, steps(past, farewell.work), time);
     }

@@ -428,7 +428,7 @@ fn why_no_slide(row: &Row) -> String {
     let key = clean(&story.key.0);
     match row.part {
         Part::Unknown => {
-            format!("It isn't clear whether {key} is finished. The top of the list says why.")
+            format!("{key} doesn't count as finished. The top of the list says why.")
         }
         Part::Next | Part::Dropped => format!("{key} isn't finished, so it gets no slide."),
         _ => format!("{key} has no slide. Press {{select}} to give it one."),

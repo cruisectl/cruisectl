@@ -171,6 +171,34 @@ async fn the_first_change_after_the_end_counts_wherever_it_is_in_the_answer() {
     assert_eq!(stories[0].finish, SprintFinish::Done);
 }
 
+/// Many teams release after the sprint, and their boards have no column for that.
+#[tokio::test(start_paused = true)]
+async fn what_was_released_after_the_end_was_finished_in_the_sprint() {
+    let mut data = Data::scrum();
+    data.add(5, Some(1));
+    data.add(6, Some(1));
+    moved(&mut data, 1, "1", &[("4", BEFORE), ("88", LATER)]);
+    moved(
+        &mut data,
+        2,
+        "1",
+        &[("2", BEFORE), ("4", AFTER), ("88", LATER)],
+    );
+    moved(&mut data, 5, "1", &[("88", BEFORE)]);
+    moved(&mut data, 6, "1", &[("88", BEFORE), ("89", LATER)]);
+    for (number, released) in [(1, "88"), (2, "88"), (5, "88"), (6, "89")] {
+        data.set(number, "status", status(released, "done"));
+    }
+
+    let known = known(&[
+        ("PAY-1", SprintFinish::Done),
+        ("PAY-2", SprintFinish::Later),
+        ("PAY-5", SprintFinish::NoColumn),
+        ("PAY-6", SprintFinish::NoColumn),
+    ]);
+    assert_eq!(finishes(data, Some(CLOSED)).await, known);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_status_of_then_without_a_column_leaves_it_open_whether_it_was_finished() {
     let mut data = Data::scrum();

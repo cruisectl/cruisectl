@@ -652,7 +652,7 @@ fn what_could_not_be_read_is_there_before_anything_is_saved() {
             "! Acceptance criteria in OLD-1 Jira took too long.",
             "! What was done by agents and what by you The log is damaged.",
             "! Whether stories are finished The board has no column for the status of OLD-9.",
-            "Perhaps finished, so without a slide",
+            "Not counted as finished",
             "OLD-9  Card logos",
         ],
     );
@@ -660,7 +660,7 @@ fn what_could_not_be_read_is_there_before_anything_is_saved() {
     ui.keys("v");
     assert_shows(
         &ui,
-        &["It isn't clear whether OLD-9 is finished. The top of the list says why."],
+        &["OLD-9 doesn't count as finished. The top of the list says why."],
     );
 }
 

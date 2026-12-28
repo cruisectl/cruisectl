@@ -73,7 +73,7 @@ The file is Markdown. [Pandoc](https://pandoc.org) makes a presentation of it, w
 pandoc demo.md -o demo.pptx
 ```
 
-A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Perhaps finished", with the reason at the top of the list:
+A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Not counted as finished", with the reason at the top of the list:
 
 - stories with a status that has no column on your board, even if Jira counts it as done, because "Won't do" counts as done too
 - stories that somebody finished only after the end of the sprint

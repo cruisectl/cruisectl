@@ -63,7 +63,7 @@ impl Deck {
             blocks.extend(titled(name, short_list(stories)));
         }
         let mut notes = Vec::new();
-        let unknown = "Perhaps finished:";
+        let unknown = "Not counted as finished:";
         for (name, stories) in lists.into_iter().chain([(unknown, &self.unknown)]) {
             notes.extend(titled(name, stories.iter().map(with_link)));
         }
@@ -138,9 +138,10 @@ fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
         | Missing::Hours
         | Missing::RunningTime => false,
     };
-    let detail = match agents {
-        AgentsOnSlides::Named => Detail::All,
-        AgentsOnSlides::LeftOut => Detail::ForClient,
+    let detail = match (agents, unread.what) {
+        // This only names stories.
+        (AgentsOnSlides::Named, _) | (_, Missing::Finished) => Detail::All,
+        (AgentsOnSlides::LeftOut, _) => Detail::ForClient,
     };
     unread.text(detail).filter(|_| is_shown)
 }
