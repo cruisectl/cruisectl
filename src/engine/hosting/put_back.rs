@@ -51,15 +51,32 @@ impl Engine {
             is_there && !work.phase.is_over()
         });
         if has_work.await.ok_or(NO_WORKS)? {
-            return Err(format!(
-                "An agent works by itself on the branch {}, so nothing was changed. Finish or \
-                 drop that work first.",
-                clean(&branch)
-            ));
+            return Err(has_agent(&branch));
         }
         Ok(Alone {
             aside,
             _claim: claim,
         })
+    }
+}
+
+fn has_agent(branch: &str) -> String {
+    format!(
+        "An agent works by itself on the branch {}, so nothing was changed. Finish or drop that \
+         work first.",
+        clean(branch)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Git allows signs that turn the text around.
+    #[test]
+    fn a_branch_in_an_answer_is_safe_to_show() {
+        let why = has_agent("feat/PAY-1-\u{202e}drac");
+        assert!(why.starts_with("An agent works by itself on the branch feat/PAY-1-"));
+        assert!(!why.contains('\u{202e}'), "{why}");
     }
 }

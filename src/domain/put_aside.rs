@@ -38,10 +38,10 @@ pub struct AsideEntry {
     pub story: Option<StoryKey>,
     /// For what an agent has left, the time of the last change there.
     pub since: Timestamp,
-    /// Nothing deletes it by itself before that, and never without a time. Later, a work folder only stays if something
-    /// in it was changed after it was put aside, also if a look into it names commits: the user
-    /// has agreed to lose those. The Git folder of an agent stays while it has work that is
-    /// nowhere else.
+    /// Nothing deletes it by itself before that, and never without a time. Later, a work folder
+    /// only stays if something in it was changed after it was put aside, also if a look into it
+    /// names commits: the user has agreed to lose those. The Git folder of an agent stays while
+    /// it has work that is nowhere else.
     pub stays_until: Option<Timestamp>,
     pub path: String,
 }

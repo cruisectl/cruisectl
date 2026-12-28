@@ -8,7 +8,10 @@ use async_trait::async_trait;
 
 use super::beside::Beside;
 use super::failure::without_work;
-use super::{GitFolders, failed, is_folder_quiet, look_at_programs, main_of, question, quiet, sha};
+use super::{
+    GitFolders, failed, is_folder_quiet, look_at_programs, main_of, question, quiet, sha,
+    without_stop,
+};
 use crate::clean::clean;
 use crate::domain::put_aside::{
     AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
@@ -92,16 +95,23 @@ impl AsideFolders for GitFolders {
             let folder = folders.restore(&found).await.map_err(is_taken)?;
             return Ok(PutBack::WorkFolder(shown(folder.path())));
         }
-        let folder = folders.find(&found.branch).await.map_err(failed)?;
+        let folder = folders.find(&found.branch).await.map_err(is_taken)?;
         // What an agent has left had no work folder. One that is there now belongs to later work.
         if let Some(folder) = folder.filter(|_| id.kind == AsideKind::AgentGit) {
-            folders.restore_agent(&found).await.map_err(failed)?;
+            folders.restore_agent(&found).await.map_err(is_taken)?;
             return Ok(PutBack::AgentGit(shown(folder.path())));
         }
         // The new work folder starts where the branch is now.
         let folders = self.linked.newest(&id.repo).await?;
         let main = main_of(&folders).await?;
         let rescued = folders.rescue(&found, &main).await.map_err(is_taken)?;
+        let Some(rescued) = rescued else {
+            return Err(question(format!(
+                "The agent has no commits there that GitHub lacks, so nothing was put back. If it \
+                 has staged files or other repos, they are in {}",
+                shown(&found.path)
+            )));
+        };
         Ok(PutBack::NewFolder(rescued_work(&rescued)))
     }
 
@@ -120,7 +130,8 @@ impl AsideFolders for GitFolders {
         }
         let folders = self.linked.newest(&id.repo).await?;
         let agreed = agreed.map(|mark| &*mark.0);
-        let loss = folders.give_up(&found, agreed).await.map_err(failed)?;
+        let loss = folders.give_up(&found, agreed).await;
+        let loss = loss.map_err(|error| not_deleted(error, &found))?;
         Ok(
             loss.map_or(AsideDeletion::Deleted, |loss| AsideDeletion::Asks {
                 only: only_aside(&loss.only),
@@ -237,14 +248,42 @@ fn find(data: &Path, repo: &RepoName, id: &AsideId) -> Result<Trashed, Failure> 
 /// Nothing was moved then.
 fn in_its_place(error: GitError, found: &Trashed) -> Failure {
     let there = match &error {
+        GitError::Changed(path) if *path == found.path => {
+            return question(format!(
+                "Somebody has changed {} by hand, so it can't be put back. Take what you need \
+                 from there",
+                shown(path)
+            ));
+        }
+        GitError::Damaged { why, .. } => {
+            return question(format!(
+                "Git can't read all of {} ({}), so nothing was put back. It stays there. Take \
+                 what you need from there, or repair it and try again",
+                shown(&found.path),
+                clean(without_stop(why).as_str())
+            ));
+        }
         GitError::Taken(Taken::WorkFolder(folder)) => folder.path(),
-        GitError::Taken(Taken::Path(path)) => path,
+        GitError::Taken(Taken::Path(path)) | GitError::Changed(path) => path,
         _ => return failed(error),
     };
     question(format!(
         "{} is in its place now, so nothing was put back. Move that away first, or take what \
          you need from {}",
         shown(there),
+        shown(&found.path)
+    ))
+}
+
+/// What can't be read stays, since nobody knows what would be lost.
+fn not_deleted(error: GitError, found: &Trashed) -> Failure {
+    if matches!(error, GitError::Missing(_) | GitError::Taken(_)) {
+        return question(GONE);
+    }
+    question(format!(
+        "{}. So nothing was deleted. Look into {} yourself, and delete it by hand if you don't \
+         need it",
+        failed(error).why,
         shown(&found.path)
     ))
 }
