@@ -30,6 +30,9 @@ fn can_show(term: Option<&str>, size: Option<(u16, u16)>) -> bool {
     is_known && size.is_some_and(|(columns, rows)| columns >= LEAST.0 && rows >= LEAST.1)
 }
 
+/// Without any time, crossterm doesn't even look.
+const LEAST_PAUSE: Duration = Duration::from_millis(1);
+
 /// Takes the terminal until this is dropped. `mouse` is whether it should send clicks.
 pub fn for_questions(mouse: bool) -> io::Result<impl GuideWindow> {
     // As for the UI: dropping it would write to a terminal that may be gone.
@@ -77,7 +80,7 @@ impl GuideWindow for RealWindow {
                 // It lets go of what it holds only once it is asked.
                 Some(_) => left.min(POLL),
             };
-            let is_there = event::poll(pause)?;
+            let is_there = event::poll(pause.max(LEAST_PAUSE))?;
             let event = is_there.then(event::read).transpose()?;
             let is_silent = event.is_none();
             self.waiting.extend(match (event, &mut self.late) {
