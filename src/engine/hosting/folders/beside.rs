@@ -17,7 +17,8 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
+    Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -77,6 +78,28 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.find(&work).await })
+            .await
+    }
+
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.make_part(&work, &whole, &files).await })
+            .await
+    }
+
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.find_part(&work, &whole, &files).await })
             .await
     }
 
