@@ -74,7 +74,8 @@ impl App {
             // It is about the note, and the story under the cursor may be long finished.
             return None;
         }
-        let is_free = !self.shows_no_item() && !self.awaits_story() && !self.subject().is_several();
+        let is_free =
+            !self.shows_no_item() && !self.panes.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
         if let Some(id) = self.current_session() {
             return self.first_possible(&for_session(self.agent(id)?, snapshot));

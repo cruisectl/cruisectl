@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use super::App;
-use super::panes::LIST;
+use super::messages::Messages;
+use super::panes::{LIST, Panes};
 use super::pasted::STILL_LISTED;
 use crate::protocol::ToUi;
 use crate::ui::Cmd;
@@ -19,7 +20,9 @@ impl App {
     /// late.
     pub(super) fn on_session(&mut self, message: ToUi) {
         match message {
-            ToUi::Started { ask, session } => self.on_started(ask, session),
+            ToUi::Started { ask, session } => {
+                self.panes.on_started(ask, session, &mut self.messages);
+            }
             ToUi::View {
                 session,
                 whole,
@@ -42,35 +45,13 @@ impl App {
             ToUi::SessionEnded { session } => {
                 if let Some(pane) = self.panes.of(session) {
                     pane.on_end();
-                    self.say_ended(session);
+                    self.panes.say_ended(session, &mut self.messages);
                 }
             }
             ToUi::Refused { session, why } => self.on_refused(session, &why),
             ToUi::AskPaste { session, number } => self.on_ask_paste(session, number),
             ToUi::Signal { session, signal } => self.on_signal(session, signal),
             _ => {}
-        }
-    }
-
-    fn on_started(&mut self, ask: u64, session: Result<Uuid, String>) {
-        match session {
-            // If the user has left already, it is in the list.
-            Ok(session) => drop(self.panes.has_started(ask, session)),
-            Err(why) => {
-                self.panes.has_not_started(ask);
-                self.messages.fail(&why);
-            }
-        }
-        self.follow_typing();
-    }
-
-    fn say_ended(&mut self, session: Uuid) {
-        let is_focused = self.panes.open().is_some_and(|pane| pane.is_of(session));
-        if is_focused {
-            self.messages.inform(HAS_ENDED);
-        } else {
-            let text = format!("{} has ended.", self.name_of(session));
-            self.messages.inform(&text);
         }
     }
 
@@ -103,18 +84,7 @@ impl App {
                 None => self.panes.set(self.panes.tabs.show(pane, LIST)),
             }
         }
-        self.follow_typing();
-    }
-
-    /// Once a session was in a snapshot, a later one without it means that it is
-    /// gone.
-    pub(super) fn know_panes(&mut self) {
-        for id in self.panes.sessions() {
-            let is_there = self.session_name(id).is_some();
-            if let Some(pane) = self.panes.of(id).filter(|_| is_there) {
-                pane.listed = Listed::Yes;
-            }
-        }
+        self.panes.follow_typing();
     }
 
     fn output_of(&self, session: Uuid) -> Option<Detail> {
@@ -131,13 +101,48 @@ impl App {
             None => self.show_in_pane(LIST),
         }
     }
+}
+
+impl Panes {
+    fn on_started(&mut self, ask: u64, session: Result<Uuid, String>, messages: &mut Messages) {
+        match session {
+            // If the user has left already, it is in the list.
+            Ok(session) => drop(self.has_started(ask, session)),
+            Err(why) => {
+                self.has_not_started(ask);
+                messages.fail(&why);
+            }
+        }
+        self.follow_typing();
+    }
+
+    fn say_ended(&mut self, session: Uuid, messages: &mut Messages) {
+        let is_focused = self.open().is_some_and(|pane| pane.is_of(session));
+        if is_focused {
+            messages.inform(HAS_ENDED);
+        } else {
+            let text = format!("{} has ended.", self.name_of(session));
+            messages.inform(&text);
+        }
+    }
+
+    /// Once a session was in a snapshot, a later one without it means that it is
+    /// gone.
+    pub(super) fn know_panes(&mut self) {
+        for id in self.sessions() {
+            let is_there = self.session_name(id).is_some();
+            if let Some(pane) = self.of(id).filter(|_| is_there) {
+                pane.listed = Listed::Yes;
+            }
+        }
+    }
 
     /// After a snapshot: a terminal that ended with an old engine is over or gone. One
     /// that has just started isn't in the snapshot yet.
-    pub(super) fn leave_missing_panes(&mut self) {
-        for id in self.panes.sessions() {
+    pub(super) fn leave_missing_panes(&mut self, messages: &mut Messages) {
+        for id in self.sessions() {
             let state = self.session_name(id).map(|(_, state)| state.is_over());
-            let Some(pane) = self.panes.of(id) else {
+            let Some(pane) = self.of(id) else {
                 continue;
             };
             if let Some(is_over) = state {
@@ -145,25 +150,25 @@ impl App {
                 // The engine that could tell its end is gone.
                 if is_over && !pane.has_ended() && pane.has_view() {
                     pane.on_end();
-                    self.say_ended(id);
+                    self.say_ended(id, messages);
                 }
             } else if pane.listed == Listed::Yes && !pane.has_ended() {
-                self.leave_gone(id);
+                self.leave_gone(id, messages);
             }
         }
         self.follow_typing();
     }
 
-    fn leave_gone(&mut self, session: Uuid) {
+    fn leave_gone(&mut self, session: Uuid, messages: &mut Messages) {
         // What is being typed must not become commands.
-        let pane = self.panes.of(session).filter(|pane| pane.is_typing());
+        let pane = self.of(session).filter(|pane| pane.is_typing());
         if let Some(pane) = pane {
             pane.on_end();
         } else {
-            for pane in self.panes.panes_of(session) {
-                self.panes.set(self.panes.tabs.show(pane, LIST));
+            for pane in self.panes_of(session) {
+                self.set(self.tabs.show(pane, LIST));
             }
         }
-        self.messages.inform(IS_GONE);
+        messages.inform(IS_GONE);
     }
 }

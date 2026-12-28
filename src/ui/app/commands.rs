@@ -44,7 +44,7 @@ impl App {
     }
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
-        self.forget_way_out();
+        self.panes.forget_way_out();
         if self.says_gap(cmd) {
             return Vec::new();
         }
@@ -95,7 +95,7 @@ impl App {
                 if let Some(pane) = self.panes.open_mut() {
                     pane.leave_typing();
                 }
-                self.follow_typing();
+                self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
             Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
@@ -159,7 +159,7 @@ impl App {
             self.follow_story();
             self.put_story_away();
             self.end_drag();
-            self.end_together();
+            self.panes.end_together(&mut self.messages);
         }
     }
 
@@ -171,7 +171,7 @@ impl App {
         self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();
         self.panes.settle();
-        self.follow_typing();
+        self.panes.follow_typing();
     }
 
     pub(super) fn quit(&mut self) -> Vec<Effect> {
@@ -320,7 +320,7 @@ impl App {
             self.go_back_to_screen();
             return true;
         }
-        let awaits = self.awaits_story();
+        let awaits = self.panes.awaits_story();
         if awaits && cmd == Cmd::Back {
             let focused = self.panes.focused();
             self.panes.awaited.remove(&focused);
