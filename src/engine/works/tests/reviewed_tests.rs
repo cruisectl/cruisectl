@@ -90,7 +90,7 @@ async fn a_public_repo_gets_no_words_of_a_review() {
     ] {
         let part = told(true, [small(words)]).await;
         let proof = "* Criterion 1: no proof. cruisectl can't find the test that the reviewing \
-            agent names.\n";
+            agent names at this commit.\n";
         assert!(part.contains(proof), "{part}");
         assert!(part.contains("* `src/pay.rs`, line 2. Open.\n"), "{part}");
         assert!(

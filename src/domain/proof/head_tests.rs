@@ -278,6 +278,10 @@ fn without_a_test_to_look_for_nothing_is_read() {
 fn a_test_can_be_named_with_its_class() {
     const PATH: &str = "tests/test_calc.py";
     let calc = "\
+import unittest
+
+from calc import add, negate
+
 class TestNegate(unittest.TestCase):
     def test_four(self):
         self.assertEqual(negate(4), -4)
@@ -292,7 +296,7 @@ class TestAdd(unittest.TestCase):
         prove(&proposal, tests, &["test_four"])
     };
     let where_seen = Seen::Test {
-        line: 2,
+        line: 6,
         by: RunBy::Us,
     };
     for name in [
