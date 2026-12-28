@@ -42,6 +42,7 @@ pub(in crate::engine) enum LookKind {
     Checks(Option<ChecksUnderWay>),
     Improve,
     Hints,
+    Replies,
 }
 
 /// What a search needs before the AI gets anything.

@@ -9,7 +9,9 @@ use uuid::Uuid;
 use super::outcome::Outcome;
 use super::verdict::Reason;
 use super::{Account, Engine, GONE, STOPPED};
-use crate::domain::{AiNote, FormKind, LONGEST_NOTE, MOST_AI_STORIES, StoryForm, in_line};
+use crate::domain::{
+    AiNote, FormKind, IssueGap, LONGEST_NOTE, MOST_AI_STORIES, StoryForm, StoryService, in_line,
+};
 use crate::engine::create::desk::{AiRun, Entry};
 use crate::engine::create::naming_fields;
 use crate::engine::state::State;
@@ -194,6 +196,11 @@ impl State {
     ) -> Result<OwnedMutexGuard<()>, Untaken> {
         if self.new_stories.is_closing || self.stop.is_on {
             return Err(Untaken::lost(Outcome::Nothing(STOPPING.into())));
+        }
+        // Without a login, the draft would belong to nobody once GitHub says who it is.
+        if self.service() == StoryService::GitHub {
+            let why = IssueGap::Create.why();
+            return Err(Untaken::lost(Outcome::Nothing(why.into())));
         }
         let mut finished = self.new_stories.finished.iter();
         if finished.any(|one| one.id == note.id) {

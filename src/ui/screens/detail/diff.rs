@@ -4,6 +4,7 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::doc::{About, Doc, code, removed};
+use super::hints::Hints;
 use super::said::{self, Said};
 use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind};
 use crate::ui::text::width;
@@ -17,6 +18,9 @@ const YOURS: &str = "Your note: ";
 pub struct Below<'a> {
     /// The user's own.
     pub notes: &'a [LineRemark],
+    pub hints: Option<Hints<'a>>,
+    /// Whether only the new changes are here.
+    pub is_new: bool,
     pub said: Said<'a>,
     pub reader: said::Reader<'a>,
 }
@@ -45,6 +49,9 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
             }
             let first = doc.rows.len();
             below.said.draw_below(doc, at, line, below.reader);
+            if let Some(hints) = below.hints {
+                hints.draw_below(doc, &file.path, row, below.is_new);
+            }
             let notes = below.notes.iter();
             for note in notes.filter(|note| note.ends_at(&file.path, row)) {
                 draw_note(doc, YOURS, &note.body);

@@ -50,7 +50,7 @@ fn form(change: impl Fn(&mut MergePlan)) -> Ui {
 fn later(ui: &mut Ui, change: impl Fn(&mut MergePlan)) {
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
-    let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     if let Content::MergePlan(plan) = &mut content {
         plan.merge = MergeState::Ready;
         change(plan);
