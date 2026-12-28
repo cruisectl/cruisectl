@@ -158,9 +158,9 @@ impl Screen for NoticedScreen {
             let lines = [state, say(NOTHING, view.theme.dim())].concat();
             return frame.render_widget(Paragraph::new(lines), area);
         }
-        let text = |row| rows::text(&seen.page, row, view, columns);
         // With an empty row above it.
-        let foot = seen.longest(columns, |row| text(row).len()) + 1;
+        let height = |row| rows::height(&seen.page, row, view, columns);
+        let foot = seen.longest(columns, height) + 1;
         let head = u16::try_from(state.len()).unwrap_or(u16::MAX);
         let most = area.height.saturating_sub(head).saturating_sub(LEAST_ROWS);
         let foot = u16::try_from(foot).unwrap_or(u16::MAX).min(most);
@@ -182,7 +182,7 @@ impl Screen for NoticedScreen {
         let Some(row) = self.list.current() else {
             return;
         };
-        let mut lines = text(row);
+        let mut lines = rows::text(&seen.page, row, view, columns);
         let room = usize::from(below.height).saturating_sub(1);
         if lines.len() > room {
             lines.truncate(room.saturating_sub(1));

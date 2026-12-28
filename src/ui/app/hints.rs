@@ -437,7 +437,7 @@ impl App {
 fn in_order(own: Vec<Cmd>, can_open: bool) -> Vec<Cmd> {
     let (mut cmds, others): (Vec<_>, Vec<_>) = own.into_iter().partition(|cmd| *cmd == Cmd::Back);
     cmds.extend(others);
-    if can_open {
+    if can_open && !cmds.contains(&Cmd::Open) {
         let filter = cmds.iter().position(|cmd| *cmd == Cmd::Filter);
         cmds.insert(filter.map_or(cmds.len(), |index| index + 1), Cmd::Open);
     }

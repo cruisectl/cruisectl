@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::lists::*;
+use super::signs::{in_colors, look_of, on_white};
 use super::support::*;
 
 const REFUND: &str = "The refund rounds to whole francs";
@@ -419,6 +420,9 @@ fn a_failure_is_told_and_the_list_stays() {
     ui.app.on_message(failed(id, "The disk is full."));
 
     assert_shows(&ui, &["The disk is full.", "The export has no test"]);
+    // Nobody knows whether some of it is gone.
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
 }
 
 #[test]
@@ -480,22 +484,195 @@ fn on_the_page_of_a_story_or_in_the_help_no_note_goes_away() {
     }
 }
 
-/// Else the question would not fit the window.
+/// Such as `Mistake number 3`, all about the same file.
+fn mistake(nth: u8) -> Vec<Noticed> {
+    let what = format!("Mistake number {nth}");
+    let all = json!([one(&what, Some("src/pay/refund.rs"))]);
+    step(nth.into(), PAY, &all)
+}
+
+/// The engine has another list now.
+fn read_again(ui: &mut Ui, page: NoticedPage) {
+    let later = now() + jiff::SignedDuration::from_secs(30);
+    let (ask, at) = ui.looks_for(later).expect("a question");
+    let answer = Ok(Box::new(Content::Noticed(Box::new(page))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+}
+
+/// The newest one came after the group was opened, so the user has not seen it.
 #[test]
-fn a_question_about_many_names_the_first_and_counts_the_others() {
-    let file = Some("src/pay/refund.rs");
-    let one = |nth: u8| {
-        let what = format!("Mistake number {nth}");
-        step(nth.into(), PAY, &json!([one(&what, file)]))
-    };
-    let mut ui = showing(page((1..=10).flat_map(one).collect()));
+fn a_question_about_many_names_all_of_them() {
+    let mut ui = showing(page((1..=8).flat_map(mistake).collect()));
+    ui.size = (80, 40);
+    ui.key(KeyCode::Enter);
+    read_again(&mut ui, page((1..=9).flat_map(mistake).collect()));
 
     ui.keys("x");
 
-    let texts = ["Delete these 10 notes?", "- Mistake number 8", "and 2 more"];
-    assert_shows(&ui, &texts);
-    assert!(!ui.shows("Mistake number 9"), "{}", ui.text());
-    assert_eq!(put_away(&ui.keys("y")).noticed.len(), 10);
+    let named: Vec<_> = (1..=9)
+        .map(|nth| format!("- Mistake number {nth}"))
+        .collect();
+    let named: Vec<_> = named.iter().map(String::as_str).collect();
+    assert_order(&ui, &named);
+    assert_shows(&ui, &["Delete these 9 notes?"]);
+    assert_eq!(put_away(&ui.keys("y")).noticed.len(), 9);
+}
+
+/// Else a new one could go without a word about it.
+#[test]
+fn a_yes_counts_only_once_the_last_one_was_on_the_screen() {
+    let mut ui = showing(page((1..=30).flat_map(mistake).collect()));
+    ui.keys("x");
+    assert!(!ui.shows("Mistake number 30"), "{}", ui.text());
+
+    assert_eq!(ui.keys("y"), []);
+
+    for _ in 0..30 {
+        ui.keys("j");
+    }
+    assert!(ui.shows("- Mistake number 30"), "{}", ui.text());
+    assert_eq!(put_away(&ui.keys("y")).noticed.len(), 30);
+}
+
+#[test]
+fn the_story_is_offered_once() {
+    let mut ui = showing(page(four()));
+    ui.size = (160, 40);
+    go_to(&mut ui, "The export has no test");
+    let hints = ui.hints();
+    assert_eq!(hints.matches("Open story").count(), 1, "{hints}");
+
+    ui.right_click("The export has no test");
+
+    let menu = ui.text();
+    assert!(menu.contains("Put away (x)"), "{menu}");
+    assert_eq!(menu.matches("Open story").count(), 1, "{menu}");
+}
+
+#[test]
+fn if_the_engine_stops_nobody_knows_what_became_of_a_note() {
+    let mut ui = showing(page(four()));
+    ui.keys("x");
+    ui.keys("y");
+
+    ui.app.on_disconnect();
+
+    let text = "The engine stopped before it answered, so the notes may still be there. Look";
+    assert_shows(&ui, &[text, "at :noticed again."]);
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(real_snapshot())));
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
+}
+
+#[test]
+fn a_list_that_could_not_be_read_is_not_on_github() {
+    let mut ui = opened();
+    answer(&mut ui, Err("The disk didn't answer."));
+
+    ui.keys("R");
+
+    assert!(ui.shows("Reading the notes again."), "{}", ui.text());
+    assert!(!ui.shows("GitHub again"), "{}", ui.text());
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
+}
+
+/// The age gets longer while the list stays the same, and may need one more row.
+#[test]
+fn an_older_note_still_fits_the_window() {
+    for length in 40..70 {
+        let repo = format!("shop/{}", "p".repeat(length));
+        let mut all = step(1, &repo, &json!([{ "what": REFUND }]));
+        all[0].from.at = ago(9 * 60);
+        let ui = showing(page(all));
+        for hours in [0, 1, 100 * 24] {
+            let later = now() + jiff::SignedDuration::from_hours(hours);
+            let text = lines(&ui.buffer_at(later)).join("\n");
+            assert!(!text.contains("too small"), "{length}\n{text}");
+        }
+    }
+}
+
+#[test]
+fn another_width_needs_other_rows() {
+    let all = json!([{ "what": REFUND, "why": "word ".repeat(60) }]);
+    let mut ui = showing(page(step(1, PAY, &all)));
+    ui.size = (300, 24);
+    ui.buffer();
+    ui.size = (80, 24);
+
+    assert!(!ui.shows("too small"), "{}", ui.text());
+    assert!(ui.shows("From PAY-142"), "{}", ui.text());
+}
+
+/// Else it would open by itself once its first note is gone.
+#[test]
+fn a_closed_group_stays_closed() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    ui.key(KeyCode::Enter);
+    ui.key(KeyCode::Enter);
+
+    read_again(&mut ui, page(four().split_off(1)));
+
+    assert_shows(&ui, &["2 alike"]);
+    assert!(!ui.shows("Refunds have no test"), "{}", ui.text());
+}
+
+/// An agent, or a repo, could turn the words of the list around.
+#[test]
+fn no_text_in_the_list_can_control_the_terminal() {
+    const TURNS: &str = "\u{202e}";
+    let text = serde_json::to_string(&four()).expect("json");
+    let mut text = text.replace("shop/pay", &format!("shop/{TURNS}pay"));
+    for what in [REFUND, "A refund of", "Refunds have", "The export"] {
+        text = text.replace(what, &format!("{TURNS}{what}"));
+    }
+    let all: Vec<Noticed> = serde_json::from_str(&text).expect("json");
+    let mut gaps = [gap(1, Some(2))];
+    gaps[0].from.story = story_key(&format!("PAY-{TURNS}142"));
+    let problem = format!("It is {TURNS}damaged.");
+    let mut ui = showing(NoticedPage::new(all, &gaps, vec![problem]));
+    ui.size = (80, 40);
+    go_to(&mut ui, REFUND);
+    ui.key(KeyCode::Enter);
+
+    let there = [
+        "PAY-142: 2 more notes",
+        "It is damaged.",
+        "The export has no test",
+        PAY,
+        "Refunds have no test",
+    ];
+    assert_shows(&ui, &there);
+    assert!(!ui.text().contains(TURNS), "{}", ui.text());
+}
+
+#[test]
+fn what_is_missing_has_the_colour_of_a_warning() {
+    let page = NoticedPage::new(four(), &[gap(1, Some(2))], vec!["It is damaged.".into()]);
+    let mut ui = in_colors(showing(page));
+    // The chosen row has colours of its own.
+    go_to(&mut ui, "The export has no test");
+
+    for text in ["!  PAY-142: 2 more notes", "!  It is damaged."] {
+        assert_eq!(look_of(&ui, text).0, on_white().warning().fg, "{text}");
+    }
+}
+
+#[test]
+fn a_single_older_note_is_counted_too() {
+    for (older, text) in [
+        (1, "1 older note isn't here. Put others away to see it."),
+        (2, "2 older notes aren't here. Put others away to see them."),
+    ] {
+        let ui = showing(NoticedPage {
+            older,
+            ..page(four())
+        });
+        assert!(ui.shows(text), "{}", ui.text());
+    }
 }
 
 #[test]

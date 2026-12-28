@@ -18,9 +18,6 @@ use crate::ui::signs::{FOLDED, LOOK, OPEN};
 use crate::ui::text::{clean, wrap};
 use crate::ui::theme::Theme;
 
-/// A question names so many. Of more, it only says how many there are.
-const MOST_NAMED: usize = 8;
-
 pub(super) struct Row {
     id: NoticedRow,
     sign: &'static str,
@@ -256,12 +253,32 @@ pub(super) fn site_of(snapshot: &Snapshot) -> Option<String> {
     account.map(|account| account.site.to_ascii_lowercase())
 }
 
+/// How many rows its text needs at most. The age gets longer while the list stays the same.
+pub(super) fn height(page: &NoticedPage, row: NoticedRow, view: &View, columns: usize) -> usize {
+    let longest = |_| "9999d ago".to_owned();
+    lines(page, row, view, columns, longest).len()
+}
+
 /// All that is known about it, for below the list.
 pub(super) fn text(
     page: &NoticedPage,
     row: NoticedRow,
     view: &View,
     columns: usize,
+) -> Vec<Line<'static>> {
+    let ago = |at| match age(view.now, at).as_str() {
+        "now" => "just now".into(),
+        age => format!("{age} ago"),
+    };
+    lines(page, row, view, columns, ago)
+}
+
+fn lines(
+    page: &NoticedPage,
+    row: NoticedRow,
+    view: &View,
+    columns: usize,
+    ago: impl Fn(Timestamp) -> String,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     let mut say = |text: &str, style: Style| {
@@ -276,7 +293,13 @@ pub(super) fn text(
             Style::new(),
         );
         say(
-            &source(gap.site.as_deref(), &gap.repo, &gap.story.0, gap.at, view),
+            &source(
+                gap.site.as_deref(),
+                &gap.repo,
+                &gap.story.0,
+                &ago(gap.at),
+                view,
+            ),
             dim,
         );
         return lines;
@@ -317,7 +340,10 @@ pub(super) fn text(
         at,
         ..
     } = &one.from;
-    say(&source(site.as_deref(), repo, &story.0, *at, view), dim);
+    say(
+        &source(site.as_deref(), repo, &story.0, &ago(*at), view),
+        dim,
+    );
     match notes.len() {
         0 | 1 => {}
         2 => say(
@@ -336,14 +362,10 @@ pub(super) fn text(
 }
 
 /// Where it comes from. The site only stands there if it is another one than on the board.
-fn source(site: Option<&str>, repo: &str, story: &str, at: Timestamp, view: &View) -> String {
+fn source(site: Option<&str>, repo: &str, story: &str, ago: &str, view: &View) -> String {
     let here = site_of(view.snapshot);
     let site = site.filter(|site| Some(*site) != here.as_deref());
     let site = site.map_or_else(String::new, |site| format!(" at {}", clean(site)));
-    let ago = match age(view.now, at).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    };
     format!("From {}{site} in {}, {ago}", clean(story), clean(repo))
 }
 
@@ -373,14 +395,14 @@ pub(super) fn put_away(page: &NoticedPage, row: NoticedRow) -> Option<PutAway> {
             "Nothing can bring them back.",
         ),
     };
-    let named = notes.iter().take(MOST_NAMED);
+    // All of them: some can have come after the user looked, and a yes counts only once the
+    // end of the question was on the screen.
+    let named = notes.iter();
     let named = named.map(|one| format!("- {}", clean(one.what.as_str())));
-    let others = notes.len().saturating_sub(MOST_NAMED);
-    let others = (others > 0).then(|| format!("and {others} more"));
     let head = [first, String::new()].into_iter();
     let end = [String::new(), last.into()];
     Some(PutAway {
-        question: head.chain(named).chain(others).chain(end).collect(),
+        question: head.chain(named).chain(end).collect(),
         what: NoticedPutAway {
             noticed: notes.iter().map(Noticed::id).collect(),
             gaps: Vec::new(),
