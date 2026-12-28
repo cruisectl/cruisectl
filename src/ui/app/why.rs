@@ -68,10 +68,11 @@ impl NoWhy {
 }
 
 impl WhyItem {
-    fn name(&self) -> String {
+    /// In at most so many columns, if it has to be cut at all.
+    fn name(&self, most: usize) -> String {
         match self {
             Self::Story(key) => clean(&key.0),
-            Self::Pr(id) => clean(&id.to_string()),
+            Self::Pr(id) => numbered(&clean(&id.repo), id.number, most),
         }
     }
 
@@ -87,8 +88,8 @@ impl WhyItem {
 pub(super) struct WhyBox {
     item: WhyItem,
     why: WhyStuck,
-    /// What each pull request is called.
-    numbers: Vec<(PrId, String)>,
+    /// What stands before the number of each pull request.
+    repos: Vec<(PrId, String)>,
     /// Among the reasons and what is unread behind them.
     cursor: usize,
     /// The first visible row of the last frame.
@@ -177,20 +178,32 @@ fn text_columns(width: u16) -> usize {
     usize::from(width).saturating_sub(2 + BEFORE)
 }
 
-/// What to call the pull requests of these rows: their number, with the repo if there are
+/// How much of these columns a repo may take from a reason that needs them too.
+fn most_beside(columns: usize) -> usize {
+    columns / 4
+}
+
+/// The repo gives way to other texts, the number never does.
+fn numbered(repo: &str, number: u32, most: usize) -> String {
+    let number = format!("#{number}");
+    let room = most.saturating_sub(width(&number));
+    fit(repo, room) + &number
+}
+
+/// What stands before the number of the pull requests of these rows: the repo if there are
 /// several, and with its owner if two of them have the same name.
-fn numbers(why: &WhyStuck) -> Vec<(PrId, String)> {
+fn repos(why: &WhyStuck) -> Vec<(PrId, String)> {
     let rows = rows(why);
     let prs: BTreeSet<&PrId> = rows.iter().filter_map(Row::pr).collect();
-    let repos: BTreeSet<&str> = prs.iter().map(|pr| &*pr.repo).collect();
-    let names: BTreeSet<&str> = repos.iter().map(|repo| repo_name(repo)).collect();
+    let all: BTreeSet<&str> = prs.iter().map(|pr| &*pr.repo).collect();
+    let names: BTreeSet<&str> = all.iter().map(|repo| repo_name(repo)).collect();
     let called = |pr: &&PrId| {
-        let repo = match (repos.len(), names.len()) {
+        let repo = match (all.len(), names.len()) {
             (0 | 1, _) => "",
-            (repos, names) if repos == names => repo_name(&pr.repo),
+            (all, names) if all == names => repo_name(&pr.repo),
             _ => &pr.repo,
         };
-        ((*pr).clone(), format!("{}#{}", clean(repo), pr.number))
+        ((*pr).clone(), clean(repo))
     };
     prs.iter().map(called).collect()
 }
@@ -211,7 +224,7 @@ impl WhyBox {
     fn new(item: WhyItem, why: WhyStuck) -> Self {
         Self {
             item,
-            numbers: numbers(&why),
+            repos: repos(&why),
             why,
             cursor: 0,
             top: Cell::new(0),
@@ -227,33 +240,44 @@ impl WhyBox {
         rows(&self.why)
     }
 
-    fn number(&self, row: &Row) -> &str {
+    fn number(&self, row: &Row, most: usize) -> String {
         let its = |(id, _): &&(PrId, String)| Some(id) == row.pr();
-        let known = self.numbers.iter().find(its);
-        known.map(|(_, number)| &**number).unwrap_or_default()
+        let known = self.repos.iter().find(its);
+        known.map_or_else(String::new, |(id, repo)| numbered(repo, id.number, most))
     }
 
     /// The one on the right, unless the title or the text names it already.
-    fn number_beside(&self, row: &Row) -> &str {
+    fn number_beside(&self, row: &Row, most: usize) -> String {
         match (row, &self.item) {
-            (Row::Reason(_), WhyItem::Story(_)) => self.number(row),
-            _ => "",
+            (Row::Reason(_), WhyItem::Story(_)) => self.number(row, most),
+            _ => String::new(),
         }
     }
 
-    fn short(&self, row: &Row) -> String {
+    /// For its line, which has so many columns for it.
+    fn short(&self, row: &Row, columns: usize) -> String {
         match row {
             Row::Reason(reason) => reason.headline(),
-            Row::Unread(_) => self.whole(row),
+            Row::Unread(StuckUnread::OfPr(_, gap)) => {
+                let gap = format!(": {gap}");
+                let left = columns.saturating_sub(width(&gap));
+                self.number(row, left.max(most_beside(columns))) + &gap
+            }
+            Row::Unread(unread) => unread.to_string(),
         }
     }
 
-    fn whole(&self, row: &Row) -> String {
-        match row {
-            Row::Reason(reason) => reason.to_string(),
-            Row::Unread(StuckUnread::OfPr(_, gap)) => format!("{}: {gap}", self.number(row)),
-            Row::Unread(unread) => unread.to_string(),
+    /// For the text below, which has as many lines of so many columns as it needs.
+    fn whole(&self, row: &Row, columns: usize) -> String {
+        let Row::Reason(reason) = row else {
+            return self.short(row, usize::MAX);
+        };
+        let number = self.number_beside(row, usize::MAX);
+        if width(&number) > most_beside(columns) {
+            // It can be cut in its line.
+            return format!("{number}: {reason}");
         }
+        reason.to_string()
     }
 
     pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> WhyStep {
@@ -294,7 +318,7 @@ impl WhyBox {
     fn renew(&mut self, why: WhyStuck) {
         let rows = self.rows();
         let chosen = rows.get(self.cursor).map(|row| (row.id(), row.topic()));
-        self.numbers = numbers(&why);
+        self.repos = repos(&why);
         self.why = why;
         let Some((id, topic)) = chosen else {
             return;
@@ -313,7 +337,9 @@ impl WhyBox {
     pub fn height(&self, width: u16) -> u16 {
         let columns = text_columns(width);
         let rows = self.rows();
-        let texts = rows.iter().map(|row| wrap(&self.whole(row), columns).len());
+        let texts = rows
+            .iter()
+            .map(|row| wrap(&self.whole(row, columns), columns).len());
         let text = texts.max().map_or(0, |highest| highest + 1);
         // The title above, and an empty row and the keys below.
         let height = 1 + self.note_rows() + rows.len() + text + 2;
@@ -338,16 +364,19 @@ impl WhyBox {
 
     pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.shown.note(now);
-        let title = if self.why.reasons.is_empty() {
-            format!("What holds up {}", self.item.name())
+        let (before, behind) = if self.why.reasons.is_empty() {
+            ("What holds up ", "")
         } else {
-            format!("Why {} is stuck", self.item.name())
+            ("Why ", " is stuck")
         };
+        let most = below::title_columns(area.width).saturating_sub(width(before) + width(behind));
+        let title = format!("{before}{}{behind}", self.item.name(most));
         let inside = below::draw(frame, area, &title, theme.here());
         hits.add(area, Target::Pane(Pane::Dialog));
         let rows = self.rows();
         let chosen = rows.get(self.cursor);
-        let whole = chosen.map(|row| wrap(&self.whole(row), text_columns(area.width)));
+        let columns = text_columns(area.width);
+        let whole = chosen.map(|row| wrap(&self.whole(row, columns), columns));
         let whole = whole.unwrap_or_default();
         let length = |rows: usize| Constraint::Length(u16::try_from(rows).unwrap_or(u16::MAX));
         let parts = [
@@ -389,9 +418,17 @@ impl WhyBox {
         hits: &Hits,
     ) {
         let widest = |text: &dyn Fn(&Row) -> String| rows.iter().map(|row| width(&text(row))).max();
+        let since = widest(&|row| row.since(now)).unwrap_or(0);
+        let reason = |row: &Row| match row {
+            Row::Reason(reason) => reason.headline(),
+            Row::Unread(_) => String::new(),
+        };
+        let columns = usize::from(area.width).saturating_sub(BEFORE);
+        let left = columns.saturating_sub(widest(&reason).unwrap_or(0) + since + 2 * GAP);
+        let most = left.max(most_beside(columns));
         let widths = Widths {
-            number: widest(&|row| self.number_beside(row).into()).unwrap_or(0),
-            since: widest(&|row| row.since(now)).unwrap_or(0),
+            number: widest(&|row| self.number_beside(row, most)).unwrap_or(0),
+            since,
         };
         let top = scrolled(&self.top, self.cursor, rows.len(), area.height);
         for ((at, row), area) in rows.iter().enumerate().skip(top).zip(area.rows()) {
@@ -417,7 +454,7 @@ impl WhyBox {
         now: Timestamp,
     ) -> Line<'static> {
         let right = [
-            (self.number_beside(row).into(), widths.number),
+            (self.number_beside(row, widths.number), widths.number),
             (row.since(now), widths.since),
         ];
         let right = right.into_iter().filter(|(_, columns)| *columns > 0);
@@ -443,7 +480,7 @@ impl WhyBox {
             Span::raw(" "),
             row.sign(theme),
             Span::raw(" "),
-            Span::styled(pad(&fit(&self.short(row), room), room), style),
+            Span::styled(pad(&fit(&self.short(row, room), room), room), style),
             Span::styled(right, theme.dim()),
         ])
     }
@@ -463,6 +500,20 @@ impl WhyBox {
     }
 }
 
+/// For a work, its story, also if that has no page here. Anything else stays.
+fn story_of_work(item: ItemRef, s: &Snapshot) -> Result<ItemRef, NoWhy> {
+    let ItemRef::Work(id) = item else {
+        return Ok(item);
+    };
+    let mut works = s.works.iter().flatten();
+    let work = works.find(|work| work.id == id).ok_or(NoWhy::NoItem)?;
+    if s.is_same_site(work.account.as_ref()) {
+        Ok(ItemRef::Story(work.story.clone()))
+    } else {
+        Err(NoWhy::OtherSite)
+    }
+}
+
 impl App {
     /// What the user has in front of them, or under the cursor of a list. Runs and agents
     /// stand for what they work on.
@@ -478,7 +529,7 @@ impl App {
             let place = self.form_place().item.filter(|_| !self.shows_no_item());
             match place.ok_or(NoWhy::NoItem)? {
                 ItemRef::Run(id) => ItemRef::Pr(pr_of_run(id, s).ok_or(NoWhy::NoItem)?),
-                work @ ItemRef::Work(_) => home(&work, s),
+                work @ ItemRef::Work(_) => story_of_work(home(&work, s), s)?,
                 item => item,
             }
         };

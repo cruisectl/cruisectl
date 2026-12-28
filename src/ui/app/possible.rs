@@ -360,7 +360,7 @@ impl App {
             Cmd::Back => "there is nothing to close",
             Cmd::Why => match self.why_item() {
                 Err(NoWhy::Several) => ONLY_ONE,
-                Err(NoWhy::OtherSite) => "its story is at another Jira site",
+                Err(NoWhy::OtherSite) => "its story is at another site",
                 Err(NoWhy::NoItem | NoWhy::NoData) | Ok(_) => NO_STORY,
             },
             Cmd::Comment

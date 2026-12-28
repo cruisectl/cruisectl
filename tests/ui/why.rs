@@ -1115,3 +1115,91 @@ fn a_check_stays_chosen_among_those_of_its_name() {
     ui.key_after(100, ENTER);
     assert!(is_listed(&ui), "{}", ui.text());
 }
+
+/// PAY-133 with a failed check in each of two repos.
+fn in_two_repos(first: &str, second: &str) -> Snapshot {
+    with_83(|s| {
+        let name = "integration tests (linux, stable)";
+        let missing = Gap::RequiredMissing("lint".into());
+        let pr = pr_in(s, 83);
+        pr.checks = vec![check(name, CheckState::Failed, None)];
+        pr.merge = MergeState::Unknown(vec![Gap::MergeStateUnclear]);
+        pr.clean = Cleanliness::Unknown(vec![missing]);
+        let mut other = pr.clone();
+        other.id.repo = second.into();
+        pr.id.repo = first.into();
+        s.prs.push(other);
+    })
+}
+
+#[test]
+fn a_long_repo_gives_way_to_the_reason_and_the_number() {
+    let long = "shop/".to_string() + &"long-".repeat(18);
+    let failed = "\"integration tests (linux, stable)\" failed";
+    let ui = why(in_two_repos(&long, "shop/web"), story(133));
+    let rows = below(&ui);
+    let of = |start: &str| {
+        let row = rows
+            .iter()
+            .find(|row| row.contains(failed) && row.contains(start));
+        row.unwrap_or_else(|| panic!("no {start} in\n{}", ui.text()))
+    };
+    assert!(of(" long-").contains("…#83"), "{}", ui.text());
+    assert!(of(" web#83").trim_end().ends_with("1h"), "{}", ui.text());
+    let unread = rows.iter().find(|row| row.contains("~ long-"));
+    let unread = unread.unwrap_or_else(|| panic!("nothing unread in\n{}", ui.text()));
+    assert!(unread.contains("…#83: "), "{unread}");
+    // The text below has the room for all of it.
+    let whole: String = rows.iter().map(|row| row.trim()).collect();
+    assert!(whole.contains(&("long-".repeat(18) + "#83:")), "{whole}");
+    let mut ui = why(
+        in_two_repos("shop/a-longer-name-of-a-repo", "shop/web"),
+        story(133),
+    );
+    ui.size = (160, 45);
+    assert!(ui.shows("  a-longer-name-of-a-repo#83"), "{}", ui.text());
+}
+
+#[test]
+fn a_long_repo_leaves_the_number_in_the_title() {
+    let mut data = three();
+    let id = &mut pr_in(&mut data, 83).id;
+    id.repo = "shop/".to_string() + &"long-".repeat(18);
+    let id = id.clone();
+    let mut ui = list(data, &[ItemRef::Pr(id)]);
+    ui.keys("W");
+    let title = &below(&ui)[0];
+    assert!(title.starts_with("━ Why shop/long-"), "{title}");
+    assert!(title.contains("…#83 is stuck ━"), "{title}");
+}
+
+#[test]
+fn a_work_whose_story_isnt_here_has_a_list_too() {
+    let works = [("PAY-999", Phase::Doing(Step::Build), Some(Hold::Paused))];
+    let mut data = showing_works(real_snapshot(), &works);
+    data.sessions.clear();
+    let mut ui = open(":queue", data);
+    go_to(&mut ui, "PAY-999");
+    ui.keys("W");
+    assert!(below(&ui)[0].contains("Why PAY-999 is stuck"));
+    assert!(chosen(&ui).contains("claude is paused"), "{}", ui.text());
+    ui.key(ENTER);
+    assert_eq!(open_tab(&ui), "3 Agent");
+    // Its own page answers too.
+    ui.keys("W");
+    assert!(chosen(&ui).contains("claude is paused"), "{}", ui.text());
+}
+
+#[test]
+fn a_work_of_another_site_says_so() {
+    let works = [("PAY-142", Phase::Doing(Step::Build), Some(Hold::Paused))];
+    let mut data = showing_works(accounts::of("one.example"), &works);
+    let works = data.works.as_mut().expect("the works");
+    works[0].account = accounts::of("two.example").account;
+    let mut ui = open(":queue", data);
+    ui.keys("W");
+    assert!(!is_listed(&ui), "{}", ui.text());
+    assert!(ui.shows("at another Jira site"), "{}", ui.text());
+    ui.keys(" stuck");
+    assert!(ui.shows("its story is at another site"), "{}", ui.text());
+}
