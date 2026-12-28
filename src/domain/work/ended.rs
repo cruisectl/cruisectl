@@ -192,7 +192,14 @@ impl Turn<'_> {
             _ => None,
         };
         let work = known.unwrap_or(work);
+        let files = match end {
+            StepEnd::Done(Yield::MergedMain(Merged::Done { tree, .. })) => {
+                work.files.clone().with_late(tree)
+            }
+            _ => work.files.clone(),
+        };
         self.proceed(Work {
+            files,
             step: None,
             wait: None,
             open: conflict.into_iter().chain(work.open.clone()).collect(),

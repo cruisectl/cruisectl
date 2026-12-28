@@ -322,3 +322,18 @@ async fn a_strange_commit_in_a_dropped_work_is_still_unclear() {
     assert_eq!(work.phase, Phase::Dropped);
     assert_eq!(work.step.map(|record| record.step), Some(Step::Commit));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_that_ends_while_the_user_only_looks_is_no_question() {
+    let plan = Plan {
+        has_moved_main: true,
+        merges_cleanly: true,
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::MergeMain).await;
+    take_over(&stage, id).await;
+    hand_back(&stage, id).await;
+    stage.until_phase(id, Phase::Clean).await;
+}
