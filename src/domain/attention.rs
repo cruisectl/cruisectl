@@ -15,7 +15,9 @@ use sessions::{agents_waiting, agents_working, stopped_sessions};
 use works::{held_works, item_of_work, open_works, works_under_way, works_waiting};
 
 use super::work::WorkId;
-use super::{MergeState, Pr, PrId, Readiness, Review, Snapshot, Story, StoryKey, Verdict, checks};
+use super::{
+    Gap, MergeState, Pr, PrId, Readiness, Review, Snapshot, Story, StoryKey, Verdict, checks,
+};
 
 /// The reason of what has begun, but where nothing goes on.
 pub const IN_PROGRESS: &str = "in progress";
@@ -181,12 +183,14 @@ fn ready_to_merge(s: &Index, other_reasons: &[WorkItem]) -> Vec<WorkItem> {
         .filter(|(_, pr)| is_mergeable(pr))
         .filter(|(item, _)| !other_reasons.iter().any(|w| w.item == *item))
         .map(|(item, pr)| {
-            let reason = if pr.has_only_ai_approvals() {
-                "ready to merge, approved only by an AI"
-            } else {
-                "ready to merge"
-            };
-            work_item(item, reason, pr.updated)
+            let doubts = [
+                (pr.has_only_ai_approvals(), ", approved only by an AI"),
+                // GitHub merges it all the same, and nothing has proven it.
+                (pr.clean.gaps().contains(&Gap::NoCheckRan), ", no check ran"),
+            ];
+            let doubts = doubts.iter().filter(|(applies, _)| *applies);
+            let doubts: String = doubts.map(|(_, doubt)| *doubt).collect();
+            work_item(item, format!("ready to merge{doubts}"), pr.updated)
         })
         .collect()
 }
