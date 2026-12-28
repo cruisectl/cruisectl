@@ -29,9 +29,9 @@ expression: ui.text()
    77aa001  Add the card frm   an earlier version   6 Mar 2026
 
  Commits of the agent  1
-   The agent has a Git folder of its own in this one. Run no Git command inside
-   of that: the agent could write its settings, and Git starts programs that
-   they name. Another clone of the repo can fetch from it.
+   The agent has a Git folder of its own in this one, .git/agent.git. Run no
+   Git command inside of that: the agent could write its settings, and Git
+   starts programs that they name. Another clone of the repo can fetch from it.
    9be0031  Check the date of the card   6 Mar 2026
 
  Staged files  1
