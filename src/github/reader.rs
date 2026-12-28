@@ -44,12 +44,12 @@ impl Reader {
         self.0.me()
     }
 
-    /// See [`Client::pace`].
     /// Where people open GitHub, such as `github.com`.
     pub fn host(&self) -> &str {
         self.0.host()
     }
 
+    /// See [`Client::pace`].
     pub fn pace(&self, api: Api) -> Pace {
         self.0.pace(api)
     }
@@ -57,11 +57,6 @@ impl Reader {
     /// See [`Client::now`].
     pub async fn now(&self) -> Option<Timestamp> {
         self.0.now().await
-    }
-
-    /// See [`Client::try_login_again`].
-    pub fn try_login_again(&self) {
-        self.0.try_login_again();
     }
 
     /// See [`Client::get`].

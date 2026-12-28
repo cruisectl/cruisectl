@@ -152,6 +152,7 @@ impl View {
 }
 
 impl Changes {
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

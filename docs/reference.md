@@ -321,6 +321,24 @@ Changes count within a minute. If the settings have a mistake or the file is gon
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
 
+## Tidy up regularly
+
+cruisectl doesn't tidy up by itself yet. This section tells how it will work, and the settings are read already.
+
+An agent can look for something to tidy up in a repo from time to time, without a story. This is off until you set it for the repo:
+
+```toml
+[[repos]]
+path = "~/work/web"
+agents = ["claude"]
+tidy = "weekly" # or "daily" or "monthly", which is every 30 days
+tidy_topics = ["duplicate code", "outdated docs", "broken rules"] # what to look for; these are the usual ones
+```
+
+**With `tidy`, you allow all later runs at once, and each one costs usage**, also one that finds nothing. If you set it now, the runs begin as soon as you have a version that can do them. To stop them, remove the line or write `tidy = "off"`, which keeps your topics. While the settings have a mistake, no new run begins.
+
+Write the topics in your own words, each with at most 200 characters. Each run takes the next one of them. The first run begins as soon as no story waits, since your stories always go first. The next one in the same repo also waits until the pull request of the one before is merged or closed. If several runs were missed, for example because your computer was off, only one follows.
+
 ## Prepare a repo
 
 `setup` is a command that installs what the tests need, such as packages. It runs in the same sandbox as the tests and with the same programs and servers, so allow the servers that it needs as the next section says. It runs:
@@ -410,6 +428,8 @@ The report has the version of cruisectl with the commit it was built from, if th
 ## Updates
 
 Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
+
+If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
 If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 

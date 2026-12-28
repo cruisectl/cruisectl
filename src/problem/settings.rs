@@ -9,6 +9,7 @@ use crate::config::{
     Sounds, TokenFrom,
 };
 use crate::domain::Effort;
+use crate::domain::tidy_up::{TidyEvery, TidyTopics};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -339,6 +340,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -368,6 +370,18 @@ fn about_repo(repo: &RepoConfig) -> Words {
             Effort::Max => "Copilot reviews thoroughly".into(),
         });
     }
+    if let Some(set) = tidy_ups {
+        all.push(match set.every {
+            TidyEvery::Daily => "tidying up every day".into(),
+            TidyEvery::Weekly => "tidying up every week".into(),
+            TidyEvery::Monthly => "tidying up every month".into(),
+        });
+    }
+    // The usual ones are no choice of the user.
+    let own_topics = tidy_ups
+        .as_ref()
+        .filter(|set| set.topics != TidyTopics::default())
+        .map_or(0, |set| set.topics.all().len());
     let counts = [
         (jira_projects.len(), "project in Jira", "projects in Jira"),
         (
@@ -383,6 +397,11 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (hosts.len(), "package server", "package servers"),
         (tools.len(), "folder with tools", "folders with tools"),
         (files.len(), "file to copy", "files to copy"),
+        (
+            own_topics,
+            "own topic for tidying up",
+            "own topics for tidying up",
+        ),
     ];
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));

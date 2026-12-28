@@ -199,13 +199,18 @@ pub struct Host {
     pub models: Arc<dyn Models>,
 }
 
-/// The most time that one answer takes, with everything before it.
+/// The most time that one answer of a service takes, with everything before it.
 pub const LONGEST_ANSWER: Duration = Duration::from_secs(3 * 60);
+/// The same for a model on this computer. Without a graphics card, it can think about a
+/// story for many minutes.
+pub const LONGEST_HERE: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// For everything until the answer is there, with the second try.
     pub answer: Duration,
+    /// The same if the model runs on this computer.
+    pub here: Duration,
     /// For each question about the program itself, such as its version.
     pub status: Duration,
     /// Between SIGINT and SIGTERM.
@@ -218,6 +223,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             answer: LONGEST_ANSWER,
+            here: LONGEST_HERE,
             status: Duration::from_secs(10),
             interrupt: Duration::from_secs(5),
             terminate: Duration::from_secs(2),
