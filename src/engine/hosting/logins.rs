@@ -3,7 +3,6 @@
 use async_trait::async_trait;
 
 use crate::agent::{Logins, Runner};
-use crate::ai::Program;
 
 #[async_trait]
 pub trait AgentLogins: Send + Sync {
@@ -15,11 +14,7 @@ pub trait AgentLogins: Send + Sync {
 #[async_trait]
 impl AgentLogins for Runner {
     async fn settle(&self) -> Logins {
-        // These have nothing to say, since their keys are never renewed.
-        for program in [Program::OpenCode, Program::Codex] {
-            self.settle_logins(program).await;
-        }
-        self.settle_logins(Program::Claude).await
+        self.settle_all_logins().await
     }
 }
 

@@ -19,36 +19,42 @@ mod only;
 mod service;
 mod session;
 mod start;
+mod terminal;
 
 use std::time::Duration;
 
 use jiff::Timestamp;
 use serde_json::Value;
 
+use super::agents::Known;
 use super::answer;
 use super::ending::micro_dollars;
 use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
-pub(super) use command::{environment, session_of};
-pub(super) use company::COMPANY;
+use command::{environment, session_of};
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
 use fault::Fault;
-pub(super) use home::{KEY, login_command};
-pub(super) use local::{Local, Source};
+use home::KEY;
+pub(super) use local::Local;
+use local::Source;
 pub use local::{local_model, quiet_here};
-pub(super) use only::NO_OTHERS;
-pub(super) use service::Service;
+use only::NO_OTHERS;
+use service::Service;
 use session::Total;
-pub(super) use start::OpenStep;
+
+pub(super) const KNOWN: Known = Known {
+    terminal: &terminal::Terminal,
+    agent: Ok(&start::OpenCodeAgent),
+};
 
 const NAME: &str = "OpenCode";
 
 /// What a step has used up as its conversation says it, with the summaries.
 #[derive(Clone, Copy)]
-pub(super) enum Count {
+enum Count {
     Unknown,
     /// It may have paid for something that it could not save any more.
     AtLeast(Total),
@@ -137,7 +143,7 @@ impl OpenCode {
     }
 
     /// What the whole step has used up, once nothing of it runs any more.
-    pub fn count(&mut self, count: Count) {
+    fn count(&mut self, count: Count) {
         self.count = count;
     }
 

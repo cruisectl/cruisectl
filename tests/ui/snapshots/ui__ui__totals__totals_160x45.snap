@@ -2,9 +2,7 @@
 source: tests/ui/totals.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- b Toggle sprint   J Rank down   M Move to a sprint   v Select several items   / Filter   Enter Open   w New story   e Edit   …   : Type a command   ? All keys
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 24 points, 2 without an estimate
    PAY-155    Cache customer lookup    Alex     ready          3 pts
@@ -25,3 +23,27 @@ expression: ui.text()
  Backlog  2 stories, 8 points, 1 without an estimate
    PAY-160    Refund webhook event              ready          –
    PAY-161    Invoice PDF is slow               too big        8 pts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ s Start an agent   b Toggle sprint   J Rank down   M Move to a sprint   v Select several items   / Filter   Enter Open   w New story   Space Menu   ? Keys

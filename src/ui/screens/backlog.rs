@@ -152,6 +152,10 @@ impl Screen for Backlog {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let has_story = self.list.current().is_some();

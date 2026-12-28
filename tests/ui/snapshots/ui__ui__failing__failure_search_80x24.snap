@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 
@@ -23,5 +21,8 @@ expression: ui.text()
       for a small window a line that is far too long for a small window a line
      that is far too long for a small window a line that is far too long for a
      small window
- Search: needle   1 of 1                                         141-155 of 303
+     log line 153
+ Search: needle   1 of 1                                         141-156 of 303
  n Next   N Previous   / Search   Esc End search
+
+                                                                synced just now

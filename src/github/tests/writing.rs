@@ -164,7 +164,7 @@ async fn a_change_that_had_to_wait_too_long_is_not_sent() {
     assert_eq!(asked(&fake).len(), 1);
 }
 
-async fn resolve(body: &serde_json::Value) -> Result<Found<serde_json::Value>, Failed> {
+async fn resolve(body: &serde_json::Value) -> Result<GitHubAnswer<serde_json::Value>, Failed> {
     let reply = Reply::json(200, body);
     let (fake, client) = start(alex().query("Resolve", reply)).await;
     let answer = client
@@ -179,7 +179,7 @@ async fn resolve(body: &serde_json::Value) -> Result<Found<serde_json::Value>, F
 async fn a_change_with_a_result_was_made() {
     let done = json!({"resolve": {"ok": null}, "other": null});
     let answer = resolve(&json!({ "data": done })).await;
-    assert_eq!(answer, Ok(Found::Whole(done.clone())));
+    assert_eq!(answer, Ok(GitHubAnswer::Whole(done.clone())));
 
     for kind in ["FORBIDDEN", "RATE_LIMITED", "INTERNAL"] {
         let error = json!({"type": kind, "path": ["other"], "message": "No."});

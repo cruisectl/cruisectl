@@ -88,6 +88,16 @@ pub(crate) fn is_github_repo(text: &str) -> bool {
     })
 }
 
+/// Owner and number of a Project on GitHub, such as `shop/7`. The number has one form only,
+/// since it is a part of the name of a board.
+pub(crate) fn github_project(text: &str) -> Option<(&str, i32)> {
+    let (owner, digits) = text.split_once('/')?;
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    let number = digits.parse::<i32>().ok().filter(|number| *number > 0)?;
+    let is_usual = number.to_string() == digits;
+    (!owner.is_empty() && owner.chars().all(is_plain) && is_usual).then_some((owner, number))
+}
+
 fn with_name(host: &str, end: &str) -> Option<String> {
     let host = host.to_ascii_lowercase();
     let name = host.strip_suffix(end)?;

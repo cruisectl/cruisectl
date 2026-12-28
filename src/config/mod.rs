@@ -10,15 +10,21 @@ pub mod edit;
 mod github;
 #[cfg(test)]
 mod github_tests;
+pub mod issues;
+#[cfg(test)]
+mod issues_tests;
 #[cfg(test)]
 mod loop_tests;
 mod notifications;
 #[cfg(test)]
 mod notifications_tests;
+mod quiet;
 pub mod setup;
 mod sounds;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tidy_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -31,10 +37,13 @@ pub use ai::{AiConfig, AiProject, AiStories};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
+pub use issues::IssuesConfig;
 pub use notifications::Notifications;
+pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
+use crate::domain::tidy_up::TidyUps;
 pub(crate) use crate::domain::{cloud_site, github_host};
 use crate::files;
 use crate::paths::with_profile;
@@ -45,6 +54,8 @@ pub const DEFAULT_BRANCH: &str = "{type}/{key}-{title}";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub jira: Option<JiraConfig>,
+    /// Where the stories are instead. There is never both.
+    pub issues: Option<IssuesConfig>,
     pub github: GitHubConfig,
     pub repos: Vec<RepoConfig>,
     /// Those that are left out of `repos` because their folder is missing.
@@ -119,6 +130,9 @@ pub struct RepoConfig {
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
     pub prepare: Prepare,
+    /// How often an agent tidies up here without being asked, and what it looks for. `None`
+    /// is off. Each time costs usage, so only the user switches it on.
+    pub tidy_ups: Option<TidyUps>,
 }
 
 /// What has to happen before the tests can run, and before an agent can.
@@ -206,6 +220,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             jira: None,
+            issues: None,
             github: GitHubConfig::default(),
             repos: Vec::new(),
             missing_repos: Vec::new(),

@@ -2,9 +2,7 @@
 source: tests/ui/ai_ideas.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
-
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
    PAY-155    Cache customer lookup    Alex     ready          3 pts
@@ -32,3 +30,20 @@ expression: ui.text()
                                                   │                                                          │
                                                   │ Enter Create   v Pick   x Never   Esc Close              │
                                                   └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                synced just now

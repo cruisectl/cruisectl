@@ -353,7 +353,7 @@ fn it_works_with_the_mouse() {
     data.stories.retain(|story| story.status.name == "To Do");
     let mut ui = board_with(data);
     ui.right_click("PAY-155");
-    assert_shows(&ui, &["Type a command ("]);
+    assert_shows(&ui, &["Menu ("]);
     assert!(!ui.shows("Move to a column"), "{}", ui.text());
 }
 

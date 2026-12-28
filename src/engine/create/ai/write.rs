@@ -98,7 +98,7 @@ impl Engine {
             Err(why) => Err(why.clone()),
         };
         let (ground, choice) = match (ground, chosen) {
-            (Ok(ground), Ok(Chosen::Go(choice))) => (ground, choice),
+            (Ok(ground), Ok(Chosen::Go { choice, .. })) => (ground, choice),
             (_, Ok(Chosen::Ask(first))) => {
                 self.ask_first(account, writings).await;
                 return Ok(StoryAnswer::NeedsAiConsent {

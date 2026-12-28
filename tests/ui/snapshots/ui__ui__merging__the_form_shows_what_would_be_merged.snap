@@ -2,9 +2,7 @@
 source: tests/ui/merging.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Merge shop/billing-api#83 "Add audit log endpoint"
  Commit 5d1c0a7 into "main".
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  Ctrl+s Merge   Tab Next   → Change   Ctrl+e Editor   Esc Cancel
+
+                                                                synced just now

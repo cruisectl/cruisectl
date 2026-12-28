@@ -54,7 +54,7 @@ async fn a_304_costs_no_parsing() {
     fake.edit(|github| github.put(PAY, json!({"name": "paid"})));
     let third = client.get::<Counted>(&REPO, &[]).await.expect("a repo");
 
-    let value = |name: &str| Arc::new(Found::Whole(Counted(name.into())));
+    let value = |name: &str| Arc::new(GitHubAnswer::Whole(Counted(name.into())));
     assert_eq!(first, Fresh::New(value("pay")));
     // Whoever lost the first answer still gets it.
     assert_eq!(second, Fresh::Same(value("pay")));

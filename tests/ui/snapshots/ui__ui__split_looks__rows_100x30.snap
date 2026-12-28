@@ -2,13 +2,12 @@
 source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                     synced 20s ago
- i Type   Esc Back   / Search   v Select   V Lines   y Copy   …   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log                  DEMO   Sprint 42, 4 days left
 ─ shell in alpha ─ ● running ───────────────────────────────────────────────────────────────────────
 $ cargo test
 all fine in alpha
 $
+
 
 
 
@@ -22,3 +21,14 @@ $
 $ cargo test
 all fine in bravo
 $
+
+
+
+
+
+
+
+
+
+
+ i Type   Esc Back   / Search   v Select   V Lines   y Copy   Ctrl+u Up   Space Menu   ? Keys

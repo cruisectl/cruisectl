@@ -55,7 +55,7 @@ fn show(ui: &mut Ui, snapshot: Snapshot) {
 }
 
 fn hints(ui: &Ui) -> String {
-    ui.lines()[..3].join("\n")
+    ui.hints()
 }
 
 /// The number of the question to the engine about going on.
@@ -368,6 +368,9 @@ fn the_question_before_a_stop_looks_like_this() {
     let mut ui = agents(only(vec![agent(OLD, running())]));
     ui.size = (80, 24);
     let ask = asks_to_stop(&mut ui);
+    // What it says about this key belongs to the words before the answer.
+    ui.keys("x");
+    assert!(ui.shows("! Press y or n."), "{}", ui.text());
     let open = OpenWork {
         files: 3,
         commits: 2,

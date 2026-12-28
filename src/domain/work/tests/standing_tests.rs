@@ -1,6 +1,7 @@
 //! A work whose pull request goes to the team at this moment.
 
 use super::judge_tests::until_clean;
+use super::noted_tests::noted_at;
 use super::support::*;
 use super::team_tests::ready;
 use crate::domain::work::*;
@@ -39,6 +40,10 @@ fn nothing_begins_before_github_has_answered() {
         Event::Facts(Box::new(failing(&work, "lint", "bad"))),
         Event::User(Wish::Go),
         Event::User(Wish::SendBack("Round down".into())),
+        Event::User(Wish::SendNotes {
+            text: String::new(),
+            notes: vec![noted_at(7)],
+        }),
     ] {
         let next = send_at(&work, &event, minutes(5));
         assert_eq!((next.order, &next.work), (None, &work), "{event:?}");

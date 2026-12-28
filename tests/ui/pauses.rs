@@ -50,16 +50,17 @@ fn ages(jira: Timestamp) -> Ages {
 #[test]
 fn a_new_age_leaves_the_rest_as_it_is() {
     let mut ui = Ui::demo();
+    ui.size = (160, 45);
     ui.command(":board");
     let before = ui.text();
-    assert!(before.contains("synced 20s ago"), "{before}");
+    assert!(before.contains("synced just now"), "{before}");
 
-    let at = now() - SignedDuration::from_secs(3);
+    let at = now() - SignedDuration::from_mins(3);
     ui.app.on_message(ToUi::Synced(ages(at)));
 
     let after = ui.text();
-    assert!(after.contains("synced 3s ago"), "{after}");
-    let expected = before.replace("synced 20s ago", " synced 3s ago");
+    assert!(after.contains("synced 3m ago"), "{after}");
+    let expected = before.replace("synced just now", "  synced 3m ago");
     assert_eq!(after, expected);
 }
 
@@ -78,7 +79,7 @@ fn a_busy_service_is_named_with_the_local_time() {
     let ui = showing(with_pauses(vec![pause("Jira", Some(soon()))]));
 
     assert_eq!(ui.bottom().trim(), BUSY);
-    assert!(ui.shows("paused, synced 20s ago"), "{}", ui.text());
+    assert!(ui.shows("paused, synced just now"), "{}", ui.text());
 }
 
 #[test]
@@ -112,7 +113,7 @@ fn a_sync_after_a_rejected_login_does_not_wait() {
         problems: vec![problem.into()],
         ..with_pauses(vec![pause("Jira", None)])
     });
-    assert!(ui.shows("paused, synced 20s ago"), "{}", ui.text());
+    assert!(ui.shows("paused, synced just now"), "{}", ui.text());
 
     let effects = ui.command(":sync");
 

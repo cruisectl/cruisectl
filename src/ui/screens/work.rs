@@ -167,6 +167,10 @@ impl Screen for Work {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
         let new = [Cmd::NewStory].into_iter();
         self.list.hints().into_iter().chain(new).collect()
