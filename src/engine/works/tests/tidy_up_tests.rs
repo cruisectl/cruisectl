@@ -265,7 +265,7 @@ async fn a_changed_test_is_no_tidy_up() {
         let steps = stage.steps(id).into_iter();
         let mut ends = steps.filter_map(|line| match line.part {
             StepPart::Ended { result, .. } => Some(result),
-            _ => None,
+            StepPart::Began(_) => None,
         });
         assert!(ends.any(|end| end == said));
     }
