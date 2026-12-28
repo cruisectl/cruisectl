@@ -989,6 +989,13 @@ async fn issues_left_out_beside_an_error_leave_the_others_as_they_are() {
         let name = &fetched.data.expect("data").stories[0].status.name;
         assert_eq!(name, "No status", "{case}");
 
+        // An error about the columns says nothing about how many issues there are.
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(planning), 50);
+        world.edit(|repo| repo.broken = Some(list));
+        let cut = world.all().await.cut;
+        assert_eq!(cut.contains(&ALL), has_header, "{case}");
+
         let world = World::pay(vec![issue(1), issue(2)]).await;
         let list = answer(has_header, has_error.then_some(planning), 1);
         world.edit(|repo| repo.broken = Some(list));
