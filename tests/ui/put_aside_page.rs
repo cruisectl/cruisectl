@@ -457,7 +457,7 @@ fn long_names_are_whole() {
 fn a_click_goes_to_its_row() {
     let mut ui = opened(Ok(full()));
     ui.click("src/form.rs");
-    assert!(cursor_row(&ui).contains("src/form.rs"), "{}", ui.text());
+    assert_shows(&ui, &["❯  src/form.rs"]);
 }
 
 #[test]

@@ -27,7 +27,7 @@ const INDENT: &str = "  ";
 /// Before the rest of a long name, so that it doesn't look like another one.
 const REST: &str = "    ";
 const COPY: &str = "To get a file back, copy it out of this folder.";
-const NEEDS_GIT: &str = "To get one back, use Git in this folder, for example `git show` with \
+const NEEDS_GIT: &str = "To get one back, use Git in this folder, for example \"git show\" with \
     its number.";
 const NO_GIT: &str = "Run no Git command inside of this folder: the agent could write its \
     settings, and Git starts programs that they name. Another clone of the repo can fetch from \

@@ -11,7 +11,7 @@ expression: ui.text()
  /home/me/.local/share/cruisectl/trash/shop/pay/1772884800000~feat~PAY-142-card
  -form
 
- To get something back, copy it out of this folder.
+ To get a file back, copy it out of this folder.
 
  Nobody looked into 1 other repo in it.
  Nobody looked into 1 folder that is very deep in it.
@@ -23,10 +23,15 @@ expression: ui.text()
    fixtures/a/b/c
 
  Commits  2
+   To get one back, use Git in this folder, for example "git show" with its
+   number.
    1f0c2ab  Add the card form   6 Mar 2026
    77aa001  Add the card frm   an earlier version   6 Mar 2026
 
  Commits of the agent  1
+   The agent has a Git folder of its own in this one. Run no Git command inside
+   of that: the agent could write its settings, and Git starts programs that
+   they name. Another clone of the repo can fetch from it.
    9be0031  Check the date of the card   6 Mar 2026
 
  Staged files  1
@@ -44,11 +49,6 @@ expression: ui.text()
 
  These commits and files are nowhere else, going by what was last loaded from
  GitHub.
-
-
-
-
-
 
 
 
