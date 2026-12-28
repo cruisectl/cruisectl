@@ -108,15 +108,17 @@ fn a_story_and_a_pushed_tidy_up_are_never_thrown_away() {
     }
 }
 
+/// An agent has done it already, or none was told yet.
 #[test]
 fn a_tidy_up_that_the_user_works_on_is_a_question() {
-    let paused = wish(&until(tidying(), Step::Build), Wish::Pause).work;
-    let work = orders(&paused, "Look at the sums");
-    let work = until(looked(Next::rest(work)).work, Step::Inspect);
-    assert!(!work.carried_out.is_empty() || work.open.iter().any(|open| open.order().is_some()));
+    for (step, done) in [(Step::Plan, 1), (Step::Build, 0)] {
+        let paused = wish(&until(tidying(), step), Wish::Pause).work;
+        let work = until(orders(&paused, "Look at the sums"), Step::Inspect);
+        assert_eq!((work.carried_out.len(), work.open.len()), (done, 1 - done));
 
-    let next = says(&work, no_tidy_up());
-    let why = "a test is changed: a.rs".into();
-    let step = Step::Inspect;
-    assert_eq!(need(&next.work), &Need::StepFailed { step, why });
+        let next = says(&work, no_tidy_up());
+        let why = "a test is changed: a.rs".into();
+        let step = Step::Inspect;
+        assert_eq!(need(&next.work), &Need::StepFailed { step, why });
+    }
 }

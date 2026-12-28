@@ -51,12 +51,14 @@ async fn office(
     (stage, team, id)
 }
 
-fn too_large() -> [Turn; 3] {
-    [
-        finds_a_place(),
-        Turn::builds("+form"),
-        Turn::builds("+less"),
-    ]
+fn builds() -> Vec<Turn> {
+    vec![finds_a_place(), Turn::builds("+form")]
+}
+
+/// The same, and then another one takes something back.
+fn takes_less() -> Vec<Turn> {
+    let less = Turn::builds("+less");
+    builds().into_iter().chain([less]).collect()
 }
 
 /// A review that says that all criteria of a tidy-up are met.
@@ -73,11 +75,24 @@ fn finds_no_mistake() -> Turn {
 }
 
 /// With these looks at the change, the last one first.
-async fn judged(tidied: Vec<TidyChange>, kind: OwnTaskKind) -> (Stage, Arc<Team>, WorkId) {
+async fn judged(
+    tidied: Vec<TidyChange>,
+    kind: OwnTaskKind,
+    turns: Vec<Turn>,
+) -> (Stage, Arc<Team>, WorkId) {
     let (stage, team, id) = office(Some(kind), []).await;
     stage.world.truth().plan.tidied = tidied;
-    team.add_turns(too_large());
+    team.add_turns(turns);
     (stage, team, id)
+}
+
+/// Once it is clean, the user wants something else, and that is pushed too.
+async fn send_back(stage: &Stage, id: WorkId) {
+    stage.until_phase(id, Phase::Clean).await;
+    let wish = Wish::SendBack("Look at the sums".into());
+    stage.wish(id, wish).await;
+    let is_fixed = |state: &WorkState| state.saved.work.pushed != state.saved.work.reviewed;
+    stage.until(id, "pushed again", is_fixed).await;
 }
 
 async fn until_opened(stage: &Stage, id: WorkId) {
@@ -204,7 +219,7 @@ fn an_agent_that_asks_or_says_no_word_has_not_found_nothing() {
 #[tokio::test(start_paused = true)]
 async fn an_agent_that_has_tidied_too_much_takes_less() {
     let looks = vec![TidyChange::Small, TidyChange::TooLarge];
-    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp).await;
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, takes_less()).await;
     until_opened(&stage, id).await;
 
     let jobs = team.jobs();
@@ -212,12 +227,19 @@ async fn an_agent_that_has_tidied_too_much_takes_less() {
     assert!(!jobs[1].instructions.contains(less));
     assert!(jobs[2].instructions.contains(less));
     assert!(!jobs[2].instructions.contains("go on from there"));
+
+    // What comes later is about something else.
+    team.add_turns([finds_no_mistake(), Turn::fixes("+sums")]);
+    send_back(&stage, id).await;
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 5);
+    assert!(!jobs[4].instructions.contains(less));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_tidy_up_that_stays_too_large_is_never_pushed() {
     let looks = vec![TidyChange::TooLarge, TidyChange::TooLarge];
-    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp).await;
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, takes_less()).await;
     stage.until_phase(id, Phase::Dropped).await;
     assert_eq!(team.jobs().len(), 3);
     assert_eq!(stage.work(id).pushed, None);
@@ -236,7 +258,7 @@ async fn a_changed_test_is_no_tidy_up() {
         ),
         (TidyChange::Nothing, "nothing is changed any more"),
     ] {
-        let (stage, _, id) = judged(vec![look], OwnTaskKind::TidyUp).await;
+        let (stage, _, id) = judged(vec![look], OwnTaskKind::TidyUp, builds()).await;
         stage.until_phase(id, Phase::Dropped).await;
         assert_eq!(stage.work(id).pushed, None);
         let said = StepResult::Said(StepEnd::Done(Yield::NoTidyUp(why.into())));
@@ -252,18 +274,12 @@ async fn a_changed_test_is_no_tidy_up() {
 /// A rule can need a new test or another setting, and that is what the user has said yes to.
 #[tokio::test(start_paused = true)]
 async fn only_a_tidy_up_before_its_first_push_is_judged() {
-    let (stage, _, id) = judged(Vec::new(), OwnTaskKind::Rule).await;
+    let (stage, _, id) = judged(Vec::new(), OwnTaskKind::Rule, builds()).await;
     until_opened(&stage, id).await;
     assert_eq!(stage.world.truth().judged_tidy_ups, 0);
 
-    let (stage, team, id) = judged(Vec::new(), OwnTaskKind::TidyUp).await;
+    let (stage, team, id) = judged(Vec::new(), OwnTaskKind::TidyUp, builds()).await;
     team.add_turns([finds_no_mistake(), Turn::fixes("+sums")]);
-    stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(stage.world.truth().judged_tidy_ups, 1);
-    stage
-        .wish(id, Wish::SendBack("Look at the sums".into()))
-        .await;
-    let is_fixed = |state: &WorkState| state.saved.work.pushed != state.saved.work.reviewed;
-    stage.until(id, "pushed again", is_fixed).await;
+    send_back(&stage, id).await;
     assert_eq!(stage.world.truth().judged_tidy_ups, 1);
 }
