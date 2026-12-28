@@ -88,7 +88,7 @@ The code uses short, plain words, and many types have the same name in different
 
 | Word | Meaning | Where |
 |---|---|---|
-| Story | An issue of Jira. The code to read issues of GitHub as stories is in `src/github/issues`, but nothing uses it yet | `src/domain/story.rs` |
+| Story | An issue of Jira or, if the settings say so, of GitHub. Both come through the port `Jira`: from `src/jira` or from `src/github/issues` | `src/domain/story.rs` |
 | Action | A change of the board, such as a move. It can be undone | `src/domain/action.rs` |
 | Deed | Something done on GitHub in the user's name. It can't be undone | `src/domain/deed.rs` |
 | Errand | A deed, and perhaps one that follows it, with one question for both | `src/domain/deed/errand.rs` |

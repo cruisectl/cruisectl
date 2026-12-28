@@ -103,7 +103,9 @@ impl App {
         let news = news.then(|| (vec![Cmd::OpenNews], "News"));
         let top = (vec![Cmd::Top], "Top");
         // All screens have to fit into 80 columns.
-        screens.chain(story).chain(news).chain([top]).collect()
+        let need = (vec![Cmd::NextNeed], "Next");
+        let all = [need].into_iter().chain(screens);
+        all.chain(story).chain(news).chain([top]).collect()
     }
 
     /// The keys that are left of a sequence that has begun.

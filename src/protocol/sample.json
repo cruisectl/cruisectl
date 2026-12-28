@@ -2249,6 +2249,16 @@
               "me": "a1",
               "model": "opus",
               "only_here": true,
+              "prepare": {
+                "files": [
+                  {
+                    "may_be_secret": true,
+                    "path": ".env.test"
+                  }
+                ],
+                "minutes": 15,
+                "setup": "npm ci"
+              },
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -2273,6 +2283,11 @@
               "me": null,
               "model": null,
               "only_here": false,
+              "prepare": {
+                "files": [],
+                "minutes": 0,
+                "setup": null
+              },
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -12852,6 +12867,17 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "setup": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": "Passed",
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
                 "steps": [
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -12983,6 +13009,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -13023,6 +13050,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -13063,6 +13091,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -13103,6 +13132,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -13143,6 +13173,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13236,6 +13267,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13568,6 +13600,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13900,6 +13933,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -14232,6 +14266,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -14564,6 +14599,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -14896,6 +14932,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,

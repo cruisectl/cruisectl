@@ -86,6 +86,35 @@ impl Truth {
     }
 }
 
+/// Without a word about the folder.
+pub fn readied(how: Cut<Prepared>) -> Readied {
+    Readied {
+        how: Ok(how),
+        lost: None,
+        notes: Vec::new(),
+        new_secrets: Vec::new(),
+    }
+}
+
+fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPlace {
+    // Agents know a folder by the name of its branch.
+    let name = format!("{COPY}{}", work.branch);
+    let mut copy = Folder::default();
+    copy.files = files;
+    truth.folders.insert(name.clone(), copy);
+    truth.take_place(&name);
+    AgentPlace {
+        folder: name.into(),
+        git: "git".into(),
+        covered: Vec::new(),
+        reads: Vec::new(),
+        tools: Vec::new(),
+        temp: "temp".into(),
+        network: Network::default(),
+        variables: Vec::new(),
+    }
+}
+
 #[async_trait]
 impl Folders for World {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
@@ -209,30 +238,22 @@ impl Folders for World {
         })
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        let copy = |truth: &mut Truth| {
+            let files = truth.folder(work).files.clone();
+            place_of_copy(truth, work, files)
+        };
+        Ok(self.in_folder(work, copy).await)
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let copy = |truth: &mut Truth| {
             let commits = truth.folder(work).commits.iter();
             let its = commits.rev().find(|one| one.sha == *commit).cloned();
             let its = its.ok_or_else(missing)?;
-            // Agents know a folder by the name of its branch.
-            let name = format!("{COPY}{}", work.branch);
-            let mut copy = Folder::default();
-            copy.files = its.files;
-            truth.folders.insert(name.clone(), copy);
-            truth.take_place(&name);
-            Ok(name)
+            Ok(place_of_copy(truth, work, its.files))
         };
-        let name = self.in_folder(work, copy).await?;
-        Ok(AgentPlace {
-            folder: name.into(),
-            git: "git".into(),
-            covered: Vec::new(),
-            reads: Vec::new(),
-            tools: Vec::new(),
-            temp: "temp".into(),
-            network: Network::default(),
-            variables: Vec::new(),
-        })
+        self.in_folder(work, copy).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
@@ -326,12 +347,28 @@ impl Folders for World {
         self.truth().cleaned += 1;
     }
 
-    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
-        Ok(Readied {
-            how: Ok(Cut::Done(Prepared::Nothing)),
-            lost: None,
-            notes: Vec::new(),
-        })
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        let prepared = self.in_folder(work, |truth| {
+            truth.setups += 1;
+            truth.known_secrets = known_secrets.to_vec();
+            let nothing = Ok(readied(Cut::Done(Prepared::Nothing)));
+            truth.plan.setup.clone().unwrap_or(nothing)
+        });
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => Ok(readied(Cut::Stopped)),
+            prepared = prepared => prepared,
+        }
+    }
+
+    async fn told_of_lost(&self, _: &WorkPlace) -> Result<(), Failure> {
+        self.truth().told_of_lost += 1;
+        Ok(())
     }
 
     async fn test(

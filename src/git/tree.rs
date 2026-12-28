@@ -60,13 +60,21 @@ impl WorkFolders {
 
     /// The caller has the lock, and nothing is half done.
     pub(super) async fn look(&self, folder: &WorkFolder) -> Result<(StandIn<'_>, Files), GitError> {
+        self.look_for(&Purpose::Look, folder).await
+    }
+
+    pub(super) async fn look_for(
+        &self,
+        purpose: &Purpose,
+        folder: &WorkFolder,
+    ) -> Result<(StandIn<'_>, Files), GitError> {
         self.take_over(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         if !on_branch(&own, &folder.branch).await? {
             return Err(GitError::OtherHead);
         }
         let half = self.read_half(&own, folder).await?;
-        let files = self.files_now(&own, folder, half.as_ref(), &Purpose::Look);
+        let files = self.files_now(&own, folder, half.as_ref(), purpose);
         let files = files.await?;
         Ok((own, files))
     }

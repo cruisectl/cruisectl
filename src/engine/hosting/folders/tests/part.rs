@@ -1,5 +1,6 @@
 //! The folder for one of several pull requests that a finished change becomes.
 
+use super::prepare::{ENV, known};
 use super::*;
 use crate::engine::works::PartStart;
 
@@ -144,4 +145,26 @@ async fn an_empty_folder_from_earlier_makes_room_for_a_part() {
     assert_eq!(find(&site, &whole, &["tax.rs"]).await, Ok(None));
     make(&site, &whole, &["tax.rs"]).await.expect("a part");
     assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
+}
+
+/// The user has dropped the work on this part, and splits the change again.
+#[tokio::test]
+async fn an_earlier_folder_with_only_a_setup_makes_room_for_a_part() {
+    let more = "setup = \"mkdir -p deps && touch deps/made\"\ncopy_files = [\".env.test\"]";
+    let Some(site) = prepare::site(more).await else {
+        return;
+    };
+    let whole = finished(&site).await;
+    site.folders.make(&part()).await.expect("a folder");
+    let stop = CancellationToken::new();
+    let readied = Folders::prepare(&site.folders, &part(), &known(), stop).await;
+    let how = readied.expect("a folder").how;
+    assert!(matches!(how, Ok(Cut::Done(_))), "{how:?}");
+    let folder = site.folder_of(&part().branch).await;
+    assert!(folder.join("deps/made").exists() && folder.join(ENV).exists());
+
+    make(&site, &whole, &["tax.rs"]).await.expect("a part");
+
+    assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
+    assert!(!folder.join("deps").exists() && !folder.join(ENV).exists());
 }

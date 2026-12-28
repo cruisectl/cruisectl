@@ -445,6 +445,7 @@ fn work_pages() -> Vec<WorkPage> {
             at: at(1),
             is_old: true,
         }),
+        setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
         notes: seen_notes(),
         earlier_notes: 4,

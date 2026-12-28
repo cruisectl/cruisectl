@@ -33,6 +33,7 @@ const NO_FINDINGS: &str = "Some of what the review has found can't be read any m
 const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
     any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
+const NO_SETUP: &str = "What the setup of the work folder said can't be read any more.";
 
 impl Works {
     /// All that is known about a work. An error is for the user.
@@ -95,6 +96,10 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    let setup = test_run::seen_setup(notes).unwrap_or_else(|()| {
+        unread.push(NO_SETUP.into());
+        None
+    });
     if beside.are_words_lost {
         unread.push(LOST_WORDS.into());
     }
@@ -111,6 +116,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
+        setup,
         tests,
         notes: Vec::new(),
         earlier_notes: 0,
@@ -281,6 +287,10 @@ fn what_it_found(what: &Yield) -> HowEnded {
         Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
         Yield::Files {
+            to_know: Some(words),
+            ..
+        }
+        | Yield::Prepared {
             to_know: Some(words),
             ..
         } => HowEnded::Found(clean_lines(words)),

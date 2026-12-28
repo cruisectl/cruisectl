@@ -69,6 +69,7 @@ impl App {
             }
             Cmd::Mute => return self.mute(),
             Cmd::OpenNews => self.open_last_news(),
+            Cmd::NextNeed => self.go_to_next_need(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
@@ -305,6 +306,10 @@ impl App {
         {
             self.go_to_pane(to);
             return true;
+        }
+        if cmd == Cmd::Back && self.detail.is_none() {
+            // Nothing closes here that could end the round through what needs the user.
+            self.way.seen_needs.clear();
         }
         if cmd == Cmd::Back && self.leads_to_screen() {
             self.go_back_to_screen();

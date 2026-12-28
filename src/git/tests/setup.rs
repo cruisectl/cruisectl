@@ -32,14 +32,14 @@ async fn begin(story: &Story, command: &str) -> Setup {
     begun.await.expect("should look")
 }
 
-async fn begins(story: &Story, command: &str) -> AgentGit {
+pub async fn begins(story: &Story, command: &str) -> AgentGit {
     match begin(story, command).await {
         Setup::Ready(git) => git,
         other => panic!("should begin: {other:?}"),
     }
 }
 
-async fn end(story: &Story, has_worked: bool) -> SetupFiles {
+pub async fn end(story: &Story, has_worked: bool) -> SetupFiles {
     let ended = story.world.folders.end_setup(&story.folder, has_worked);
     ended.await.expect("should look").unwrap_or_default()
 }

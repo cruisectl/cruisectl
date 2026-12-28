@@ -11,8 +11,8 @@ use super::*;
 use crate::cli::Service;
 use crate::domain::replies::{Proposed, Replies, ReplyGap};
 use crate::domain::{
-    Content, KnownReplies, Person, PrId, PrState, Remark, RemarkId, RemarkKind, Subject, Talk,
-    Thread, ThreadId, ThreadKind, ThreadRights,
+    Content, KnownReplies, Link, Person, PrId, PrState, Remark, RemarkId, RemarkKind, Subject,
+    Talk, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::state::State;
@@ -254,6 +254,45 @@ async fn comments_go_to_no_ai_service_after_a_promise() {
                         service";
         assert!(why.contains(promised), "{why}");
         assert!(a.sent().is_empty());
+    }
+}
+
+/// Everybody can mention an issue of a repo that isn't theirs, but the one that the pull
+/// request is about counts.
+#[tokio::test(start_paused = true)]
+async fn comments_follow_the_limit_of_the_issue_of_the_pull_request() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    for (link, is_its_issue) in [(Link::Guess, false), (Link::Closes, true)] {
+        let a = author_with_comment(&settings).await;
+        a.agree_to("Replies");
+        a.ai.say(Ok(answer()));
+        let issue = StoryKey("shop/pay#1".into());
+        let mut data = of_demo(&a.w.t).await;
+        let mut prs = data.prs.iter_mut();
+        let its = prs.find(|known| known.id == pr()).expect("it");
+        (its.branch, its.title) = ("feat/refresh".into(), "Token refresh".into());
+        its.also.clear();
+        its.issues.named = vec![(issue.clone(), link)];
+        tell(&a.w.t, data);
+        a.w.t.engine.sync().await;
+        if is_its_issue {
+            a.w.t.engine.change(|state| {
+                let mut stories = state.board.stories.iter_mut();
+                let story = stories.find(|story| story.key.0 == STORY);
+                story.expect("it").key = issue;
+            });
+        }
+
+        let answer = a.prepares().await;
+
+        if is_its_issue {
+            let why = failed(answer);
+            assert!(why.contains("don't say which repo is shop/pay"), "{why}");
+        } else {
+            assert!(matches!(answer, StoryAnswer::Done(_)), "{answer:?}");
+        }
+        assert_eq!(a.sent().is_empty(), is_its_issue);
     }
 }
 
