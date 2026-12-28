@@ -13,7 +13,7 @@ use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
 use crate::ports::PrTexts;
 
-pub(super) const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
+const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
                               nothing was sent. Look at it yourself.";
 
 pub(super) struct ForReviewer {

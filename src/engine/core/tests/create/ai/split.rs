@@ -11,7 +11,8 @@ use super::hints::{
 use super::*;
 use crate::cli::Service;
 use crate::domain::{
-    Content, HintGap, KnownSplit, PrId, PrState, ProposedSplit, Sha, StoryKey, Subject,
+    ChangeBody, Changes, Content, FileChange, HintGap, KnownSplit, PrId, PrState, ProposedSplit,
+    Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::ports::PortError;
@@ -79,6 +80,31 @@ impl Author {
         store.said::<ProposedSplit>().expect("splits").items.len()
     }
 
+    async fn files(&self) -> Vec<FileChange> {
+        let github = &self.w.t.fake.world.github;
+        match github.look(&Subject::Changes(pr())).await {
+            Ok(Content::Changes(changes)) => changes.files,
+            other => panic!("changes, not {other:?}"),
+        }
+    }
+
+    fn has_files(&self, files: Vec<FileChange>) {
+        self.w.t.fake.tell_changes(Changes {
+            head: self.commit(),
+            files,
+            is_cut: false,
+        });
+    }
+
+    async fn has_new_commit(&self, files: Vec<FileChange>) {
+        let mut data = of_demo(&self.w.t).await;
+        let mut prs = data.prs.iter_mut();
+        prs.find(|known| known.id == pr()).expect("it").head = Sha("beef".into());
+        tell(&self.w.t, data);
+        self.w.t.engine.sync().await;
+        self.has_files(files);
+    }
+
     fn has_most_lines(&self, most: Result<Option<u32>, PortError>) {
         *self.w.t.fake.most_lines.lock().expect("lock") = most;
     }
@@ -117,13 +143,21 @@ async fn the_user_gets_a_proposal_about_the_commit_that_they_see() {
 /// Otherwise nobody would see a big change as one.
 #[tokio::test(start_paused = true)]
 async fn without_a_number_in_the_settings_the_usual_one_counts() {
-    let unread = Err(PortError::Refused("The settings have a mistake.".into()));
-    for most in [Ok(None), unread] {
-        let a = splitter().await;
-        a.has_most_lines(most.clone());
-        assert_eq!(a.splits().await, done(LOOKED));
-        assert_eq!(a.sent()[0]["most_lines"], 400, "{most:?}");
-    }
+    let a = splitter().await;
+    a.has_most_lines(Ok(None));
+    assert_eq!(a.splits().await, done(LOOKED));
+    assert_eq!(a.sent()[0]["most_lines"], 400);
+}
+
+/// The AI would take any other number for what the user wants, and it costs.
+#[tokio::test(start_paused = true)]
+async fn without_the_settings_nothing_is_sent() {
+    let a = splitter().await;
+    a.has_most_lines(Err(PortError::Refused("The disk is too slow.".into())));
+    let why = "cruisectl couldn't read in your settings how big a pull request may be, so \
+               nothing was sent. The disk is too slow.";
+    assert_eq!(failed(a.splits().await), why);
+    assert!(a.sent().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -283,6 +317,53 @@ async fn the_same_commit_is_paid_for_once() {
     a.ai.say(Ok(answer()));
     assert_eq!(a.splits().await, done(LOOKED));
     assert_eq!(a.sent().len(), 2);
+}
+
+/// The AI doesn't get such files, so the question stays the same. The user still has to see them.
+#[tokio::test(start_paused = true)]
+async fn a_known_proposal_has_the_files_of_the_new_commit() {
+    let a = splitter().await;
+    let mut files = a.files().await;
+    let other = |path: &str, added, body| FileChange {
+        path: path.into(),
+        added,
+        removed: 0,
+        body,
+        ..files[0].clone()
+    };
+    let huge = other("src/huge.rs", 2_000, ChangeBody::TooLarge);
+    let lock = other("Cargo.lock", 900, files[0].body.clone());
+    files.push(huge);
+    a.has_files(files.clone());
+    a.splits().await;
+    let first = a.proposed().await.expect("a split").said;
+    let lines = |said: &ProposedSplit| said.files.last().map(|file| file.lines);
+    assert_eq!((lines(&first), first.generated.len()), (Some(2_000), 0));
+
+    files.last_mut().expect("the huge file").added = 9_000;
+    files.push(lock);
+    a.has_new_commit(files).await;
+
+    assert_eq!(a.splits().await, done(KNOWN));
+    assert_eq!(a.sent().len(), 1);
+    let known = a.proposed().await.expect("a split");
+    assert_eq!(known.head, a.commit());
+    assert_eq!(known.said.generated, ["Cargo.lock"]);
+    assert_eq!(lines(&known.said), Some(9_000));
+    assert_eq!(known.said.parts, first.parts);
+}
+
+#[tokio::test(start_paused = true)]
+async fn if_only_a_program_wrote_the_files_there_is_nothing_to_split() {
+    let a = splitter().await;
+    let mut files = a.files().await;
+    files.truncate(1);
+    files[0].path = "Cargo.lock".into();
+    a.has_files(files);
+    let why = "Only files that a program wrote have changed in this pull request, or an AI may \
+               not see the others. There is nothing to split, so nothing was sent.";
+    assert_eq!(failed(a.splits().await), why);
+    assert!(a.sent().is_empty());
 }
 
 /// They are two answers about one pull request.

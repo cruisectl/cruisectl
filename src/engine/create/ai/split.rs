@@ -2,15 +2,21 @@
 //! the user sees or not asked at all.
 
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use super::about_pr::{Asked, Logins, Question, Wish};
 use super::consent::Purpose;
-use super::hints::{Material, NOTHING_TO_SEE};
+use super::hints::Material;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
-use crate::ai::{BadSplit, ToSplit, read_split, split_job};
+use crate::ai::{BadSplit, ToSplit, read_split, renew_split, split_job};
 use crate::domain::{Most, PrId, ProposedSplit, Sha};
 use crate::engine::review_story::in_time;
+use crate::ports::PortError;
+
+const NOTHING_TO_SPLIT: &str = "Only files that a program wrote have changed in this pull request, \
+                                or an AI may not see the others. There is nothing to split, so \
+                                nothing was sent.";
 
 pub(super) struct ForSplit {
     pub pr: PrId,
@@ -46,20 +52,23 @@ impl Wish for ForSplit {
         let material = engine.material_of(account, logins, pr, head).await?;
         let (settings, repo) = (engine.ports().github.clone(), pr.repo.clone());
         let most = in_time(move || settings.most_lines(&repo)).await;
-        let most_lines = most.map_or(Most::Unread, Most::of).limit();
+        let most_lines = Most::of(most.map_err(|why| unread(&why))?).limit();
         let keys = material.keys.clone();
         let asked = in_background(move || {
             let job = split_job(&to_split(&material, most_lines))?;
+            let material = Arc::new(material);
+            let now = material.clone();
             let read = move |value: &_| {
                 let about = to_split(&material, most_lines);
                 read_split(value, &about).map_err(|bad| bad.to_string())
             };
-            Some(Asked::new(job, read))
+            let asked = Asked::new(job, read);
+            Some(asked.renewed_by(move |split| renew_split(split, &to_split(&now, most_lines))))
         });
         Ok(Question {
             keys,
             head: head.clone(),
-            asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
+            asked: asked.await?.ok_or(NOTHING_TO_SPLIT)?,
         })
     }
 }
@@ -69,4 +78,12 @@ fn to_split(material: &Material, most_lines: Option<NonZeroU32>) -> ToSplit<'_> 
         change: material.about(),
         most_lines,
     }
+}
+
+/// The AI would take another number for what the user wants.
+fn unread(why: &PortError) -> String {
+    format!(
+        "cruisectl couldn't read in your settings how big a pull request may be, so nothing was \
+         sent. {why}"
+    )
 }

@@ -94,6 +94,17 @@ impl ToSplit<'_> {
             is_cut: *is_cut,
         }
     }
+
+    fn generated(&self) -> Vec<String> {
+        let files = self.change.changes.files.iter();
+        let generated = files.filter(|file| file.is_generated());
+        generated.map(|file| file.path.clone()).collect()
+    }
+
+    fn criteria(&self) -> Vec<String> {
+        let story = self.change.story;
+        story.map_or_else(Vec::new, |story| story.criteria.clone())
+    }
 }
 
 fn material<'a>(about: &ToSplit<'a>, by_hand: &'a Changes) -> Material<'a> {
@@ -181,26 +192,41 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
         }
         _ => {}
     }
-    let generated = about
-        .change
-        .changes
-        .files
-        .iter()
-        .filter(|file| file.is_generated());
+    Ok(ProposedSplit {
+        why,
+        parts,
+        generated: about.generated(),
+        criteria: about.criteria(),
+        made_up: made_up(&said.parts, about.change.changes),
+        gaps: material.gaps,
+        files: split_files(&by_hand),
+    })
+}
+
+/// Brings a kept answer to the same question up to date. A new commit can change what the AI
+/// doesn't get, such as a file that a program wrote or how long a file is that is too large.
+pub fn renew_split(split: &mut ProposedSplit, about: &ToSplit) {
+    let by_hand = about.by_hand();
+    let files = split_files(&by_hand);
+    let place_now = |place: &usize| {
+        let path = &split.files.get(*place)?.path;
+        files.iter().position(|file| file.path == *path)
+    };
+    for part in &mut split.parts {
+        part.files = part.files.iter().filter_map(place_now).collect();
+    }
+    split.files = files;
+    split.generated = about.generated();
+    split.criteria = about.criteria();
+    split.gaps = material(about, &by_hand).gaps;
+}
+
+fn split_files(by_hand: &Changes) -> Vec<SplitFile> {
     let file = |file: &FileChange| SplitFile {
         path: file.path.clone(),
         lines: file.added.saturating_add(file.removed),
     };
-    let story = about.change.story;
-    Ok(ProposedSplit {
-        why,
-        parts,
-        generated: generated.map(|file| file.path.clone()).collect(),
-        criteria: story.map_or_else(Vec::new, |story| story.criteria.clone()),
-        made_up: made_up(&said.parts, about.change.changes),
-        gaps: material.gaps,
-        files: by_hand.files.iter().map(file).collect(),
-    })
+    by_hand.files.iter().map(file).collect()
 }
 
 /// The places of the files that the AI names, each once. One that can be two files is none.

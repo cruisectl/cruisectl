@@ -454,3 +454,40 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
         }
     }
 }
+
+/// What the AI didn't get can change while the question stays the same.
+#[test]
+fn a_known_split_has_the_newest_files_and_criteria() {
+    let before = three();
+    let old = story(&["Takes cards"]);
+    let answer = answer(&[
+        part("One", &["a.rs", "b.rs"], &["1"]),
+        part("Two", &["c.rs"], &[]),
+    ]);
+    let mut split = read_split(&answer, &about(&before, Some(&old))).expect("a split");
+    let mut now = three();
+    now.files[1].added = 7;
+    now.files.insert(0, file("Cargo.lock", 900, "pay"));
+    now.files.insert(0, file("0.rs", 4, "pay();"));
+    now.files[0].body = ChangeBody::TooLarge;
+    now.files.retain(|file| file.path != "c.rs");
+    let new = story(&["Takes cards", "Sends a receipt"]);
+
+    renew_split(&mut split, &about(&now, Some(&new)));
+
+    let known = |path: &str, lines| SplitFile {
+        path: path.into(),
+        lines,
+    };
+    let files = [known("0.rs", 4), known("a.rs", 3), known("b.rs", 7)];
+    assert_eq!(split.files, files);
+    assert_eq!(files_of(&split), [vec![1, 2], vec![]]);
+    assert_eq!(left(&split), ["0.rs"]);
+    assert_eq!(split.generated, ["Cargo.lock"]);
+    assert_eq!(split.criteria_left(), ["Sends a receipt"]);
+    let gap = HintGap::File {
+        path: "0.rs".into(),
+        why: NoLines::TooLarge,
+    };
+    assert_eq!(split.gaps, [gap]);
+}

@@ -610,7 +610,13 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             head,
             agreed: Some(target),
         },
-        other => other,
+        none @ (AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. }) => none,
     }
 }
 
@@ -621,3 +627,6 @@ pub(super) fn writes(story: &Unsaved) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;
