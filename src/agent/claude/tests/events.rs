@@ -1,6 +1,7 @@
 use jiff::SignedDuration;
 
 use super::*;
+use crate::agent::claude::command::SWITCHED_OFF;
 
 #[test]
 fn a_run_shows_what_the_agent_does() {
@@ -95,7 +96,7 @@ fn strange(job: &StepJob, output: &str, field: &str, value: &Value) -> Option<St
     assert!(why.contains("Update cruisectl"), "{why}");
     let (again, short) = failure(&end);
     assert!(!again && why.starts_with(short), "{why}");
-    assert!(short.starts_with("Claude Code 2.1.356 "), "{short}");
+    assert!(short.starts_with("Claude Code 2.1.358 "), "{short}");
     Some(short.into())
 }
 
@@ -118,10 +119,68 @@ fn an_unknown_server_ends_it() {
     assert_eq!(strange(&job(), BUILD, "mcp_servers", &json!([])), None);
 }
 
+/// A plugin as the program lists it.
+fn plugin(name: &str, path: &str, source: &str) -> Value {
+    json!({"name": name, "path": path, "source": source})
+}
+
+#[test]
+fn its_own_plugins_are_no_surprise() {
+    // The first one guards the rules of a company, the last one isn't known yet.
+    for name in [
+        "cc-plugin-sec-default",
+        "cc-plugin-privacy",
+        "cc-plugin-later",
+    ] {
+        let plugins = json!([plugin(name, "builtin", &format!("{name}@builtin"))]);
+        assert_eq!(strange(&job(), BUILD, "plugins", &plugins), None, "{name}");
+        assert_eq!(strange(&reader(), PLAN, "plugins", &plugins), None);
+    }
+}
+
+#[test]
+fn a_plugin_that_only_looks_built_in_ends_it() {
+    let own = "cc-plugin-privacy";
+    let from = "cc-plugin-privacy@builtin";
+    for (plugin, shown) in [
+        // This is how the program lists one from a marketplace or a folder.
+        (
+            plugin(own, "/home/a/cache/x", "cc-plugin-privacy@good"),
+            own,
+        ),
+        (plugin(own, "/work/shop", "cc-plugin-privacy@inline"), own),
+        (plugin(own, "/work/shop", from), own),
+        (plugin(own, "builtin", "cc-plugin-privacy@good"), own),
+        (plugin("helper", "builtin", from), "helper"),
+        (plugin(own, "./builtin", from), own),
+        (plugin("", "builtin", "@builtin"), "?"),
+        (json!({"name": own, "path": "builtin"}), own),
+        (json!({"name": own, "source": from}), own),
+        (json!({"path": "builtin", "source": from}), "?"),
+        (json!(from), "cc-plugin-privacybuiltin"),
+    ] {
+        // Also behind one that may be there.
+        let good = json!({"name": own, "path": "builtin", "source": from});
+        let plugins = json!([good, plugin]);
+        let why = strange(&job(), BUILD, "plugins", &plugins).expect("strange");
+        assert!(why.contains(&format!("the plugin \"{shown}\"")), "{why}");
+    }
+}
+
+#[test]
+fn a_plugin_that_stays_on_ends_it() {
+    // It would tell the agent what the repo has in AGENTS.md.
+    for name in SWITCHED_OFF {
+        let plugins = json!([plugin(name, "builtin", &format!("{name}@builtin"))]);
+        let why = strange(&reader(), PLAN, "plugins", &plugins).expect("strange");
+        assert!(why.contains(name), "{why}");
+    }
+}
+
 #[test]
 fn a_long_name_leaves_room_for_the_rest() {
     let servers = json!([{"name": "x".repeat(500), "status": "connected"}]);
-    let output = BUILD.replace("2.1.356", &"9".repeat(500)).replace(
+    let output = BUILD.replace("2.1.358", &"9".repeat(500)).replace(
         "\"mcp_servers\": []",
         &format!("\"mcp_servers\": {servers}"),
     );

@@ -269,7 +269,7 @@ impl Folders for GitFolders {
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
-        if look_at_programs(&folder, quiet::has_visitor).await? {
+        if look_at_programs(folder.path(), quiet::has_visitor).await? {
             return Err(question(format!(
                 "A terminal or another program is still open in the work folder {path}"
             )));
@@ -650,14 +650,14 @@ async fn folder_of(folders: &WorkFolders, work: &WorkPlace) -> Result<WorkFolder
 }
 
 async fn is_folder_quiet(folder: &WorkFolder) -> Result<bool, Failure> {
-    look_at_programs(folder, quiet::is_quiet).await
+    look_at_programs(folder.path(), quiet::is_quiet).await
 }
 
 async fn look_at_programs(
-    folder: &WorkFolder,
+    folder: &Path,
     look: fn(&Path) -> io::Result<bool>,
 ) -> Result<bool, Failure> {
-    let path = folder.path().to_path_buf();
+    let path = folder.to_path_buf();
     let looked = on_disk(move || look(&path)).await;
     let looked = looked.map_err(|why| Failure {
         why: without_stop(&why),
@@ -690,7 +690,7 @@ async fn make_room(
             again: true,
         });
     }
-    if look_at_programs(folder, quiet::has_visitor).await? {
+    if look_at_programs(folder.path(), quiet::has_visitor).await? {
         return Err(question(format!(
             "A terminal or another program is still open in the work folder {path}. Close it, \
              then go on"

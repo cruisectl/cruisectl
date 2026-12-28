@@ -24,7 +24,7 @@ use super::sync::{Round, Sources, ask};
 use super::text::{ACCOUNT_CHANGED, REPORT, STOPPING};
 use super::undoing::Patience;
 use super::wish::Turn;
-use crate::domain::{Action, Ages, ItemRef, JiraAccount, Snapshot};
+use crate::domain::{Action, Ages, ItemRef, JiraAccount, Snapshot, StoryService};
 use crate::ports::{CHANGE_LIMIT, Ports};
 use crate::protocol::ActionOutcome;
 use crate::store::Store;
@@ -168,7 +168,7 @@ impl Engine {
         let begun = {
             let mut state = self.lock();
             if state.whose.account.as_ref() != account {
-                return ActionOutcome::Failed(ACCOUNT_CHANGED.into());
+                return ActionOutcome::Failed(StoryService::of(account).says(ACCOUNT_CHANGED));
             }
             match state.edit_to_undo(client, &action) {
                 Some(edit) => Err(edit),

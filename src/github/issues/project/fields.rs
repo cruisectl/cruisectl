@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::clean::clean;
 use crate::domain::{Sprint, Status, StatusId};
+use crate::github::issues::status;
 
 const STATUS: &str = "status";
 /// Of several iteration fields, these come first. Another one can stand for a quarter.
@@ -30,7 +31,7 @@ pub(super) struct Field {
 
 /// One that somebody can choose as the status.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub(super) struct Choice {
+pub(in crate::github::issues) struct Choice {
     id: String,
     name: String,
 }
@@ -38,7 +39,7 @@ pub(super) struct Choice {
 /// The one that an issue has. GitHub's schema doesn't promise any of it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Chosen {
+pub(in crate::github::issues) struct Chosen {
     option_id: Option<String>,
     name: Option<String>,
 }
@@ -59,12 +60,17 @@ impl Chosen {
 
 /// GitHub gave a value that says nothing to us.
 #[derive(Debug)]
-pub(super) struct Unread;
+pub(in crate::github::issues) struct Unread;
 
 impl Choice {
+    /// As GitHub has it.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn shown(&self) -> Status {
         Status {
-            id: StatusId(self.id.clone()),
+            id: status::on_project(&StatusId(self.id.clone())),
             name: clean(&self.name),
         }
     }
@@ -125,6 +131,8 @@ fn number(id: &str) -> u64 {
 /// The fields that the board uses.
 #[derive(Debug, Default)]
 pub(super) struct Fields {
+    /// The ID of the Project.
+    pub project: String,
     pub status: Option<Used>,
     pub sprint: Option<Used>,
     pub estimate: Option<Used>,

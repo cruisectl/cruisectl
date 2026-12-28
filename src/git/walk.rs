@@ -34,6 +34,12 @@ pub(super) struct Unseen {
     pub too_deep: Vec<PathBuf>,
 }
 
+/// Something else is mounted here, such as another disk or a folder from elsewhere. What is in
+/// it doesn't belong to the folder that is looked at.
+#[derive(Debug, thiserror::Error)]
+#[error("something else is mounted at {}", .0.display())]
+pub(super) struct Mounted(pub PathBuf);
+
 type Visit<'a> = &'a mut dyn FnMut(&Path, &[(OsString, FileType)]) -> bool;
 
 /// An open folder.
@@ -254,12 +260,13 @@ impl Place {
     }
 
     /// Whether this is true for anything below, however deep it is. Fails if something
-    /// can't be read before that.
+    /// can't be read before that, or if something else is mounted there.
     pub fn has_any(self, is_it: &mut dyn FnMut(&Entry) -> bool) -> io::Result<bool> {
+        let mount = mount_of(&self.0)?;
         // Only so many folders can be open, so what is too deep comes later.
         let mut later = vec![(PathBuf::new(), self)];
         while let Some((path, place)) = later.pop() {
-            if place.has_any_from(&path, 0, &mut later, is_it)? {
+            if place.has_any_from(&path, (0, mount), &mut later, is_it)? {
                 return Ok(true);
             }
         }
@@ -269,7 +276,7 @@ impl Place {
     fn has_any_from(
         &self,
         path: &Path,
-        depth: usize,
+        (depth, mount): (usize, u64),
         later: &mut Vec<(PathBuf, Self)>,
         is_it: &mut dyn FnMut(&Entry) -> bool,
     ) -> io::Result<bool> {
@@ -282,29 +289,31 @@ impl Place {
                 continue;
             }
             let folder = Self::enter(&self.0, &name)?;
+            check_mount(&folder.0, mount, &entry.path)?;
             if depth >= DEEPEST {
                 later.push((entry.path, folder));
-            } else if folder.has_any_from(&entry.path, depth + 1, later, is_it)? {
+            } else if folder.has_any_from(&entry.path, (depth + 1, mount), later, is_it)? {
                 return Ok(true);
             }
         }
         Ok(false)
     }
 
-    /// Deletes all that is in here. What is too deep moves up to `root` first,
-    /// since only so many folders can be open.
-    fn empty(&self, root: &Self, depth: usize) -> io::Result<()> {
+    /// Deletes all that is in here, but nothing in another mount. What is too deep moves up to
+    /// `root` first, since only so many folders can be open.
+    fn empty(&self, root: &Self, path: &Path, (depth, mount): (usize, u64)) -> io::Result<()> {
         for (name, kind) in self.kinds()? {
             if !kind.is_dir() {
                 unlinkat(&self.0, &name, AtFlags::empty())?;
                 continue;
             }
-            let folder = self.open_up(&name)?;
+            let path = path.join(&name);
+            let folder = self.open_up(&name, mount, &path)?;
             if depth >= DEEPEST {
                 renameat(&self.0, &name, &root.0, Uuid::new_v4().to_string())?;
                 continue;
             }
-            folder.empty(root, depth + 1)?;
+            folder.empty(root, &path, (depth + 1, mount))?;
             unlinkat(&self.0, &name, AtFlags::REMOVEDIR)?;
         }
         Ok(())
@@ -313,9 +322,10 @@ impl Place {
     /// Gives its owner all rights to a folder in here that is closed. An agent
     /// could put a link in its place at any time, and that isn't followed.
     #[cfg(target_os = "linux")]
-    fn let_owner_in(&self, name: &OsStr) -> io::Result<()> {
+    fn let_owner_in(&self, name: &OsStr, mount: u64, path: &Path) -> io::Result<()> {
         let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let folder = openat(&self.0, name, flags, Mode::empty())?;
+        check_mount(&folder, mount, path)?;
         // Such a handle can't change the rights itself. This path leads to what it
         // holds, whatever has the name by now.
         let held = format!("/proc/self/fd/{}", folder.as_raw_fd());
@@ -323,20 +333,21 @@ impl Place {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn let_owner_in(&self, name: &OsStr) -> io::Result<()> {
+    fn let_owner_in(&self, name: &OsStr, _: u64, _: &Path) -> io::Result<()> {
         let flags = AtFlags::SYMLINK_NOFOLLOW;
         Ok(chmodat(&self.0, name, Mode::RWXU, flags)?)
     }
 
-    /// Some tools take away the right to change their folders.
-    fn open_up(&self, name: &OsStr) -> io::Result<Self> {
+    /// Some tools take away the right to change their folders. `path` is only for the error.
+    fn open_up(&self, name: &OsStr, mount: u64, path: &Path) -> io::Result<Self> {
         let folder = match Self::enter(&self.0, name) {
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                self.let_owner_in(name)?;
+                self.let_owner_in(name, mount, path)?;
                 Self::enter(&self.0, name)?
             }
             folder => folder?,
         };
+        check_mount(&folder.0, mount, path)?;
         fchmod(&folder.0, Mode::RWXU)?;
         Ok(folder)
     }
@@ -365,21 +376,49 @@ fn entry(path: PathBuf, metadata: &Stat) -> Entry {
     }
 }
 
-/// Deletes a folder and nothing that its links lead to.
+/// Says which mount an open folder belongs to. The number of the disk doesn't tell, since a
+/// folder can be mounted at another place of the same disk.
+#[cfg(target_os = "linux")]
+fn mount_of(folder: &OwnedFd) -> io::Result<u64> {
+    let facts = fs::read_to_string(format!("/proc/self/fdinfo/{}", folder.as_raw_fd()))?;
+    let number = facts.lines().find_map(|line| line.strip_prefix("mnt_id:"));
+    let number = number.and_then(|number| number.trim().parse().ok());
+    number.ok_or_else(|| io::ErrorKind::InvalidData.into())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mount_of(folder: &OwnedFd) -> io::Result<u64> {
+    let number = u64::try_from(rustix::fs::fstat(folder)?.st_dev);
+    number.map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+fn check_mount(folder: &OwnedFd, mount: u64, path: &Path) -> io::Result<()> {
+    if mount_of(folder)? == mount {
+        return Ok(());
+    }
+    let mounted = Mounted(path.to_path_buf());
+    Err(io::Error::new(io::ErrorKind::CrossesDevices, mounted))
+}
+
+/// Deletes a folder, but nothing that its links lead to and nothing that is mounted in it.
+/// Then the rest stays, and this is an error.
 pub(crate) fn delete(folder: &Path) -> io::Result<()> {
-    let place = match Place::open(folder) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+    let name = folder.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let above = folder.parent().filter(|above| *above != Path::new(""));
+    let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let above = openat(CWD, above.unwrap_or(Path::new(".")), flags, Mode::empty());
+    let place = above.map_err(io::Error::from).and_then(|above| {
+        let mount = mount_of(&above)?;
         // Whoever had it may have closed it.
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let above = Place::open(folder.parent().unwrap_or(Path::new("/")))?;
-            above.open_up(folder.file_name().unwrap_or_default())?
-        }
+        Ok((Place(above).open_up(name, mount, Path::new(""))?, mount))
+    });
+    let (place, mount) = match place {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         place => place?,
     };
-    fchmod(&place.0, Mode::RWXU)?;
     // Folders that came from far below are there after the first round.
     while !place.kinds()?.is_empty() {
-        place.empty(&place, 0)?;
+        place.empty(&place, Path::new(""), (0, mount))?;
     }
     fs::remove_dir(folder)
 }
@@ -406,9 +445,11 @@ mod tests {
         let (closed, elsewhere) = (make("closed"), make("elsewhere"));
         symlink(&elsewhere, temp.path().join("link")).expect("link");
         let place = Place::open(temp.path()).expect("a folder");
-        let _ = place.let_owner_in(OsStr::new("link"));
+        let mount = mount_of(&place.0).expect("a mount");
+        let let_in = |name: &str| place.let_owner_in(OsStr::new(name), mount, Path::new(name));
+        let _ = let_in("link");
         assert_eq!(mode(&elsewhere), 0);
-        place.let_owner_in(OsStr::new("closed")).expect("chmod");
+        let_in("closed").expect("chmod");
         assert_eq!(mode(&closed), 0o700);
     }
 }
