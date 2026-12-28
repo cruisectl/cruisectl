@@ -658,6 +658,27 @@ fn told_setup() -> (Step, Yield) {
     (Step::Prepare, prepared)
 }
 
+/// A commit that would have lost lines of the main branch.
+fn lacks() -> (Step, Yield) {
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
+    (Step::Commit, lacks)
+}
+
+/// A commit without lines that the user has agreed to lose.
+fn without() -> (Step, Yield) {
+    let without = Yield::CommitWithout {
+        commit: sha(),
+        left_out: vec![LeftOut {
+            name: "c.rs".into(),
+            lines: None,
+        }],
+    };
+    (Step::Commit, without)
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -731,20 +752,8 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let lacks = Yield::Lacks {
-        files: vec![lost_file()],
-        main: sha(),
-    };
-    let without = Yield::CommitWithout {
-        commit: sha(),
-        left_out: vec![LeftOut {
-            name: "c.rs".into(),
-            lines: None,
-        }],
-    };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
-    let later = later.chain([(Step::Commit, lacks), told_setup()]);
-    let later = later.chain([(Step::Commit, without)]);
+    let later = later.chain([lacks(), told_setup(), without()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
