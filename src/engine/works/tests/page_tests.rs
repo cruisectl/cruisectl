@@ -423,7 +423,7 @@ async fn tests_without_enough_memory_are_a_question_and_start_no_agent() {
     };
     let plan = Plan {
         tests_out_of_memory: Some(full),
-        ..plan()
+        ..Plan::default()
     };
     let (stage, ids) = Stage::with(plan, settings(), 1).await;
     let id = ids[0];
