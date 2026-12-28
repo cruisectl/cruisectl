@@ -92,7 +92,7 @@ pub fn state(session: &Session, context: &Context) -> (Long, Vec<Span<'static>>)
 /// The output, and at its end the question or the reason for stopping.
 pub fn draw_output(doc: &mut Doc, session: &Session) {
     if session.output.trim().is_empty() {
-        doc.note("No output yet.");
+        doc.note("No output was recorded.");
     }
     doc.recorded(0, &session.output, Style::new());
     let agent = name(&session.agent);
