@@ -442,7 +442,9 @@ fn a_click_chooses_a_row() {
 /// The names come from a folder that anybody can have changed.
 #[test]
 fn a_name_can_not_control_the_terminal() {
-    let odd = "a\u{1b}[31mred\u{202e}";
+    // The last one is an invisible letter, which would otherwise get to the terminal
+    // everywhere.
+    let odd = "a\u{1b}[31mred\u{e0041}\u{202e}";
     let list = AsideList {
         entries: vec![AsideEntry {
             path: odd.into(),
@@ -462,7 +464,10 @@ fn a_name_can_not_control_the_terminal() {
     for _ in 0..2 {
         let text = ui.text();
         assert!(text.contains("red"), "{text}");
-        assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text}");
+        assert!(
+            !text.contains(['\u{1b}', '\u{202e}', '\u{e0041}']),
+            "{text}"
+        );
         ui.key(KeyCode::Down);
     }
 }

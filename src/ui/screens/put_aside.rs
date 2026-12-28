@@ -165,7 +165,6 @@ impl Screen for PutAsideScreen {
         if snapshot.demo {
             return Vec::new();
         }
-        self.update();
         let only = match self.list.current() {
             Some(AsideRow::One(id)) => Some(Subject::OnlyAside(id)),
             Some(AsideRow::Unread(_)) | None => None,
