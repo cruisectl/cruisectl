@@ -51,8 +51,14 @@ impl App {
         }
         self.unseen = Unseen::default();
         self.messages.drop_seen();
+        let goes_on = self.is_on_way_to_news();
+        self.messages.engine.on_input(goes_on, now);
         if self.is_typing() {
-            return self.type_key(event, now);
+            let effects = self.type_key(event, now);
+            if !self.is_typing() {
+                self.messages.engine.leave_program(now);
+            }
+            return effects;
         }
         if let Some(effects) = self.send_way_out(event, now) {
             return effects;
@@ -136,7 +142,8 @@ impl App {
         let prompt = self.unseen.prompt.take();
         let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
         if typed == Typed::Submitted && quits {
-            if self.has_text_at_risk() && !std::mem::replace(&mut self.unseen.was_warned, true) {
+            let is_at_risk = self.has_text_at_risk() || self.unsaved_slides().is_some();
+            if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.note = Some(Note::QuitAgain);
                 return Vec::new();
             }

@@ -11,6 +11,7 @@ mod environment;
 mod error;
 mod events;
 mod folder;
+mod gemini;
 mod group;
 mod hints;
 mod improve;
@@ -27,6 +28,7 @@ mod rules;
 mod run;
 mod services;
 mod shape;
+mod split;
 mod status;
 mod story;
 mod suggest;
@@ -59,10 +61,14 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub use split::{BadSplit, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
+#[cfg(test)]
+pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
+pub(crate) use tidy::tidy_line;
 pub(crate) use version::Version;
 
 use about::About;
@@ -75,11 +81,12 @@ pub enum Program {
     Copilot,
     OpenCode,
     Codex,
+    Gemini,
 }
 
 /// Outside of `impl`, so that already `cargo check` says if it has another length.
-const ALL: [Program; 4] = {
-    let mut all = [Program::Claude; 4];
+const ALL: [Program; 5] = {
+    let mut all = [Program::Claude; 5];
     let mut last = 0;
     while let Some(next) = all[last].next() {
         last += 1;
@@ -91,7 +98,7 @@ const ALL: [Program; 4] = {
 
 impl Program {
     /// In the order of [`Program::next`], so that none is forgotten.
-    pub const ALL: [Self; 4] = ALL;
+    pub const ALL: [Self; 5] = ALL;
 
     /// The one after it. Only the last one has none.
     const fn next(self) -> Option<Self> {
@@ -99,7 +106,8 @@ impl Program {
             Self::Claude => Some(Self::Copilot),
             Self::Copilot => Some(Self::OpenCode),
             Self::OpenCode => Some(Self::Codex),
-            Self::Codex => None,
+            Self::Codex => Some(Self::Gemini),
+            Self::Gemini => None,
         }
     }
 
@@ -109,6 +117,7 @@ impl Program {
             Self::Copilot => &copilot::ABOUT,
             Self::OpenCode => &open_code::ABOUT,
             Self::Codex => &codex::ABOUT,
+            Self::Gemini => &gemini::ABOUT,
         }
     }
 
@@ -122,6 +131,11 @@ impl Program {
     pub fn usual() -> impl Iterator<Item = Self> {
         let all = Self::ALL.into_iter();
         all.filter(|program| program.about().is_usual)
+    }
+
+    /// Whether it can write and check stories. Others are only there for agents.
+    pub fn writes_stories(self) -> bool {
+        self.about().writer.is_some()
     }
 
     pub fn name(self) -> &'static str {
@@ -145,13 +159,6 @@ impl Program {
     /// Whether the name of a model begins with the provider that gets the text.
     pub fn has_providers(self) -> bool {
         self.about().has_providers
-    }
-
-    /// Which program to offer if this one doesn't work. Whoever asks for it
-    /// has to tell the user, since the text then goes to another company.
-    pub fn next_allowed(self, allowed: &[Self]) -> Option<Self> {
-        let mut others = Self::ALL.into_iter().filter(|other| *other != self);
-        others.find(|other| allowed.contains(other))
     }
 }
 

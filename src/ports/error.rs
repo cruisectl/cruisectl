@@ -5,7 +5,7 @@ use std::fmt;
 
 use jiff::Timestamp;
 
-use crate::domain::{Choice, FieldAsk};
+use crate::domain::{Choice, FieldAsk, no_connection};
 use crate::paths::with_profile;
 
 /// What to do if a rule of Jira is in the way of a story: only Jira knows more about it.
@@ -146,9 +146,4 @@ impl PortError {
             other => other,
         }
     }
-}
-
-/// How every message about a service that is not set up begins.
-pub fn no_connection(service: &str) -> String {
-    format!("No connection to {service} yet.")
 }

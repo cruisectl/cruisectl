@@ -369,6 +369,24 @@ fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
+fn is_about_notes(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotesRefused(_)))
+}
+
+/// It asks about notes that its agent did nothing about.
+fn with_refused_notes() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_notes),
+            refused_notes: refused_notes(),
+            done_notes: vec![OrderId(1)],
+            ..queued(119)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_checks(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
 }
@@ -490,7 +508,8 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold) || is_about_lost(hold);
+        let is_alone = is_alone || is_about_checks(hold) || is_about_notes(hold);
+        let is_alone = is_alone || is_about_lost(hold);
         is_about_story(hold) || is_alone || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
@@ -549,8 +568,10 @@ pub fn saved_works() -> Vec<SavedWork> {
         work_with_rounds(),
     ];
     let works = works.chain(last).chain(works_about_checks());
-    let works = works.chain([without_lost_lines()]);
-    works.chain([with_known_secrets()]).collect()
+    works
+        .chain([without_lost_lines(), with_refused_notes()])
+        .chain([with_known_secrets()])
+        .collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -605,6 +626,19 @@ fn told_fix() -> (Step, Yield) {
         answers: Vec::new(),
         not_told: Vec::new(),
         to_know: Some("Somebody has answered".into()),
+    };
+    (Step::Fix, files)
+}
+
+/// A fix that says what has become of a note.
+fn noted_fix() -> (Step, Yield) {
+    let point = refused_notes()[0].point();
+    let how = Settled::Changed("Named after the card".into());
+    let files = Yield::Files {
+        tree: Tree("t1".into()),
+        answers: vec![Answer { point, how }],
+        not_told: Vec::new(),
+        to_know: None,
     };
     (Step::Fix, files)
 }
@@ -696,7 +730,7 @@ pub fn step_lines() -> Vec<StepLine> {
         main: sha(),
     };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
-    let later = later.chain([(Step::Commit, lacks), told_setup()]);
+    let later = later.chain([(Step::Commit, lacks), noted_fix(), told_setup()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

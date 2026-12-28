@@ -86,6 +86,12 @@ pub enum GitError {
     Taken(#[from] Taken),
     #[error("The work folder {} is gone. It was moved or deleted.", .0.display())]
     Missing(PathBuf),
+    /// For something that was put aside.
+    #[error("The name of {} doesn't say when it was put there and for which branch.", .0.display())]
+    UnknownName(PathBuf),
+    /// Something in a Git folder that leads to commits.
+    #[error("Nobody knows which commits {} leads to, because it can't be read: {why}.", .path.display())]
+    Damaged { path: PathBuf, why: String },
     #[error("{} is no longer the clone that was made for this story.", .0.display())]
     Changed(PathBuf),
     #[error(

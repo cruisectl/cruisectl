@@ -321,7 +321,7 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
 
     /// The template of the main branch as it was at the last fetch. `wanted` is its path in

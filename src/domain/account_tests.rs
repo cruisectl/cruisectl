@@ -1,6 +1,6 @@
 use serde_json::{from_value, json, to_value};
 
-use super::{BoardId, JiraAccount, github_project};
+use super::{BoardId, JiraAccount, StoryService, github_project};
 use crate::domain::samples::{account, account_on_github};
 
 #[test]
@@ -69,4 +69,19 @@ fn a_project_has_an_owner_and_a_number() {
     ] {
         assert_eq!(github_project(text), None, "{text}");
     }
+}
+
+#[test]
+fn a_text_names_the_service_that_has_the_stories() {
+    let text = "Jira's answer got lost. Look for it in Jira.";
+    let of_jira = StoryService::of(Some(&account()));
+    assert_eq!(of_jira.name(), "Jira");
+    assert_eq!(of_jira.says(text), text);
+    assert_eq!(StoryService::of(None), of_jira);
+
+    let of_github = StoryService::of(Some(&account_on_github()));
+    assert_eq!(of_github.name(), "GitHub");
+    let expected = "GitHub's answer got lost. Look for it on GitHub.";
+    assert_eq!(of_github.says(text), expected);
+    assert_eq!(of_github.says("In Jira now:"), "On GitHub now:");
 }

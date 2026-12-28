@@ -82,6 +82,7 @@ fn sent(effects: &[Effect]) -> UserWish {
 
 fn as_sent(note: LineRemark, commit: Option<Sha>, may_not_fit: bool) -> Noted {
     Noted {
+        is_wanted: false,
         note,
         commit,
         may_not_fit,

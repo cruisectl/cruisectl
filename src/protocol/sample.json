@@ -404,6 +404,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -435,6 +438,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -460,6 +466,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -527,6 +536,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -567,6 +579,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -593,6 +608,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -1021,6 +1039,19 @@
           "ask": 1,
           "at": {
             "Report": {
+              "Days": {
+                "from": "1970-01-01T00:00:00Z",
+                "until": "1970-01-03T00:00:00Z"
+              }
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Slides": {
               "Days": {
                 "from": "1970-01-01T00:00:00Z",
                 "until": "1970-01-03T00:00:00Z"
@@ -2331,6 +2362,46 @@
                   "leave": null,
                   "point": {
                     "Remark": "r1"
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "Decide": {
+                  "leave": "",
+                  "point": {
+                    "Noted": {
+                      "id": 3,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
                   }
                 }
               },
@@ -7275,6 +7346,7 @@
             "workflow": "deploy"
           }
         ],
+        "service": "Jira",
         "sessions": [
           {
             "account": {
@@ -10332,6 +10404,91 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NotesRefused": [
+                  {
+                    "Noted": {
+                      "id": 3,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Noted": {
+                      "id": 4,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "is_wanted": true,
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002e",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -10552,6 +10709,278 @@
       },
       {
         "CanUndo": null
+      }
+    ],
+    [
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Work": "00000000-0000-0000-0000-000000000006"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Pr": {
+                "number": 12,
+                "repo": "shop/pay"
+              }
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "DefaultBranch": "shop/billing-api"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Turn"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Limit"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "LimitOver"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Failed"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Stalled"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Finished"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "YourReview"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Changes"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Approved"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Comment"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Pipeline"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": null,
+          "text": "PAY-1: claude asks you"
+        }
       }
     ],
     [
@@ -12255,8 +12684,62 @@
             "Ok": {
               "Work": {
                 "earlier": 2,
+                "earlier_notes": 4,
                 "folder": "/home/alex/work/feat-pay-1",
                 "is_folder_unread": true,
+                "notes": [
+                  {
+                    "end": "Open",
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Refused": "Named after the card."
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Refused": null
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Left": "Named after the card."
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Changed": {
+                        "commit": "1a2b3c4",
+                        "words": "Named after the card."
+                      }
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Changed": {
+                        "commit": null,
+                        "words": "Named after the card."
+                      }
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": "Dropped",
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  }
+                ],
                 "plan": {
                   "at": "1970-01-01T00:00:01Z",
                   "is_old": true,
@@ -12399,8 +12882,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12438,8 +12923,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12477,8 +12964,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12516,8 +13005,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12555,8 +13046,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12647,8 +13140,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -12978,8 +13473,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -13309,8 +13806,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -13640,8 +14139,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -13971,8 +14472,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "setup": null,
                 "steps": [],
@@ -14280,6 +14783,90 @@
                         }
                       ]
                     }
+                  }
+                },
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Notes": [
+                      {
+                        "id": 3,
+                        "note": {
+                          "commit": "a1b2c3",
+                          "may_not_fit": true,
+                          "note": {
+                            "body": "Why twice?",
+                            "code": "pay();",
+                            "from": 1,
+                            "id": "00000000-0000-0000-0000-000000000002",
+                            "line": 3,
+                            "near": {
+                              "after": null,
+                              "before": "if open {",
+                              "is_alone": true
+                            },
+                            "path": "src/card.rs",
+                            "side": "New",
+                            "written_at": 2
+                          }
+                        },
+                        "reason": "The name is used elsewhere."
+                      },
+                      {
+                        "id": 4,
+                        "note": {
+                          "commit": "a1b2c3",
+                          "is_wanted": true,
+                          "may_not_fit": true,
+                          "note": {
+                            "body": "Why twice?",
+                            "code": "pay();",
+                            "from": 1,
+                            "id": "00000000-0000-0000-0000-000000000002",
+                            "line": 3,
+                            "near": {
+                              "after": null,
+                              "before": "if open {",
+                              "is_alone": true
+                            },
+                            "path": "src/card.rs",
+                            "side": "New",
+                            "written_at": 2
+                          }
+                        },
+                        "reason": null
+                      }
+                    ]
                   }
                 },
                 "unread": [],
@@ -15267,6 +15854,106 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Slides": {
+                "goal": "Pay by card",
+                "stories": [
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Done",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Open",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Unknown",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  }
+                ],
+                "title": "Sprint 42",
+                "unread": [
+                  {
+                    "place": "PAY-142",
+                    "what": "Criteria",
+                    "why": "Jira didn't answer in time."
+                  }
+                ]
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "ToTeam": {
                 "owners": {
                   "names": [
@@ -16140,6 +16827,9 @@
               "target": {
                 "program": "opencode",
                 "provider": "ollama",
+                "secrets": [
+                  "0a1b"
+                ],
                 "services": [
                   "https://ai.example.com (from baseURL)"
                 ]
@@ -16163,6 +16853,9 @@
               "target": {
                 "program": "opencode",
                 "provider": "ollama",
+                "secrets": [
+                  "0a1b"
+                ],
                 "services": [
                   "https://ai.example.com (from baseURL)"
                 ]
@@ -16587,6 +17280,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -16616,6 +17310,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -16703,6 +17398,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -16732,6 +17428,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {

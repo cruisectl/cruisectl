@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 use super::dragging::{Drags, Held};
 use super::list::ListState;
 use super::table::{Column, Table};
-use super::words::{NO_SPRINTS, before_jira, denied, not_connected, notice};
+use super::words::{NO_SPRINTS, before_jira, denied, no_stories, notice};
 use super::{Screen, View, Way};
 use crate::domain::{
     Action, BoardKind, ItemRef, ON_BOARD, Right, Snapshot, Sprint, StoryKey, is_done,
@@ -85,7 +85,7 @@ impl Screen for Backlog {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let s = view.snapshot;
         self.settle(s);
-        let empty = not_connected(s, "Jira");
+        let empty = no_stories(s);
         let empty = empty.unwrap_or_else(|| before_jira(s).unwrap_or(NO_STORIES).into());
         let table = Table {
             list: &self.list,
@@ -205,7 +205,8 @@ impl Screen for Backlog {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        self.list.says_not_connected(snapshot, "Jira")
+        self.list
+            .says_not_connected(snapshot, snapshot.service.name())
     }
 
     fn take_notice(&mut self) -> Option<String> {

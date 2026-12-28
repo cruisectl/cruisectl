@@ -21,6 +21,7 @@ mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
+mod issues;
 mod kept;
 mod kept_panes;
 mod keys;
@@ -30,6 +31,7 @@ mod mouse;
 mod muting;
 mod names;
 mod new_story;
+mod news;
 mod next_step;
 mod on_screen;
 mod pane_frame;
@@ -50,6 +52,7 @@ mod ready_many;
 mod reports;
 mod right_click;
 mod shown;
+mod slides;
 mod split;
 mod split_frame;
 mod split_hints;
@@ -66,6 +69,7 @@ mod undoing;
 mod unheard;
 mod way;
 mod ways_out;
+mod why;
 mod works;
 
 pub(super) use choices::list::List;
@@ -74,7 +78,7 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{NewFile, SavedFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -483,6 +487,8 @@ impl App {
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_news();
+                self.follow_why();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
@@ -518,6 +524,11 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::News {
+                text,
+                account,
+                cause,
+            } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }

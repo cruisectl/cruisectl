@@ -770,6 +770,7 @@ fn each_impossible_entry_says_why_in_lists() {
         &[
             (":improve", Some("only for one story at a time")),
             (":ready yes", Some("only for one story at a time")),
+            ("W", Some("only for one story at a time")),
             (":ready", None),
         ],
     );
@@ -951,6 +952,7 @@ fn each_impossible_entry_says_why_in_panes() {
         },
         &[
             ("c", Some("the story isn't here yet")),
+            ("W", Some("the story isn't here yet")),
             ("Esc", None),
             (":unsent", None),
         ],
@@ -963,6 +965,7 @@ fn each_impossible_entry_says_why_in_panes() {
             ("i", None),
             ("Enter", None),
             ("c", Some(NO_STORY)),
+            ("W", Some(NO_STORY)),
             ("u", Some("close the terminal first")),
             ("n", Some("search for something first")),
             ("r", Some("it still runs")),
@@ -1510,10 +1513,8 @@ fn a_report_that_isnt_here_yet_is_no_first_day() {
 }
 
 #[test]
-fn what_does_nothing_yet_is_left_out() {
+fn what_is_open_already_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(all.iter().all(|entry| entry.keys != ":demo"));
-    // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }
 

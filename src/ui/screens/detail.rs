@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod cause;
 mod changes;
 mod checks;
 mod diff;
@@ -13,6 +14,7 @@ mod flow;
 pub(super) mod frame;
 mod look;
 mod mouse;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;
@@ -60,7 +62,8 @@ use prepared::{Basis, Prepared};
 pub(in crate::ui) use reading::Reading;
 use review::Reader;
 use since::New;
-use subject::{Subject, home};
+use subject::Subject;
+pub(in crate::ui) use subject::{home, pr_of_run};
 use tab::first_place;
 
 pub use doc::Link;
@@ -265,9 +268,7 @@ impl Detail {
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.pr = Some(pr);
-                    let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
-                    tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
+                    self.go_to_pr(pr);
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -282,6 +283,31 @@ impl Detail {
             self.picked.end_selection();
         }
         Vec::new()
+    }
+
+    /// Goes to this tab and pull request, if they are there.
+    pub fn turn_to(&mut self, tab: Tab, pr: Option<PrId>, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let before = (self.tab, self.pr.clone());
+        if subject.tabs().contains(&tab) {
+            self.tab = tab;
+        }
+        let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+            self.go_to_pr(id);
+        }
+        if before != (self.tab, self.pr.clone()) {
+            self.picked.end_selection();
+        }
+    }
+
+    /// The places in the text were in the other one.
+    fn go_to_pr(&mut self, id: PrId) {
+        self.pr = Some(id);
+        let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
+        tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
     }
 
     /// Whether a key for moving around does something here.

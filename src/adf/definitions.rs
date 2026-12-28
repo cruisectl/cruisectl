@@ -13,7 +13,7 @@ use super::plain_table::options;
 const PASSES: usize = 4;
 
 /// The same Markdown with a backslash in front of each definition.
-pub(super) fn without_definitions(markdown: &str) -> String {
+pub(crate) fn without_definitions(markdown: &str) -> String {
     let mut text = markdown.to_string();
     for _ in 0..PASSES {
         let parser = Parser::new_ext(&text, options(&text));

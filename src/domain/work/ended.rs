@@ -239,14 +239,23 @@ impl Turn<'_> {
         let Some(known) = learn(work.clone(), record, result) else {
             return self.ask(work, Need::StepUnclear(step));
         };
+        let told = &record.before.told;
         let not_told = match result {
             Yield::Files { not_told, .. } => &not_told[..],
             _ => &[],
         };
-        let told = &record.before.told;
         let is_later = |open: &&Open| !told.contains(open) || not_told.contains(open);
         let later: Vec<Open> = work.open.iter().filter(is_later).cloned().collect();
         let (known, seen) = see_result(known, result);
+        let known = match result {
+            Yield::Files { answers, .. } => {
+                let is_told = |open: &&Open| !not_told.contains(open);
+                let heard: Vec<Open> = told.iter().filter(is_told).cloned().collect();
+                known.with_refused_notes(&heard, answers)
+            }
+            _ => known,
+        };
+        let has_refused = known.refused_notes.len() > work.refused_notes.len();
         let counts = Counts {
             // Between two tries of a step, a look at the folder is no success.
             failed: if step == Step::ReadFolder {
@@ -274,7 +283,7 @@ impl Turn<'_> {
             }
             (_, Yield::Reworded { answers, .. }) => self.reworded(work, answers),
             (_, Yield::Checks(left)) => self.after_checks(work, left),
-            (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
+            (Step::Build | Step::Fix, _) => self.built(work, seen, &later, has_refused),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
             _ if seen == Seen::MaybeOld => {
                 self.stands_still(work, Standstill::MaybeOldTree, &later)
@@ -352,13 +361,15 @@ impl Turn<'_> {
     }
 
     /// The end of an agent that may change files. `later` are the points that
-    /// it wasn't told about.
-    fn built(self, work: Work, seen: Seen, later: &[Open]) -> Next {
+    /// it wasn't told about. `has_refused` if it has just refused a note.
+    fn built(self, work: Work, seen: Seen, later: &[Open], has_refused: bool) -> Next {
         let told = work.open.iter().filter(|open| !later.contains(open));
         let is_done = |open: &Open| (open.order()).is_some_and(|order| work.begun.contains(&order));
         let (done, left): (Vec<Open>, Vec<Open>) = told.cloned().partition(is_done);
         let sign = Self::standstill(&work, seen, &left);
-        let is_answered = sign == Some(Standstill::NothingChanged) && has_reasons(&work, &left);
+        let has_refused = has_refused && left.is_empty();
+        let is_answered =
+            sign == Some(Standstill::NothingChanged) && (has_refused || has_reasons(&work, &left));
         // An order that isn't done never goes without a word.
         let is_kept = |open: &Open| open.order().is_some() || sign.is_some() && !is_answered;
         let kept = left.into_iter().filter(is_kept);

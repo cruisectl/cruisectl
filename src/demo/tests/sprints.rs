@@ -4,7 +4,7 @@ use jiff::SignedDuration;
 
 use super::{jira, key, now};
 use crate::demo::ports;
-use crate::domain::{IssueId, SprintContents, SprintState};
+use crate::domain::{IssueId, SprintContents, SprintFinish, SprintState};
 use crate::ports::{NewSprint, Ports, SprintStart};
 
 async fn contents(ports: &Ports, id: u64) -> SprintContents {
@@ -60,4 +60,19 @@ async fn a_new_sprint_starts_and_the_old_one_ends_for_good() {
     assert_eq!(names(&ports).await, [name(43, true), name(44, false)]);
     let closed = contents(&ports, 42).await.sprint;
     assert_eq!(closed.state, SprintState::Closed);
+}
+
+/// People try the slides here, and often after the end of the sprint.
+#[tokio::test]
+async fn a_sprint_that_is_over_keeps_its_finished_stories() {
+    let ports = ports(now());
+    let mut finished = ports.jira.sprint_stories(42, None).await.expect("stories");
+    finished.retain(|story| story.finish == SprintFinish::Done);
+    assert!(!finished.is_empty());
+
+    let sprint = contents(&ports, 42).await.sprint;
+    ports.jira.close_sprint(&sprint).await.expect("closed");
+
+    let after = ports.jira.sprint_stories(42, None).await;
+    assert_eq!(after, Ok(finished));
 }

@@ -8,14 +8,16 @@ use jiff::{SignedDuration, Timestamp, civil::Date};
 
 use super::data;
 use crate::domain::{
-    IssueId, Sprint, SprintContents, SprintFacts, SprintItem, SprintState, StoryKey,
+    IssueId, Sprint, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintState,
+    SprintStory, StoryKey,
 };
 use crate::ports::{JiraData, NewSprint, PortError, SprintStart};
 
 /// What the board doesn't tell about its sprints.
 pub(super) struct Sprints {
     times: HashMap<u64, (Timestamp, Timestamp)>,
-    closed: Vec<SprintFacts>,
+    /// With the stories that were finished in them.
+    closed: Vec<(SprintFacts, Vec<SprintStory>)>,
     /// Stories of other boards, and the sprint that they are in.
     elsewhere: Vec<(u64, SprintItem)>,
 }
@@ -66,7 +68,7 @@ impl Sprints {
 
     pub fn find(&self, board: &JiraData, id: u64) -> Result<SprintFacts, PortError> {
         let open = self.all(board).into_iter();
-        let mut all = open.chain(self.closed.iter().cloned());
+        let mut all = open.chain(self.closed.iter().map(|(sprint, _)| sprint.clone()));
         let found = all.find(|sprint| sprint.id == id);
         found.ok_or_else(|| {
             PortError::Refused(format!(
@@ -93,6 +95,33 @@ impl Sprints {
             sprint: self.find(board, id)?,
             items: items.chain(elsewhere.map(|(_, x)| x.clone())).collect(),
         })
+    }
+
+    pub fn stories(&self, board: &JiraData, id: u64) -> Result<Vec<SprintStory>, PortError> {
+        // They have left the board with it.
+        let over = self.closed.iter().find(|(sprint, _)| sprint.id == id);
+        if let Some((_, finished)) = over {
+            return Ok(finished.clone());
+        }
+        let items = self.contents(board, id)?.items.into_iter();
+        let items = items.filter(|item| item.sub_task_of.is_none());
+        let stories = items.map(|item| {
+            let on_board = board.stories.iter().find(|story| story.key == item.key);
+            SprintStory {
+                key: item.key,
+                title: item.title,
+                kind: on_board.map_or("Story".into(), |story| story.kind.clone()),
+                points: on_board.and_then(|story| story.points),
+                epic: None,
+                criteria: on_board.map_or(Vec::new(), |story| story.criteria.clone()),
+                finish: if item.is_done {
+                    SprintFinish::Done
+                } else {
+                    SprintFinish::Open
+                },
+            }
+        });
+        Ok(stories.collect())
     }
 
     pub fn let_go(&mut self, sprint: u64, stories: &[IssueId]) -> Vec<IssueId> {
@@ -128,18 +157,21 @@ impl Sprints {
         if now.state != SprintState::Active || now.name != sprint.name {
             return Err(changed(sprint));
         }
-        self.closed.push(SprintFacts {
+        let mut finished = self.stories(board, sprint.id)?;
+        finished.retain(|story| story.finish == SprintFinish::Done);
+        let over = SprintFacts {
             state: SprintState::Closed,
             closed: Some(Timestamp::now()),
             ..now
-        });
+        };
+        self.closed.push((over, finished));
         board.sprints.retain(|x| x.id != sprint.id);
         board.stories.retain(|x| x.sprint != Some(sprint.id));
         Ok(())
     }
 
     pub fn create(&self, board: &mut JiraData, new: &NewSprint) {
-        let closed = self.closed.iter().map(|sprint| sprint.id);
+        let closed = self.closed.iter().map(|(sprint, _)| sprint.id);
         let ids = board.sprints.iter().map(|sprint| sprint.id).chain(closed);
         let id = ids.max().unwrap_or_default() + 1;
         board.sprints.push(Sprint {

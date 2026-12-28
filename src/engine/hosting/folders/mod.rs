@@ -53,7 +53,7 @@ use crate::git::{
 };
 
 /// Where a repo says how to work in it.
-const GUIDES: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
+const GUIDES: [&str; 3] = ["CLAUDE.md", "GEMINI.md", "AGENTS.md"];
 
 pub(super) struct GitFolders {
     linked: Linked,

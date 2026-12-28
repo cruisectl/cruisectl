@@ -28,6 +28,9 @@ impl App {
         if let Some(command) = command::report(text) {
             return self.run_typed_report(command);
         }
+        if let Some(command) = command::slides(text) {
+            return self.run_typed_slides(command);
+        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
@@ -42,6 +45,9 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.forget_way_out();
+        if self.says_gap(cmd) {
+            return Vec::new();
+        }
         match cmd {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
@@ -62,18 +68,21 @@ impl App {
                 return self.sync();
             }
             Cmd::Mute => return self.mute(),
+            Cmd::OpenNews => self.open_last_news(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
                 self.help = None;
                 self.show_unsent();
             }
+            Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => return self.open_sprints(),
             Cmd::Sprint(cmd) => {
                 self.help = None;
                 return self.run_on_sprints(cmd);
             }
             Cmd::Report(cmd) => self.run_report(cmd),
+            Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -86,7 +95,6 @@ impl App {
                 }
                 self.follow_typing();
             }
-            Cmd::NotReady(_) => self.messages.inform(&cmd.notice().unwrap_or_default()),
             // Their forms take the keys, so there has to be something to look at.
             Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
                 if self.shows_no_item() =>
@@ -97,7 +105,7 @@ impl App {
                 let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board)),
+                    None => Some(Help::new(&self.keymap, board, self.service())),
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,
@@ -175,7 +183,7 @@ impl App {
             return effects;
         }
         let effects = self.run_on_works(cmd);
-        if let Some(effects) = effects.or_else(|| self.run_on_report(cmd)) {
+        if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its

@@ -8,7 +8,7 @@ use super::index::Index;
 use super::is_approved;
 use super::runs::{agent_works_on, is_on_default_branch};
 use super::works::open_works;
-use crate::domain::{Pr, RemarkHead, Review, Verdict};
+use crate::domain::{Pr, PrId, RemarkHead, Review, Verdict};
 
 /// So much later, a comment is still a part of the answer that it was sent with.
 const SENT_TOGETHER: SignedDuration = SignedDuration::from_secs(10);
@@ -144,6 +144,17 @@ fn newest_comment(s: &Index, pr: &Pr, answers: &[&Review]) -> Option<Timestamp> 
         .filter(|x| !is_part(x))
         .map(RemarkHead::shown_at)
         .max()
+}
+
+/// The user's open pull requests where a comment waits for an answer, also one that came with
+/// a review.
+pub(super) fn commented(s: &Index) -> Vec<PrId> {
+    let own = s
+        .prs
+        .iter()
+        .filter(|pr| pr.is_open() && s.is_me(&pr.author));
+    let commented = own.filter(|pr| newest_comment(s, pr, &[]).is_some());
+    commented.map(|pr| pr.id.clone()).collect()
 }
 
 /// Whether an agent looks after changes and pipelines by itself, or stands still until the

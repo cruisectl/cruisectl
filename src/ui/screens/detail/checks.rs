@@ -26,6 +26,24 @@ pub fn part(id: u64) -> String {
     format!("run {id}")
 }
 
+/// Each has a part of its own, so that a reason can lead there.
+pub fn part_of_job(run: u64, job: u64) -> String {
+    format!("{} job {job}", part(run))
+}
+
+/// The run of any of its parts.
+pub fn run_of(part: &str) -> Option<u64> {
+    part.strip_prefix("run ")?.split(' ').next()?.parse().ok()
+}
+
+pub fn part_of_missing(name: &str) -> String {
+    format!("missing {name}")
+}
+
+pub fn part_of_other(name: &str) -> String {
+    format!("other {name}")
+}
+
 pub fn draw(doc: &mut Doc, subject: &Subject, pr: &Pr, looks: &Looks, context: &Context) {
     let (current, earlier) = subject.runs_of(pr);
     let others = subject.run_index.other_checks(pr);
@@ -77,6 +95,7 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
     doc.part("missing");
     doc.heading("Required, but not started", "Find out what they wait for");
     for name in names {
+        doc.part(part_of_missing(name));
         let symbol = Span::styled(format!("{} ", signs::WAITS), doc.theme.sign(Tone::Quiet));
         doc.line_with(vec![symbol], Long::text(Span::raw(clean(name))), Vec::new());
     }
@@ -87,6 +106,7 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
 fn draw_others(doc: &mut Doc, mut checks: Vec<Check>, context: &Context) {
     checks.sort_by_key(|check| urgency(check.state.into()));
     for check in checks {
+        doc.part(part_of_other(&check.name));
         let mark = run_mark(check.state.into(), context.theme);
         let symbol = mark.sign();
         let word = Span::styled(format!("{GAP}{}", mark.word), mark.word_style);
@@ -135,12 +155,14 @@ pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Conte
     let names = names.max().unwrap_or(0).min(context.width / 2);
     let (failed, others) = jobs.split_at(failed);
     for job in failed {
+        doc.part(part_of_job(run.id, job.id));
         draw_job(doc, job, names);
     }
     if let Some(looks) = looks.filter(|_| run.state.has_failed()) {
         draw_failure(doc, run, looks, context);
     }
     for job in others {
+        doc.part(part_of_job(run.id, job.id));
         draw_job(doc, job, names);
     }
 }

@@ -18,6 +18,7 @@ pub fn noted_at(number: u64) -> Noted {
         note,
         commit: clean_work().pushed,
         may_not_fit: false,
+        is_wanted: false,
     }
 }
 
@@ -225,4 +226,327 @@ fn a_note_on_an_older_commit_may_not_fit() {
         may_not_fit.collect::<Vec<_>>(),
         [(false, true), (true, false)]
     );
+}
+
+fn reject(point: Open, reason: &str) -> Answer {
+    let how = Settled::Rejected(reason.into());
+    Answer { point, how }
+}
+
+fn change(point: &Open) -> Answer {
+    changed(point).expect("a note")
+}
+
+/// A fix with these notes has come to its end and says this.
+fn fixed(numbers: &[u64], answers: Vec<Answer>) -> Work {
+    let work = wish(&clean_work(), send("", numbers.iter().copied())).work;
+    end_fix(&work, answers)
+}
+
+fn end_fix(work: &Work, answers: Vec<Answer>) -> Work {
+    let work = until(work.clone(), Step::Fix);
+    let tree = Tree(format!("fix {}", work.counts.steps));
+    let end = StepEnd::Done(with_answers(tree, answers));
+    super::support::send(&work, &ends(&work, end)).work
+}
+
+fn refused(order: u64, number: u64, reason: Option<&str>) -> RefusedNote {
+    RefusedNote {
+        id: OrderId(order),
+        note: noted_at(number),
+        reason: reason.map(str::to_owned),
+    }
+}
+
+fn decide(work: &Work, point: Open, is_wanted: bool) -> Work {
+    wish(work, Wish::Decide { point, is_wanted }).work
+}
+
+const WHY: &str = "The name is used elsewhere.";
+
+/// One was refused, and the other one is done and pushed.
+fn asked() -> Work {
+    let work = fixed(
+        &[7, 8],
+        vec![reject(point(1, 7), WHY), change(&point(2, 8))],
+    );
+    checking(work)
+}
+
+#[test]
+fn a_note_that_the_agent_refuses_is_a_question_once_the_rest_is_pushed() {
+    let fixed = fixed(
+        &[7, 8],
+        vec![reject(point(1, 7), WHY), change(&point(2, 8))],
+    );
+    assert_eq!(
+        (fixed.phase, &fixed.hold),
+        (Phase::Doing(Step::Test), &None)
+    );
+    assert_eq!(
+        (&fixed.open[..], &fixed.begun[..]),
+        (&[][..], &[OrderId(2)][..])
+    );
+    assert_eq!(fixed.carried_out, [point(2, 8)]);
+
+    let work = checking(fixed);
+    assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
+    assert_eq!(work.refused_notes, [refused(1, 7, Some(WHY))]);
+    assert_eq!(work.reviewed, work.pushed);
+    assert_eq!(work.carried_out, []);
+}
+
+/// Otherwise it would look as if it were done.
+#[test]
+fn a_note_that_the_agent_says_nothing_about_is_a_question_too() {
+    for answers in [
+        vec![],
+        vec![reject(point(1, 7), " \u{200b}")],
+        vec![reject(point(2, 7), WHY)],
+    ] {
+        let work = checking(fixed(&[7], answers));
+        assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
+        assert_eq!(work.refused_notes, [refused(1, 7, None)]);
+    }
+}
+
+/// It said why, so nobody has to ask why nothing has changed.
+#[test]
+fn an_agent_that_refuses_all_notes_needs_no_change() {
+    let sent = wish(&clean_work(), send("", [7])).work;
+    let sent = until(sent, Step::Fix);
+    let ends_with = |how: Settled| {
+        let tree = last_files(&sent);
+        let point = point(1, 7);
+        let end = StepEnd::Done(with_answers(tree, vec![Answer { point, how }]));
+        super::support::send(&sent, &ends(&sent, end)).work
+    };
+    let work = checking(ends_with(Settled::Rejected(WHY.into())));
+    assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
+
+    let work = ends_with(Settled::Changed("Renamed it.".into()));
+    assert!(
+        matches!(need(&work), Need::NoProgress { sign: Standstill::NothingChanged, open } if *open == [point(1, 7)]),
+        "{:?}",
+        work.hold
+    );
+    assert_eq!(work.refused_notes, []);
+}
+
+/// What it says about a note is no answer to the rest.
+#[test]
+fn an_order_beside_a_refused_note_still_needs_a_change() {
+    let sent = wish(&clean_work(), send("Also for Visa", [7])).work;
+    let sent = until(sent, Step::Fix);
+    let refused = vec![reject(point(2, 7), WHY)];
+    let end = StepEnd::Done(with_answers(last_files(&sent), refused));
+    let work = super::support::send(&sent, &ends(&sent, end)).work;
+    let Need::NoProgress { sign, open } = need(&work) else {
+        panic!("{:?}", work.hold);
+    };
+    assert_eq!(*sign, Standstill::NothingChanged);
+    assert!(matches!(&open[..], [Open::Wish { .. }]), "{open:?}");
+    assert_eq!(work.refused_notes.len(), 1);
+}
+
+#[test]
+fn a_note_that_the_user_leaves_is_settled() {
+    let work = decide(&asked(), point(1, 7), false);
+    assert_eq!((work.phase, &work.hold), (Phase::Checking, &None));
+    assert_eq!(
+        (&work.open[..], &work.refused_notes[..]),
+        (&[][..], &[][..])
+    );
+    assert_eq!(work.left_over(), None);
+    let described = told(&work, facts(&work)).work;
+    assert_eq!(described.phase, Phase::Doing(Step::Describe));
+}
+
+#[test]
+fn a_note_that_the_user_still_wants_goes_back_to_the_agent() {
+    let work = decide(&asked(), point(1, 7), true);
+    let wanted = Open::Noted {
+        id: OrderId(1),
+        note: Noted {
+            is_wanted: true,
+            // The fix of the other note is on GitHub since.
+            may_not_fit: true,
+            ..noted_at(7)
+        },
+    };
+    assert_eq!((work.phase, work.round), (Phase::Doing(Step::Fix), 1));
+    assert_eq!(work.open, std::slice::from_ref(&wanted));
+    assert_eq!((&work.hold, &work.refused_notes[..]), (&None, &[][..]));
+
+    let again = checking(end_fix(&work, vec![reject(wanted.clone(), WHY)]));
+    assert_eq!(need(&again), &Need::NotesRefused(vec![wanted.clone()]));
+    let done = checking(end_fix(&work, vec![change(&wanted)]));
+    assert_eq!((done.hold, done.refused_notes), (None, vec![]));
+}
+
+/// The agent begins once with all of them.
+#[test]
+fn the_user_decides_about_one_note_after_the_other() {
+    let both = || {
+        let answers = vec![reject(point(1, 7), WHY), reject(point(2, 8), WHY)];
+        checking(fixed(&[7, 8], answers))
+    };
+    for (first, second) in [(true, false), (false, true)] {
+        let work = both();
+        let half = decide(&work, point(1, 7), first);
+        assert_eq!(need(&half), &Need::NotesRefused(vec![point(2, 8)]));
+        assert_eq!((half.phase, half.since), (Phase::Checking, work.since));
+        let all = decide(&half, point(2, 8), second);
+        assert_eq!((all.phase, &all.hold), (Phase::Doing(Step::Fix), &None));
+        assert_eq!(all.open.len(), 1, "{:?}", all.open);
+    }
+}
+
+#[test]
+fn going_on_decides_nothing_about_a_note() {
+    let work = asked();
+    assert_eq!(wish(&work, Wish::Go).work, work);
+    assert_eq!(decide(&work, point(9, 7), false), work);
+    let view = |hold: Option<Hold>| WorkView {
+        hold,
+        phase: Phase::Checking,
+        ..crate::domain::samples::work_views().remove(0)
+    };
+    let view = view(work.hold);
+    assert!(view.asks_to_settle() && !view.can_go_on());
+}
+
+/// The user can also tell the agent something else first.
+#[test]
+fn a_refused_note_is_asked_again_after_another_order() {
+    let work = wish(&asked(), Wish::SendBack("Also for Visa".into())).work;
+    assert_eq!((work.phase, &work.hold), (Phase::Doing(Step::Fix), &None));
+    let orders: Vec<OrderId> = work.open.iter().filter_map(Open::order).collect();
+    assert_eq!(orders, [OrderId(3)]);
+    let work = checking(work);
+    assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
+}
+
+/// The step doesn't know of it, so its silence says nothing.
+#[test]
+fn a_note_that_came_later_is_not_refused() {
+    let work = until(wish(&clean_work(), send("", [7])).work, Step::Fix);
+    let paused = wish(&work, Wish::Pause).work;
+    let work = wish(&paused, send("", [8])).work;
+    let done = Yield::Files {
+        tree: Tree("late".into()),
+        answers: vec![change(&point(1, 7))],
+        not_told: vec![],
+        to_know: None,
+    };
+    let work = super::support::send(&work, &finds(&work, Found::Done(done))).work;
+    assert_eq!(work.refused_notes, []);
+    assert_eq!(work.open, [point(2, 8)]);
+}
+
+/// Whoever ends the work, or gives it to the team, has to know of it.
+#[test]
+fn a_refused_note_is_never_left_behind_in_silence() {
+    let work = asked();
+    let left = work.left_over().expect("a note");
+    assert_eq!(left.orders, [point(1, 7)]);
+    let dropped = wish(&work, Wish::Drop).work;
+    assert_eq!(dropped.left_over().expect("a note").orders, [point(1, 7)]);
+
+    let sent = |left| {
+        let points = Vec::new();
+        wish(&work, Wish::Sent(Told { left, points })).work
+    };
+    assert!(matches!(need(&sent(None)), Need::NotFinished { left, .. } if left.orders.len() == 1));
+    let with_team = sent(Some(left));
+    assert_eq!(with_team.phase, Phase::WithTeam);
+    assert_eq!(with_team.left_over(), None);
+}
+
+#[test]
+fn a_refused_note_on_what_the_team_has_is_a_question() {
+    let work = wish(&clean_work(), Wish::Sent(Told::default())).work;
+    let work = wish(&work, send("", [7])).work;
+    let work = checking(end_fix(&work, vec![reject(point(1, 7), WHY)]));
+    assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
+    let work = decide(&work, point(1, 7), false);
+    let facts = Facts {
+        pr: PrState::Ready,
+        ..facts(&work)
+    };
+    assert_eq!(told(&work, facts).work.phase, Phase::WithTeam);
+}
+
+#[test]
+fn a_refused_note_is_known_and_saved() {
+    let work = asked();
+    assert_eq!(work.new_notes(vec![noted_at(7)]), []);
+    let text = serde_json::to_string(&work).expect("JSON");
+    assert_eq!(Work::read(&work.place(), &text), work);
+
+    // Its number must not go to something else that the user wants.
+    let mut saved = serde_json::to_value(&work).expect("JSON");
+    saved["refused_notes"][0]["id"] = 9_000.into();
+    saved["next_order"] = "?".into();
+    let read = Work::read(&work.place(), &saved.to_string());
+    assert!(read.next_order > OrderId(9_000), "{read:?}");
+
+    let mut saved = serde_json::to_value(&work).expect("JSON");
+    saved["refused_notes"][0]["id"] = "?".into();
+    let read = Work::read(&work.place(), &saved.to_string());
+    assert!(read.has_lost, "{read:?}");
+}
+
+/// The tests are red without the note, and an agent that changes nothing about that would only
+/// cost money.
+#[test]
+fn a_refused_note_answers_nothing_about_red_tests() {
+    let work = wish(&clean_work(), send("", [7])).work;
+    let work = until(work, Step::Fix);
+    let files = with_answers(last_files(&work), vec![reject(point(1, 7), WHY)]);
+    let mut work = super::support::send(&work, &ends(&work, StepEnd::Done(files))).work;
+    let mut repairs = 0;
+    while work.hold.is_none() {
+        let tree = last_files(&work);
+        let event = match work.step.as_ref().map(|record| record.step) {
+            Some(Step::Fix) => {
+                repairs += 1;
+                ends(&work, StepEnd::Done(with_answers(tree, Vec::new())))
+            }
+            Some(Step::Test) => {
+                let passed = false;
+                ends(&work, StepEnd::Done(Yield::Tested { tree, passed }))
+            }
+            _ => well(&work),
+        };
+        work = super::support::send(&work, &event).work;
+        assert!(repairs < 5, "{work:?}");
+    }
+    assert_eq!(repairs, 1);
+    let sign = Standstill::NothingChanged;
+    assert!(
+        matches!(need(&work), Need::NoProgress { sign: seen, .. } if *seen == sign),
+        "{work:?}"
+    );
+}
+
+#[test]
+fn only_notes_count_as_done_notes() {
+    let work = checking(wish(&clean_work(), send("Also for Visa", [7])).work);
+    assert_eq!(work.done_notes, [OrderId(2)]);
+}
+
+/// The list of all notes shows only the newest, so nobody needs the number of an older one.
+#[test]
+fn a_note_counts_as_done_once_it_is_pushed() {
+    let work = wish(&clean_work(), send("Also for Visa", 1..=30)).work;
+    let mut work = until(work, Step::Push);
+    assert_eq!(work.done_notes, []);
+    // The user has wanted an older one all the same, so it is done after a newer one.
+    work.done_notes = vec![OrderId(1), OrderId(40)];
+    let work = checking(work);
+    let newest: Vec<OrderId> = (3..=31).chain([40]).map(OrderId).collect();
+    assert_eq!(work.done_notes, newest);
+    let text = serde_json::to_string(&work).expect("JSON");
+    assert_eq!(Work::read(&work.place(), &text), work);
 }

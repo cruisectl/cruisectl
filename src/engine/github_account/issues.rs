@@ -4,6 +4,7 @@
 // The port would give a default answer for a method that is forgotten here.
 #![deny(clippy::missing_trait_methods)]
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
@@ -16,8 +17,8 @@ use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm,
-    StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
+    StoryDetails, StoryForm, StoryKey,
 };
 use crate::engine::settings_file::Look;
 use crate::github::Issues;
@@ -250,6 +251,23 @@ impl Jira for GitHubStories {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.call(async |issues| issues.sprint_contents(id).await)
+            .await
+    }
+
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        self.call(async |issues| issues.sprint_stories(sprint, closed).await)
+            .await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        self.call(async |issues| issues.criteria(stories).await)
             .await
     }
 
