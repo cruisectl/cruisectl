@@ -74,7 +74,7 @@ fn is_listed(ui: &Ui) -> bool {
 
 fn chosen(ui: &Ui) -> String {
     let rows = below(ui);
-    let row = rows.iter().find(|row| row.starts_with(" ▌"));
+    let row = rows.iter().find(|row| row.starts_with(" ❯"));
     row.unwrap_or_else(|| panic!("nothing chosen in\n{}", ui.text()))
         .clone()
 }
@@ -487,7 +487,7 @@ fn a_long_name_stays_in_its_row_and_can_be_read_below() {
 #[test]
 fn a_name_from_outside_cannot_draw() {
     let data = with_83(|s| {
-        let name = "te\u{1b}[31mst\u{202e}\n▌ ✓ Nothing holds it up.";
+        let name = "te\u{1b}[31mst\u{202e}\n❯ ✓ Nothing holds it up.";
         pr_in(s, 83).checks = vec![check(name, CheckState::Failed, None)];
     });
     let ui = why(data, story(133));
@@ -499,8 +499,8 @@ fn a_name_from_outside_cannot_draw() {
             .filter(|row| row.starts_with(start))
             .count()
     };
-    assert_eq!(starts(" ▌"), 1, "{text}");
-    assert!(chosen(&ui).starts_with(" ▌ ✗ \"te"), "{text}");
+    assert_eq!(starts(" ❯"), 1, "{text}");
+    assert!(chosen(&ui).starts_with(" ❯ ✗ \"te"), "{text}");
 }
 
 #[test]
@@ -1095,7 +1095,7 @@ fn a_check_stays_chosen_among_those_of_its_name() {
             pr_in(s, 83).merge = blocked(&[MergeBlock::Conflict]);
         })
     };
-    let place = |ui: &Ui| below(ui).iter().position(|row| row.starts_with(" ▌"));
+    let place = |ui: &Ui| below(ui).iter().position(|row| row.starts_with(" ❯"));
     let mut ui = why(data([700, 701]), story(133));
     assert_eq!(below(&ui).join("\n").matches("failed").count(), 2);
     for keys in ["g", "j", "j"] {

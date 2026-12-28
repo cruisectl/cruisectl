@@ -60,6 +60,7 @@ impl App {
             layout.panes.into_iter().partition(|x| x.pane == focused);
         for placed in others.into_iter().chain(last) {
             // What is chosen in another pane isn't what the keys move.
+            self.hide_cursor(frame);
             self.hits.forget_chosen();
             self.draw_placed(frame, &placed, view);
         }

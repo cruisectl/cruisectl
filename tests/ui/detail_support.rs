@@ -186,7 +186,7 @@ pub fn hints(ui: &Ui) -> String {
 
 /// The line with the cursor.
 pub fn cursor(ui: &Ui) -> String {
-    let marked = body(ui).into_iter().find(|line| line.starts_with('▌'));
+    let marked = body(ui).into_iter().find(|line| line.starts_with('❯'));
     marked.unwrap_or_else(|| panic!("no cursor in\n{}", ui.text()))
 }
 
@@ -308,7 +308,7 @@ pub fn rows(rows: &[(RowKind, Option<u32>, &str)]) -> ChangeBody {
 /// The value next to a label.
 pub fn value(ui: &Ui, label: &str) -> String {
     let lines = body(ui);
-    let mut texts = lines.iter().map(|line| line.trim_matches(['▌', ' ']));
+    let mut texts = lines.iter().map(|line| line.trim_matches(['❯', ' ']));
     let found = texts.find_map(|line| line.strip_prefix(label));
     let found = found.unwrap_or_else(|| panic!("no {label} in\n{}", ui.text()));
     found.trim().to_string()

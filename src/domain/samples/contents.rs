@@ -9,8 +9,8 @@ use crate::domain::proof::{
     SeenProof, Target, Why,
 };
 use crate::domain::put_aside::{
-    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    PutBack, RescuedWork, UnreadAside,
+    AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
+    FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -292,6 +292,24 @@ pub fn put_back() -> [PutBack; 3] {
             repos: only.repos,
         }),
     ]
+}
+
+/// One of each kind.
+pub fn aside_deletions() -> [AsideDeletion; 3] {
+    let asks = AsideDeletion::Asks {
+        only: Box::new(only_aside(true)),
+        mark: aside_mark(),
+    };
+    let rest = Some("/home/me/.local/share/cruisectl/git/scratch/1/2".into());
+    [
+        AsideDeletion::Deleted { rest: None },
+        AsideDeletion::Deleted { rest },
+        asks,
+    ]
+}
+
+pub fn aside_mark() -> AsideMark {
+    AsideMark("5f70bf18".into())
 }
 
 /// Without files, other repos are among them.

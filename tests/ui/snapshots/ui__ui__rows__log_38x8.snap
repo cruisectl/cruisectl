@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+Today
+❯ 11:57  You     Move    PAY-13  PAY-1
+                 to      3       33
+                 Done            needs
+                                 one
+                                 more
+                                 appro
+                                1 of 6
