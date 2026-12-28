@@ -1,8 +1,8 @@
 //! The questions of the setup on the whole screen.
 
-use crossterm::event::{KeyCode, MouseEventKind};
+use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use cruisectl::config::setup::{
-    AboutQuestion, SetupError, SetupStep, StepEnd, Talk, Ticked, Wait, wait_for,
+    AboutQuestion, SetupError, SetupStep, StepEnd, Talk, Ticked, Ticks, Wait, wait_for,
 };
 use cruisectl::ui::guide::Guide;
 use cruisectl::ui::theme::Theme;
@@ -279,6 +279,53 @@ fn only_what_is_done_is_called_saved() {
     assert!(person.was_shown(saved));
 }
 
+/// Only a click with the left button counts, and only once.
+#[test]
+fn other_buttons_of_the_mouse_do_nothing() {
+    let acts = [
+        Act::Wheel("Skip this step", MouseEventKind::Down(MouseButton::Right)),
+        Act::Wheel("Skip this step", MouseEventKind::Up(MouseButton::Left)),
+        Act::Wheel("Skip this step", MouseEventKind::Moved),
+        key(ENTER),
+    ];
+    let person = Person::new(SMALL, acts);
+    assert!(person.guide().agree("Connect it now?").expect("answered"));
+}
+
+#[test]
+fn the_arrow_stays_in_the_list() {
+    let downs = || std::iter::repeat_n(key(KeyCode::Down), 9);
+    let up_and_on = || [key(KeyCode::Up), key(ENTER)];
+    let options = ["a", "b", "c"].map(String::from);
+    let person = Person::new(SMALL, downs().chain(up_and_on()));
+    assert_eq!(person.guide().choose("one", &options).expect("answered"), 1);
+
+    // In a list to choose from, letters mean nothing.
+    let acts = [key(KeyCode::Down), Act::Type("yn"), key(ENTER)];
+    let person = Person::new(SMALL, acts);
+    let chosen = person
+        .guide()
+        .choose("one", &["a".into(), "b".into(), "c".into()]);
+    assert_eq!(chosen.expect("answered"), 1);
+
+    let last = [key(KeyCode::Up), key(KeyCode::Char(' ')), key(ENTER)];
+    let person = Person::new(SMALL, downs().chain(last));
+    let ticked = person.guide().tick_or_name(&ticks(&repos()));
+    assert_eq!(ticked.expect("answered").places, [0, 1, 2]);
+}
+
+/// Saving can take a moment, and until then nothing can be clicked.
+#[test]
+fn an_answer_is_followed_by_a_sign_of_life() {
+    let person = Person::new(SMALL, [key(ENTER)]);
+    person.guide().agree("Connect it now?").expect("answered");
+    let desk = person.desk.borrow();
+    assert!(desk.text().contains("One moment..."), "{}", desk.text());
+    for gone in ["Connect it now?", "Go on", "Ctrl+c"] {
+        assert!(!desk.text().contains(gone), "{}", desk.text());
+    }
+}
+
 #[test]
 fn the_token_is_on_no_screen() {
     let token = "ATATT-s3cret-token";
@@ -328,13 +375,34 @@ fn a_token_can_be_corrected() {
     assert!(guide.secret("Token").expect("answered").is_none());
 }
 
+/// Whoever copies one often copies a line end or an invisible sign too.
+#[test]
+fn a_pasted_token_loses_what_is_around_it() {
+    let person = Person::new(
+        SMALL,
+        [Act::Paste("\r\n to\u{1b}ken\u{202e} \nmore"), key(ENTER)],
+    );
+    let typed = person.guide().secret("Token").expect("answered");
+    assert_eq!(typed.expect("a token").expose(), "token");
+}
+
+#[test]
+fn a_very_long_token_stays_whole() {
+    const LONG: &str = "0123456789012345678901234567890123456789012345678901234567890123";
+    let pastes = std::iter::repeat_n(Act::Paste(LONG), 40);
+    let person = Person::new((40, 12), pastes.chain([Act::Type("x"), key(ENTER)]));
+    let typed = person.guide().secret("Token").expect("answered");
+    let wanted = format!("{}x", LONG.repeat(40));
+    assert_eq!(typed.expect("a token").expose(), wanted);
+    // One column stays free for the cursor.
+    let frame = person.frame_with("•");
+    assert_eq!(frame.matches('•').count(), 36, "{frame}");
+}
+
 #[test]
 fn names_from_jira_are_cleaned() {
     let odd = "x\u{1b}[2J\u{202e}y";
-    let person = Person::new(
-        (80, 40),
-        [key(ENTER), key(ENTER), key(ENTER), key(ENTER), key(ENTER)],
-    );
+    let person = Person::new((80, 40), std::iter::repeat_n(key(ENTER), 6));
     let mut guide = person.guide();
     guide.plan("First start", &ALL_STEPS);
     guide.begin(SetupStep::Jira);
@@ -354,6 +422,12 @@ fn names_from_jira_are_cleaned() {
     guide.choose(odd, &[odd.into()]).expect("answered");
     let options = [option(odd, odd, true)];
     guide.tick_or_name(&ticks(&options)).expect("answered");
+    let typed = Ticks {
+        typed: odd,
+        ..ticks(&options)
+    };
+    let named = guide.tick_or_name(&typed).expect("answered").named;
+    assert_eq!(named.as_deref(), Some("x[2Jy"));
 
     let desk = person.desk.borrow();
     for frame in &desk.frames {
@@ -461,6 +535,32 @@ fn no_size_is_too_small_to_go_on() {
     }
 }
 
+/// The question and the answer under the arrow go last.
+#[test]
+fn in_a_tiny_window_the_answer_can_be_seen() {
+    let long = "Which of all these repos do you want to add?";
+    let person = Person::new((30, 3), [key(KeyCode::Down), key(ENTER)]);
+    let mut guide = person.guide();
+    guide.say(REJECTED).expect("said");
+    let options = repos();
+    let asked = Ticks {
+        question: long,
+        ..ticks(&options)
+    };
+    guide.tick_or_name(&asked).expect("answered");
+    let frame = person.frame_with("▌ [x] ~/work/web-shop");
+    assert!(frame.contains("Which of all these"), "{frame}");
+
+    // A key that is cut off helps nobody.
+    let person = Person::new((24, 24), [key(ENTER)]);
+    let mut guide = person.guide();
+    guide.tick_or_name(&ticks(&options)).expect("answered");
+    let frame = person.frame_with("Go on");
+    let row = frame.lines().find(|line| line.contains("Go on"));
+    let row = row.expect("a way on");
+    assert!(row.contains('…') && row.ends_with("Enter"), "{frame}");
+}
+
 #[test]
 fn another_folder_can_be_named() {
     let down = || key(KeyCode::Down);
@@ -510,12 +610,47 @@ fn another_folder_can_be_named() {
 }
 
 #[test]
+fn a_folder_counts_only_if_it_was_typed_for_it() {
+    let to_field = || [Act::Click("Another folder"), Act::Type("~/x")];
+    let up = || key(KeyCode::Up);
+    for (acts, wanted) in [
+        // It counts wherever the arrow is by now.
+        ([&to_field()[..], &[up(), key(ENTER)]].concat(), Some("~/x")),
+        (
+            [&to_field()[..], &[key(ESC), up(), key(ENTER)]].concat(),
+            None,
+        ),
+        (vec![Act::Paste("~/x"), key(ENTER)], None),
+        // The first Enter only closes the empty field.
+        (
+            vec![
+                Act::Click("Another folder"),
+                key(ENTER),
+                up(),
+                key(KeyCode::Char(' ')),
+                key(ENTER),
+            ],
+            None,
+        ),
+    ] {
+        let person = Person::new(SMALL, acts.clone());
+        let ticked = person.guide().tick_or_name(&ticks(&repos()));
+        assert_eq!(
+            ticked.expect("answered").named.as_deref(),
+            wanted,
+            "{acts:?}"
+        );
+        assert!(person.is_done(), "{acts:?}");
+    }
+}
+
+#[test]
 fn a_folder_that_was_wrong_can_be_corrected() {
     let acts = [Act::Type("k"), key(ENTER)];
     let person = Person::new(SMALL, acts);
     let mut wrong = repos();
     wrong.truncate(1);
-    let ticks = cruisectl::config::setup::Ticks {
+    let ticks = Ticks {
         typed: "~/wor",
         ..ticks(&wrong)
     };
@@ -602,6 +737,39 @@ fn what_nobody_could_see_comes_back_at_the_end() {
 
     assert_eq!(guide.leave(), [REJECTED, "Saved your board."]);
     assert!(guide.leave().is_empty(), "only once");
+}
+
+/// After the last row, one key back shows what was before.
+#[test]
+fn a_message_does_not_scroll_past_its_end() {
+    let page = |code, count| std::iter::repeat_n(key(code), count);
+    let acts = page(KeyCode::PageDown, 30).chain(page(KeyCode::PageUp, 1));
+    let person = Person::new((40, 12), acts.chain([key(ENTER)]));
+    let mut guide = person.guide();
+    guide.plan("First start", &ALL_STEPS);
+    guide.say(REJECTED).expect("said");
+    guide.ask(SITE, None).expect("answered");
+    let desk = person.desk.borrow();
+    // The last frame belongs to the answer.
+    let [.., at_end, before, _] = &desk.frames[..] else {
+        panic!("too few frames");
+    };
+    assert!(at_end.contains("try again here."), "{at_end}");
+    assert!(!before.contains("try again here."), "{before}");
+}
+
+/// While something is saved there is more room, but only for a moment.
+#[test]
+fn what_only_flashed_by_was_not_seen() {
+    let person = Person::new((40, 13), [key(ENTER), key(ENTER)]);
+    let mut guide = person.guide();
+    guide.say(REJECTED).expect("said");
+    guide.explain(AboutQuestion::meaning(MEANS));
+    guide.tick_or_name(&ticks(&repos())).expect("answered");
+    let busy = person.frame_with("One moment...");
+    assert!(busy.contains("try again here."), "{busy}");
+    guide.tick_or_name(&ticks(&repos())).expect("answered");
+    assert_eq!(guide.leave(), [REJECTED]);
 }
 
 /// A reason stays until the user has tried again, other words until the next answer.

@@ -8,9 +8,9 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{Reached, begin, count_of, end, load, nothing_saved, saved_so_far, token};
+use super::{Reached, begin, load, nothing_saved, saved_so_far, token};
 use crate::cli::Service;
-use crate::config::setup::{SetupError, SetupStep, StepEnd, Wait, wait_for};
+use crate::config::setup::{SetupError, SetupStep, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
 use crate::engine::log::Hidden;
@@ -82,18 +82,13 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
     }
     let config = load(context)?;
     let repos = repos_on_github(&config);
-    let step = SetupStep::GitHub;
     if repos.is_empty() {
-        end(context, step, StepEnd::LeftOut("needs a repo".into()));
         return Ok(());
     }
-    begin(context, step);
+    begin(context, SetupStep::GitHub);
     let runtime = runtime()?;
     let connected = match connect(context, &runtime, &config.github) {
-        Err(SetupError::Skipped) => {
-            end(context, step, StepEnd::skipped());
-            return say_unchecked(context, "GitHub");
-        }
+        Err(SetupError::Skipped) => return say_unchecked(context, "GitHub"),
         Err(error) => return Err(stopped(context, &error, reached)),
         Ok(Ok(connected)) => connected,
         Ok(Err(error)) => {
@@ -101,7 +96,6 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
                 PortError::NotConnected { next, .. } => next,
                 other => other.to_string(),
             };
-            end(context, step, StepEnd::Partly("not connected yet".into()));
             return say(context, &format!("GitHub is not connected yet. {why}"));
         }
     };
@@ -115,13 +109,10 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         &format!("GitHub is connected as {name}, with {how}."),
     )?;
     warn(context, &connected)?;
-    let who = format!("connected as {name}");
     let reader = Reader::new(connected.client);
-    let mut unread = 0;
     for repo in repos {
         let reading = try_to_read(&reader, &repo);
         let read = context.talk(|talk| wait_for(talk, &runtime, Wait::GitHubRepo, reading));
-        unread += usize::from(!matches!(read, Ok(Ok(()))));
         match read {
             Ok(Ok(())) => {}
             Err(SetupError::Skipped) => say_unchecked(context, &repo)?,
@@ -129,11 +120,6 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
             Err(error) => return Err(stopped(context, &error, reached)),
         }
     }
-    let reached = match unread {
-        0 => StepEnd::Done(who),
-        count => StepEnd::Partly(format!("{who}, but {} not read", count_of(count, "repo"))),
-    };
-    end(context, step, reached);
     Ok(())
 }
 

@@ -334,6 +334,8 @@ fn wrong_answers_can_be_corrected() {
         ENTER,
         "example.atlassian.net",
         ENTER,
+        "typed-token",
+        ENTER,
         "alex@",
         ENTER,
         "example.com",
@@ -359,7 +361,87 @@ fn wrong_answers_can_be_corrected() {
         .filter(|frame| frame.contains("Your Jira site"));
     let mut again = sites.filter(|frame| frame.contains("Type the address of your site"));
     assert!(!again.next().expect("asked again").contains("typed"));
+    let mut frames = shown.frames.iter();
+    let again = frames.find(|frame| frame.contains("Please type your email"));
+    assert!(!again.expect("asked again").contains("typed"));
+    let folder = shown.frame("Folder to search");
+    assert!(folder.contains("✓ Board    PAY, Payments"), "{folder}");
     assert!(shown.frame("Folder to search").contains("▌ ~/wor\n"));
+}
+
+#[test]
+fn the_steps_say_what_was_left_out() {
+    let world = World::new();
+    let shown = on_screen(&world, &[ESC, ESC], set_up);
+    let frame = shown.frame("Folder to search");
+    for part in ["– Jira     skipped", "– Board    needs Jira"] {
+        assert!(frame.contains(part), "{part}:\n{frame}");
+    }
+
+    let mut world = known();
+    world.store = Arc::new(MemoryStore::broken());
+    let shown = on_screen(&world, &[&LOGIN[..], &[ESC, ESC]].concat(), set_up);
+    let frame = shown.frame("Key of your Jira project");
+    let reached = "! Jira     connected as Alex, but the token isn't saved";
+    assert!(frame.contains(reached), "{frame}");
+
+    let world = with_a_repo();
+    let shown = on_screen(&world, &[ESC], set_up);
+    let frame = shown.frame("Asking GitHub...");
+    assert!(frame.contains("– Repos    none added"), "{frame}");
+}
+
+/// Everything is set up, with one of two repos.
+fn with_a_repo() -> World {
+    let mut world = with_settings("");
+    world.gh = Some("typed-token");
+    world.save("typed-token");
+    make_repo(&world, "api");
+    make_repo(&world, "pay");
+    let repo = "[[repos]]\npath = \"~/work/pay\"\ngithub = \"shop/pay\"\n";
+    world.write(&format!("{JIRA}board = 7\n{repo}"));
+    world
+}
+
+#[test]
+fn a_repo_that_is_there_already_is_not_offered() {
+    let world = with_a_repo();
+    let keys = ["~/work", ENTER, DOWN, ENTER, "~/work", ENTER, ESC];
+
+    let shown = on_screen(&world, &keys, set_up);
+
+    assert!(shown.has("No other GitHub repos found there."));
+    assert!(shown.has("~/work/api"));
+    assert!(!shown.has("[x] ~/work/pay"));
+}
+
+/// The settings can't hold it, and the user has to hear that.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_repo_with_a_broken_name_is_named_beside_the_others() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let world = new_user();
+    let work = world.temp.path().join("work");
+    let broken = std::ffi::OsStr::from_bytes(b"b\xffd");
+    std::fs::rename(work.join("api"), work.join(broken)).expect("rename");
+    let keys = [ESC, "~/work", ENTER, ENTER, "PAY", ENTER];
+
+    let shown = on_screen(&world, &keys, set_up);
+
+    assert!(shown.has("isn't valid UTF-8"), "{:?}", shown.frames);
+    assert_eq!(world.settings().matches("[[repos]]").count(), 1);
+}
+
+#[test]
+fn what_is_written_afterwards_is_cleaned() {
+    let world = World::new();
+    let shown = on_screen(&world, &[], |context| {
+        context
+            .talk(|talk| talk.say("a\u{1b}[2Jb"))
+            .map_err(|error| error.to_string())
+    });
+    assert_eq!(shown.outcome.output, "a[2Jb\n");
 }
 
 /// What the first start offers, before the UI opens.
