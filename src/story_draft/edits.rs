@@ -14,12 +14,14 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::order::{Order, Place};
-use super::record::write_through;
+use super::record::{version_for, write_through};
 use crate::domain::{JiraAccount, Notice, OpenStory, StoryChange, StoryInput};
 use crate::paths::{Paths, create_private_dir};
 
 /// Raise it whenever [`StoryEdit`] or a type in it changes.
-const VERSION: u64 = 2;
+const VERSION: u64 = 3;
+/// Raise it too then.
+const VERSION_FOR_JIRA: u64 = 2;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";
 /// How long a story that was only opened is remembered. A window can still have
@@ -151,7 +153,7 @@ impl EditStore {
     /// one of the two.
     pub fn save(&self, edit: &StoryEdit) -> Result<(), String> {
         let record = Record {
-            version: VERSION,
+            version: version_for(edit.account.as_ref(), VERSION, VERSION_FOR_JIRA),
             edit: edit.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| error.to_string())?;

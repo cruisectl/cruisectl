@@ -3,7 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use tempfile::TempDir;
 
 use super::*;
-use crate::domain::samples::{account, audience, key};
+use crate::domain::samples::{account, account_on_github, audience, key};
 use crate::paths::{Folders, Profile};
 
 fn store() -> (TempDir, PostStore) {
@@ -50,6 +50,27 @@ fn post(number: u128, text: &str) -> PostDraft {
             audience: Some(audience()),
         }],
         since: Timestamp::from_second(i64::try_from(number).expect("small")).expect("a time"),
+    }
+}
+
+/// The same as with drafts of new stories.
+#[test]
+fn only_a_comment_on_github_needs_the_newest_version() {
+    for (account, version) in [
+        (None, 1),
+        (Some(account()), 1),
+        (Some(account_on_github()), 2),
+    ] {
+        let (_dir, store) = store();
+        let one = PostDraft {
+            account,
+            ..post(1, "One")
+        };
+        store.save(&one).expect("saved");
+        let file = fs::read(store.path(one.id)).expect("read");
+        let file: serde_json::Value = serde_json::from_slice(&file).expect("JSON");
+        assert_eq!(file["version"], version, "{:?}", one.account);
+        assert_eq!(store.all(), (vec![one], Vec::new()));
     }
 }
 

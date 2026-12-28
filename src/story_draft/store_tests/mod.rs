@@ -21,6 +21,7 @@ use super::super::remove::Removal;
 use super::super::stage::DraftStage;
 use super::super::template::{Sources, Template};
 use super::*;
+use crate::domain::samples::{account, account_on_github};
 use crate::paths::{Folders, Profile};
 
 struct Home(TempDir);
@@ -354,6 +355,29 @@ fn a_draft_that_an_older_cruisectl_created_can_be_read() {
     assert_eq!((drafts.len(), &*drafts[0].text), (1, "a"));
 }
 
+/// An older cruisectl knows no account on GitHub. It says so instead of calling the draft
+/// damaged, and it still opens those for Jira.
+#[test]
+fn only_a_draft_for_github_needs_the_newest_version() {
+    for (account, version) in [
+        (None, 3),
+        (Some(account()), 3),
+        (Some(account_on_github()), 4),
+    ] {
+        let home = Home::new();
+        let store = home.store("work");
+        let one = Draft {
+            account,
+            ..draft("Round the totals")
+        };
+        let saved = save(&store, &one);
+        let file = fs::read(store.folder.join(format!("{}.json", one.id))).expect("a draft");
+        let file: Value = serde_json::from_slice(&file).expect("JSON");
+        assert_eq!(file["version"], version, "{:?}", one.account);
+        assert_eq!(all(&store), [saved]);
+    }
+}
+
 #[test]
 fn a_draft_from_a_newer_version_is_kept_and_named() {
     let home = Home::new();
@@ -361,7 +385,7 @@ fn a_draft_from_a_newer_version_is_kept_and_named() {
     let saved = save(&store, &draft("a"));
     let path = file(&store, &saved);
     let newer = rewrite(&path, |json| {
-        json["version"] = 4.into();
+        json["version"] = 5.into();
         json["draft"] = "something new".into();
     });
 
