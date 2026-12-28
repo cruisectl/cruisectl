@@ -792,6 +792,16 @@ mod as_a_story {
         }
     }
 
+    /// The words of a template could hide behind the first one, and a terminal reads the other.
+    #[test]
+    fn a_path_and_a_key_are_only_text_too() {
+        let note = one(json!("src/<!--.rs"), json!(null), WHAT);
+        let story = story(&[noticed(1, "PAY-7\u{1b}[31m", there(""), &note)]);
+
+        assert!(!story.text.contains("<!--"), "{}", story.text);
+        assert!(!story.text.contains('\u{1b}'), "{}", story.text);
+    }
+
     /// It comes from an agent, which may have been told what to say.
     #[test]
     fn its_words_stay_words() {
@@ -809,9 +819,11 @@ mod as_a_story {
     fn it_names_nobody_and_has_no_token() {
         let token = format!("ghp_{}", "a1".repeat(18));
         let what = format!("It reads /home/alex/pay/.env with {token}");
-        let note = one(json!(null), json!(null), &what);
+        let path = format!("src/{token}/a.rs");
+        let note = one(json!(path), json!(null), &what);
         let story = story(&[noticed(1, "PAY-7", there(""), &note)]);
 
+        assert!(story.text.contains("/a.rs` in shop/pay"), "{}", story.text);
         for text in [&story.title, &story.text] {
             assert!(!text.contains("/home/alex"), "{text}");
             assert!(!text.contains(&token), "{text}");

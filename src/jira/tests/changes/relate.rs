@@ -71,9 +71,12 @@ async fn the_kind_of_the_link_is_found_by_its_name_if_no_words_fit() {
 /// Any other one could say that a story blocks another.
 #[tokio::test(start_paused = true)]
 async fn without_that_kind_nothing_is_linked() {
-    let blocks =
-        json!({"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"});
-    let reader = with_kinds(Some(json!([blocks]))).await;
+    let kinds = json!([
+        {"id": "1", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+        {"id": "2", "name": "Cause", "inward": "relates to", "outward": "is the cause of"},
+        {"id": "3", "name": "Effect", "inward": "is caused by", "outward": "relates to"},
+    ]);
+    let reader = with_kinds(Some(kinds)).await;
 
     let result = reader.jira.relate(&id(4), &key(1)).await;
 

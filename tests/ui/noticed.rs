@@ -6,7 +6,7 @@ use cruisectl::domain::noticed::{
 };
 use cruisectl::domain::work::WorkRequest;
 use cruisectl::domain::{
-    BoardId, Content, JiraAccount, Snapshot, StoryAnswer, StoryRequest, Subject,
+    BoardId, Content, JiraAccount, Snapshot, StoryAnswer, StoryRequest, Subject, UnsavedStage,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -637,10 +637,32 @@ fn where_no_note_is_w_writes_an_ordinary_story() {
     let mut ui = showing(NoticedPage::new(four(), &gaps, Vec::new()));
     go_to(&mut ui, "2 more notes");
     assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
+    ui.keys(" ");
+    assert!(ui.shows("New story"), "{}", ui.text());
+    ui.key(KeyCode::Esc);
 
     let (_, request) = new_story_support::asked(&ui.keys("w"));
 
     assert_eq!(request, StoryRequest::Start { sprint: None });
+}
+
+/// The first try had no answer, so the user sends it from its card.
+#[test]
+fn after_a_story_is_created_anyway_the_list_is_read_again() {
+    let mut ui = showing(page(four()));
+    ui.command(":backlog");
+    let stage = UnsavedStage::NotFound;
+    new_story_support::show(&mut ui, &[(7, None, stage)]);
+    ui.keys("G");
+    ui.key(KeyCode::Enter);
+    let (ask, _) = new_story_support::asked(&ui.click("Create it anyway"));
+
+    let done = StoryAnswer::Done("Created PAY-201.".into());
+    new_story_support::answer(&mut ui, ask, done);
+    ui.command(":noticed");
+
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
 }
 
 /// The story of the note is open then, and the list isn't there to be seen.

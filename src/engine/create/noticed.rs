@@ -116,8 +116,7 @@ fn of_other_site(note: &Noticed, account: &Account) -> Option<String> {
     if note.from.site == here {
         return None;
     }
-    let there = note.from.site.as_deref();
-    let there = there.map_or_else(|| "another Jira".into(), crate::clean::clean);
+    let there = note.from.site.as_deref().unwrap_or("another Jira");
     Some(format!(
         "The agent noticed this while it worked on a story of {there}, and you aren't logged in \
          there now. Log in there first, or write the story with :new on another screen."

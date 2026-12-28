@@ -196,6 +196,27 @@ async fn notes_that_are_gone_are_no_story() {
     assert_eq!(page.input.title, EXPORT);
 }
 
+/// Jira doesn't mind how a site is written, and the settings have it as the user typed it.
+#[tokio::test(start_paused = true)]
+async fn a_note_of_this_jira_becomes_a_story_however_the_site_is_written() {
+    let w = writer().await;
+    let from = Origin {
+        site: Some("pay.atlassian.net".into()),
+        ..origin(1, STORY)
+    };
+    w.note_down(vec![note(&from, REFUND)]).await;
+    let account = Some(JiraAccount {
+        site: "Pay.Atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: crate::domain::BoardId::Jira(1),
+    });
+    w.t.engine.lock().whose.account.clone_from(&account);
+
+    let answer = w.t.engine.new_story(account, from_notes(&[1])).await;
+
+    assert!(matches!(answer, StoryAnswer::Page(_)), "{answer:?}");
+}
+
 /// Their keys would name other stories here.
 #[tokio::test(start_paused = true)]
 async fn a_note_of_another_jira_is_no_story_here() {
@@ -289,4 +310,83 @@ async fn another_work_type_keeps_what_the_agent_noticed() {
         .expect("the template");
     assert_eq!(ours.input.text, format!("{words}{}", bug.input.text));
     assert_eq!(ours.notes, [NOTICE]);
+}
+
+/// The user typed it, and a template can be the end of it by accident.
+#[tokio::test(start_paused = true)]
+async fn another_work_type_leaves_a_text_that_no_agent_noticed_alone() {
+    let w = noticing().await;
+    let page = w.page(None).await;
+    let input = StoryInput {
+        text: format!("Mine.\n\n{}", page.input.text),
+        ..page.input.clone()
+    };
+    let request = StoryRequest::Kind {
+        id: page.id,
+        typing: typing(&page),
+        input: input.clone(),
+        kind: "Bug".into(),
+    };
+
+    let StoryAnswer::Page(bug) = w.ask(request).await else {
+        panic!("a page")
+    };
+
+    assert_eq!((&*bug.input.kind, bug.input.text), ("Bug", input.text));
+}
+
+/// Another account can't open it, and begins its own.
+#[tokio::test(start_paused = true)]
+async fn a_draft_of_another_account_is_not_opened_for_a_note() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.ask(keep(&page)).await;
+    w.t.engine.lock().new_stories.open[0].draft.account = Some(JiraAccount {
+        site: "other.atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: crate::domain::BoardId::Jira(1),
+    });
+
+    assert_ne!(w.story_from(&[1]).await.id, page.id);
+}
+
+/// The list on the screen can be old.
+#[tokio::test(start_paused = true)]
+async fn a_draft_opens_even_if_its_note_was_put_away() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.ask(keep(&page)).await;
+    w.book(|store| {
+        store.put_noticed_away(&NoticedPutAway {
+            noticed: vec![id(1)],
+            gaps: Vec::new(),
+        })
+    })
+    .await;
+
+    assert_eq!(w.story_from(&[1]).await.id, page.id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_windows_at_once_write_one_story_of_a_note() {
+    let w = noticing().await;
+
+    let (one, other) = tokio::join!(w.story_from(&[1]), w.story_from(&[1]));
+
+    assert_eq!(one.id, other.id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn notes_that_do_not_fit_are_counted_and_stay() {
+    let w = writer().await;
+    let all: Vec<_> = (1..=12).collect();
+    let notes = all.iter().map(|step| note(&origin(*step, STORY), REFUND));
+    w.note_down(notes.collect()).await;
+
+    let page = w.story_from(&all).await;
+
+    let said = "2 more notes don't fit into this story, so they stay in :noticed.";
+    assert_eq!(page.notes[0], said);
+    w.send(&page).await;
+    assert_eq!(w.noticed().await, [id(11), id(12)]);
 }
