@@ -10,7 +10,7 @@ use super::{
     CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
     WeakId, WorkId,
 };
-use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, StoryKey};
+use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,8 +236,11 @@ pub struct HandOver {
     pub asks_copilot: bool,
     /// Whether they were told that only models on this computer get the code.
     pub only_here: bool,
-    /// What happens in the work folder before an agent starts, as they saw it.
+    /// What happens in the work folder before an agent starts, as they saw it, with the setup
+    /// that they say yes to.
     pub prepare: Preparing,
+    /// What they say to a setup that the repo suggests.
+    pub setup: Option<SetupAnswer>,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.

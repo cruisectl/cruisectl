@@ -124,6 +124,9 @@ impl Engine {
         if let Some(why) = host.closed {
             return Err(why.into());
         }
+        let of = (&*order.repo, &order.story);
+        self.take_setup_answer(host, of, order.setup.as_ref())
+            .await?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;

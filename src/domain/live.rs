@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::StoryKey;
 use super::work::SeenTests;
+use super::{SetupAnswer, SetupIdea, StoryKey};
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +61,8 @@ pub struct AgentRepo {
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
     pub prepare: Preparing,
+    /// The setup that the repo suggests, if the user should say something to it.
+    pub idea: Option<SetupIdea>,
 }
 
 /// What happens in the work folder before an agent starts there, as the settings have it.
@@ -141,7 +143,10 @@ pub struct AgentStart {
     pub instructions: String,
     /// As in the [`AgentOffer`] that they saw.
     pub task: String,
+    /// With the setup that they say yes to.
     pub prepare: Preparing,
+    /// What they say to a setup that the repo suggests.
+    pub setup: Option<SetupAnswer>,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,

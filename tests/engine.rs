@@ -461,6 +461,7 @@ async fn no_story_can_be_handed_over_yet() {
         asks_copilot: false,
         only_here: false,
         prepare: Preparing::default(),
+        setup: None,
     }));
     let request = Box::new(request);
     client

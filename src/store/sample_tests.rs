@@ -88,7 +88,13 @@ fn current() -> Value {
         "work_note": notes(),
         "ready": saved_ready(),
         "queue": queue(),
+        "setup_answer": setup_answers(),
     })
+}
+
+fn setup_answers() -> [SavedSetupAnswer; 2] {
+    let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
+    [taken, SavedSetupAnswer::new("shop/web", None)]
 }
 
 pub(super) fn saved_hints() -> SavedHints {
@@ -351,6 +357,7 @@ fn rows_of_every_version_can_be_read() {
         assert_reads(&store, &runs(), &sample);
         assert_reads(&store, &sessions(), &sample);
         assert_reads(&store, &[sprint()], &sample);
+        assert_reads(&store, &setup_answers(), &sample);
         let meta = store.load_meta().expect(WHAT_TO_DO);
         assert!(meta.is_none_or(|meta| meta == board()), "{WHAT_TO_DO}");
         let own = store.load_sessions();

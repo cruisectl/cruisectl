@@ -229,6 +229,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
+        idea: None,
     })
 }
 
@@ -247,6 +248,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
+        idea: None,
     }
 }
 

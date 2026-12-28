@@ -11,6 +11,7 @@ mod offer;
 mod prepare;
 mod resume;
 mod start;
+mod suggest;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,11 +23,12 @@ use tokio_util::task::TaskTracker;
 use self::local::add_local_notes;
 use self::offer::Offer;
 pub(super) use self::prepare::preparing;
+pub(super) use self::suggest::{NewSetup, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
 use crate::clean::clean;
-use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
+use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
 use crate::engine::blocking::Repeated;
 use crate::terminal::{Colors, Size};
@@ -178,7 +180,7 @@ impl Engine {
                     let offer = self.offer(host, live, account.as_ref(), &story).await;
                     match offer {
                         Ok(Offer { mut shown, .. }) => {
-                            add_local_notes(&live.agents, &mut shown).await;
+                            self.add_notes(host, live, &mut shown).await;
                             Ok(AgentAnswer::Offer(Box::new(shown)))
                         }
                         Err(why) => Err(why),
@@ -214,6 +216,17 @@ impl Engine {
             _ => Err(NO_AGENTS.into()),
         };
         answer.unwrap_or_else(AgentAnswer::Failed)
+    }
+
+    /// What others know about it: Ollama and GitHub. Neither waits for the other.
+    async fn add_notes(&self, host: &Host, live: &Live, offer: &mut AgentOffer) {
+        let story = offer.story.clone();
+        let names: Vec<_> = offer.repos.iter().map(|repo| repo.name.clone()).collect();
+        let ideas = self.setup_ideas(host, &story, &names);
+        let (ideas, ()) = tokio::join!(ideas, add_local_notes(&live.agents, offer));
+        for (at, idea) in ideas {
+            offer.repos[at].idea = Some(idea);
+        }
     }
 
     /// Where all work folders are, if there can be any.

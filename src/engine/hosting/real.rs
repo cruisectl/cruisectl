@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
 use super::folders::{Beside, GitFolders};
-use super::live::Live;
+use super::live::{Live, NewSetup, SaveSetup};
 use super::sources::Now;
 use super::{Host, ReadSettings};
 use crate::agent::Runner;
+use crate::config::edit::save_setup;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
 use crate::engine::log::Hidden;
@@ -52,8 +53,19 @@ impl Host {
             book,
         };
         let host = Self::new(outside, runner, settings);
-        host.closed(NOT_YET).with_live(live)
+        host.closed(NOT_YET)
+            .with_live(live)
+            .saving_setups(saver_of(paths.config_file.clone()))
     }
+}
+
+fn saver_of(file: PathBuf) -> SaveSetup {
+    Arc::new(move |new: &NewSetup| {
+        let home = std::env::home_dir();
+        let seen = new.instead_of.as_deref();
+        let saved = save_setup(&file, home.as_deref(), &new.folder, seen, &new.command);
+        saved.map_err(|error| error.to_string())
+    })
 }
 
 /// If settings are gone that were there once, the usual ones must not count: those of the

@@ -68,6 +68,7 @@ impl Engine {
             has_tests: false,
             asks_copilot: false,
             prepare: Preparing::default(),
+            idea: None,
         };
         let names: Vec<_> = {
             let snapshot = self.updates().borrow();

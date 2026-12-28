@@ -13982,5 +13982,15 @@
       },
       "step": "00000000-0000-0000-0000-000000000025"
     }
+  ],
+  "setup_answer": [
+    {
+      "repo": "shop/pay",
+      "taken": "npm ci"
+    },
+    {
+      "repo": "shop/web",
+      "taken": null
+    }
   ]
 }

@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::local::add_local_notes;
 use super::offer::{agent_now, program};
 use super::prepare::agreed;
 use super::{Claim, Live};
@@ -74,6 +73,9 @@ impl Engine {
     ) -> Result<AgentAnswer, String> {
         // The engine waits for it when it stops.
         let token = live.tasks.token();
+        let of = (&*start.repo, &start.story);
+        self.take_setup_answer(host, of, start.setup.as_ref())
+            .await?;
         let offer = self.offer(host, live, account, &start.story).await?;
         let mut shown = offer.shown;
         let repo = shown.repo(&start.repo);
@@ -83,7 +85,7 @@ impl Engine {
         }
         let known = agent.zip(program(&start.agent));
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
-            add_local_notes(&live.agents, &mut shown).await;
+            self.add_notes(host, live, &mut shown).await;
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
         let conversation = Conversation {

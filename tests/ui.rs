@@ -119,6 +119,7 @@ mod ui {
     mod starting;
     mod starting_care;
     mod starting_setup;
+    mod starting_suggested;
     mod sub_tasks;
     mod support;
     mod terminal_keys;

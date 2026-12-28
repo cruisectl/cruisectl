@@ -25,7 +25,7 @@ const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 
 /// Stories can be handed over.
-fn both() -> AgentOffer {
+pub fn both() -> AgentOffer {
     AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
@@ -36,7 +36,7 @@ fn both() -> AgentOffer {
 }
 
 /// The user has chosen that the agent works by itself.
-fn by_itself(offer: AgentOffer) -> Ui {
+pub fn by_itself(offer: AgentOffer) -> Ui {
     let mut ui = with_form(offer);
     ui.click(LIVE);
     assert!(ui.shows(BY_ITSELF), "{}", ui.text());
@@ -159,6 +159,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         asks_copilot: true,
         only_here: false,
         prepare: prepare.clone(),
+        setup: None,
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
