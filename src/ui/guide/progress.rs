@@ -4,11 +4,13 @@ use ratatui::text::{Line, Span};
 
 use crate::config::setup::{SetupStep, StepEnd};
 use crate::ui::signs;
-use crate::ui::text::{clean, pad, width};
+use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::theme::{Theme, Tone};
 
 /// Between the name of a step and what is said about it.
 const GAP: usize = 3;
+/// The sign with the spaces around it.
+const BEFORE: usize = 5;
 
 enum State {
     Later,
@@ -70,9 +72,10 @@ impl Progress {
     }
 
     /// `is_waiting` is whether the program is at work and not the user.
-    pub fn lines(&self, is_waiting: bool, theme: Theme) -> Vec<Line<'static>> {
+    pub fn lines(&self, is_waiting: bool, columns: usize, theme: Theme) -> Vec<Line<'static>> {
         let names = self.steps.iter().map(|(step, _)| width(step.name()));
         let names = names.max().unwrap_or(0) + GAP;
+        let room = columns.saturating_sub(BEFORE + names + 1);
         let line = |(step, state): &(SetupStep, State)| {
             let (sign, tone, said) = match state {
                 State::Later => (signs::WAITS, Tone::Quiet, "later"),
@@ -86,7 +89,7 @@ impl Progress {
                 Span::raw("   "),
                 Span::styled(sign, theme.sign(tone)),
                 Span::raw(format!(" {}", pad(step.name(), names))),
-                Span::styled(clean(said), theme.word(tone)),
+                Span::styled(fit(&clean(said), room), theme.word(tone)),
             ])
         };
         self.steps.iter().map(line).collect()

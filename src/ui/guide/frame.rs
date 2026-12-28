@@ -137,7 +137,7 @@ impl GuideView<'_> {
             [Row::of(line)].into_iter().take(rooms.line).collect(),
             false,
         );
-        add(self.steps(rooms.steps), true);
+        add(self.steps(rooms.steps, columns), true);
         add(self.said_rows(said, rooms.said), true);
         let list = question.into_iter().take(rooms.question);
         let mut list: Vec<_> = list.map(Row::of).collect();
@@ -195,14 +195,14 @@ impl GuideView<'_> {
         ])]
     }
 
-    fn steps(&self, rows: usize) -> Vec<Row> {
+    fn steps(&self, rows: usize, columns: usize) -> Vec<Row> {
         match rows {
             0 => Vec::new(),
             1 => vec![Row::of(self.progress.in_one_line())],
             _ => {
                 let is_waiting = !matches!(self.below, Below::Question(_));
                 let heading = Line::styled(STEPS, self.theme.title());
-                let lines = self.progress.lines(is_waiting, self.theme);
+                let lines = self.progress.lines(is_waiting, columns, self.theme);
                 [heading].into_iter().chain(lines).map(Row::of).collect()
             }
         }

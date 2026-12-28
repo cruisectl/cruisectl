@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crossterm::event::{Event, KeyCode, KeyEvent};
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Cell;
 use ratatui::layout::Position;
 use ratatui::{Frame, Terminal};
 
@@ -46,7 +47,7 @@ impl GuideWindow for Screen {
         });
         let buffer = drawn.expect("should draw").buffer;
         let rows = buffer.content().chunks(buffer.area.width.into());
-        let rows = rows.map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>());
+        let rows = rows.map(|row| row.iter().map(Cell::symbol).collect::<String>());
         let rows: Vec<_> = rows.map(|row| row.trim_end().to_string()).collect();
         self.frames.borrow_mut().push(rows.join("\n"));
         Ok(())

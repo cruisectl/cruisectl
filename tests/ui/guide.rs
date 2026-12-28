@@ -238,6 +238,26 @@ fn done_steps_stay_with_what_came_out() {
     assert!(frame.contains("step 4 of 4"), "{frame}");
 }
 
+#[test]
+fn a_text_without_room_shows_that_it_goes_on() {
+    let person = Person::new((40, 30), [key(ENTER)]);
+    let mut guide = person.guide();
+    guide.plan("Set up", &ALL_STEPS);
+    let who = "connected as Alexandra Longname, but the token isn't saved";
+    guide.end(SetupStep::Jira, StepEnd::Partly(who.into()));
+    guide.begin(SetupStep::Repos);
+    let long = "~/work/a-folder-with-a-long-name/and-its-repo";
+    let options = [option(long, "shop/repo", true)];
+    guide.tick_or_name(&ticks(&options)).expect("answered");
+    let frame = person.frame_with("Which repos");
+    assert!(
+        frame.contains("! Jira     connected as Alexandra…"),
+        "{frame}"
+    );
+    // Folders differ at their end.
+    assert!(frame.contains("[x] …/and-its-repo"), "{frame}");
+}
+
 /// It would be a promise about nothing.
 #[test]
 fn only_what_is_done_is_called_saved() {
