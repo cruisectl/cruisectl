@@ -13,6 +13,12 @@ fn saved_reviews_stay_readable() {
     assert_eq!(review, sample());
     let text = serde_json::to_string_pretty(&review).expect("JSON");
     assert_eq!(text, saved.trim_end());
+
+    // Older ones don't count these apart.
+    let old = saved.replace("    \"needless\": 1,\n", "");
+    assert_ne!(old, saved);
+    let old: ReviewAnswer = serde_json::from_str(&old).expect("readable");
+    assert_eq!((old.left_out.low, old.left_out.needless), (2, 0));
 }
 
 /// Has every variant.
@@ -92,6 +98,7 @@ fn sample() -> ReviewAnswer {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
         commit,

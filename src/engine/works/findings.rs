@@ -526,6 +526,12 @@ impl Findings {
         &self.wanted
     }
 
+    /// Whether the user wants a point to be fixed, or may have said so.
+    pub fn has_wishes(&self) -> bool {
+        let mut answered = self.answered.iter();
+        !self.unread.is_empty() || answered.any(|id| !self.left.contains(id))
+    }
+
     /// What to keep once the writer has given these `answers` about the points that it was
     /// `asked` about. `None` if that says nothing new.
     pub fn claims_note(&self, head: &Sha, asked: &[Open], answers: &[Answer]) -> Option<Note> {

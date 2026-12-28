@@ -80,6 +80,8 @@ pub struct LeftOut {
     /// Findings that the writer would have to do something about.
     pub high: usize,
     pub low: usize,
+    /// Those of the low ones that the story doesn't need.
+    pub needless: usize,
     pub checked: usize,
 }
 

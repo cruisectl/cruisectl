@@ -138,16 +138,23 @@ fn what_the_story_does_not_need_goes_along_and_is_not_called_small() {
         ..Case::new()
     };
     let order = case(vec![finding_point("f")]).order();
-    let points = ["f", "n", "s"].map(finding_point);
+    let points = ["f", "s", "n"].map(finding_point);
     assert_eq!(order.asked, points);
     let comments = &order.data["comments"];
     assert_eq!(comments[0].get("not_needed"), None);
-    assert_eq!(comments[1]["not_needed"], true);
-    assert_eq!(comments[1].get("small"), None);
-    assert_eq!(comments[2].get("not_needed"), None);
+    assert_eq!(comments[1].get("not_needed"), None);
+    assert_eq!(comments[2]["not_needed"], true);
+    assert_eq!(comments[2].get("small"), None);
     assert!(order.explains.contains("With `not_needed`"));
 
     assert!(case(vec![]).order().asked.is_empty());
+
+    // An agent that doesn't know all of the user's orders could take one of them out.
+    let unsure = Case {
+        is_all_told: false,
+        ..case(vec![finding_point("f")])
+    };
+    assert_eq!(unsure.order().asked, ["f", "s"].map(finding_point));
 
     let wanted = AiFinding {
         decision: Some(Decision::Wants),

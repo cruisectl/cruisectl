@@ -81,10 +81,11 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     story doesn't touch. People should be able to review it in one go, so go through all of the \
     change for that, and name each such part once, with what it does. Tests and docs of what the \
     story needs, and what `guide` asks for, are needed too. If such a part is also wrong or \
-    unsafe, that is a finding of its own about `code`. `criterion` is the number of the one that isn't met \
+    unsafe, that is a finding of its own about `code`, and if it is important and neither the \
+    title nor the description tells of it, one about `not_described`. `criterion` is the number of the one that isn't met \
     because of it, or `null`. `path` and `line` say where it is in the new files. `words` says what \
     is wrong, when it happens and what follows from it. `weight` is `high` if it makes the story \
-    wrong, unsafe or untrue, and `low` for all else. The same mistake at another place is a new \
+    wrong, unsafe or untrue, and `low` for all else, also for all that is only `not_needed`. The same mistake at another place is a new \
     finding, and so is another mistake at the same place.\n\
     - `earlier`: one entry for each one in `earlier`, by its `number`. `now` is `still_there`, \
     `gone`, or `unsure`. Look at the code itself, and don't take anybody's word for it. If the \

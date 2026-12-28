@@ -226,7 +226,9 @@ pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoRevi
         new.iter().any(|(it, _)| is_it(it)) || explained.iter().any(|it| is_it(it))
     };
     let told = raw.description.filter(|_| asked.has_description);
-    if told == Some(Described::Differs) && !is_told(&AiFinding::is_about_description) {
+    // What nobody asked for is easily forgotten in the description too.
+    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
+    if told == Some(Described::Differs) && !is_told(&explains) {
         return Err(NoReview::NoWords);
     }
     let mut unexplained = Vec::new();
@@ -256,12 +258,15 @@ pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoRevi
         one.proposal.dispute = words.map(|it| it.words.0.clone());
     }
 
-    new.sort_by_key(|one| std::cmp::Reverse((one.weight, one.criterion.is_some())));
+    // Whatever is wrong comes before what is only too much.
+    let is_needed = |one: &AiFinding| one.about != About::NotNeeded;
+    new.sort_by_key(|one| std::cmp::Reverse((one.weight, one.criterion.is_some(), is_needed(one))));
     let cut = new.split_off(new.len().min(MOST_FINDINGS));
     let count = |weight| cut.iter().filter(|it| it.weight == weight).count();
     let left_out = LeftOut {
         high: count(Weight::High),
         low: count(Weight::Low),
+        needless: cut.iter().filter(|it| !is_needed(it)).count(),
         checked: checked.len().saturating_sub(MOST_CHECKED),
     };
     findings.extend(new);
@@ -386,16 +391,17 @@ fn finding(
     };
     let path = raw.path.as_deref().unwrap_or_default();
     let place = files.place(path, raw.line.as_ref());
-    let (about, weight) = match (raw.about, criterion) {
-        // What keeps a criterion from being met is more than needless.
-        (About::NotNeeded, Some(_)) => (About::Code, raw.weight),
-        // It makes the pull request larger, not wrong, so no round begins for it alone.
-        (About::NotNeeded, None) => (About::NotNeeded, Weight::Low),
-        (about, _) => (about, raw.weight),
+    // A part that nobody needs makes the pull request larger, not wrong. So one that keeps a
+    // criterion from being met, or that the reviewer calls important, is more than that.
+    let is_wrong = criterion.is_some() || raw.weight == Weight::High;
+    let about = if raw.about == About::NotNeeded && is_wrong {
+        About::Code
+    } else {
+        raw.about
     };
     let found = AiFinding {
         criterion: criterion.cloned(),
-        ..new_finding(about, place, words, weight, asked)
+        ..new_finding(about, place, words, raw.weight, asked)
     };
     Ok((found, Said::whole(&raw.words)))
 }

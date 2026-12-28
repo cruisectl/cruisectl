@@ -666,6 +666,7 @@ fn a_disagreement_shows_what_both_agents_say() {
     dispute.left_out = LeftOut {
         high: 1,
         low: 2,
+        needless: 0,
         checked: 3,
     };
     let text = all_of(settling(s, page(9, Unsettled::Disputed(dispute))));

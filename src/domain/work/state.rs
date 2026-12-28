@@ -88,6 +88,9 @@ pub struct Work {
     /// nobody can tell any more what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_lost: bool,
+    /// The user has had the work folder, so not all of the change has to be from an agent.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub was_taken: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,7 +246,13 @@ impl Work {
             counts: Counts::default(),
             copilot: Copilot::default(),
             has_lost: false,
+            was_taken: false,
         }
+    }
+
+    /// Whether the user has ordered or changed nothing since they handed the story over.
+    pub fn is_as_ordered(&self) -> bool {
+        self.next_order == OrderId(1) && !self.was_taken
     }
 
     /// Whether a step has begun for it, or may have. Every step is counted, and counts that

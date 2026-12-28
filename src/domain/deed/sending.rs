@@ -5,7 +5,7 @@ use super::{Deed, Errand};
 use crate::domain::work::{
     Hold, Open, Phase, Step, Told, WorkId, WorkView, each_once, is_about_copilot,
 };
-use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, quoted};
+use crate::domain::{AboutWork, Cleanliness, Flaw, PrId, Sha, Snapshot, ToTeam, quoted};
 
 /// The user types it, so that no single key sends what isn't clean.
 const OVERRIDE: &str = "override";
@@ -56,6 +56,7 @@ pub(super) fn notes(errand: &Errand, s: &Snapshot) -> Vec<String> {
         notes.extend((!is_read(errand)).then(|| NOT_READ.into()));
         notes.extend(about(work));
     }
+    notes.extend(errand.team.iter().flat_map(ToTeam::needless));
     notes
 }
 

@@ -370,13 +370,19 @@ fn a_description_that_differs_is_a_finding() {
     }
 }
 
+fn needless(words: &str, weight: &str) -> Value {
+    let mut needless = finding(json!(null), words);
+    needless["about"] = json!("not_needed");
+    needless["weight"] = json!(weight);
+    needless
+}
+
 /// The change is larger than it has to be, but nothing in it is wrong.
 #[test]
-fn what_the_story_does_not_need_is_never_important() {
-    let mut needless = finding(2, "It also renames the log.");
-    needless["about"] = json!("not_needed");
+fn what_the_story_does_not_need_is_a_small_thing() {
+    let export = needless("It also renames the log.", "low");
 
-    let review = Case::new().review(&found(vec![needless.clone()]));
+    let review = Case::new().review(&found(vec![export.clone()]));
 
     let [found] = &review.findings[..] else {
         panic!("{review:?}");
@@ -387,10 +393,31 @@ fn what_the_story_does_not_need_is_never_important() {
     assert_eq!(review.description, Some(Described::Fits));
 
     // The same words about something else are another finding.
-    let mut wrong = needless.clone();
+    let mut wrong = export.clone();
     wrong["about"] = json!("code");
-    let both = Case::new().review(&self::found(vec![needless, wrong]));
+    let both = Case::new().review(&self::found(vec![export, wrong]));
     assert_eq!(both.findings.len(), 2);
+}
+
+/// One of its two words is wrong, and nobody knows which.
+#[test]
+fn a_needless_part_that_is_called_important_is_a_mistake() {
+    let open = needless("It gives out all cards without a login.", "high");
+    let review = Case::new().review(&found(vec![open]));
+    let first = &review.findings[0];
+    assert_eq!((first.about, first.weight), (About::Code, Weight::High));
+    assert!(first.starts_round());
+}
+
+/// Whoever builds what nobody asked for easily forgets to tell it.
+#[test]
+fn a_needless_part_explains_why_the_description_differs() {
+    let answer = found(vec![needless("It also adds an export.", "low")]);
+    let answer = changed(answer, "/description", json!("differs"));
+    let review = Case::new().review(&answer);
+    assert_eq!(review.description, Some(Described::Differs));
+    assert_eq!(review.findings[0].about, About::NotNeeded);
+    assert!(!review.findings[0].starts_round());
 }
 
 #[test]

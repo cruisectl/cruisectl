@@ -266,3 +266,19 @@ fn a_work_has_begun_with_its_first_step() {
     // Nobody knows any more how far it was.
     assert!(with(&queued(), "counts", json!(5)).has_begun());
 }
+
+/// Whoever isn't told that takes the change for the one of an agent.
+#[test]
+fn what_the_user_may_have_ordered_or_changed_is_remembered() {
+    let work = checking(queued());
+    assert!(work.is_as_ordered());
+    let ordered = wish(&work, Wish::SendBack("Also for Visa".into())).work;
+    assert!(!ordered.is_as_ordered());
+
+    let taken = wish(&work, Wish::TakeOver).work;
+    let read = with(&taken, "since", json!(taken.since));
+    assert!(read.was_taken && !read.is_as_ordered());
+    // A work of an older version doesn't have it.
+    assert!(as_json(&work).get("was_taken").is_none());
+    assert!(!with(&work, "was_taken", json!("FromTheFuture")).is_as_ordered());
+}

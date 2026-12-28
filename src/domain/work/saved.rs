@@ -133,6 +133,8 @@ impl Reader {
             counts: self.or("counts", Counts::used_up()),
             copilot: self.copilot(),
             has_lost: self.or("has_lost", false),
+            // Only one that nobody can read may hide that.
+            was_taken: self.saved.get("was_taken").is_some() && self.or("was_taken", true),
         };
         let work = with_order_count(with_files(work));
         let unreadable = self.unreadable.into_inner();

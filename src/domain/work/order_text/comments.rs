@@ -25,11 +25,11 @@ pub(super) enum Rank {
     /// Of our own reviewer, which knows the story.
     Finding,
     Remark,
-    /// A part of the change that the story doesn't need. Nobody would start an agent for it
-    /// alone either.
-    Needless,
     /// A finding for which nobody would start an agent.
     Small,
+    /// A part of the change that the story doesn't need. Nobody would start an agent for it
+    /// alone either, and what is wrong comes first.
+    Needless,
 }
 
 pub(super) struct Comment {
@@ -91,7 +91,9 @@ pub(super) fn small(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
     let Some(review) = review else {
         return Vec::new();
     };
+    let may_go = |one: &&AiFinding| known.is_all_told || one.about != About::NotNeeded;
     let small = (review.findings.iter()).filter(|one| is_small(one) && needs_code(one));
+    let small = small.filter(may_go);
     let told = small.map(|one| {
         let data = of_finding(one, review, known, texts);
         let rank = if one.about == About::NotNeeded {

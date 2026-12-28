@@ -1998,6 +1998,7 @@
               "work": {
                 "accepted": [
                   {
+                    "is_needless": false,
                     "point": {
                       "Weakened": "w1"
                     },
@@ -2005,20 +2006,41 @@
                     "what": "tests/pay.rs, line 12"
                   }
                 ],
+                "disputed": [
+                  {
+                    "is_needless": false,
+                    "point": {
+                      "Finding": "f2"
+                    },
+                    "reason": "They have to.",
+                    "what": "The names differ."
+                  }
+                ],
                 "findings": [
                   {
+                    "is_needless": false,
                     "point": {
                       "Finding": "f1"
                     },
                     "reason": null,
                     "what": "The amount can be negative."
+                  },
+                  {
+                    "is_needless": true,
+                    "point": {
+                      "Finding": "f3"
+                    },
+                    "reason": null,
+                    "what": "An export of all payments"
                   }
                 ],
+                "more_needless": 2,
                 "notes": [
                   "Some of what the review has said can't be read any more."
                 ],
                 "rejected": [
                   {
+                    "is_needless": false,
                     "point": {
                       "Remark": "r1"
                     },
@@ -12462,7 +12484,8 @@
                       "left_out": {
                         "checked": 3,
                         "high": 1,
-                        "low": 2
+                        "low": 2,
+                        "needless": 1
                       },
                       "points": [
                         {
@@ -12792,7 +12815,8 @@
                       "left_out": {
                         "checked": 3,
                         "high": 1,
-                        "low": 2
+                        "low": 2,
+                        "needless": 1
                       },
                       "points": [
                         {
@@ -13122,7 +13146,8 @@
                       "left_out": {
                         "checked": 3,
                         "high": 1,
-                        "low": 2
+                        "low": 2,
+                        "needless": 1
                       },
                       "points": [
                         {
@@ -13452,7 +13477,8 @@
                       "left_out": {
                         "checked": 3,
                         "high": 1,
-                        "low": 2
+                        "low": 2,
+                        "needless": 1
                       },
                       "points": [
                         {
@@ -13782,7 +13808,8 @@
                       "left_out": {
                         "checked": 3,
                         "high": 1,
-                        "low": 2
+                        "low": 2,
+                        "needless": 1
                       },
                       "points": [
                         {
@@ -15069,6 +15096,7 @@
                 "work": {
                   "accepted": [
                     {
+                      "is_needless": false,
                       "point": {
                         "Weakened": "w1"
                       },
@@ -15076,20 +15104,41 @@
                       "what": "tests/pay.rs, line 12"
                     }
                   ],
+                  "disputed": [
+                    {
+                      "is_needless": false,
+                      "point": {
+                        "Finding": "f2"
+                      },
+                      "reason": "They have to.",
+                      "what": "The names differ."
+                    }
+                  ],
                   "findings": [
                     {
+                      "is_needless": false,
                       "point": {
                         "Finding": "f1"
                       },
                       "reason": null,
                       "what": "The amount can be negative."
+                    },
+                    {
+                      "is_needless": true,
+                      "point": {
+                        "Finding": "f3"
+                      },
+                      "reason": null,
+                      "what": "An export of all payments"
                     }
                   ],
+                  "more_needless": 2,
                   "notes": [
                     "Some of what the review has said can't be read any more."
                   ],
                   "rejected": [
                     {
+                      "is_needless": false,
                       "point": {
                         "Remark": "r1"
                       },

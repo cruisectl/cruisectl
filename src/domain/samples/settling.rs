@@ -79,6 +79,7 @@ pub fn to_settle() -> Vec<Unsettled> {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
     };

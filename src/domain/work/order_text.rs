@@ -70,6 +70,10 @@ pub struct PointFacts<'a> {
     pub review: Option<&'a ReviewAnswer>,
     /// The comments of other AIs that the user wants to be fixed.
     pub wanted: &'a [RemarkId],
+    /// Whether the agent hears all that the user has ever asked for, so that it can tell what
+    /// they want. Otherwise it isn't told what the story doesn't need, or it could take out
+    /// what they have ordered.
+    pub is_all_told: bool,
     /// The criteria that the reviewer got.
     pub criteria: &'a [String],
     /// Blanks the secrets that cruisectl knows. Every text goes through it

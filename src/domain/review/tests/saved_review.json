@@ -160,6 +160,7 @@
   "left_out": {
     "high": 1,
     "low": 2,
+    "needless": 1,
     "checked": 3
   }
 }

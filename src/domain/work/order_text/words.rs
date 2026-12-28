@@ -49,7 +49,8 @@ pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change 
     count there. For one with `not_needed`, take that part out of your change, so that people have \
     less to review, and leave everything that the story needs as it is. The reviewer doesn't know \
     what the user has told you. So if the story, the user or the rules of the repo want that part, \
-    or if it isn't from you, change nothing for it, reject the comment and say who wants it. \
+    or if it isn't from you, change nothing for it, reject the comment and say who wants it. If \
+    you can't tell where that part is from, leave it too, and say that in the reason. \
     One with `small` is worth only a small change: if it needs more, leave it as it is \
     and leave it out of `answers`.";
 pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too. If it is right and \

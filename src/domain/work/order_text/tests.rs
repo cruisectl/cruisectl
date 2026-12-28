@@ -32,6 +32,7 @@ struct Case {
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
+    is_all_told: bool,
     criteria: Vec<String>,
 }
 
@@ -45,6 +46,7 @@ impl Case {
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
+            is_all_told: true,
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
         }
     }
@@ -97,6 +99,7 @@ impl Case {
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
             wanted: &self.wanted,
+            is_all_told: self.is_all_told,
             criteria: &self.criteria,
             hide: &|text| text.replace(TOKEN, "***"),
         };
@@ -429,6 +432,7 @@ fn with_everywhere(text: &str) -> Case {
     };
     let conflict = Open::Conflict(vec![text.into()]);
     Case {
+        is_all_told: true,
         told: vec![check, remark_point("r"), finding_point("f"), conflict],
         failures: vec![(7, failure(vec![job]))],
         are_logs_read: true,

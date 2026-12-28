@@ -231,6 +231,7 @@ fn another_log_is_not_taken_for_the_whole_one() {
     case.failures = failures;
     let told = |logs: &[(u64, Log)]| {
         let known = PointFacts {
+            is_all_told: true,
             wanted: &[],
             head: &head(),
             pages: &[],
@@ -265,6 +266,7 @@ fn the_whole_log_of_an_unread_job_is_told() {
     };
     let told = |log: Log| {
         let known = PointFacts {
+            is_all_told: true,
             wanted: &[],
             head: &head(),
             pages: &[],
