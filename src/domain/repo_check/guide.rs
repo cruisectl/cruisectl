@@ -91,7 +91,7 @@ const WITHOUT_SHAPE: [char; 4] = ['\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}'
 pub(super) enum Says {
     /// Or it only names the other guide.
     Nothing,
-    /// Only that the rules are in this file, which is no guide itself.
+    /// It names this file, and nobody can tell whether it says anything besides.
     LookAt(String),
     Something,
 }
@@ -102,13 +102,30 @@ pub(super) fn says(guide: &str) -> Says {
     let guide = guide.replace("\r\n", "\n").replace('\r', "\n");
     let text = without_comments(without_front_matter(&guide));
     let mut other = None;
-    let mut lines = text.lines().map(str::trim).peekable();
+    let mut is_code = false;
+    let mut lines = text.lines().map(without_quote).peekable();
     while let Some(line) = lines.next() {
-        let is_underlined = lines.next_if(|next| is_underline(next)).is_some();
-        if is_underlined || is_heading(line) || is_fence(line) {
+        if is_fence(line) {
+            is_code = !is_code;
             continue;
         }
-        match says_line(line) {
+        if is_heading(line) {
+            continue;
+        }
+        let mut sentence = line.to_owned();
+        let mut last = line;
+        while !is_code && is_open(last) {
+            let Some(next) = lines.next_if(|next| goes_on(next)) else {
+                break;
+            };
+            sentence.push(' ');
+            sentence.push_str(next);
+            last = next;
+        }
+        if lines.next_if(|next| is_underline(next)).is_some() {
+            continue;
+        }
+        match says_sentence(&sentence) {
             Says::Something => return Says::Something,
             Says::LookAt(file) => other = other.or(Some(file)),
             Says::Nothing => {}
@@ -117,33 +134,72 @@ pub(super) fn says(guide: &str) -> Says {
     other.map_or(Says::Nothing, Says::LookAt)
 }
 
-fn says_line(line: &str) -> Says {
-    let line = without_names_of_links(line);
-    let is_between = |c: char| c.is_whitespace() || "[]()<>\"`".contains(c);
-    let mut file = None;
-    for word in line.split(is_between) {
-        let word = word.trim_end_matches('.').trim_matches(AROUND);
-        let word = word.trim_end_matches('.');
-        let can_be_seen = |c: char| c.is_alphanumeric() && !WITHOUT_SHAPE.contains(&c);
-        if !word.contains(can_be_seen) {
-            continue;
-        }
-        if let Some(name) = names_file(word) {
-            let is_guide = GUIDES.contains(&name.trim_start_matches("./"));
-            if !is_guide && file.is_none() {
-                file = Some(name.to_owned());
-            }
-        } else if !POINTING.contains(&&*word.to_lowercase()) {
-            return Says::Something;
-        }
-    }
-    file.map_or(Says::Nothing, Says::LookAt)
+/// `> ` stands before each line of a quote or a note.
+fn without_quote(line: &str) -> &str {
+    line.trim_start_matches(|c: char| c == '>' || c.is_whitespace())
+        .trim_end()
 }
 
-/// `@` makes some agents read the file.
+/// Whether its sentence can go on in the next line. The name of a file alone is complete.
+fn is_open(line: &str) -> bool {
+    let line = line.trim_end_matches(['*', '_', '`', '"', ')']);
+    let has_end = line.ends_with(['.', '!', '?', ':']);
+    let line = without_names_of_links(line);
+    let is_name_alone = words(&line).all(|word| names_file(word).is_some());
+    !has_end && !is_name_alone
+}
+
+/// Whether this line can belong to the sentence before it.
+fn goes_on(line: &str) -> bool {
+    let number = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let is_numbered = number.len() < line.len() && number.starts_with(['.', ')']);
+    let has_sign = ["- ", "* ", "+ ", "|"]
+        .iter()
+        .any(|sign| line.starts_with(sign));
+    let is_item = is_numbered || has_sign;
+    !(line.is_empty() || is_item || is_heading(line) || is_fence(line) || is_underline(line))
+}
+
+/// A list of words can't tell a rule from a hint where to read. So a sentence that names a
+/// file and has other words too is left to the user.
+fn says_sentence(sentence: &str) -> Says {
+    let sentence = without_names_of_links(sentence);
+    let mut guide = None;
+    let mut file = None;
+    let mut has_more = false;
+    for word in words(&sentence) {
+        match names_file(word) {
+            Some(name) if GUIDES.contains(&name.trim_start_matches("./")) => {
+                guide = guide.or(Some(name));
+            }
+            Some(name) => file = file.or(Some(name)),
+            None => has_more |= !POINTING.contains(&&*word.to_lowercase()),
+        }
+    }
+    match file.or(guide.filter(|_| has_more)) {
+        Some(name) => Says::LookAt(name.to_owned()),
+        None if has_more => Says::Something,
+        None => Says::Nothing,
+    }
+}
+
+/// Those that can be seen, without the signs around them.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let is_between = |c: char| c.is_whitespace() || "[](){}<>\"`".contains(c);
+    let can_be_seen = |c: char| c.is_alphanumeric() && !WITHOUT_SHAPE.contains(&c);
+    text.split(is_between)
+        .map(|word| {
+            let word = word.trim_end_matches('.').trim_matches(AROUND);
+            word.trim_end_matches('.')
+        })
+        .filter(move |word| word.contains(can_be_seen))
+}
+
+/// `@` makes some agents read the file. What follows a `#` is a part of it.
 fn names_file(word: &str) -> Option<&str> {
     let name = word.trim_start_matches('@');
-    let has_sign = name.len() < word.len() && name.contains(['.', '/']);
+    let name = name.split_once('#').map_or(name, |(file, _)| file);
+    let has_sign = word.starts_with('@') && name.contains(['.', '/']);
     let is_page = name.contains("://");
     let lower = name.to_ascii_lowercase();
     let is_text = ENDINGS.iter().any(|ending| lower.ends_with(ending));
@@ -249,6 +305,7 @@ mod tests {
             "~~~sh\n~~~\n",
             "Payments\n=====\n",
             "Payments\r\n=====\r\n",
+            "> # Payments\n",
             "<!-- Write something here -->\n",
             "<!--\nLater\n-->\n# Guide",
         ] {
@@ -298,6 +355,9 @@ mod tests {
             "All rules are in [AGENTS.md](./AGENTS.md).",
             "Our [rules for code](AGENTS.md)",
             "# Guide\n\nRead AGENTS.md\n",
+            "AGENTS.md#commands",
+            "{{AGENTS.md}}",
+            "[rules](AGENTS.md#commands)",
         ] {
             assert_eq!(says(pointer), Nothing, "{pointer:?}");
         }
@@ -317,20 +377,74 @@ mod tests {
             ("See https://example.com/rules", "https://example.com/rules"),
             ("@AGENTS.md\n@one.md\n@two.md", "one.md"),
             ("Follow AGENTS.md and CONTRIBUTING.md.", "CONTRIBUTING.md"),
+            ("See docs/one.md and docs/two.md", "docs/one.md"),
+            ("docs/rules.md#testing", "docs/rules.md"),
         ] {
             assert_eq!(says(pointer), look_at(file), "{pointer:?}");
         }
     }
 
     #[test]
-    fn a_name_beside_a_rule_changes_nothing() {
+    fn a_name_in_a_sentence_with_other_words_is_left_to_the_user() {
+        for (unclear, file) in [
+            ("See AGENTS.md for coding guidelines.", "AGENTS.md"),
+            ("Claude Code should read AGENTS.md.", "AGENTS.md"),
+            ("Siehe ./AGENTS.md", "./AGENTS.md"),
+            ("<agents>@AGENTS.md</agents>", "AGENTS.md"),
+            ("Never change docs/api.md.", "docs/api.md"),
+            ("Run `npm test`, see docs/test.md", "docs/test.md"),
+            (
+                "Wer hier arbeitet, liest AGENTS.md und docs/a.md",
+                "docs/a.md",
+            ),
+        ] {
+            assert_eq!(says(unclear), look_at(file), "{unclear:?}");
+        }
+    }
+
+    #[test]
+    fn a_sentence_can_go_on_in_the_next_line() {
+        let unclear = "The conventions are in\n.github/rules.md";
+        assert_eq!(says(unclear), look_at(".github/rules.md"));
+        for unclear in [
+            "See AGENTS.md for coding\nguidelines and conventions.",
+            "The conventions of this team\nare written down in AGENTS.md.",
+            "The conventions\nof this team\nare in\nAGENTS.md",
+            "> [!NOTE]\n> The conventions are\n> in AGENTS.md",
+            "AGENTS.md und CLAUDE.md\nlesen",
+        ] {
+            assert_eq!(says(unclear), look_at("AGENTS.md"), "{unclear:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_of_its_own_with_a_rule_says_something() {
         for full in [
             "@AGENTS.md\nRun `npm test`.",
+            "[rules](AGENTS.md)\nRun `npm test`.",
             "@docs/rules.md\n\nRun `npm test`.",
-            "Never change docs/api.md.",
+            "Read **AGENTS.md first.**\nRun `npm test`.",
+            "Run `npm test`:\nSee AGENTS.md",
+            "Run `npm test`\n\nSee AGENTS.md",
+            "Run `npm test`\n# More\nSee AGENTS.md",
+            "- Run `npm test`\n- See AGENTS.md",
+            "1. Run `npm test`\n2. See AGENTS.md",
+            "| Run `npm test` |\n| See AGENTS.md |",
+            "```\nnpm test\ncat AGENTS.md\n```",
+            "See AGENTS.md for\n```\ncat AGENTS.md\nnpm test\n```",
+            "The rules are\nin AGENTS.md.\nRun `npm test`.",
+            "> Run `npm test`.\n> See AGENTS.md",
+            "Run `npm test`\n\n=====",
+            "See AGENTS.md for more\n=====\nRun `npm test`.",
             "Use ./build.sh",
+            "Ask @alice",
         ] {
             assert_eq!(says(full), Something, "{full:?}");
         }
+    }
+
+    #[test]
+    fn a_heading_can_have_two_lines() {
+        assert_eq!(says("Payments\nand more\n====="), Nothing);
     }
 }
