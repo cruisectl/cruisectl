@@ -4,7 +4,6 @@ pub(crate) mod account;
 mod action_log;
 mod answer;
 mod at_work;
-pub(crate) mod blocking;
 mod board;
 mod call;
 #[cfg(test)]
@@ -19,6 +18,7 @@ mod edit;
 mod ending;
 mod failure;
 pub(crate) mod github_account;
+mod hints;
 mod hosting;
 pub(crate) mod hub;
 mod last_looks;

@@ -37,7 +37,9 @@ pub fn keep_link(state: &mut State, deed: &Deed) -> Result<Disk, String> {
 
 fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), String> {
     if !state.github.data.prs.iter().any(|known| known.id == *pr) {
-        return Err(format!("{pr} isn't among the pull requests any more."));
+        return Err(format!(
+            "{pr} isn't among the pull requests any more. Look at it on GitHub."
+        ));
     }
     let unknown = story.filter(|key| find(&state.shown_stories(), key).is_none());
     unknown.map_or(Ok(()), |key| {
@@ -192,6 +194,74 @@ fn named(branch: &str, title: &str, all: &[StoryKey]) -> Vec<Mention> {
         }
     }
     named
+}
+
+/// The story of a pull request, for somebody who has to know it for sure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoryOfPr {
+    /// The user said so, or it names nothing.
+    None,
+    Known(StoryKey),
+    /// The board doesn't have it, but one of its projects has such keys.
+    Elsewhere(StoryKey),
+    /// The board has no story of the projects of all names, so each can be a story or not.
+    Unsure,
+    /// Jira hasn't said yet what is on the board.
+    Unread,
+}
+
+/// What a pull request says about its story.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedByPr {
+    pub story: StoryOfPr,
+    /// All that looks like the key of a story, also `UTF-8`, and the story itself. Empty if
+    /// the user said that it belongs to none.
+    pub keys: Vec<StoryKey>,
+}
+
+impl State {
+    /// `None` if we know no such open pull request.
+    pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
+        let mut prs = self.github.shown_prs().into_iter();
+        let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
+        let said = self.links.said.get(id);
+        let mut keys = Vec::new();
+        for Mention { key, .. } in named(&pr.branch, &pr.title, &pr.also) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        match said {
+            Some(None) => keys.clear(),
+            Some(Some(story)) if !keys.contains(story) => keys.push(story.clone()),
+            _ => {}
+        }
+        let is_undecided = said.is_none() && !keys.is_empty();
+        let story = if is_undecided && self.synced_at().is_none() {
+            StoryOfPr::Unread
+        } else {
+            self.story_among(pr, &keys)
+        };
+        Some(NamedByPr { story, keys })
+    }
+
+    fn story_among(&self, pr: Pr, keys: &[StoryKey]) -> StoryOfPr {
+        let stories = self.shown_stories();
+        let on_board = stories.iter().map(|story| story.key.clone()).collect();
+        if let Some(key) = self.links.linked(pr.clone(), &on_board).story {
+            return StoryOfPr::Known(key);
+        }
+        let is_like_one = |key: &&StoryKey| {
+            let project = key.project();
+            stories.iter().any(|story| story.key.project() == project)
+        };
+        let likely = keys.iter().filter(is_like_one).cloned().collect();
+        match self.links.linked(pr, &likely).story {
+            Some(key) => StoryOfPr::Elsewhere(key),
+            None if keys.is_empty() => StoryOfPr::None,
+            None => StoryOfPr::Unsure,
+        }
+    }
 }
 
 #[cfg(test)]

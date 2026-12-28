@@ -87,6 +87,7 @@ fn about<'a>(changes: &'a Changes, story: Option<&'a StoryDetails>) -> ToReviewW
         title: "feat: pay by card",
         text: "Sends the card.",
         story,
+        perhaps_stories: &[],
         changes,
     }
 }
@@ -131,6 +132,24 @@ fn read(files: Vec<FileChange>, places: &[Value]) -> ReviewHints {
 
 fn gaps(files: Vec<FileChange>) -> Vec<HintGap> {
     read(files, &[]).gaps
+}
+
+/// Whoever writes a pull request can name as many as they like.
+#[test]
+fn long_names_do_not_hide_which_file_is_missing() {
+    let files = changes(vec![card(), file("deploy/id_rsa", rows(Vec::new()))]);
+    let long = |number| StoryKey(format!("{}-{number}", "A".repeat(50)));
+    let many: Vec<_> = (0..100).map(long).collect();
+    let one = [StoryKey(format!("{}-1", "A".repeat(10_000)))];
+    for keys in [&many[..], &one] {
+        let about = ToReviewWithHints {
+            perhaps_stories: keys,
+            ..about(&files, None)
+        };
+        let left_out = data(&about)["left_out"].clone();
+        let words = "deploy/id_rsa (looks like a key or a login)";
+        assert_eq!(left_out, json!([words, "and 1 more"]));
+    }
 }
 
 fn no_lines(path: &str, why: NoLines) -> HintGap {

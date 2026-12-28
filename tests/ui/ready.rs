@@ -188,7 +188,7 @@ fn the_menu_of_a_begun_story_offers_no_check() {
         let mut ui = on_backlog(data, "PAY-155");
         ui.size = (100, 45);
         ui.right_click("PAY-155");
-        assert!(ui.shows("Type a command ("), "{}", ui.text());
+        assert!(ui.shows("Menu (Space"), "{}", ui.text());
         ui
     };
 
@@ -313,7 +313,7 @@ fn a_small_window_has_them_further_down_in_the_menu() {
     let mut ui = on_backlog(snapshot(), "PAY-155");
     ui.size = (80, 24);
     ui.right_click("PAY-155");
-    let place = ui.place_of("Type a command");
+    let place = ui.place_of("Menu (Space");
 
     for _ in 0..20 {
         ui.mouse(ScrollDown, place);

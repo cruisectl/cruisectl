@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 use self::live::Live;
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
+pub(super) use self::requests::folders_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;

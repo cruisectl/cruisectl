@@ -25,6 +25,8 @@ const ENDS: [&str; 7] = ["jks", "kdbx", "key", "keystore", "p12", "pfx", "ppk"];
 const EXAMPLES: [&str; 5] = ["defaults", "dist", "example", "sample", "template"];
 /// So many in a row look like the middle of a key. A picture can look the same.
 const LONG_LINES: usize = 3;
+/// The first line of a key has so many. Nothing that is cleaned away stands for one.
+const DASHES: usize = 10;
 
 /// `start` is the beginning of the content. The name of a rescued file counts as
 /// it was before.
@@ -41,6 +43,11 @@ pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
 
 /// Looks for the line that such a file begins with, for any kind of key.
 fn has_key(text: &[u8]) -> bool {
+    // Most files have none, and a merge can ask about thousands of them.
+    let mut dashes = text.iter().filter(|byte| **byte == b'-');
+    if dashes.nth(DASHES - 1).is_none() {
+        return false;
+    }
     let text = clean_but_tabs(&String::from_utf8_lossy(text));
     text.lines().map(str::trim).any(|line| {
         // In code, something else is in this line too. The whole key can be.

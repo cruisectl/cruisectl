@@ -19,7 +19,9 @@ impl State {
         if old.is_some() {
             self.finish_github_logout();
         }
-        if old != Some(OldGitHub::All) {
+        if old == Some(OldGitHub::All) {
+            self.empty_hints();
+        } else {
             self.github = Hub::of_saved(GitHubData {
                 me: self.loaded(Source::SavedPrs, self.store.load()).pop(),
                 repos: self.loaded_repos(),
@@ -44,7 +46,7 @@ impl State {
 
     /// The pull requests with the user's own answers and with their stories, which
     /// can change with the news of either side.
-    pub(super) fn linked_prs(&self, stories: &[Story]) -> Vec<Pr> {
+    pub(in crate::engine) fn linked_prs(&self, stories: &[Story]) -> Vec<Pr> {
         let keys = stories.iter().map(|story| story.key.clone()).collect();
         let prs = self.github.shown_prs().into_iter();
         prs.map(|pr| self.links.linked(pr, &keys)).collect()
@@ -79,11 +81,13 @@ impl State {
         };
         self.trouble.add(Source::GitHub, problems);
         if let Some(me) = self.github.data.me.clone().filter(was_other) {
+            self.keep_only_hints_of(&me);
             self.delete_github_of_others(me);
         } else if self.trouble.is_in(Source::OldGitHub) && !self.store.waits(Source::OldGitHub) {
             // One that waits does more than this, so it keeps its place.
             self.finish_github_logout();
         }
+        self.drop_old_hints();
         let is_new = old != without_ages(&self.github.data);
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
@@ -103,6 +107,7 @@ impl State {
     /// database and in the copies of it from before an upgrade.
     pub fn empty_github(&mut self) {
         self.github.empty();
+        self.empty_hints();
         self.trouble.forget(Source::GitHub);
         self.delete_old_github(Store::forget_github);
         // Otherwise a save that still waits would bring it back.

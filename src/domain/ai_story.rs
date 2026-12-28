@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::StoryKey;
+use super::{PrId, Sha, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -92,12 +92,22 @@ pub enum AiRequest {
         note: Option<String>,
         agreed: Option<AiTarget>,
     },
+    /// Tells a reviewer what to look at in a pull request. The answer is only for this user,
+    /// see [`Subject::Hints`](super::Subject::Hints).
+    Hints {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        pr: PrId,
+        /// The commit that the user sees. Nothing is sent about another one.
+        head: Sha,
+        agreed: Option<AiTarget>,
+    },
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
-    /// Stops the AI that writes this draft, or that looks for stories, checks one or
-    /// improves one under this ID. The note stays.
+    /// Stops the AI that writes this draft, or that looks for stories, checks one,
+    /// improves one or looks at a pull request under this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },

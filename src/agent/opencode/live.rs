@@ -36,7 +36,7 @@ impl Runner {
     /// the conversation, and it wins over our questions. A command of the agent can write
     /// it there too. So before one can go on, this has to look at what
     /// `api permission.saved.list` has, and at logins and rights as a step does.
-    pub(in crate::agent) async fn open_code_in_terminal(
+    pub(super) async fn open_code_in_terminal(
         &self,
         work: &WorkId,
         place: &AgentPlace,
@@ -58,7 +58,7 @@ impl Runner {
 
     /// Asks the program what it makes of our settings, which are in the variables of its
     /// home. It has its key then, but no network, and can change nothing in the folder.
-    pub(in crate::agent) async fn asks_the_user(
+    pub(super) async fn open_code_asks(
         &self,
         home: &AgentHome,
         place: &AgentPlace,

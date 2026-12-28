@@ -1,9 +1,11 @@
 //! `OpenCode`, whose versions 1 and 2 have other options and settings.
 
 use std::ffi::OsString;
+use std::sync::Arc;
 
 use serde_json::Value;
 
+use super::about::{About, IsSet, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
@@ -19,16 +21,61 @@ use super::{
 use super::{services, user_settings};
 
 const PROGRAM: Program = Program::OpenCode;
+pub(super) const ABOUT: About = About {
+    name: "OpenCode",
+    command: "opencode",
+    login_command: "opencode auth login",
+    login_for_us: None,
+    is_usual: true,
+    receiver: "the provider of its model",
+    has_providers: true,
+    own: &[],
+    risky: &[
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "MISTRAL_API_KEY",
+        "GROQ_API_KEY",
+        "XAI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "GITHUB_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "OPENCODE_API_KEY",
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CONFIG_CONTENT",
+        "OPENCODE_PERMISSION",
+    ],
+    never: &["OPENCODE_"],
+    logins: &["OPENCODE_API_KEY"],
+    elsewhere,
+    usual_place: None,
+    if_outdated: UPDATE,
+    version,
+    writer: |host, choice| Ok(Arc::new(OpenCode::new(host, choice)?)),
+};
 const FALLBACK: &str = "Falling back to default agent";
 /// Version 1 finds no settings of the user in there. The login is not in this
 /// folder.
-const NO_SETTINGS_OF_1: (&str, &str, RunFile) = ("XDG_CONFIG_HOME", "config", RunFile::EmptyFolder);
+///
+/// It gets a package for plugins from npm, more than 100 MB in newer versions, for each folder
+/// with settings that it can write to. It has no setting against that.
+const NO_SETTINGS_OF_1: (&str, &str, RunFile) = (
+    "XDG_CONFIG_HOME",
+    "config",
+    RunFile::ClosedFolder("opencode"),
+);
+/// Otherwise `~/.opencode` would be another such folder. Only `OpenCode` itself reads this
+/// variable, so what else needs the user's home still finds it.
+const NO_HOME_OF_1: (&str, &str, RunFile) = ("OPENCODE_TEST_HOME", "home", RunFile::EmptyFolder);
 /// The same for version 2.
 const NO_SETTINGS_OF_2: (&str, &str, RunFile) =
     ("OPENCODE_CONFIG_DIR", "settings", RunFile::EmptyFolder);
-/// Before it, `{env:NAME}` and `{file:NAME}` stayed as they are in the settings
-/// that we hand over, so it would have used them as the key.
-const FIRST_OF_1: Version = Version(1, 2, 7);
+/// Before it, there was no `--pure`, which leaves out plugins from outside. It only printed
+/// its help.
+const FIRST_OF_1: Version = Version(1, 3, 4);
 /// Before it, `websearch.use` was not a policy, and so ignored. `tool.use` and
 /// `mcp.use` are older.
 const FIRST_OF_2: Version = Version(2, 2, 6);
@@ -53,7 +100,8 @@ pub(super) fn release(output: &Output) -> Result<Release, AiError> {
     match version {
         Some(version @ Version(1, ..)) if version >= FIRST_OF_1 => Ok(Release::One),
         Some(version @ Version(2, ..)) if version >= FIRST_OF_2 => Ok(Release::Two),
-        Some(Version(1 | 2, ..)) => Err(refuse("Update it and try again.")),
+        Some(Version(1, ..)) => Err(refuse("Update it to 1.3.4 or newer and try again.")),
+        Some(Version(2, ..)) => Err(refuse("Update it to 2.2.6 or newer and try again.")),
         _ => Err(refuse("cruisectl knows OpenCode 1 and 2.")),
     }
 }
@@ -121,16 +169,18 @@ impl OpenCode {
             Release::Two => of_version_2(&self.provider),
         };
         let form = all.first().map_or(Form::One, |(form, _)| *form);
-        let is_here = self
-            .wanted_in(&found)?
-            .is_some_and(|wanted| wanted.is_here());
+        let wanted = self.wanted_in(&found)?;
         let Found {
             release,
             mut provider,
             ..
         } = found;
-        if is_here {
-            provider.wait_for_first_word(&self.provider, form);
+        if let Some(Wanted {
+            model,
+            server: Server::Here(port),
+        }) = wanted
+        {
+            provider.describe_ollama((&self.provider, &model), port, form);
         }
         if let Value::Object(ours) = ours {
             provider.settings.extend(ours);
@@ -223,8 +273,16 @@ impl Found {
     }
 }
 
+/// Each provider has a variable of its own for this.
+fn elsewhere(_: IsSet<'_>, choice: &Choice) -> Vec<String> {
+    let model = choice.model.as_deref().unwrap_or_default();
+    let provider = model.split('/').next().unwrap_or_default();
+    let name = provider.to_uppercase().replace(['-', '.'], "_");
+    vec![format!("{name}_BASE_URL")]
+}
+
 /// Without options, since nobody knows yet which ones it has.
-pub(super) fn version() -> Launch {
+fn version() -> Launch {
     let mut launch = Launch::question(["--version"]);
     launch.variables = alone();
     launch
@@ -385,6 +443,7 @@ fn launch(release: Release, settings: &Value) -> Launch {
         Release::One => launch.run_files.extend([
             ("OPENCODE_DB", "opencode.db", RunFile::New),
             NO_SETTINGS_OF_1,
+            NO_HOME_OF_1,
         ]),
         Release::Two => launch.run_files.push(NO_SETTINGS_OF_2),
     }

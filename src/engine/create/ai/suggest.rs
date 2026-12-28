@@ -41,6 +41,7 @@ pub(in crate::engine) enum LookKind {
     /// Several checks. It has begun once the user has agreed to their number.
     Checks(Option<ChecksUnderWay>),
     Improve,
+    Hints,
 }
 
 /// What a search needs before the AI gets anything.

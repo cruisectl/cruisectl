@@ -2,9 +2,7 @@
 source: tests/ui/kanban.rs
 expression: ui.text()
 ---
-  DEMO                                       6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- L Card right   / Filter   Enter Open   …   : Type a command   ? All keys
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log                      DEMO
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 5]  In Progress ! 3/2   In Review 3/3   Done ! 1 (min 2)
 
@@ -22,3 +20,9 @@ expression: ui.text()
 
    ○ PAY-158  Update API docs                                             2 pts
               nobody has it
+
+
+
+
+
+ s Start an agent   L Card right   / Filter   Enter Open   Space Menu   ? Keys

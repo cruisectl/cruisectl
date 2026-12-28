@@ -37,17 +37,8 @@ fn open_any(screen: &str, data: Snapshot) -> Ui {
 }
 
 #[test]
-fn a_letter_that_comes_later_says_so() {
-    for screen in everywhere() {
-        let mut ui = open_any(screen, snapshot());
-        assert_eq!(ui.keys("m"), []);
-        assert_eq!(ui.bottom(), " Not available yet.", "{screen}");
-    }
-}
-
-#[test]
 fn keys_of_another_screen_name_it() {
-    for (home, keys) in [(":board", "hlHL"), (":backlog", "JKbv")] {
+    for (home, keys) in [(":board", "hlHLm"), (":backlog", "JKbv")] {
         for screen in everywhere().filter(|screen| *screen != home) {
             for key in keys.chars() {
                 if "hl".contains(key) && [":pipelines", DETAILS].contains(&screen) {

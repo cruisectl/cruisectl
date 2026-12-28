@@ -9,13 +9,13 @@ use rusqlite::{Row, Transaction};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::log;
 use super::{Loaded, Store, StoreError};
-use crate::agent::PriceBefore;
+use super::{log, numbers};
+use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
-    WorkPlace, Yield,
+    CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
+    Work, WorkId, WorkPlace, Yield,
 };
 use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
 
@@ -271,15 +271,17 @@ pub struct SavedReady {
 impl Store {
     /// Saves the work together with what happened to its steps, or nothing.
     pub fn save_work(&mut self, saved: &SavedWork, lines: &[StepLine]) -> Result<(), StoreError> {
-        self.save_work_with(saved, lines, &[])
+        self.save_work_with(saved, lines, &[], None)
     }
 
-    /// The same with what a step has given besides.
+    /// The same with what a step has given besides, and with how the work went so far. No
+    /// record leaves the one that is there.
     pub fn save_work_with(
         &mut self,
         saved: &SavedWork,
         lines: &[StepLine],
         notes: &[(NoteKind, Note)],
+        record: Option<&WorkRecord>,
     ) -> Result<(), StoreError> {
         let id = saved.work.id.0.to_string();
         let tx = self.conn.transaction()?;
@@ -292,6 +294,9 @@ impl Store {
         }
         for (kind, note) in notes {
             notes::put(&tx, *kind, &id, note)?;
+        }
+        if let Some(record) = record {
+            numbers::put(&tx, record)?;
         }
         Ok(tx.commit()?)
     }
@@ -340,7 +345,8 @@ impl Store {
     }
 
     /// Deletes a work with its notes once these lines are in the action log, or does nothing.
-    /// Its steps stay, with the plan and the words of the agent, since nothing deletes those.
+    /// Its steps stay, with the plan and the words of the agent, since nothing deletes those,
+    /// and so does the record of how it went.
     pub fn forget_work(&mut self, work: WorkId, lines: &[LogEntry]) -> Result<(), StoreError> {
         let id = work.0.to_string();
         let tx = self.conn.transaction()?;

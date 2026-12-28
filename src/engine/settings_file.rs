@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::blocking::{NoAnswer, Repeated};
 use super::text::SLOW_DISK;
+use crate::blocking::{NoAnswer, Repeated};
 use crate::config::{Config, explain};
 use crate::ports::PortError;
 
@@ -89,7 +89,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::engine::blocking::tests::slow_down;
+    use crate::blocking::tests::slow_down;
 
     #[test]
     fn after_a_change_the_settings_of_before_do_not_count() {

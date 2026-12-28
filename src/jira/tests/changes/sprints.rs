@@ -128,7 +128,8 @@ async fn of_many_stories_that_are_gone_only_some_are_looked_for() {
         "{refused:?}"
     );
     assert!(
-        refused[24].why == "Jira's list of the backlog doesn't show it any more.",
+        refused[24].why
+            == "Jira's list of the backlog doesn't show it any more. Look for it in Jira.",
         "{refused:?}"
     );
     assert_eq!(reader.requests_since(start).len(), 2 + 20);
