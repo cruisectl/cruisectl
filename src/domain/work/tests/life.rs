@@ -92,7 +92,7 @@ impl Life {
     /// What the user allowed changes what the world accepts.
     fn remember(&mut self, wish: &Wish, after: &Work) {
         // While the work is sent to the team, no answer counts.
-        if self.work.is_sending && *wish == Wish::Go {
+        if self.work.is_sending && *wish != Wish::TakeOver {
             return;
         }
         let is_about_files = matches!(
@@ -130,7 +130,10 @@ impl Life {
             (Wish::Go, Some(Hold::Needs(Need::RoundsUsed(_) | Need::NoProgress { .. }))) => {
                 self.new_rounds(true);
             }
-            (Wish::Decide { .. }, Some(Hold::Needs(Need::Disputed(_)))) if after.hold.is_none() => {
+            // With the last answer, also if another question follows.
+            (Wish::Decide { point, .. }, Some(Hold::Needs(Need::Disputed(open))))
+                if open.iter().all(|other| other == point) =>
+            {
                 self.new_rounds(true);
             }
             (Wish::Go, Some(Hold::Needs(Need::WorkLimit(_)))) => self.more += 1,
