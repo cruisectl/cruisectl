@@ -6,7 +6,7 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::work::{LostFile, LostId, Rejection};
 use crate::domain::{AboutWork, Left, ToTeam};
-use crate::engine::works::left::{CHECKS, FINDINGS, about};
+use crate::engine::works::left::{CHECKS, FINDINGS, about, accepted};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -51,6 +51,27 @@ async fn an_accepted_check_is_named_with_the_reason() {
     assert_eq!(*what, format!("{}, line 3: {}", weak.path, weak.words));
     assert!(left.rejected.is_empty() && left.findings.is_empty());
     assert!(!left.unread.contains(&CHECKS.into()));
+}
+
+/// Nobody can say of a file that a check only names that it controls the check.
+#[test]
+fn an_accepted_file_that_is_only_named_is_not_called_more() {
+    let what = |named_by: Value| {
+        let file = json!({
+            "path": "calc.py", "old_path": null, "named_by": named_by, "words": [],
+            "lines": [], "hidden_old": 0, "hidden_new": 0,
+        });
+        let seen = json!({
+            "change": {"Controls": {"id": "w1", "files": [file], "more": 0}},
+            "agreed": {"reason": "It is fine.", "at": "2026-03-01T09:00:00Z"},
+        });
+        let seen = serde_json::from_value(seen).expect("a change");
+        accepted(&seen).expect("a yes").what.expect("words")
+    };
+    let script = json!({"File": ".github/style.py"});
+    assert_eq!(what(script), "Files that the checks use or name: calc.py");
+    let by_itself = what(Value::Null);
+    assert_eq!(by_itself, "Files that control the checks: calc.py");
 }
 
 /// The reviewer agrees with the agent, so nobody has asked the user.

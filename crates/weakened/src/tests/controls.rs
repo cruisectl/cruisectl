@@ -399,3 +399,55 @@ fn unseen_characters_are_written_out() {
         assert_eq!(file.lines[0].parts[0].text, format!("b{code}"));
     }
 }
+
+/// Nobody can tell whether such a file is a part of a check, or what is checked.
+#[test]
+fn a_file_that_is_only_named_says_where() {
+    const CI: &str = ".github/workflows/ci.yml";
+    let file = |path: &str| Some(ControlFileNamer::File(path.into()));
+    let namers = |changed: &[FilePair], base: &[(&str, &str)], command: &str| -> Vec<_> {
+        let judged = weakened_from(changed, &used(changed, base, command));
+        let files = judged.controls.expect("a question").files;
+        files.into_iter().map(|file| file.named_by).collect()
+    };
+    let changed = |path: &str| [pair(path, "a = 1\n", "a = 2\n")];
+    let style = (".github/style.py", "open('calc.py')\n");
+    assert_eq!(namers(&changed("calc.py"), &[style], ""), [file(style.0)]);
+    for (path, text) in [
+        ("tools/a.sh", "run: tools/a.sh"),
+        ("tools/a.sh", "run: x/tools/a.sh"),
+        ("tools/a.sh", "run: tools/$TASK.sh"),
+        ("tools/flow/a.js", "steps:\n- {uses: ./tools/flow}"),
+        ("gate.py", "run: python -m gate"),
+        ("src/bin/gate.rs", "run: cargo run --bin gate"),
+    ] {
+        let base = [(CI, text), ("justfile", "a:\n    b\n")];
+        assert_eq!(namers(&changed(path), &base, ""), [file(CI)], "{path}");
+    }
+    let command = Some(ControlFileNamer::TestCommand);
+    assert_eq!(namers(&changed("a.sh"), &[], "sh a.sh"), [command]);
+    // A file that moved, by its name before.
+    let moved = [renamed("calc.py", "b.py", "a\n", "b\n")];
+    assert_eq!(namers(&moved, &[style], ""), [file(style.0)]);
+    // What controls the checks by itself, also if something names it.
+    let base = [(CI, "run: just a; ci/a.sh clippy.toml justfile")];
+    for path in ["ci/a.sh", "clippy.toml", "justfile", "own.toml"] {
+        assert_eq!(namers(&changed(path), &base, ""), [None], "{path}");
+    }
+    let moved = [renamed("justfile", "calc.py", "a\n", "b\n")];
+    assert_eq!(namers(&moved, &[style], ""), [None]);
+    // Nobody knows what counts, so no name says why.
+    let many: String = (0..3000).map(|i| format!("a/{i}*\n")).collect();
+    let base = [style, ("ci/a.sh", &many)];
+    assert_eq!(namers(&changed("calc.py"), &base, ""), [None]);
+}
+
+#[test]
+fn the_name_of_a_namer_hides_nothing() {
+    let files = [pair("calc.py", "a\n", "b\n")];
+    let base = [(".github/a\u{202e}.py", "open('calc.py')\n")];
+    let judged = weakened_from(&files, &used(&files, &base, ""));
+    let file = &judged.controls.expect("a question").files[0];
+    let shown = ControlFileNamer::File(".github/a\\u{202e}.py".into());
+    assert_eq!(file.named_by, Some(shown));
+}

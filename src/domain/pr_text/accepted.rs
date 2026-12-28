@@ -2,11 +2,15 @@
 
 use super::code::{block, line, span};
 use crate::domain::weakened::{
-    Agreed, ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened,
+    Agreed, ControlFile, ControlFileNamer, Controls, LinePart, SeenChange, WeakChange, Weakened,
 };
 
 const START: &str = "### Weakened checks\n\nThis branch changes what is checked. \
     The person who started the agent has accepted each of these changes.\n";
+/// If nobody can say of any of them that it changes what is checked.
+const START_NAMED: &str = "### Changed files that checks name\n\nEach of these files can be a part of \
+    a check, or only what is checked. The person who started the agent has accepted each of these \
+    changes.\n";
 /// If the list got lost. Without a word, it would look as if there were none.
 const UNKNOWN: &str = "### Weakened checks\n\ncruisectl couldn't read which weakened checks were \
     accepted. Look at every change of a test and of a file that controls the checks.\n";
@@ -47,7 +51,13 @@ pub fn accepted(seen: Option<&[SeenChange]>) -> Option<String> {
         fits += 1;
     }
     let rest = entries.split_off(fits);
-    let mut text = START.to_string();
+    let mut accepted = seen.iter().filter(|seen| seen.agreed.is_some());
+    let is_named = |seen: &SeenChange| match &seen.change {
+        WeakChange::Check(_) => false,
+        WeakChange::Controls(controls) => controls.are_only_named(),
+    };
+    let are_only_named = accepted.all(is_named);
+    let mut text = if are_only_named { START_NAMED } else { START }.to_string();
     for entry in &entries {
         text += &entry.head;
         let size = size(&entry.body);
@@ -207,6 +217,9 @@ fn title_of_files(controls: &Controls) -> String {
     let names = names.join(", ");
     match all {
         1 => names,
+        count if controls.has_named() => {
+            format!("{count} files that the checks use or name: {names}{more}")
+        }
         count => format!("{count} files that control the checks: {names}{more}"),
     }
 }
@@ -227,6 +240,10 @@ fn part_of_file(file: &ControlFile) -> Part {
     let mut said = vec![format!("File: {}", line(&file.path))];
     let before = file.old_path.as_deref();
     said.extend(before.map(|path| format!("Before: {}", line(path))));
+    said.extend(file.named_by.as_ref().map(|namer| match namer {
+        ControlFileNamer::File(path) => format!("Named in: {}", line(path)),
+        ControlFileNamer::TestCommand => "Named in: the command for the tests".into(),
+    }));
     said.extend(file.words.iter().map(|words| line(words)));
     let mut lines = Vec::new();
     for changed in &file.lines {

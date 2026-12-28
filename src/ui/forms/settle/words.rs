@@ -7,7 +7,9 @@ use crate::clean::clean_code;
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
 };
-use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, Weakened,
+};
 use crate::domain::work::{
     Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
 };
@@ -134,7 +136,11 @@ fn of_check(weak: &Weakened) -> Vec<Text> {
 fn of_files(controls: &Controls) -> Vec<Text> {
     let all = controls.files.len() + controls.more;
     let start = match all {
+        1 if controls.has_named() => "This file has changed, and a check names it.".into(),
         1 => "This file decides what is checked, and it has changed.".into(),
+        all if controls.has_named() => {
+            format!("These {all} files have changed, and the checks use or name them.")
+        }
         all => format!("These {all} files decide what is checked, and they have changed."),
     };
     let mut texts = vec![ours(start)];
@@ -160,6 +166,22 @@ fn of_file(file: &ControlFile) -> Vec<Text> {
             ours("Before, it was this file:"),
             Text::Code(clean_code(old)),
         ]);
+    }
+    if let Some(namer) = &file.named_by {
+        match namer {
+            ControlFileNamer::File(path) => {
+                texts.extend([
+                    ours("It is named in this file:"),
+                    Text::Code(clean_code(path)),
+                ]);
+            }
+            ControlFileNamer::TestCommand => {
+                texts.push(ours("The command for the tests names it."));
+            }
+        }
+        texts.push(ours(
+            "It can be a part of a check, or only what is checked.",
+        ));
     }
     texts.extend(file.words.iter().map(|words| ours(clean(words))));
     for line in &file.lines {

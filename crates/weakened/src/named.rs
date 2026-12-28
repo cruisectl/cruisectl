@@ -6,7 +6,8 @@
 //!
 //! In a command, a path such as `tools/$TASK.sh` stands for each file in that folder.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use super::commands::{Runs, VARIABLE, with_variables};
 use super::reading::{extension, file_name};
@@ -26,16 +27,21 @@ const COMMON: &str = "app index lib main mod";
 /// A folder with one of these is started by its own name.
 const STARTS_FOLDER: &str = "__init__ __main__ index mod";
 
+/// Each name with the place in [`Named::namers`] of the first text that has it.
+type Names = HashMap<String, usize>;
+
 #[derive(Default)]
 pub(super) struct Named {
+    /// The paths of the texts. `""` is a command that is in none.
+    namers: Vec<String>,
     /// Paths without what leads to them, such as `../` or a variable.
-    words: HashSet<String>,
+    words: Names,
     /// The ends of these paths. The start can be a folder that only exists when
     /// the command runs.
-    ends: HashSet<String>,
+    ends: Names,
     /// All that is in them counts.
-    folders: HashSet<String>,
-    patterns: HashSet<String>,
+    folders: Names,
+    patterns: Names,
     kept: usize,
     /// Why this isn't all.
     cut: Option<&'static str>,
@@ -46,6 +52,9 @@ impl Named {
     pub fn add(&mut self, path: &str, text: &str, has_commands: bool) {
         let is_between = |c: char| c.is_whitespace() || "\"'`;|&()=<>,{}[]:#!".contains(c);
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        if self.namers.last().is_none_or(|last| last != path) {
+            self.namers.push(path.to_string());
+        }
         let mut before = "";
         let mut runs = Runs::default();
         for line in text.split('\n') {
@@ -71,10 +80,10 @@ impl Named {
                 if !word.contains(['/', '.']) {
                     if has("-m -p", before) {
                         let files = [format!("{word}.py"), format!("{word}/__main__.py")];
-                        self.words.extend(files);
+                        files.into_iter().for_each(|file| self.keep_word(file));
                     }
                     if runs.cargo() && has("--bin --example", before) {
-                        self.words.insert(format!("{word}.rs"));
+                        self.keep_word(format!("{word}.rs"));
                     }
                 }
                 before = word;
@@ -135,23 +144,40 @@ impl Named {
             return;
         }
         if is_folder {
-            self.folders.insert(path.clone());
+            let namer = self.namer();
+            self.folders.entry(path.clone()).or_insert(namer);
         }
         let is_module = |c: char| c.is_alphanumeric() || "._".contains(c);
         if !has_folder && path.contains('.') && path.chars().all(is_module) {
-            self.words.insert(path.replace('.', "/"));
+            self.keep_word(path.replace('.', "/"));
         }
         let from_here = self::parts(folder, text);
         if is_relative && from_here.len() > 1 {
-            self.words.insert(from_here.join("/"));
+            self.keep_word(from_here.join("/"));
         }
         for at in 1..parts.len().saturating_sub(1) {
             let end = parts[at..].join("/");
-            let size = end.len() + PER_TEXT;
-            self.kept += if self.ends.insert(end) { size } else { 0 };
+            let (size, namer) = (end.len() + PER_TEXT, self.namer());
+            if let Entry::Vacant(place) = self.ends.entry(end) {
+                place.insert(namer);
+                self.kept += size;
+            }
         }
-        let size = path.len() + PER_TEXT;
-        self.kept += if self.words.insert(path) { size } else { 0 };
+        let (size, namer) = (path.len() + PER_TEXT, self.namer());
+        if let Entry::Vacant(place) = self.words.entry(path) {
+            place.insert(namer);
+            self.kept += size;
+        }
+    }
+
+    /// The place of the text that is read now.
+    fn namer(&self) -> usize {
+        self.namers.len().saturating_sub(1)
+    }
+
+    fn keep_word(&mut self, word: String) {
+        let namer = self.namer();
+        self.words.entry(word).or_insert(namer);
     }
 
     /// Nobody knows which file it is, so each one in the folder may be used.
@@ -179,52 +205,73 @@ impl Named {
         if self.patterns.len() >= MAX_PATTERNS {
             self.give_up(TOO_MANY);
         } else if self.cut.is_none() {
-            self.patterns.insert(pattern);
+            let namer = self.namer();
+            self.patterns.entry(pattern).or_insert(namer);
         }
     }
 
     /// Whether a path, or its end from the border of a folder on, was named.
     pub fn has(&self, path: &str) -> bool {
+        Self::is_too_deep(path) || self.namer_of(path).is_some()
+    }
+
+    /// Nobody looks for such a path, so it counts as named.
+    pub fn is_too_deep(path: &str) -> bool {
+        path.split('/').count() > MAX_PARTS
+    }
+
+    /// The path of a text that names this path, or `""` for a command that is in none.
+    pub fn namer_of(&self, path: &str) -> Option<&str> {
         let starts: Vec<usize> = [0]
             .into_iter()
             .chain(path.match_indices('/').map(|(at, _)| at + 1))
             .collect();
-        if starts.len() > MAX_PARTS {
-            return true;
-        }
         let name = file_name(path);
         // They change with every dependency.
-        if is_list_of_dependencies(name) {
-            return false;
+        if Self::is_too_deep(path) || is_list_of_dependencies(name) {
+            return None;
         }
         let is_plain = name.contains('.') && !has(COMMON, stem(name));
-        self.words.contains(path)
-            || is_plain && self.words.contains(name)
-            || starts.len() > 1 && names(&self.ends, path)
-            || starts[..starts.len() - 1]
-                .iter()
-                .any(|at| names(&self.words, &path[*at..]))
-            || self.has_folder(path, &starts)
-            || self.patterns.iter().any(|pattern| fits(pattern, path))
+        let by_name = || self.words.get(name).filter(|_| is_plain);
+        let by_end = || names(&self.ends, path).filter(|_| starts.len() > 1);
+        let mut folders = starts[..starts.len() - 1].iter();
+        let by_pattern = || {
+            let patterns = self.patterns.iter();
+            let fitting = patterns.filter(|(pattern, _)| fits(pattern, path));
+            // The first text, so that the answer is always the same.
+            fitting.map(|(_, namer)| namer).min()
+        };
+        let namer = self.words.get(path);
+        let namer = namer
+            .or_else(by_name)
+            .or_else(by_end)
+            .or_else(|| folders.find_map(|at| names(&self.words, &path[*at..])))
+            .or_else(|| self.of_folder(path, &starts))
+            .or_else(by_pattern);
+        namer.map(|at| self.namers[*at].as_str())
     }
 
-    fn has_folder(&self, path: &str, starts: &[usize]) -> bool {
-        !self.folders.is_empty()
-            && starts.iter().enumerate().any(|(at, start)| {
-                let mut ends = starts[at + 1..].iter().map(|end| &path[*start..end - 1]);
-                ends.any(|folder| self.folders.contains(folder))
-            })
+    fn of_folder(&self, path: &str, starts: &[usize]) -> Option<&usize> {
+        if self.folders.is_empty() {
+            return None;
+        }
+        starts.iter().enumerate().find_map(|(at, start)| {
+            let mut ends = starts[at + 1..].iter().map(|end| &path[*start..end - 1]);
+            ends.find_map(|folder| self.folders.get(folder))
+        })
     }
 }
 
 /// Commands often leave out the end of a file, or its whole name.
-fn names(words: &HashSet<String>, path: &str) -> bool {
+fn names<'n>(words: &'n Names, path: &str) -> Option<&'n usize> {
     let folder = path.rsplit_once('/').map(|(folder, _)| folder);
     let short = path.len() - extension(path).len();
-    words.contains(path)
-        || words.contains(path[..short].trim_end_matches('.'))
-        || has(STARTS_FOLDER, stem(file_name(path)))
-            && folder.is_some_and(|folder| folder.contains('/') && words.contains(folder))
+    let starts_folder = has(STARTS_FOLDER, stem(file_name(path)));
+    let folder = folder.filter(|folder| starts_folder && folder.contains('/'));
+    words
+        .get(path)
+        .or_else(|| words.get(path[..short].trim_end_matches('.')))
+        .or_else(|| folder.and_then(|folder| words.get(folder)))
 }
 
 /// The parts of a path, seen from a folder.

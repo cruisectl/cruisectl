@@ -123,7 +123,7 @@ fn left(found: Option<&Findings>, point: Open, reason: Option<&str>) -> Left {
     }
 }
 
-fn accepted(seen: &SeenChange) -> Option<Left> {
+pub(super) fn accepted(seen: &SeenChange) -> Option<Left> {
     let agreed = seen.agreed.as_ref()?;
     let what = match &seen.change {
         WeakChange::Check(weak) => {
@@ -136,10 +136,12 @@ fn accepted(seen: &SeenChange) -> Option<Left> {
             let more = controls.files.len() - names.len() + controls.more;
             let more = (more > 0).then(|| format!(" and {more} more"));
             let names = names.join(", ");
-            format!(
-                "Files that control the checks: {names}{}",
-                more.unwrap_or_default()
-            )
+            let what = if controls.has_named() {
+                "Files that the checks use or name"
+            } else {
+                "Files that control the checks"
+            };
+            format!("{what}: {names}{}", more.unwrap_or_default())
         }
     };
     Some(Left {

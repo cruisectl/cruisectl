@@ -4,7 +4,9 @@ use super::findings::Findings;
 use super::outside::Failure;
 use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
-use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, SeenChange, WeakChange, Weakened,
+};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
     LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
@@ -127,6 +129,9 @@ fn safe_file(file: &ControlFile) -> ControlFile {
     let mut file = file.clone();
     file.path = clean_code(&file.path);
     file.old_path = file.old_path.as_deref().map(clean_code);
+    if let Some(ControlFileNamer::File(path)) = &mut file.named_by {
+        *path = clean_code(path);
+    }
     for words in &mut file.words {
         *words = clean_code(words);
     }

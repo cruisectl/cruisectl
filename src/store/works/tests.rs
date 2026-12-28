@@ -202,6 +202,7 @@ fn weakened() -> Vec<SeenChange> {
     let workflow = ControlFile {
         path: ".github/workflows/ci.yml".into(),
         old_path: Some(".github/workflows/old.yml".into()),
+        named_by: None,
         words: vec!["This file is in another place, or has another name.".into()],
         lines: vec![ChangedLine {
             is_new: true,
