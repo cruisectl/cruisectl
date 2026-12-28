@@ -19,6 +19,7 @@ use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder, read_small, rename};
 use super::import::{Imported, WAITING, drop_ref};
 use super::layout::{Layout, core, quoted};
+use super::leads::check_leads;
 use super::lost::{LostCommit, lost_commits};
 use super::program::failure;
 use super::remove::{has_more, repos_of_agent};
@@ -153,7 +154,8 @@ impl WorkFolders {
 
     /// What the last agent has and the branch lacks: all commits of its own branch, and of
     /// others those that the remote doesn't have either. If the work folder is gone, only what
-    /// the remote doesn't have, because nobody knows then where the branch was.
+    /// the remote doesn't have, because nobody knows then where the branch was. Fails if Git
+    /// can't read all that leads to commits, or the user would take the rest for everything.
     pub async fn only_agent_has(&self, branch: &str) -> Result<Vec<LostCommit>, GitError> {
         let git = self.agent_of(branch);
         if !git.exists() {
@@ -161,7 +163,10 @@ impl WorkFolders {
         }
         let known = self.store.without_known().await?;
         let agent = StandIn::of_agent(&self.store, &git).await?;
-        let mut lost = lost_commits(&agent, &["--all"], &known, None).await?;
+        let put_away = check_leads(&agent).await?;
+        let mut which = vec!["--all"];
+        which.extend(put_away.iter().map(Commit::as_str));
+        let mut lost = lost_commits(&agent, &which, &known, None).await?;
         let folder = self.folder_of(branch);
         if !self.is_there(&folder).await? {
             return Ok(lost);

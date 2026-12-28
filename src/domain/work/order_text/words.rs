@@ -47,6 +47,13 @@ pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change 
     and name that in the reason. One with `user_wants` has to be fixed: a rejection doesn't \
     count there. One with `small` is worth only a small change: if it needs more, leave it as it is \
     and leave it out of `answers`.";
+pub(super) const FIX_WORDS: &str = "All comments are about the title or the description of the pull \
+    request. The files are finished: change none of them. Compare each comment with the whole change \
+    since the branch began. If it is right, write `summary` in `pull_request` anew, true and \
+    complete, and call the comment `fixed`. The title stays as it is, because only the user can \
+    change it now: if the title is what is wrong, say in `summary` what is true instead. If a \
+    comment is wrong, reject it. A rejection doesn't count for one with `user_wants`. If you \
+    reject all of them, leave `summary` empty: your description stays as it is then.";
 pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too. If it is right and \
     has to do with the story, change the code so that it is settled. If it is wrong, change \
     nothing for it, settle the others all the same, and say in `cannot` which one it is and why, \
