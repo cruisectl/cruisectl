@@ -377,8 +377,10 @@ async fn changes_that_git_has_put_away_for_an_agent_are_kept() {
     fs::write(agent.git.join("MERGE_AUTOSTASH"), &stash).expect("write");
     fs::remove_dir_all(folder.path()).expect("delete");
     let base = world.commit_of("remote", "main");
+    world.folders.put_agent_aside(BRANCH).await.expect("aside");
+    let old = world.folders.old_agents().await.expect("list").entries;
 
-    let rescued = world.folders.rescue(BRANCH, &base).await.expect("rescue");
+    let rescued = world.folders.rescue(&old[0], &base).await.expect("rescue");
 
     let name = format!("refs/agent/kept/{stash}");
     let kept = world.commit_of(rescued.created.folder.path(), &name);

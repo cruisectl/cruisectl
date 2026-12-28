@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::world::{BRANCH, World, has_sandbox};
-use crate::git::{Commit, GitError, Imported, Kept, TrashList};
+use crate::git::{Commit, GitError, Imported, Kept, Taken, TrashList, Trashed};
 
 /// The commits that the agent has made on the branch and on another one.
 async fn abandoned(world: &World) -> [Commit; 2] {
@@ -18,6 +18,13 @@ async fn abandoned(world: &World) -> [Commit; 2] {
     world.agent_git(&agent, &["add", "staged.rs"]);
     fs::remove_dir_all(folder.path()).expect("delete");
     [first, second]
+}
+
+/// The user has put the Git folder of the agent aside.
+async fn put_aside(world: &World) -> Trashed {
+    world.folders.put_agent_aside(BRANCH).await.expect("aside");
+    let old = world.folders.old_agents().await.expect("list");
+    old.entries.into_iter().next().expect("one")
 }
 
 #[tokio::test]
@@ -35,7 +42,9 @@ async fn commits_of_an_agent_without_a_work_folder_can_be_kept() {
     let adopted = world.folders.adopt(BRANCH).await;
     assert_eq!(adopted, Err(GitError::AgentWork));
 
-    let rescued = world.folders.rescue(BRANCH, &base).await.expect("rescue");
+    let old = put_aside(&world).await;
+
+    let rescued = world.folders.rescue(&old, &base).await.expect("rescue");
 
     let folder = rescued.created.folder;
     assert_eq!(world.commit_of(folder.path(), "HEAD"), base);
@@ -51,6 +60,73 @@ async fn commits_of_an_agent_without_a_work_folder_can_be_kept() {
     world.git_in(folder.path(), &["fsck", "--strict"]);
     assert_eq!(world.git_in(folder.path(), &["status", "--porcelain"]), "");
     assert_eq!(world.leftovers(), 0);
+    // What was only staged and the other repo are nowhere else.
+    let left = world.folders.old_agents().await.expect("list");
+    assert_eq!(left.entries, [old]);
+}
+
+#[tokio::test]
+async fn commits_are_not_kept_in_a_work_folder_that_is_there() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let commits = abandoned(&world).await;
+    let old = put_aside(&world).await;
+    let folder = world.create().await;
+    let base = world.commit_of("remote", "main");
+
+    let rescued = world.folders.rescue(&old, &base).await;
+
+    let taken = Taken::WorkFolder(folder.clone());
+    assert_eq!(rescued, Err(GitError::Taken(taken)));
+    assert!(old.path.exists());
+    for commit in commits {
+        let there = ["cat-file", "-e", commit.as_str()];
+        assert!(!world.try_git(folder.path(), &there).status.success());
+    }
+}
+
+/// Else the next agent would go on with it in the new work folder.
+#[tokio::test]
+async fn the_folder_of_a_later_agent_joins_the_old_ones() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    abandoned(&world).await;
+    let old = put_aside(&world).await;
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    let later = world.agent_work(&agent, "later.rs");
+    fs::remove_dir_all(folder.path()).expect("delete");
+    let base = world.commit_of("remote", "main");
+
+    let rescued = world.folders.rescue(&old, &base).await.expect("rescue");
+
+    assert!(rescued.commits.iter().all(|kept| kept.id != later));
+    assert!(!agent.git.exists());
+    let left = world.folders.old_agents().await.expect("list").entries;
+    assert_eq!((left.len(), &left[1]), (2, &old));
+    assert_eq!(world.commit_of(&left[0].path, BRANCH), later);
+}
+
+#[tokio::test]
+async fn an_old_folder_that_is_gone_changes_nothing() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    abandoned(&world).await;
+    let old = put_aside(&world).await;
+    fs::remove_dir_all(&old.path).expect("delete");
+    let base = world.commit_of("remote", "main");
+
+    let rescued = world.folders.rescue(&old, &base).await;
+
+    assert_eq!(rescued, Err(GitError::Missing(old.path)));
+    let folder = world.folders.find(BRANCH).await;
+    assert_eq!(folder, Ok(None));
 }
 
 #[tokio::test]

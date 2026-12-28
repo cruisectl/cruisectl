@@ -143,7 +143,7 @@ impl WorkFolders {
     /// Puts a work folder back to where it was.
     pub async fn restore(&self, trashed: &Trashed) -> Result<WorkFolder, GitError> {
         let _lock = self.lock(&trashed.branch).await?;
-        if trashed.path.parent() != Some(&self.place("trash")) {
+        if trashed.path.parent() != Some(&self.place("trash")) || !trashed.path.exists() {
             return Err(GitError::Missing(trashed.path.clone()));
         }
         let folder = self.folder_of(&trashed.branch);
