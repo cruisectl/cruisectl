@@ -34,7 +34,7 @@ pub struct AboutWork {
     pub accepted: Vec<Left>,
     /// Comments and findings that somebody has rejected.
     pub rejected: Vec<Left>,
-    /// Findings that the agent has rejected, and our reviewer hasn't agreed.
+    /// Comments and findings that the agent has rejected, and our reviewer hasn't agreed.
     #[serde(default)]
     pub disputed: Vec<Left>,
     /// What our reviewer has found and nobody has fixed or rejected. Of the parts that the

@@ -199,6 +199,47 @@ async fn what_only_the_agent_calls_wrong_is_not_settled() {
     assert!(left.rejected.is_empty() && left.findings.is_empty());
 }
 
+/// The review after that fails twice, so only the agent has said something about it.
+#[tokio::test(start_paused = true)]
+async fn a_rejected_comment_that_no_reviewer_has_read_is_not_settled() {
+    let half = || Turn::answers(json!({ "criteria": [], "findings": [] }));
+    let turns = [
+        finds_nothing(),
+        rejects("The user wants it"),
+        half(),
+        half(),
+    ];
+    let (stage, id) = office_in(remarked("Rounds down."), turns).await;
+    stage.until_held(id).await;
+    let left = left(&stage, id).await.expect("a work");
+    assert_eq!(words(&left.disputed), [(None, Some("The user wants it"))]);
+    assert_eq!(left.disputed[0].point, comment());
+    assert_eq!(left.rejected, []);
+}
+
+/// What the user has left stays that, whatever became of the review.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_has_left_is_settled_without_a_review() {
+    let (stage, id) = office([finds_one(), rejects(WHY), says("still_there")]).await;
+    let Hold::Needs(Need::Disputed(points)) = stage.until_held(id).await else {
+        panic!("no dispute");
+    };
+    let decided = stage.works.decide(id, points[0].clone(), leaves("Not now"));
+    assert_eq!(decided.await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+
+    let mut notes = stage
+        .book
+        .notes(NoteKind::Finding, id)
+        .await
+        .expect("notes");
+    notes.items.retain(|note| note.id != "review");
+    let left = about(&stage.saved(id), Some(&notes));
+    assert_eq!(left.rejected.len(), 1);
+    assert_eq!(left.rejected[0].point, points[0]);
+    assert_eq!(left.disputed, []);
+}
+
 /// A needless part and something that has to be fixed, and what comes after that.
 fn needless_and_wrong() -> [Turn; 3] {
     let all = json!([needless("An export"), finding("It forgets dollars", "high")]);

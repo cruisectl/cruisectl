@@ -506,8 +506,7 @@ impl Findings {
     /// question of its own.
     fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_open = |point: &Open| {
-            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == *point)
+            !self.is_left(point) && !work.rejected.iter().any(|old| old.point == *point)
         };
         let before = self.fixed_before.iter().cloned().map(Open::Remark);
         let points = self.claimed(head).cloned().chain(before);
@@ -667,6 +666,11 @@ impl Findings {
     pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
         let known = self.review.iter().flat_map(|review| &review.findings);
         known.map(|finding| (point_of(&finding.id), finding))
+    }
+
+    /// Whether the user leaves it as it is.
+    pub fn is_left(&self, point: &Open) -> bool {
+        id_of(point).is_some_and(|id| self.left.contains(&id))
     }
 
     /// `None` if they can't be read.

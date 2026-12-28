@@ -85,19 +85,28 @@ pub(super) fn about(saved: &SavedWork, notes: Option<&Loaded<Note>>) -> AboutWor
             add_rejected(&mut about, found, point, reason);
         }
     }
+    // No review has these, so nobody has agreed with the agent but the user, if they left it.
     for old in &saved.work.rejected {
-        add_rejected(&mut about, found, old.point.clone(), &old.reason);
+        if found.is_some_and(|found| found.is_left(&old.point)) {
+            add_rejected(&mut about, found, old.point.clone(), &old.reason);
+        } else if !is_named(&about, &old.point) {
+            let left = left(found, old.point.clone(), Some(&old.reason));
+            about.disputed.push(left);
+        }
     }
     about
 }
 
 /// The first reason counts, since the user has the first word.
 fn add_rejected(about: &mut AboutWork, found: Option<&Findings>, point: Open, reason: &str) {
-    let mut known = about.rejected.iter().chain(&about.disputed);
-    if known.any(|left| left.point == point) {
-        return;
+    if !is_named(about, &point) {
+        about.rejected.push(left(found, point, Some(reason)));
     }
-    about.rejected.push(left(found, point, Some(reason)));
+}
+
+fn is_named(about: &AboutWork, point: &Open) -> bool {
+    let mut known = about.rejected.iter().chain(&about.disputed);
+    known.any(|left| left.point == *point)
 }
 
 fn left(found: Option<&Findings>, point: Open, reason: Option<&str>) -> Left {

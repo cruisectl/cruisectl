@@ -89,7 +89,7 @@ pub struct Work {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_lost: bool,
     /// The user has had the work folder, so not all of the change has to be from an agent.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    /// It is also saved if not, since an older version said nothing about it.
     pub was_taken: bool,
 }
 
