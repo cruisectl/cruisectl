@@ -252,16 +252,19 @@ impl BoardScreen {
 fn empty_sprint(s: &Snapshot) -> Option<String> {
     let mut active = s.sprints.iter().filter(|sprint| sprint.active);
     let sprint = active.next()?;
-    // It can look empty only because something wasn't read.
-    if s.has_trouble() || s.stories.is_empty() {
+    if s.stories.is_empty() {
         return None;
     }
-    let name = if active.next().is_some() {
-        "Each active sprint".into()
-    } else {
-        clean(&sprint.name)
+    let has_several = active.next().is_some();
+    let name = clean(&sprint.name);
+    // It can look empty only because something wasn't read.
+    let what = match (s.has_trouble(), has_several) {
+        (true, true) => "Nothing to show of the active sprints".into(),
+        (true, false) => format!("Nothing to show of {name}"),
+        (false, true) => "Each active sprint is empty".into(),
+        (false, false) => format!("{name} is empty"),
     };
-    Some(format!("{name} is empty. Everything else is in :backlog."))
+    Some(format!("{what}. Everything else is in :backlog."))
 }
 
 fn has_nothing(s: &Snapshot) -> bool {

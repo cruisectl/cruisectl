@@ -600,10 +600,12 @@ fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
     let line = format!("{name} is empty. Everything else is in :backlog.");
     says(&open(":board", data.clone()), &line);
 
-    // Perhaps its issues weren't read.
+    // Perhaps it has issues that weren't read. Some problems stay, such as a draft.
     let mut in_trouble = data.clone();
-    in_trouble.problems = vec!["GitHub didn't answer in time.".into()];
-    let ui = open(":board", in_trouble);
+    in_trouble.problems = vec!["shop/7 has a draft, which isn't shown.".into()];
+    let ui = open(":board", in_trouble.clone());
+    let line = format!("Nothing to show of {name}. Everything else is in :backlog.");
+    says(&ui, &line);
     assert!(!ui.shows("is empty"), "{}", ui.text());
 
     // The board has no column for this one.
@@ -629,5 +631,8 @@ fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
     (other.id, other.active) = (999, true);
     data.sprints.push(other);
     let line = "Each active sprint is empty. Everything else is in :backlog.";
+    says(&open(":board", data.clone()), line);
+    data.problems = in_trouble.problems;
+    let line = "Nothing to show of the active sprints. Everything else is in :backlog.";
     says(&open(":board", data), line);
 }
