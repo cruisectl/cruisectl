@@ -11,7 +11,8 @@ use uuid::Uuid;
 use super::Account;
 use super::check::Why;
 use crate::domain::{
-    Audience, KnownText, PostForm, PostInput, PostKind, PostStage, StoryKey, UnsentPost,
+    Audience, DAY_AND_TIME, KnownText, PostForm, PostInput, PostKind, PostStage, StoryKey,
+    UnsentPost,
 };
 use crate::ports::OpenPost;
 use crate::story_draft::{PostDraft, PostState, PostTry};
@@ -23,7 +24,6 @@ const MOST_GONE: usize = 50;
 const PROOF: SignedDuration = SignedDuration::from_secs(45);
 
 /// How the day and time of logged work are typed.
-pub(super) const DAY_AND_TIME: &str = "%Y-%m-%d %H:%M";
 
 /// Held by whoever saves or sends one.
 type Turn = Arc<Mutex<()>>;

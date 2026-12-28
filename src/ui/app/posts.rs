@@ -3,6 +3,7 @@
 
 mod answers;
 mod dropping;
+mod hours;
 mod prefilled;
 mod saving;
 mod unsent;
@@ -18,6 +19,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use uuid::Uuid;
 
+use self::hours::{HoursForm, SentHours};
 use self::saving::Saves;
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
@@ -69,6 +71,8 @@ pub(super) struct Posting {
     is_lent: bool,
     /// The words of an AI that the form begins with.
     prefilled: Option<String>,
+    /// If it was opened in the report.
+    hours: Option<HoursForm>,
     shown: Shown,
 }
 
@@ -94,6 +98,7 @@ struct Asked {
     draft: Option<Uuid>,
     /// What to say once the text is saved, if its form has closed meanwhile.
     kept: Option<String>,
+    hours: Option<SentHours>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +118,8 @@ pub(super) enum PostYes {
     ThrowAway,
     /// Throw it away, with all that the question named.
     Drop(Box<PostRequest>),
+    /// Take these hours out of the report.
+    TakeOut(Uuid),
     /// What the user's editor left.
     UseText,
     /// Look in the browser who sees it.
@@ -171,6 +178,11 @@ impl Posts {
 impl App {
     /// Begins a comment or a log entry, for the key and for the command.
     pub(super) fn write_post(&mut self, cmd: Cmd) -> Vec<Effect> {
+        if cmd == Cmd::LogTime
+            && let Some(effects) = self.enter_hours()
+        {
+            return effects;
+        }
         let Some(key) = self.story_to_comment() else {
             self.messages.inform(NO_STORY);
             return Vec::new();
@@ -250,6 +262,7 @@ impl App {
             is_typed: false,
             is_lent: false,
             prefilled: None,
+            hours: None,
             shown: Shown::default(),
         };
         self.dialogs.push_front(Dialog::Post(Box::new(posting)));
@@ -273,6 +286,7 @@ impl App {
             account: account.clone(),
             what,
             kept: None,
+            hours: None,
         });
         Effect::Send(ToEngine::Post {
             ask: self.last_ask,
@@ -334,7 +348,11 @@ impl App {
             PostWish::Keep => self.has_typed_post(),
             PostWish::Edit => return self.edit_post(),
             PostWish::Send => return self.send_post(None),
+            PostWish::OnlyHere => return self.keep_hours_here(),
             PostWish::Close => return self.leave_post(),
+            PostWish::Drop if let Some(question) = self.question_to_take_out() => {
+                self.dialogs.push_front(question.into());
+            }
             PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
                 let question = Question::post(&self.drop_post_question(), PostYes::ThrowAway);
@@ -371,8 +389,12 @@ impl App {
             return Vec::new();
         };
         let what = What::Send(post.key.clone());
+        let hours = self.hours_to_send();
         let effect = self.ask_post(account, PostRequest::Send { post, agreed }, what);
         let ask = self.last_ask;
+        if let Some(asked) = self.posts.asked.last_mut() {
+            asked.hours = hours;
+        }
         if let Some(posting) = self.posting() {
             posting.waits_for = Some(ask);
             posting.saves.note_sent(ask);
@@ -445,6 +467,7 @@ impl App {
         match yes {
             PostYes::Send(number) => self.send_post(Some(number)),
             PostYes::ThrowAway => self.throw_post_away(),
+            PostYes::TakeOut(id) => self.take_hours_out(id),
             PostYes::Drop(request) => self.drop_known_post(*request),
             PostYes::UseText => {
                 self.use_left_text();

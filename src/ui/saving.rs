@@ -4,6 +4,8 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use uuid::Uuid;
+
 use crate::domain::StoryKey;
 use crate::domain::slides::Slide;
 use crate::files::{is_missing, replace, replace_if};
@@ -47,6 +49,8 @@ pub enum FileAbout {
     Report {
         /// Whether it lacks what a client needn't see.
         for_client: bool,
+        /// The hours in it that the user has entered.
+        hours: Vec<Uuid>,
     },
     Slides(SlidesInFile),
 }
@@ -160,7 +164,10 @@ mod tests {
         NewFile {
             path: folder.path().join(name),
             text: "# 2026-12-01\n".into(),
-            about: FileAbout::Report { for_client: false },
+            about: FileAbout::Report {
+                for_client: false,
+                hours: Vec::new(),
+            },
             replaces: false,
         }
     }

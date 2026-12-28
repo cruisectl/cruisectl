@@ -323,12 +323,12 @@ impl App {
     }
 
     pub(in crate::ui::app) fn ask_to_quit(&mut self) -> Vec<Effect> {
-        let slides = self.unsaved_slides();
+        let texts = self.unsaved_slides().or_else(|| self.unsaved_hours());
         let why = if self.has_text_at_risk() {
             "Your text is still on its way.".into()
         } else if self.reports.saving > 0 {
             "A file is still being saved.".into()
-        } else if let Some(why) = slides {
+        } else if let Some(why) = texts {
             why
         } else {
             return self.quit();

@@ -29,6 +29,9 @@ pub(super) struct Row {
     who: String,
     is_gap: bool,
     pub story: Option<StoryKey>,
+    pub day: Option<Date>,
+    /// If it is about time of work.
+    pub hours: Option<Hours>,
     title: String,
     pub pr: Option<PrId>,
     pub link: Option<String>,
@@ -78,6 +81,8 @@ impl Row {
             who: String::new(),
             is_gap: false,
             story: None,
+            day: None,
+            hours: None,
             title: String::new(),
             pr: None,
             link: None,
@@ -195,6 +200,7 @@ impl Writer<'_> {
             who,
             pr: pr_of(&item.done),
             link,
+            day: item.day(self.zone),
             ..Row::new(self.when(item.at), text)
         }
     }
@@ -211,12 +217,17 @@ impl Writer<'_> {
             Day::On(day) if self.is_for_all() => short(day),
             Day::On(_) => String::new(),
         };
-        Row::new(when, text)
+        Row {
+            day: Some(hours.day.date(self.zone)),
+            hours: Some(hours.clone()),
+            ..Row::new(when, text)
+        }
     }
 
     fn ran(&self, time: &AgentTime) -> Row {
         Row {
             who: clean(&time.agent),
+            day: Some(self.zone.to_datetime(time.at).date()),
             ..Row::new(self.when(Some(time.at)), time.text())
         }
     }

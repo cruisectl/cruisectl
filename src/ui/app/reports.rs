@@ -55,7 +55,7 @@ impl App {
         self
     }
 
-    fn report_screen(&mut self) -> Option<&mut ReportScreen> {
+    pub(super) fn report_screen(&mut self) -> Option<&mut ReportScreen> {
         let mut pages = self.pages.iter_mut();
         pages.find_map(|page| page.screen.report_mut())
     }
@@ -309,6 +309,7 @@ impl App {
             return Vec::new();
         };
         let for_client = screen.is_for_client();
+        let hours = screen.hours_on_page();
         let Some(text) = screen.text(format) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
@@ -316,7 +317,7 @@ impl App {
         self.write(NewFile {
             path,
             text,
-            about: FileAbout::Report { for_client },
+            about: FileAbout::Report { for_client, hours },
             replaces: false,
         })
     }
@@ -343,11 +344,12 @@ impl App {
     fn tell_saved(&mut self, file: &NewFile, missing: &[PathBuf]) {
         let path = file.path.to_string_lossy();
         match &file.about {
-            FileAbout::Report { for_client: true } => {
-                self.messages.inform(&format!("Saved for a client: {path}"));
-            }
-            FileAbout::Report { for_client: false } => {
-                self.messages.inform(&format!("Saved {path}"));
+            FileAbout::Report { for_client, hours } => {
+                if let Some(screen) = self.report_screen() {
+                    screen.hours.note_saved(hours);
+                }
+                let client = if *for_client { " for a client:" } else { "" };
+                self.messages.inform(&format!("Saved{client} {path}"));
             }
             FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, missing),
         }

@@ -148,7 +148,9 @@ impl App {
         let prompt = self.unseen.prompt.take();
         let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
         if typed == Typed::Submitted && quits {
-            let is_at_risk = self.has_text_at_risk() || self.unsaved_slides().is_some();
+            let is_at_risk = self.has_text_at_risk()
+                || self.unsaved_slides().is_some()
+                || self.unsaved_hours().is_some();
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.note = Some(Note::QuitAgain);
                 return Vec::new();
