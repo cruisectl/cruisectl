@@ -11,8 +11,10 @@ const HOW: &str = "Start it, and cruisectl shows the command for that.";
 #[derive(Clone, Copy)]
 pub(super) enum Detail {
     Whole,
-    /// Only what the user has to get.
+    /// The first sentence of each.
     Short,
+    /// Only what the user has to get.
+    Needs,
     Nothing,
 }
 
@@ -84,7 +86,7 @@ impl AgentSheet {
                     noted.name
                 ),
                 Detail::Whole => format!("{needs} {HOW}"),
-                Detail::Short => first_sentence(&needs).into(),
+                Detail::Short | Detail::Needs => first_sentence(&needs).into(),
                 Detail::Nothing => continue,
             });
         }
@@ -103,7 +105,7 @@ impl AgentSheet {
         match detail {
             Detail::Whole => Some(why),
             Detail::Short => Some(first_sentence(&why).into()),
-            Detail::Nothing => None,
+            Detail::Needs | Detail::Nothing => None,
         }
     }
 

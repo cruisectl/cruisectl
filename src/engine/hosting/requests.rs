@@ -378,10 +378,14 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
-    let missing = config.missing_repos.iter();
-    let missing = missing.filter(|other| other.github.eq_ignore_ascii_case(name));
+    let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+    let missing = config.missing_repos.iter();
+    missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
 
 /// The program for the work. It may see the code only if the user has said so for every
@@ -404,9 +408,12 @@ pub(super) fn agent_of(
     program_of(agent).map(|program| program.command().into())
 }
 
-/// The one that the settings name for the work in this repo. It can be one that can't start.
+/// The one that the settings name for the work in this repo. It can be one that can't start. A
+/// folder that is missing counts too, or a disk that isn't connected would change the choice.
 pub(super) fn named_agent<'a>(config: &'a Config, name: &str) -> Result<Option<&'a str>, String> {
-    let mut named = repos_of(config, name).filter_map(|repo| repo.agent.as_deref());
+    let there = repos_of(config, name).map(|repo| &repo.agent);
+    let missing = missing_of(config, name).map(|repo| &repo.agent);
+    let mut named = there.chain(missing).filter_map(Option::as_deref);
     let first = named.next();
     if named.all(|other| Some(other) == first) {
         return Ok(first);
