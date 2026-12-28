@@ -261,7 +261,8 @@ fn draw_gaps(doc: &mut Doc, gaps: &[HintGap]) {
         1 => ", 1 of them looks like a key or a login".into(),
         some => format!(", {some} of them look like a key or a login"),
     };
-    doc.prose_note(&format!("{INDENT}and {} more{private}", more.len()));
+    let text = format!("and {} more{private}", more.len());
+    doc.wrapped(Span::raw(INDENT), &text, doc.theme.dim());
 }
 
 fn is_private(gap: &HintGap) -> bool {

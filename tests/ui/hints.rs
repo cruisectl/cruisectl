@@ -554,7 +554,12 @@ fn many_pictures_do_not_hide_what_matters() {
             .collect();
     });
     let more = "and 7 more, 2 of them look like a key or a login";
-    assert!(ui.shows(more), "{}", ui.text());
+    let lines = ui.lines();
+    let row = lines.iter().find(|line| line.contains(more));
+    // As far to the right as the files above it.
+    assert_eq!(row.expect("the rest").find("and"), Some(3), "{}", ui.text());
+    let file = lines.iter().find(|line| line.contains("keys/0 "));
+    assert_eq!(file.expect("a file").find("keys"), Some(3), "{}", ui.text());
 }
 
 /// A name can hold spaces, and be as long as a page.
