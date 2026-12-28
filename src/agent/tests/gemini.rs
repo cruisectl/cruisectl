@@ -232,10 +232,8 @@ async fn the_key_is_nowhere_but_in_its_file() {
     assert_eq!(stage.0.note("files"), "./.env\n");
     // Also once the user has given another one.
     write(&stage.login(), &login("another-key-0123456789"));
-    let runner = &stage.0.runner;
-    let holds = |text: &str| runner.holds_login(Program::Gemini, false, &WORK, &[text], &[]);
-    assert!(holds(&format!("The key is {KEY}.")).expect("can be read"));
-    assert!(holds("another-key-0123456789").expect("can be read"));
+    assert!(stage.0.holds(WORK, &format!("The key is {KEY}.")));
+    assert!(stage.0.holds(WORK, "another-key-0123456789"));
 }
 
 /// In a folder with trust, the repo could start programs, and the rules make it ask.
