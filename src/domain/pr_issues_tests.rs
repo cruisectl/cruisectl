@@ -105,6 +105,8 @@ fn a_word_within_a_name_with_another_number_is_a_guess() {
     for branch in [
         "fix-12-fix-regression-of-issue-7",
         "alex/12/fix-regression-of-issue-7",
+        "12/issue-7-totals",
+        "alex/12/issue-7-totals",
         "fix/fix-regression-of-issue-7-12",
     ] {
         assert_eq!(found(branch), is("shop/pay#7", Link::Number), "{branch}");
@@ -116,7 +118,11 @@ fn a_word_within_a_name_with_another_number_is_a_guess() {
 
 #[test]
 fn a_number_that_the_branch_says_twice_is_no_guess() {
-    for branch in ["feat/12-close-issue-12", "fix-issue-12-see-gh-12"] {
+    for branch in [
+        "feat/12-close-issue-12",
+        "fix-issue-12-see-gh-12",
+        "12/issue-12-part-2",
+    ] {
         let first = found(branch).remove(0);
         assert_eq!(first, ("shop/pay#12".into(), Link::Branch), "{branch}");
     }

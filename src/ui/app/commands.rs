@@ -69,6 +69,7 @@ impl App {
             }
             Cmd::Mute => return self.mute(),
             Cmd::OpenNews => self.open_last_news(),
+            Cmd::NextNeed => self.go_to_next_need(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
@@ -96,7 +97,7 @@ impl App {
                 self.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
+            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -210,8 +211,8 @@ impl App {
             let given = self.give_comment();
             return given.unwrap_or_else(|| self.begin_agent());
         }
-        if let Cmd::Ready(cmd) = cmd {
-            return self.run_ready(cmd);
+        if let Some(effects) = self.run_with_ai(cmd) {
+            return effects;
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
@@ -287,6 +288,16 @@ impl App {
         self.dispatch(effects)
     }
 
+    /// What an AI says about a story or a pull request. `None` if the command is for
+    /// something else.
+    fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        match cmd {
+            Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
+            Cmd::Hints => Some(self.run_hints()),
+            _ => None,
+        }
+    }
+
     /// For the way to another pane or back to a screen, and for a pane whose story isn't there yet.
     /// `false` if the command is for something else.
     fn run_around(&mut self, cmd: Cmd) -> bool {
@@ -295,6 +306,10 @@ impl App {
         {
             self.go_to_pane(to);
             return true;
+        }
+        if cmd == Cmd::Back && self.detail.is_none() {
+            // Nothing closes here that could end the round through what needs the user.
+            self.way.seen_needs.clear();
         }
         if cmd == Cmd::Back && self.leads_to_screen() {
             self.go_back_to_screen();

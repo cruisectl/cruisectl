@@ -259,17 +259,25 @@ fn all_keys_that_can_follow_are_shown_or_a_sign_says_that_some_are_missing() {
         split.ctrl('w');
         split.ui.hints()
     };
-    let hints = following((240, 60));
-    assert!(hints.contains("Swap"), "{hints}");
-    assert!(!hints.contains('…'), "{hints}");
-    // The room decides, not a number.
+    for size in [(240, 60), SIZES[1]] {
+        let hints = following(size);
+        assert!(hints.contains("Swap"), "{hints}");
+        assert!(!hints.contains('…'), "{hints}");
+    }
+    // The room decides, not a number. They move together before one is left out.
     let hints = following((99, 30));
-    let keys = hints.split("   ").filter(|x| !x.trim().is_empty()).count();
+    let keys = hints.split("  ").filter(|x| !x.trim().is_empty()).count();
     assert!(keys > 6, "{hints}");
-    for size in [(80, 24), (99, 30), SIZES[1]] {
+    for size in [(80, 24), (99, 30)] {
         let hints = following(size);
         let keys = hints.split("   synced").next().unwrap_or_default();
-        assert!(keys.trim_end().ends_with("   …"), "{hints}");
+        assert!(keys.trim_end().ends_with(" …"), "{hints}");
+    }
+    // At every width, also where only the sign itself has no room.
+    for width in 80..=170 {
+        let hints = following((width, 30));
+        let is_whole = hints.contains("x Swap");
+        assert_ne!(is_whole, hints.contains('…'), "{width}: {hints}");
     }
 }
 
