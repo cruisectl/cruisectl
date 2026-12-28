@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::noticed::NoticedId;
 use super::{AiIdeas, AiRequest, AiResult, AiTarget, EditPart, StoryForm, StoryKey, quoted};
 use crate::clean::cut_after;
 
@@ -205,6 +206,9 @@ pub enum StoryRequest {
     /// A new draft with the template of this work type, or of the usual one.
     /// It isn't kept before the first [`StoryRequest::Keep`].
     Start { sprint: Option<u64> },
+    /// The same with what agents noticed outside of their stories, all of it in one story.
+    /// If there is a draft of one of them already, that one opens.
+    FromNoticed { noticed: Vec<NoticedId> },
     /// The same draft with another work type.
     Kind {
         id: Uuid,

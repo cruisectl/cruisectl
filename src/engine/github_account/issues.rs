@@ -190,6 +190,10 @@ impl Jira for GitHubStories {
             .await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.call(async |issues| issues.relate(id, to).await).await
+    }
+
     async fn find_created(
         &self,
         project: &str,

@@ -137,7 +137,7 @@ fn after(what: &str, title: &str) -> String {
 /// One line of text that stays only text, also for readers that know more than plain
 /// Markdown, such as formulas and footnotes. On GitHub it calls nobody, closes no issue and
 /// links to no address, but the number of an issue or a pull request still becomes a link.
-fn escaped(line: &str) -> String {
+pub(in crate::domain) fn escaped(line: &str) -> String {
     let line = closes_nothing(line);
     let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
     let digits = line.len() - digits.len();

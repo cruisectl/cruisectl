@@ -10,6 +10,7 @@ use super::super::text::one_line;
 use super::desk::{LAG, on_disk};
 use super::known::unsaved;
 use super::{Account, Engine};
+use crate::domain::noticed::named;
 use crate::domain::{Created, IssueId, StoryAnswer, StoryKey};
 use crate::ports::{Moving, PortError, SprintMove};
 use crate::story_draft::{Draft, Finished, Removal};
@@ -68,6 +69,7 @@ impl Engine {
             let name = self.lock().board.list_name(Some(target));
             lacks.push(format!("It isn't in {name}: {why}"));
         }
+        let linked = self.finish_noticed(account, draft, &id, &mut lacks).await;
         let kept = self.story_is_there(account, draft, mark, &key).await;
         lacks.extend(kept);
         let lacks = one_line(&lacks.join(" "));
@@ -79,7 +81,11 @@ impl Engine {
         self.log_story_as(draft, &key.0, result);
         self.check_jira().await;
         if lacks.is_empty() {
-            return StoryAnswer::Done(format!("Created {key}."));
+            return StoryAnswer::Done(if linked.is_empty() {
+                format!("Created {key}.")
+            } else {
+                format!("Created {key} and linked it to {}.", named(&linked))
+            });
         }
         StoryAnswer::Failed(format!("{key} was created, but not all of it. {lacks}"))
     }

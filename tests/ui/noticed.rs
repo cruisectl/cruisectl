@@ -5,13 +5,16 @@ use cruisectl::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPutAway, Origin,
 };
 use cruisectl::domain::work::WorkRequest;
-use cruisectl::domain::{BoardId, Content, JiraAccount, Snapshot, Subject};
+use cruisectl::domain::{
+    BoardId, Content, JiraAccount, Snapshot, StoryAnswer, StoryRequest, Subject,
+};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::lists::*;
+use super::new_story_support;
 use super::support::*;
 
 const REFUND: &str = "The refund rounds to whole francs";
@@ -583,4 +586,108 @@ fn a_right_click_offers_to_put_it_away() {
     let mut ui = showing(page(four()));
     ui.right_click(REFUND);
     assert!(ui.shows("Put away"), "{}", ui.text());
+}
+
+/// The question for the engine, and the notes that the story is made of.
+#[track_caller]
+fn made_of(effects: &[Effect]) -> (u64, Vec<NoticedId>) {
+    match new_story_support::asked(effects) {
+        (ask, StoryRequest::FromNoticed { noticed }) => (ask, noticed),
+        (_, other) => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_group_becomes_a_story() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    assert!(ui.hints().contains("w Make a story"), "{}", ui.hints());
+
+    let (ask, notes) = made_of(&ui.keys("w"));
+
+    assert_eq!(notes, [id(1), id(2), id(3)]);
+    let filled = new_story_support::page();
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+    assert!(ui.shows("New story"), "{}", ui.text());
+}
+
+#[test]
+fn of_an_open_group_a_single_one_becomes_a_story() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    ui.key(KeyCode::Enter);
+    go_to(&mut ui, "Refunds have no test");
+
+    assert_eq!(made_of(&ui.keys("w")).1, [id(3)]);
+}
+
+#[test]
+fn the_mouse_makes_a_story_of_a_note_too() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, "The export has no test");
+
+    let effects = ui.click("Make a story");
+
+    assert_eq!(made_of(&effects).1, [id(4)]);
+}
+
+#[test]
+fn where_no_note_is_w_writes_an_ordinary_story() {
+    let gaps = [gap(1, Some(2))];
+    let mut ui = showing(NoticedPage::new(four(), &gaps, Vec::new()));
+    go_to(&mut ui, "2 more notes");
+    assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
+
+    let (_, request) = new_story_support::asked(&ui.keys("w"));
+
+    assert_eq!(request, StoryRequest::Start { sprint: None });
+}
+
+/// The story of the note is open then, and the list isn't there to be seen.
+#[test]
+fn on_the_page_of_a_story_w_is_not_about_a_note() {
+    let mut ui = showing(page(four()));
+    ui.key(KeyCode::Enter);
+
+    let (_, request) = new_story_support::asked(&ui.keys("w"));
+
+    assert_eq!(request, StoryRequest::Start { sprint: None });
+}
+
+/// The note is a story now, so it isn't in the list any more.
+#[test]
+fn the_list_is_read_again_once_the_story_is_there() {
+    for end in [
+        StoryAnswer::Done("Created PAY-201 and linked it to PAY-142.".into()),
+        StoryAnswer::Failed("PAY-201 was created, but not all of it.".into()),
+    ] {
+        let mut ui = showing(page(four()));
+        let (ask, _) = made_of(&ui.keys("w"));
+        let mut filled = new_story_support::page();
+        filled.input.title = "Round refunds".into();
+        let priority = json!({"id": "high"});
+        filled.input.fields.insert("priority".into(), priority);
+        new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+        ui.buffer();
+        let (ask, _) = new_story_support::asked(&ui.key(KeyCode::F(2)));
+        assert_eq!(ui.looks_for(now()), None);
+
+        new_story_support::answer(&mut ui, ask, end);
+
+        let asks = ui.looks_for(now()).map(|(_, at)| at);
+        assert_eq!(asks, Some(Subject::Noticed));
+    }
+}
+
+#[test]
+fn a_note_that_is_no_story_any_more_is_told() {
+    let mut ui = showing(page(four()));
+    let (ask, _) = made_of(&ui.keys("w"));
+    let why = "This note isn't in :noticed any more.";
+
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Failed(why.into()));
+
+    assert_shows(&ui, &[why, "The export has no test"]);
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
 }

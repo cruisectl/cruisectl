@@ -128,6 +128,8 @@ impl App {
             Some(form) => form.problem = Some(why),
             None => {
                 self.close_writing();
+                // The note that it was to be made of can be gone.
+                self.read_noticed_again();
                 self.messages.fail(&why);
             }
         }
@@ -182,6 +184,10 @@ impl App {
     fn end_send(&mut self, what: What, is_awaited: bool) {
         if what == What::Send && is_awaited {
             self.close_writing();
+        }
+        // The story can be made of a note, which is off the list then.
+        if matches!(what, What::Send | What::Anyway(_)) {
+            self.read_noticed_again();
         }
     }
 

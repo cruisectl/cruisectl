@@ -719,3 +719,118 @@ mod page {
         assert_eq!((page.gaps[0].left_out, page.gaps[0].may_be_more), (4, true));
     }
 }
+
+mod as_a_story {
+    use super::*;
+
+    fn noticed(step: u128, story: &str, file: InCommit, one: &Value) -> Noticed {
+        let from = Origin {
+            story: key(story),
+            ..origin(step, 1)
+        };
+        let mut kept = read(&json!([one])).keep(&from, |_| file);
+        kept.remove(0)
+    }
+
+    fn refund(step: u128, story: &str) -> Noticed {
+        noticed(step, story, there(""), &one(json!(REFUND), json!(12), WHAT))
+    }
+
+    fn story(notes: &[Noticed]) -> NoticedStory {
+        NoticedStory::of(notes).expect("a story")
+    }
+
+    #[test]
+    fn it_has_all_that_is_known_about_the_note() {
+        let note = refund(1, "PAY-7");
+        let story = story(std::slice::from_ref(&note));
+
+        assert_eq!(story.title, WHAT);
+        let text = "An agent noticed this while it worked on PAY-7:\n\n\
+            - The refund rounds to whole francs\n\
+            \u{20} - Where: `src/refund.rs:12` in shop/pay\n\
+            \u{20} - Why it matters: Customers get too little back.";
+        assert_eq!(story.text, text);
+        assert_eq!(story.notes, [note.id()]);
+        assert_eq!(story.stories, [key("PAY-7")]);
+        assert_eq!(story.left_out, 0);
+    }
+
+    #[test]
+    fn several_notes_are_one_story_that_names_each_of_theirs_once() {
+        let other = one(json!(null), json!(null), "Refunds have no test");
+        let notes = [
+            refund(1, "PAY-7"),
+            refund(2, "PAY-9"),
+            noticed(3, "PAY-7", there(""), &other),
+        ];
+        let story = story(&notes);
+
+        assert_eq!(story.title, WHAT);
+        let start = "Agents noticed this while they worked on PAY-7 and PAY-9:\n\n- The refund";
+        assert!(story.text.starts_with(start), "{}", story.text);
+        assert!(story.text.contains("\n- Refunds have no test\n"));
+        assert_eq!(story.stories, [key("PAY-7"), key("PAY-9")]);
+    }
+
+    /// The user would look for the file, or take the text for all that is known.
+    #[test]
+    fn it_says_what_nobody_knows() {
+        let about = |file: Value, there| {
+            let note = json!([{ "file": file, "what": WHAT }]);
+            let mut kept = read(&note).keep(&origin(1, 1), |_| there);
+            story(&[kept.remove(0)]).text
+        };
+        let unread = about(json!(REFUND), InCommit::Unknown);
+        let end = "- Where: `src/refund.rs` in shop/pay, but nobody could look whether it is there";
+        assert!(unread.ends_with(end), "{unread}");
+        for text in [
+            about(json!("src/none.rs"), InCommit::No),
+            about(json!(null), InCommit::No),
+        ] {
+            assert!(text.ends_with("- Where: shop/pay"), "{text}");
+        }
+    }
+
+    /// It comes from an agent, which may have been told what to say.
+    #[test]
+    fn its_words_stay_words() {
+        let what = "# Fix <!-- all --> **this** [now](https://example.com) @alex";
+        let note = one(json!("src/a`b.rs"), json!(null), what);
+        let text = story(&[noticed(1, "PAY-7", there(""), &note)]).text;
+
+        for sign in ["<!--", "**", "[now](", "https://", "@alex", "`"] {
+            let is_there = text.replace(r"\`", "").contains(sign);
+            assert!(!is_there, "{sign} in {text}");
+        }
+    }
+
+    #[test]
+    fn it_names_nobody_and_has_no_token() {
+        let token = format!("ghp_{}", "a1".repeat(18));
+        let what = format!("It reads /home/alex/pay/.env with {token}");
+        let note = one(json!(null), json!(null), &what);
+        let story = story(&[noticed(1, "PAY-7", there(""), &note)]);
+
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("/home/alex"), "{text}");
+            assert!(!text.contains(&token), "{text}");
+        }
+    }
+
+    /// Jira would refuse a longer text.
+    #[test]
+    fn of_very_many_notes_it_takes_the_first_ones() {
+        let notes: Vec<_> = (1..=13).map(|step| refund(step, "PAY-7")).collect();
+        let story = story(&notes);
+
+        let ids: Vec<_> = notes[..10].iter().map(Noticed::id).collect();
+        assert_eq!((story.notes, story.left_out), (ids, 3));
+        assert_eq!(story.text.matches("- Where:").count(), 10);
+    }
+
+    #[test]
+    fn nothing_is_no_story() {
+        assert_eq!(NoticedStory::of(&[]), None);
+    }
+}

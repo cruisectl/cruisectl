@@ -187,6 +187,7 @@ pub struct Fake {
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
     estimates: Mutex<Reply>,
+    links: Mutex<Reply>,
     deletions: Mutex<Reply>,
     edits: Mutex<Reply>,
     /// What else Jira tells of a saved change.
@@ -286,6 +287,7 @@ impl Fake {
             creations: Mutex::default(),
             searches: Mutex::default(),
             estimates: Mutex::default(),
+            links: Mutex::default(),
             deletions: Mutex::default(),
             edits: Mutex::default(),
             news: Mutex::default(),
@@ -361,6 +363,11 @@ impl Fake {
     pub fn on_estimate(&self, reply: Reply) {
         self.no_estimate.store(true, SeqCst);
         *self.estimates.lock().expect("lock") = reply;
+    }
+
+    /// For links between stories.
+    pub fn on_relate(&self, reply: Reply) {
+        *self.links.lock().expect("lock") = reply;
     }
 
     /// For stories that go again.
@@ -878,6 +885,11 @@ impl Jira for Fake {
         self.note(format!("estimate {id}: {points}"));
         answer(&self.estimates, ()).await?;
         self.world.jira.estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.note(format!("relate {id}: {to}"));
+        answer(&self.links, ()).await
     }
 
     async fn find_created(

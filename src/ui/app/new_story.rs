@@ -219,7 +219,13 @@ impl Writing {
 impl App {
     /// Starts a new story, for the key and for `:new`.
     pub(super) fn write_story(&mut self) -> Vec<Effect> {
-        self.open_form(StoryRequest::Start { sprint: None }, false, "The new story")
+        let noticed = self.noticed_here();
+        let request = if noticed.is_empty() {
+            StoryRequest::Start { sprint: None }
+        } else {
+            StoryRequest::FromNoticed { noticed }
+        };
+        self.open_form(request, false, "The new story")
     }
 
     fn open_form(&mut self, request: StoryRequest, is_typed: bool, name: &str) -> Vec<Effect> {

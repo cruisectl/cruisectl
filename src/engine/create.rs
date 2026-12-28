@@ -12,6 +12,7 @@ mod finish;
 mod found;
 mod keep;
 mod known;
+mod noticed;
 mod send;
 mod settle;
 
@@ -131,6 +132,9 @@ impl Engine {
         let is_step = is_step(&request);
         let result = match request {
             StoryRequest::Start { sprint } => self.start_story(&account, sprint).await,
+            StoryRequest::FromNoticed { noticed } => {
+                self.start_from_noticed(&account, &noticed).await
+            }
             StoryRequest::Kind {
                 id,
                 typing,
@@ -244,8 +248,12 @@ impl Engine {
             draft.kind.clone_from(&form.kind);
         }
         let text = &typed.input.text;
-        if entry.template.as_ref() == Some(text) || text.trim().is_empty() {
-            draft.text.clone_from(&template.text);
+        let old = entry.template.as_ref();
+        // What an agent noticed stands above the template, and stays.
+        let own = old.and_then(|old| text.strip_suffix(old.as_str()));
+        let own = own.filter(|own| own.is_empty() || draft.noticed.is_some());
+        if own.is_some() || text.trim().is_empty() {
+            draft.text = format!("{}{}", own.unwrap_or_default(), template.text);
             draft.sections.clone_from(&template.sections);
             entry.template = Some(template.text);
         }
@@ -521,7 +529,7 @@ fn page_with(
         version: draft.version,
         form,
         input: input(draft),
-        notes,
+        notes: notes.into_iter().chain(noticed::notice(draft)).collect(),
         found,
         edit: None,
     }))

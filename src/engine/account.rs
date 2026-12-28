@@ -364,6 +364,10 @@ impl Jira for Login {
             .await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.change(async |jira| jira.relate(id, to).await).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -532,6 +536,10 @@ impl Jira for Account {
 
     async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
         self.login_now().estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.login_now().relate(id, to).await
     }
 
     async fn find_created(

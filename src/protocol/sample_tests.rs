@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::noticed::NoticedId;
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -25,6 +26,7 @@ fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
         match request {
             StoryRequest::Start { .. }
+            | StoryRequest::FromNoticed { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -348,6 +350,9 @@ fn story_requests() -> Vec<StoryRequest> {
     let input = input();
     let requests = [
         StoryRequest::Start { sprint: Some(1) },
+        StoryRequest::FromNoticed {
+            noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
         StoryRequest::Kind {
             id,
             typing: typing(),
