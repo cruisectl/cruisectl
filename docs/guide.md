@@ -106,6 +106,8 @@ You can end the sprint before the demo. As long as the window stays open, `:demo
 
 `:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 2.17 or newer. If it isn't there or is too old, cruisectl says so and offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
 
+The first slide has the goal of the sprint and the stories that are to come. If a slide has a picture, it stands beside the text. cruisectl shortens a text that is too long for a slide, and the notes for the speaker have all of it. This goes by the size of the letters that Pandoc uses, so look through the slides if your template has bigger ones.
+
 A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
 
 To get the look of your company, put its template at the top of your [settings file](reference.md#files), then open cruisectl again:

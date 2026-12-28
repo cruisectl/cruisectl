@@ -1,16 +1,29 @@
 //! Slides as Markdown, in the form that pandoc makes a presentation of.
 //!
-//! Each heading begins a slide. Its text stands in the left column, and the right one is the
-//! place for a picture. Only the speaker sees the notes.
+//! Each heading begins a slide. If it has a picture, that stands beside the text. What doesn't
+//! fit goes to the notes, which only the speaker sees.
 
 use std::fmt::Write as _;
 
+use super::room::{FittingList, SlideRoom, shortened};
 use super::{Deck, PrLine, Slide, lacks_stories};
+use crate::columns::width;
 use crate::domain::pr_text::is_harmless;
 use crate::domain::report::{Detail, Missing, StoryLine, Unread, one_line};
 
 /// How many stories of a list fit on the last slide. Its notes have all of them.
 const MOST_IN_LIST: usize = 6;
+/// In columns. More than two lines run into the text below.
+const LONGEST_TITLE: usize = 76;
+/// In columns, so that it is one line. On the last slide, this is with the key of the story.
+const LONGEST_ENTRY: usize = 46;
+/// So much of the title of a story stays beside a long key.
+const SHORTEST_TITLE: usize = 16;
+/// In lines, so that five stories fit below it.
+const LONGEST_GOAL: usize = 2;
+/// In lines, so that the user's other words fit too.
+const LONGEST_FOR_WHOM: usize = 2;
+const BY_AGENT: &str = "Built with a coding agent";
 
 /// Whether the slides say which stories agents worked on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,13 +36,29 @@ impl Deck {
     /// Stories in [`Deck::dropped`] are not named: the user has to know of them before.
     pub fn markdown(&self, agents: AgentsOnSlides) -> String {
         let title = Some(one_line(&self.title)).filter(|title| !title.is_empty());
-        let mut blocks = vec![heading(title.as_deref().unwrap_or("Demo"))];
-        blocks.extend(self.goal.as_deref().and_then(paragraph));
+        let mut blocks = self.first_slide(title.as_deref().unwrap_or("Demo"));
         for slide in &self.slides {
             blocks.extend(slide.blocks(agents));
         }
         blocks.extend(self.last_slide(agents));
         blocks.join("\n\n") + "\n"
+    }
+
+    /// Says what is to come.
+    fn first_slide(&self, title: &str) -> Vec<String> {
+        let mut room = SlideRoom::WHOLE;
+        let mut unfit = Vec::new();
+        let mut blocks = vec![title_of(title, &mut unfit)];
+        let goal = self.goal.as_deref().map(one_line).unwrap_or_default();
+        blocks.extend(own_words(&goal, LONGEST_GOAL, &mut room, &mut unfit));
+        let stories: Vec<String> = self
+            .slides
+            .iter()
+            .map(|slide| shortened(&slide.title(), LONGEST_ENTRY))
+            .collect();
+        blocks.extend(short_list(&room.take_list(&stories, usize::MAX)));
+        blocks.extend(for_speaker(not_whole(&unfit)));
+        blocks
     }
 
     fn last_slide(&self, agents: AgentsOnSlides) -> Vec<String> {
@@ -47,6 +76,11 @@ impl Deck {
             _ => "What else was done, and what comes next",
         };
         let mut blocks = vec![heading(title)];
+        let mut room = SlideRoom::WHOLE;
+        let mut say = |text: &str| {
+            room.take(text);
+            blocks.push(text.into());
+        };
         if self.slides.is_empty() && self.also.is_empty() {
             let is_sure = self.unknown.is_empty() && !lacks_stories(&self.unread);
             let nothing = if is_sure {
@@ -54,13 +88,24 @@ impl Deck {
             } else {
                 "No finished story was found in what could be read."
             };
-            blocks.push(nothing.into());
+            say(nothing);
         } else if self.also.is_empty() && self.next.is_empty() {
-            blocks.push("Not everything could be read.".into());
+            say("Not everything could be read.");
         }
         let lists = [("Also done:", &self.also), ("Next:", &self.next)];
-        for (name, stories) in lists {
-            blocks.extend(titled(name, short_list(stories)));
+        let list = |name: &str, stories: &[StoryLine], mut room: SlideRoom| {
+            let entries: Vec<String> = stories.iter().map(on_slide).collect();
+            room.take(name);
+            let list = short_list(&room.take_list(&entries, MOST_IN_LIST));
+            list.map_or_else(Vec::new, |list| vec![name.into(), list])
+        };
+        if lists.iter().all(|(_, stories)| !stories.is_empty()) {
+            let [left, right] = lists.map(|(name, stories)| list(name, stories, SlideRoom::HALF));
+            blocks.extend(columns(left, right));
+        } else {
+            for (name, stories) in lists {
+                blocks.extend(list(name, stories, room));
+            }
         }
         let mut notes = Vec::new();
         let unknown = "Not counted as finished:";
@@ -83,26 +128,55 @@ impl Slide {
     }
 
     fn blocks(&self, agents: AgentsOnSlides) -> Vec<String> {
-        let better = lines(&self.better).into_iter().skip(1);
-        let mut blocks = vec![
-            heading(&self.title()),
-            ":::::: columns".into(),
-            "::::: column".into(),
-        ];
-        blocks.extend(better.map(|line| escaped(&line)));
+        let picture = self.picture.as_deref().and_then(picture);
+        let room = match picture {
+            Some(_) => SlideRoom::HALF,
+            None => SlideRoom::WHOLE,
+        };
+        let mut unfit = Vec::new();
+        let mut blocks = vec![title_of(&self.title(), &mut unfit)];
+        let text = self.text(agents, room, &mut unfit);
+        match picture {
+            Some(picture) => blocks.extend(columns(text, vec![picture])),
+            None => blocks.extend(text),
+        }
+        // By itself, the speaker has the criteria there already.
+        let show = lines(&self.show);
+        unfit.retain(|text| !show.contains(text));
+        let mut notes = self.notes();
+        notes.extend(not_whole(&unfit));
+        blocks.extend(for_speaker(notes));
+        blocks
+    }
+
+    /// What isn't whole on the slide is added to `unfit`. The short lines get their room first.
+    fn text(
+        &self,
+        agents: AgentsOnSlides,
+        mut room: SlideRoom,
+        unfit: &mut Vec<String>,
+    ) -> Vec<String> {
+        let by_agent = self.by_agent && agents == AgentsOnSlides::Named;
+        let by_agent = by_agent.then(|| BY_AGENT.to_string());
+        if by_agent.is_some() {
+            room.take(BY_AGENT);
+        }
         let for_whom = one_line(&self.for_whom);
-        if !for_whom.is_empty() {
-            blocks.push(escaped(&format!("For {for_whom}")));
-        }
-        let details = self.details.iter().filter_map(|text| paragraph(text));
-        blocks.extend(list(details));
-        if self.by_agent && agents == AgentsOnSlides::Named {
-            blocks.push("Built with a coding agent".into());
-        }
-        blocks.extend([":::::".into(), "::::: column".into()]);
-        blocks.extend(self.picture.as_deref().and_then(picture));
-        blocks.extend([":::::".into(), "::::::".into()]);
-        blocks.extend(for_speaker(self.notes()));
+        let for_whom = (!for_whom.is_empty()).then(|| format!("For {for_whom}"));
+        let for_whom =
+            for_whom.and_then(|text| own_words(&text, LONGEST_FOR_WHOM, &mut room, unfit));
+
+        let better = lines(&self.better).into_iter().skip(1);
+        let better = better.filter_map(|line| own_words(&line, usize::MAX, &mut room, unfit));
+        let mut blocks: Vec<String> = better.collect();
+        blocks.extend(for_whom);
+
+        let details = self.details.iter().map(|text| one_line(text));
+        let details: Vec<String> = details.filter(|text| !text.is_empty()).collect();
+        let fitting = room.take_list(&details, usize::MAX);
+        blocks.extend(short_list(&fitting));
+        unfit.extend_from_slice(&details[fitting.whole..]);
+        blocks.extend(by_agent);
         blocks
     }
 
@@ -152,11 +226,6 @@ fn heading(text: &str) -> String {
     format!("# {}", escaped(text))
 }
 
-fn paragraph(text: &str) -> Option<String> {
-    let text = one_line(text);
-    (!text.is_empty()).then(|| escaped(&text))
-}
-
 fn lines(text: &str) -> Vec<String> {
     let lines = text.lines().map(one_line);
     lines.filter(|line| !line.is_empty()).collect()
@@ -182,13 +251,67 @@ fn for_speaker(notes: Vec<String>) -> Vec<String> {
     begin.into_iter().chain(notes).chain(end).collect()
 }
 
-fn short_list(stories: &[StoryLine]) -> impl Iterator<Item = String> {
-    let more = stories.len().saturating_sub(MOST_IN_LIST);
-    let shown = stories.iter().take(MOST_IN_LIST).map(|story| {
-        let key = one_line(&story.key.0);
-        escaped(&title(story).map_or(key.clone(), |title| format!("{title} ({key})")))
-    });
-    shown.chain((more > 0).then(|| format!("and {more} more")))
+/// The heading of a slide. A long one is only whole in the notes.
+fn title_of(title: &str, unfit: &mut Vec<String>) -> String {
+    let short = shortened(title, LONGEST_TITLE);
+    if short != title {
+        unfit.push(title.into());
+    }
+    heading(&short)
+}
+
+/// A paragraph, or as much of it as fits in so many lines. Then `unfit` gets all of it.
+fn own_words(
+    text: &str,
+    most: usize,
+    room: &mut SlideRoom,
+    unfit: &mut Vec<String>,
+) -> Option<String> {
+    if text.is_empty() {
+        return None;
+    }
+    let start = room.take_start(text, most);
+    if start.as_deref() != Some(text) {
+        unfit.push(text.into());
+    }
+    start.map(|start| escaped(&start))
+}
+
+/// With how many more there are. `None` if there is nothing to show.
+fn short_list(fitting: &FittingList) -> Option<String> {
+    let FittingList { shown, hidden, .. } = fitting;
+    let more = (*hidden > 0 && !shown.is_empty()).then(|| format!("and {hidden} more"));
+    list(shown.iter().map(|entry| escaped(entry)).chain(more))
+}
+
+fn columns(left: Vec<String>, right: Vec<String>) -> Vec<String> {
+    let [begin, end] = ["::::: column", ":::::"].map(String::from);
+    let mut blocks = vec![":::::: columns".into()];
+    for column in [left, right] {
+        blocks.push(begin.clone());
+        blocks.extend(column);
+        blocks.push(end.clone());
+    }
+    blocks.push("::::::".into());
+    blocks
+}
+
+fn not_whole(unfit: &[String]) -> Vec<String> {
+    titled(
+        "Not whole on the slide:",
+        unfit.iter().map(|text| escaped(text)),
+    )
+}
+
+/// In one line of a slide, or in two of a column.
+fn on_slide(story: &StoryLine) -> String {
+    let key = one_line(&story.key.0);
+    let Some(title) = title(story) else {
+        return key;
+    };
+    let most = LONGEST_ENTRY.saturating_sub(width(&key) + " ()".len());
+    let title = shortened(&title, most.max(SHORTEST_TITLE));
+    format!("{title} ({key})")
 }
 
 fn with_link(story: &StoryLine) -> String {

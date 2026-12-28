@@ -77,24 +77,14 @@ fn slides_are_written_as_pandoc_reads_them() {
 
 Customers pay without cash
 
+- Pay by card
+
 # Pay by card
-
-:::::: columns
-
-::::: column
 
 For customers without cash
 
 - All cards work
 - A refund takes a day
-
-:::::
-
-::::: column
-
-:::::
-
-::::::
 
 ::: notes
 
@@ -111,13 +101,25 @@ Pull request: [shop/pay#7](https://github.com/shop/pay/pull/7)
 
 # What else was done, and what comes next
 
+:::::: columns
+
+::::: column
+
 Also done:
 
 - Print a bill (PAY-2)
 
+:::::
+
+::::: column
+
 Next:
 
 - Pay by phone (PAY-3)
+
+:::::
+
+::::::
 
 ::: notes
 
@@ -262,7 +264,7 @@ fn no_text_from_outside_is_more_than_text() {
         clean.to_string(),
         format!("Story: {clean}"),
         format!("Pull request: {clean}#7"),
-        format!("{clean} ({clean})"),
+        format!("![x](/some/file… ({clean})"),
         format!("{clean}: {clean}"),
         format!("Stories in {clean}: {clean}"),
     ];
@@ -409,10 +411,33 @@ fn only_harmless_addresses_become_links() {
 }
 
 #[test]
-fn a_picture_stands_where_the_place_for_it_is() {
+fn a_picture_stands_beside_the_text() {
     let markdown = with(|slide| slide.picture = Some("shots/my shop.png".into()));
-    let place = "::::: column\n\n![](shots/my%20shop.png)\n\n:::::\n\n::::::";
-    assert!(markdown.contains(place), "{markdown}");
+    let expected = "\
+# Pay by card
+
+:::::: columns
+
+::::: column
+
+For customers without cash
+
+- All cards work
+- A refund takes a day
+
+:::::
+
+::::: column
+
+![](shots/my%20shop.png)
+
+:::::
+
+::::::
+
+::: notes
+";
+    assert!(markdown.contains(expected), "{markdown}");
     for nothing in ["", "  "] {
         let markdown = with(|slide| slide.picture = Some(nothing.into()));
         assert_eq!(markdown, written(&full()));
@@ -447,18 +472,6 @@ fn a_slide_without_texts_still_has_a_title() {
     let expected = "\
 # PAY-1
 
-:::::: columns
-
-::::: column
-
-:::::
-
-::::: column
-
-:::::
-
-::::::
-
 ::: notes
 
 Story: [PAY-1](https://shop.example/browse/PAY-1)
@@ -471,8 +484,7 @@ Story: [PAY-1](https://shop.example/browse/PAY-1)
 #[test]
 fn the_first_line_is_the_title_and_the_rest_stands_below() {
     let markdown = with(|slide| slide.better = "\nPay by card\n\nIn all shops\nSince May".into());
-    let below = "::::: column\n\nIn all shops\n\nSince May\n\nFor customers";
-    assert!(markdown.contains("\n# Pay by card\n"));
+    let below = "\n# Pay by card\n\nIn all shops\n\nSince May\n\nFor customers";
     assert!(markdown.contains(below), "{markdown}");
 }
 
@@ -633,5 +645,137 @@ fn slides_have_a_title_without_a_name_and_a_goal() {
     let mut deck = full();
     deck.title = " ".into();
     deck.goal = Some("\n".into());
-    assert!(written(&deck).starts_with("# Demo\n\n# Pay by card\n"));
+    assert!(written(&deck).starts_with("# Demo\n\n- Pay by card\n\n# Pay by card\n"));
+}
+
+const LONG: &str = "Customers pay with the card of any bank in every country and get their receipt \
+                    by email within a minute";
+
+fn criterion(at: usize) -> String {
+    format!("{at}: {}", ["wonderful"; 11].join(" "))
+}
+
+/// The slide and its notes.
+fn first_story(deck: &Deck) -> (String, String) {
+    let markdown = deck.markdown(AgentsOnSlides::Named);
+    let slides: Vec<_> = markdown.split("\n# ").collect();
+    let (slide, notes) = slides[1].split_once("::: notes").expect("notes");
+    (slide.into(), notes.into())
+}
+
+#[test]
+fn what_does_not_fit_on_a_slide_is_whole_in_the_notes() {
+    let mut deck = full();
+    let slide = &mut deck.slides[0];
+    slide.details = (1..=5).map(criterion).collect();
+    let (shown, notes) = first_story(&deck);
+    // Two lines are taken by the others.
+    assert!(
+        shown.contains(&format!("- {}\n- and 4 more\n", criterion(1))),
+        "{shown}"
+    );
+    assert!(
+        shown.ends_with("\n\nBuilt with a coding agent\n\n"),
+        "{shown}"
+    );
+    let rest: Vec<_> = (2..=5).map(|at| format!("- {}", criterion(at))).collect();
+    let rest = format!("Not whole on the slide:\n\n{}\n\n:::", rest.join("\n"));
+    assert!(notes.contains(&rest), "{notes}");
+
+    // The speaker reads them there already.
+    deck.slides[0].show = deck.slides[0].details.join("\n");
+    let (_, notes) = first_story(&deck);
+    assert!(!notes.contains("Not whole"), "{notes}");
+}
+
+#[test]
+fn beside_a_picture_is_less_room() {
+    let mut deck = full();
+    let details: Vec<String> = (1..=5)
+        .map(|at| format!("Card {at} works in all shops"))
+        .collect();
+    deck.slides[0].details = details;
+    let (whole, _) = first_story(&deck);
+    assert!(!whole.contains("more"), "{whole}");
+    deck.slides[0].picture = Some("shop.png".into());
+    let (half, notes) = first_story(&deck);
+    assert!(
+        half.contains("- Card 1 works in all shops\n- and 4 more\n"),
+        "{half}"
+    );
+    assert!(notes.contains("- Card 2 works in all shops\n"), "{notes}");
+}
+
+#[test]
+fn words_of_the_user_that_do_not_fit_are_in_the_notes_too() {
+    let mut deck = full();
+    let slide = &mut deck.slides[0];
+    slide.better = format!("{LONG}\n{LONG}, {LONG}, {LONG}\nOne more line");
+    slide.for_whom = LONG.into();
+    let (shown, notes) = first_story(&deck);
+    let title = "Customers pay with the card of any bank in every country and get their…\n";
+    assert!(shown.starts_with(title), "{shown}");
+    let for_whom = "\n\nFor Customers pay with the card of any bank in every country and get their receipt by email…\n";
+    assert!(shown.contains(for_whom), "{shown}");
+    assert!(shown.contains(&format!("\n\n{LONG}, Customers")), "{shown}");
+    assert!(!shown.contains("One more line"), "{shown}");
+    for text in [
+        format!("- {LONG}\n"),
+        format!("- For {LONG}\n"),
+        format!("- {LONG}, {LONG}, {LONG}\n"),
+        "- One more line\n".into(),
+        "- All cards work\n".into(),
+    ] {
+        assert!(notes.contains(&text), "{text}\n{notes}");
+    }
+}
+
+#[test]
+fn the_first_slide_lists_the_stories() {
+    let mut deck = full();
+    deck.goal = Some(format!("{LONG}, {LONG}"));
+    let mut other = slide();
+    other.better = LONG.into();
+    let short = slide();
+    deck.slides = vec![short.clone(), other, short.clone(), short.clone(), short];
+    let expected = format!(
+        "\
+# Sprint 12
+
+Customers pay with the card of any bank in every country and get their receipt by email within…
+
+- Pay by card
+- Customers pay with the card of any bank in…
+- Pay by card
+- Pay by card
+- Pay by card
+
+::: notes
+
+Not whole on the slide:
+
+- {LONG}, {LONG}
+
+:::
+
+# Pay by card
+"
+    );
+    let markdown = written(&deck);
+    assert!(markdown.starts_with(&expected), "{markdown}");
+}
+
+#[test]
+fn a_long_title_on_the_last_slide_keeps_its_key() {
+    let mut deck = full();
+    deck.next.clear();
+    deck.also = vec![line("PAY-2", LONG)];
+    let markdown = written(&deck);
+    let entry = "\n\nAlso done:\n\n- Customers pay with the card of any… (PAY-2)\n\n::: notes";
+    assert!(markdown.contains(entry), "{markdown}");
+    assert!(markdown.contains(&format!(": {LONG}\n")), "{markdown}");
+
+    deck.also = vec![line(&"shop/payments-of-all-shops#1234".repeat(2), LONG)];
+    let markdown = written(&deck);
+    assert!(markdown.contains("\n- Customers pay… (shop/"), "{markdown}");
 }
