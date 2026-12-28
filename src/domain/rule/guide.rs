@@ -27,7 +27,7 @@ enum Mark {
 impl Mark {
     /// With the rest of the line.
     fn of(line: &str) -> Option<(Self, &str)> {
-        let (mark, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let (mark, rest) = line.split_once([' ', '\t']).unwrap_or((line, ""));
         let number = mark.strip_suffix(['.', ')']).unwrap_or_default();
         let is_number = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
         let mark = match mark {

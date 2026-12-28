@@ -145,8 +145,8 @@ pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
-    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
-    Sprint, Stage, list_name,
+    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
+    Snapshot, Sprint, Stage, list_name,
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{
