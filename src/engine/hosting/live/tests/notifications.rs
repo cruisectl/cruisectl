@@ -164,6 +164,33 @@ async fn nothing_is_told_in_the_quiet_hours_and_not_afterwards_either() {
 }
 
 #[tokio::test]
+async fn nothing_is_told_while_the_user_has_muted_it() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    let settings = format!("{on}\n[notifications]\nsounds = true");
+    *stage.settings.lock().expect("no panic") = settings;
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.engine.mute(true);
+    stage.fake.now().script = "exit 0".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    assert!(stays_quiet(&mut messages).await);
+
+    stage.engine.mute(false);
+
+    assert!(stays_quiet(&mut messages).await);
+    assert!(sounds.try_recv().is_err());
+    stage.fake.now().script = "exit 3".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    let text = next(&mut messages).await;
+    assert_eq!(text.as_deref(), Some("PAY-155: claude failed"));
+}
+
+#[tokio::test]
 async fn a_sound_is_made_only_for_whoever_wants_it() {
     let stage = Stage::new().await;
     let on = stage.settings.lock().expect("no panic").clone();

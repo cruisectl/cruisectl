@@ -8,7 +8,7 @@
 //! to each of them once, and the first one answers once: it keeps its check, and the user
 //! decides, or it gives another one. That one goes on without a question, but it isn't agreed,
 //! since the reviewer never reads it. What the user says counts more than both, and nobody asks
-//! about it again.
+//! about it again. If they say it in words, the agent that plans makes a check of them.
 
 mod answers;
 #[cfg(test)]
@@ -23,8 +23,8 @@ use serde::{Deserialize, Serialize};
 use super::proof::CriterionId;
 use super::review::Said;
 pub use answers::{
-    Answers, NoAnswer, checks_shape, objections_shape, read_checks, read_objections, read_replies,
-    replies_shape, unanswered,
+    Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
+    read_replies, replies_shape, told, unanswered,
 };
 pub use way::{NoWay, Way};
 
@@ -77,6 +77,17 @@ pub enum State {
     Settled(Way),
     /// The user wants it this way.
     ByUser(Way),
+    /// The user has gone on without a check, so nobody asks again.
+    Without,
+    /// The user has said in their own words what they want, and the agent that plans has to put
+    /// that into a check. This is what there was before.
+    Told {
+        way: Option<Way>,
+        objection: Option<Said>,
+    },
+    /// What the agent that plans has made of the words of the user. The reviewer doesn't get
+    /// it, since it doesn't know these words, and nobody asks the user about it again.
+    AsTold(Way),
 }
 
 /// What has to happen next, the first one first. The user comes last, and so gets a single
@@ -117,7 +128,12 @@ impl Agreed {
             }
         }
         let mut gone: Vec<Point> = known.into_values().collect();
-        gone.retain(|point| matches!(point.state, State::ByUser(_)));
+        gone.retain(|point| {
+            matches!(
+                point.state,
+                State::ByUser(_) | State::AsTold(_) | State::Without
+            )
+        });
         Self { points, gone }
     }
 
@@ -175,27 +191,32 @@ impl Point {
         &self.state
     }
 
-    /// `None` if nobody has proposed any.
+    /// `None` if there is none that counts.
     pub fn way(&self) -> Option<&Way> {
         match &self.state {
-            State::Open | State::NotProposed => None,
+            State::Open | State::NotProposed | State::Without | State::Told { .. } => None,
             State::Proposed(way)
             | State::NotRead(way)
             | State::Objected { way, .. }
             | State::Disputed { way, .. }
             | State::Changed { way, .. }
             | State::Settled(way)
-            | State::ByUser(way) => Some(way),
+            | State::ByUser(way)
+            | State::AsTold(way) => Some(way),
         }
     }
 
     pub fn left(&self) -> Left {
         match self.state {
-            State::Open => Left::Check,
+            State::Open | State::Told { .. } => Left::Check,
             State::Proposed(_) => Left::Reading,
             State::Objected { .. } => Left::Reply,
             State::NotProposed | State::NotRead(_) | State::Disputed { .. } => Left::Decision,
-            State::Changed { .. } | State::Settled(_) | State::ByUser(_) => Left::Nothing,
+            State::Changed { .. }
+            | State::Settled(_)
+            | State::ByUser(_)
+            | State::Without
+            | State::AsTold(_) => Left::Nothing,
         }
     }
 }

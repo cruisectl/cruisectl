@@ -2011,6 +2011,28 @@
                 ],
                 "unread": "2 changed files have names that can't be read."
               },
+              "size": {
+                "Known": {
+                  "most": {
+                    "Set": 300
+                  },
+                  "size": {
+                    "files": 31,
+                    "generated": {
+                      "files": 3,
+                      "lines": 7800
+                    },
+                    "is_cut": true,
+                    "largest": [
+                      [
+                        "src/pay.rs",
+                        700
+                      ]
+                    ],
+                    "lines": 1240
+                  }
+                }
+              },
               "work": {
                 "accepted": [
                   {
@@ -2719,6 +2741,9 @@
       }
     ],
     "Sync",
+    {
+      "Mute": true
+    },
     [
       {
         "LoginChanged": "Jira"
@@ -3373,6 +3398,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "mute": "On",
         "pauses": [
           {
             "is_shortened": true,
@@ -7613,10 +7639,7 @@
           {
             "account": {
               "board": {
-                "project": "shop/7",
-                "repos": [
-                  "shop/pay"
-                ]
+                "project": "shop/7"
               },
               "email": "alex",
               "site": "github.com"
@@ -10135,6 +10158,96 @@
             "has_begun": true,
             "hold": {
               "Needs": {
+                "ChecksOpen": {
+                  "gone": [],
+                  "points": [
+                    {
+                      "criterion": "Visa works",
+                      "state": "Open"
+                    }
+                  ]
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002a",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "ChecksUnread"
+            },
+            "id": "00000000-0000-0000-0000-00000000002b",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
                 "CheckElsewhere": {
                   "more": [
                     "vercel"
@@ -10144,7 +10257,7 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-00000000002a",
+            "id": "00000000-0000-0000-0000-00000000002c",
             "last_run": null,
             "left": null,
             "me": null,
@@ -10858,6 +10971,12 @@
           "answer": {
             "Ok": {
               "Talk": {
+                "for_others": [
+                  [
+                    "AI_2",
+                    "Nobody pays in yen."
+                  ]
+                ],
                 "has_pending_review": true,
                 "is_cut": true,
                 "is_refused": true,
@@ -15182,6 +15301,28 @@
                   ],
                   "unread": "2 changed files have names that can't be read."
                 },
+                "size": {
+                  "Known": {
+                    "most": {
+                      "Set": 300
+                    },
+                    "size": {
+                      "files": 31,
+                      "generated": {
+                        "files": 3,
+                        "lines": 7800
+                      },
+                      "is_cut": true,
+                      "largest": [
+                        [
+                          "src/pay.rs",
+                          700
+                        ]
+                      ],
+                      "lines": 1240
+                    }
+                  }
+                },
                 "work": {
                   "accepted": [
                     {
@@ -16423,6 +16564,29 @@
                   "warning": "It keeps too little in mind."
                 }
               ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -16514,6 +16678,29 @@
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
+                }
+              ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
                 }
               ],
               "repos": [

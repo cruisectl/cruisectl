@@ -99,7 +99,7 @@ impl AgentSheet {
     }
 
     /// How the agent works by itself, if the user has chosen that and it can.
-    fn alone(&self) -> Option<&Alone> {
+    pub(super) fn alone(&self) -> Option<&Alone> {
         let agent = self.agent().filter(|_| self.is_alone)?;
         agent.by_itself.as_ref().ok()
     }

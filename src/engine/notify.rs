@@ -102,7 +102,8 @@ impl Engine {
                 look(&mut calls, &mut updates);
             }
             let time = ZonedDateTime::now().time();
-            let is_quiet = wanted.0.quiet.is_some_and(|quiet| quiet.contains(time));
+            let is_quiet =
+                self.is_muted() || wanted.0.quiet.is_some_and(|quiet| quiet.contains(time));
             let is_no_use =
                 |call: &Call| is_quiet || self.is_seen(call) || !wanted.0.wants(call.why.kind());
             if let Some(Told { text, kinds }) = calls.take(Instant::now(), is_no_use) {

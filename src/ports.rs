@@ -12,10 +12,10 @@ use uuid::Uuid;
 
 use crate::domain::report::Facts;
 use crate::domain::{
-    BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId, JiraAccount,
-    Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint, SprintContents,
-    SprintFacts, SprintStory, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, list_name,
+    BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
+    JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
+    SprintContents, SprintFacts, SprintStory, Status, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, list_name,
 };
 use crate::pty::Launch;
 
@@ -208,14 +208,29 @@ pub enum AccountNow {
     Unknown,
     /// The settings have none.
     Nobody,
+    /// The settings only say where the board is. Whose login it is, the service says.
+    Unnamed {
+        site: String,
+        /// Who it has to be, if the settings say that.
+        user: Option<String>,
+        board: BoardId,
+    },
     Known(JiraAccount),
 }
 
 impl AccountNow {
+    pub fn is_on_github(&self) -> bool {
+        match self {
+            Self::Unknown | Self::Nobody => false,
+            Self::Unnamed { board, .. } => matches!(board, BoardId::Issues(_)),
+            Self::Known(account) => account.is_on_github(),
+        }
+    }
+
     pub fn known(&self) -> Option<JiraAccount> {
         match self {
             Self::Known(account) => Some(account.clone()),
-            Self::Unknown | Self::Nobody => None,
+            Self::Unknown | Self::Nobody | Self::Unnamed { .. } => None,
         }
     }
 }
@@ -225,6 +240,9 @@ pub struct Current {
     pub account: AccountNow,
     /// `None` if the port has only one.
     pub jira: Option<Arc<dyn Jira>>,
+    /// The repos that the settings name for the stories. `None` if they don't say which
+    /// stories are on the board.
+    pub repos: Option<Vec<String>>,
 }
 
 /// A default here is for a service that can't do this. Whatever hands the calls on to
@@ -436,8 +454,13 @@ pub trait Jira: Send + Sync {
         Current {
             account: AccountNow::Unknown,
             jira: None,
+            repos: None,
         }
     }
+
+    /// Finds out whose login it is, if only the service can say it. Until then, a fetch
+    /// fails, since nobody knows whose board it would be. Why it didn't work, the fetch says.
+    async fn prepare(&self) {}
 
     /// The user logged in or out, or changed the account in the settings, so
     /// the next call needs the login that is there now.

@@ -56,7 +56,11 @@ impl Offers {
 pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
-        Cmd::Back | Cmd::AskAi | Cmd::Shell | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
+        Cmd::Back
+            | Cmd::AskAi
+            | Cmd::Shell
+            | Cmd::Mute
+            | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
     );
     is_wide || is_for_no_item(cmd)
 }
@@ -138,7 +142,7 @@ impl App {
                 names.push((cmd, hint.what.to_string()));
             }
         }
-        let entries = self.link_entry().into_iter();
+        let entries = self.column_entry().into_iter().chain(self.link_entry());
         let entries = entries
             .chain(self.run_entries())
             .chain(self.pr_entries())
@@ -192,6 +196,8 @@ impl App {
         let own = own.chain(in_terminal.iter().copied());
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
+        let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
+        let own = own.chain(is_muted.then_some((Cmd::Mute, "Unmute notifications")));
         let is_there = self.is_for_work(Cmd::Shell);
         let own = own.chain(is_there.then_some((Cmd::Shell, "Open a shell in the work folder")));
         let own = own.map(|(cmd, name)| (cmd, name.to_string()));
@@ -300,6 +306,7 @@ impl App {
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
+            | Cmd::Mute
             | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown
             | Cmd::MoveUp
@@ -357,7 +364,7 @@ impl App {
         }
         match cmd {
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
                 if !self.is_on(ScreenId::Board) =>
             {
                 ON_BOARD

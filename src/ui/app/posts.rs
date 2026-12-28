@@ -48,7 +48,7 @@ const TRY_AGAIN: &str = "Not saved. Open it in :unsent to try again";
 const STAYS: &str = "Nothing was thrown away.";
 const NO_STORY: &str = "Only stories can be commented so far. Open one, or go to one in a list.";
 const NO_COMMENT: &str = "Go to a comment in the text of the story first.";
-const NOT_YOURS: &str = "You can only edit your own comments.";
+const NOT_YOURS: &str = "You can only edit your own comments. Answer this one instead.";
 
 /// The box in which a comment is written.
 #[derive(Debug)]
@@ -333,6 +333,7 @@ impl App {
             PostWish::Edit => return self.edit_post(),
             PostWish::Send => return self.send_post(None),
             PostWish::Close => return self.leave_post(),
+            PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
                 let question = Question::post(self.drop_post_question(), PostYes::ThrowAway);
                 self.dialogs.push_front(question.into());

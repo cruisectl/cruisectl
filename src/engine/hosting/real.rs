@@ -12,10 +12,10 @@ use super::{Host, ReadSettings};
 use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::log::Hidden;
-use crate::engine::works::{Folders, Outside, RealClock, Words};
+use crate::engine::works::{Folders, Outside, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
+use crate::secrets::Hidden;
 
 const NOT_YET: &str = "cruisectl can't hand a story to an agent yet.";
 
@@ -41,6 +41,7 @@ impl Host {
             answers: Arc::new(Here::new(engine)),
             clock: Arc::new(RealClock),
             hidden,
+            reasons: ReasonTurn::default(),
         };
         let outside = Outside {
             runner: runner.clone(),

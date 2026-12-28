@@ -9,7 +9,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
-use crate::agent::AgentPlace;
+use crate::agent::{AgentPlace, LoginValues};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
@@ -95,6 +95,18 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.tree(&work).await })
+            .await
+    }
+
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.tree_of_agent(&work).await })
+            .await
+    }
+
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.logins_of(&work).await })
             .await
     }
 

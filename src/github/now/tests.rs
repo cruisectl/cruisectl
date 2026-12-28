@@ -8,7 +8,7 @@ use tokio::time::Instant;
 use crate::domain::{
     Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, PrId, PrState, RemarkId, cleanliness,
 };
-use crate::github::fake::{Reply, date};
+use crate::github::fake::{Reply, Seen, date};
 use crate::github::prs::tests::{ROLLUP, rollup, run};
 use crate::github::repos::tests::{World, node, whole};
 use crate::github::tests::pass;
@@ -463,4 +463,24 @@ async fn a_push_between_two_pages_is_an_error() {
     let read = world.cloud.pr(&id(7)).await;
 
     assert!(matches!(read, Err(PortError::Refused(_))), "{read:?}");
+}
+
+/// The page about a repo wants to know more of a branch. If GitHub refuses that, a merge has to
+/// go on.
+#[tokio::test(start_paused = true)]
+async fn merging_asks_only_for_the_rules_that_it_needs() {
+    let world = world(fine()).await;
+    read(&world).await;
+    let asked = world.fake.seen();
+    let body = |seen: &Seen| String::from_utf8_lossy(&seen.body).into_owned();
+    let mut rules = asked.iter().map(body);
+    let rules = rules.find(|body| body.contains("query Protection"));
+    let rules = rules.expect("the rules were asked for");
+    for field in ["allowsForcePushes", "requiredApprovingReviewCount"] {
+        assert!(!rules.contains(field), "{rules}");
+    }
+    let is_page = |seen: &Seen| seen.url.path().ends_with("/branches/main");
+    let pages = asked.iter().filter(|seen| is_page(seen));
+    let others = pages.filter(|seen| !seen.url.path().contains("/rules/"));
+    assert_eq!(others.count(), 0);
 }

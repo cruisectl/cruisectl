@@ -8,7 +8,8 @@ use super::memory::Memory;
 use super::stories::key;
 use super::wire::{number, text};
 use super::worklog::{TIME_IS_OFF, is_off};
-use super::{adf, thread, wire};
+use super::{thread, wire};
+use crate::adf;
 use crate::domain::{Attachment, Block, Closed, Linked, StoryDetails, StoryKey};
 use crate::ports::PortError;
 

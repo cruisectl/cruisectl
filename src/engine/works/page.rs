@@ -13,8 +13,8 @@ use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent, Step, StepEnd,
-    Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
+    ChecksLeft, HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent,
+    Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -281,6 +281,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         },
         Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
+        Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
     }
 }

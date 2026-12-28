@@ -14,19 +14,21 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::agreed::{AboutChecks, answered, settled};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_text, with_word, without_request,
 };
 use super::look_up::look_up;
 use super::outside::Page;
+use super::record::Change;
 use super::shelf::Hub;
-use crate::agent::PriceBefore;
 use crate::domain::Fingerprint;
+use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Wish, Work,
-    WorkId, after_restart, inspect_anew, next,
+    Event, FACTS_EVERY, Hold, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step, StepRecord,
+    Wish, Work, WorkId, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -64,6 +66,8 @@ pub(super) struct Outcome {
     /// What the conversation has cost by now.
     pub price: Option<(Uuid, PriceBefore)>,
     pub run: Option<RunNotes>,
+    /// The model of an agent that could write files, or plan them.
+    pub model: Option<Model>,
     /// The story that the agent was told.
     pub story: Option<ToldStory>,
     /// What an inspection has found.
@@ -71,6 +75,8 @@ pub(super) struct Outcome {
     /// The story as it was looked at to find out whether it is ready.
     pub checked: Option<Fingerprint>,
     pub text: Option<TextNow>,
+    /// What an agent has said about the checks for the criteria.
+    pub about_checks: Option<AboutChecks>,
     pub notes: Vec<(NoteKind, Note)>,
 }
 
@@ -80,10 +86,12 @@ impl From<Event> for Outcome {
             event,
             price: None,
             run: None,
+            model: None,
             story: None,
             weakened: None,
             checked: None,
             text: None,
+            about_checks: None,
             notes: Vec::new(),
         }
     }
@@ -122,6 +130,8 @@ impl News {
 pub(super) struct Driver {
     hub: Arc<Hub>,
     saved: SavedWork,
+    /// How it went so far, as it was saved with it.
+    record: Option<WorkRecord>,
     mail: UnboundedReceiver<Mail>,
     /// What happened and couldn't be saved yet, the oldest first.
     news: VecDeque<News>,
@@ -141,6 +151,7 @@ impl Driver {
         Self {
             hub,
             saved,
+            record: None,
             mail,
             news: VecDeque::new(),
             order: None,
@@ -153,8 +164,9 @@ impl Driver {
     }
 
     /// For a work that an earlier engine has left.
-    pub fn after_restart(self) -> Self {
+    pub fn after_restart(self, record: Option<WorkRecord>) -> Self {
         Self {
+            record,
             news: VecDeque::from([News::Restart]),
             is_restart: true,
             ..self
@@ -250,6 +262,10 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
+        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
+            .await?
+            .unzip();
+        let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
             None => {
@@ -284,7 +300,7 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let notes = match news {
+        let mut notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
             News::Mail(mail) => match &mail.said {
                 // Nobody will read it any more.
@@ -298,19 +314,34 @@ impl Driver {
             },
             News::Restart => Vec::new(),
         };
+        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
+        let lists = list.flatten().into_iter().chain(answered);
+        notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
         let has_changed = saved != *before || !lines.is_empty() || !notes.is_empty();
         let is_new = has_changed || order.is_some();
+        let change = Change {
+            before,
+            after: &saved,
+            event,
+            model: outcome.and_then(|outcome| outcome.model.as_ref()),
+            now,
+        };
+        let record = change.record(self.record.as_ref());
         if has_changed {
             let page = Page {
                 saved: saved.clone(),
                 lines,
                 notes,
+                record: record.clone(),
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
         }
+        // A new record alone waits for the next change. To save it now would also replace what
+        // can't be read of the work, and the user hasn't said yet that this is fine.
+        self.record = record;
         self.price = price;
         if matches!(event, Some(Event::Facts(_))) {
             self.looked_at_github = Some(now);
@@ -470,6 +501,24 @@ impl Drop for Watch {
             self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
+    }
+}
+
+/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// have decided something since the agent was asked, so call it only when the end is saved:
+/// nothing else can come in between then.
+async fn about_checks(
+    hub: &Hub,
+    work: &Work,
+    outcome: Option<&Outcome>,
+) -> Result<Option<(Event, Option<Note>)>, StoreError> {
+    match outcome {
+        Some(Outcome {
+            event,
+            about_checks,
+            ..
+        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
+        None => Ok(None),
     }
 }
 

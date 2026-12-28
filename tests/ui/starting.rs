@@ -73,6 +73,7 @@ pub fn offer(story: &str) -> AgentOffer {
         task: lines.collect::<Vec<_>>().join("\n"),
         by_itself: None,
         local: Vec::new(),
+        notes: Vec::new(),
     }
 }
 

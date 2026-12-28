@@ -100,20 +100,31 @@ pub(super) async fn sizes_of(
 
 /// The content that `cat-file --batch` gives next.
 pub(super) fn next(source: &mut impl BufRead, path: &Path) -> Result<Vec<u8>, GitError> {
+    next_object(source, path).map(|(_, content)| content)
+}
+
+/// The same with its kind, such as `commit`.
+pub(super) fn next_object(
+    source: &mut impl BufRead,
+    path: &Path,
+) -> Result<(String, Vec<u8>), GitError> {
     let failed = |error: &std::io::Error| GitError::file(path, error);
     let mut line = String::new();
     source
         .read_line(&mut line)
         .map_err(|error| failed(&error))?;
-    let size = line.trim_end().rsplit(' ').next();
-    let size: u64 = size.and_then(|size| size.parse().ok()).ok_or_else(broken)?;
+    let mut words = line.trim_end().rsplit(' ');
+    let size: Option<u64> = words.next().and_then(|size| size.parse().ok());
+    let (Some(size), Some(kind)) = (size, words.next()) else {
+        return Err(broken());
+    };
     let mut content = Vec::new();
     let read = source.take(size + 1).read_to_end(&mut content);
     read.map_err(|error| failed(&error))?;
     if content.pop() != Some(b'\n') || content.len() as u64 != size {
         return Err(broken());
     }
-    Ok(content)
+    Ok((kind.into(), content))
 }
 
 fn broken() -> GitError {
