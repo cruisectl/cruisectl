@@ -144,6 +144,8 @@ pub(super) const META_KIND: &str = "meta";
 /// The account again, in a row that upgrades keep.
 pub(super) const ACCOUNT_KIND: &str = "account";
 const META_ID: &str = "board";
+/// Has a row as long as notifications are muted.
+const MUTED: &str = "muted";
 const INSERT: &str = "INSERT INTO cache (kind, id, json) VALUES (?1, ?2, ?3)";
 
 fn replace<T: Cached>(conn: &Connection, items: &[T]) -> Result<(), StoreError> {
@@ -236,6 +238,23 @@ impl Store {
         Ok(account.flatten())
     }
 
+    /// An upgrade that empties this table ends it. The user hears a notification again then,
+    /// and doesn't miss one.
+    pub fn save_muted(&mut self, is_muted: bool) -> Result<(), StoreError> {
+        let sql = if is_muted {
+            "INSERT OR REPLACE INTO cache (kind, id, json) VALUES (?1, ?1, 'true')"
+        } else {
+            "DELETE FROM cache WHERE kind = ?1"
+        };
+        self.conn.execute(sql, [MUTED])?;
+        Ok(())
+    }
+
+    pub fn is_muted(&self) -> Result<bool, StoreError> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind = ?1)";
+        Ok(self.conn.query_row(sql, [MUTED], |row| row.get(0))?)
+    }
+
     /// `None` until the first save.
     pub fn load_meta(&self) -> Result<Option<Meta>, StoreError> {
         let sql = "SELECT json FROM cache WHERE kind = ?1 AND id = ?2";
@@ -264,6 +283,7 @@ pub(super) fn of_account<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Copies;
     use crate::store::tests::{meta, story, temp_store};
 
     fn keys(stories: &[Story]) -> Vec<&str> {
@@ -365,5 +385,20 @@ mod tests {
                 "{damage}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn muting_is_kept_until_it_ends_and_a_logout_leaves_it() {
+        let (_dir, mut store) = temp_store();
+        assert!(!store.is_muted().expect("read"));
+        store.save_muted(true).expect("save");
+        store.save_muted(true).expect("save again");
+        store.replace(&[story("PAY-1")]).expect("save");
+        store.forget_board(Copies::KeepLog).expect("forget");
+        store.forget_github().expect("forget");
+        assert!(store.is_muted().expect("read"));
+
+        store.save_muted(false).expect("save");
+        assert!(!store.is_muted().expect("read"));
     }
 }

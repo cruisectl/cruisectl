@@ -355,7 +355,9 @@ With `quiet` in the table, you get neither notifications nor sounds during these
 quiet = "22:00-07:00"
 ```
 
-What happens meanwhile isn't sent afterwards, but you see it in cruisectl.
+For a meeting, press `Q` or type `:mute`. Then you get neither until you press `Q` again or click `muted` at the top, also after a restart.
+
+What happens during quiet hours or while notifications are muted isn't sent afterwards, but you see it in cruisectl.
 
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 
