@@ -236,14 +236,21 @@ impl Engine {
             () = self.until_other_login(login) => return Round::Failed,
             _ = timeout(CALL_LIMIT, jira.prepare()) => {}
         }
-        let (jira, login, repos, ask) = {
+        let (jira, service, login, repos, ask) = {
             let mut state = self.lock();
             let jira = self.jira_now(&mut state);
             state.begin_fetch();
             let repos = state.whose.repos.clone();
-            (jira, *self.logins().borrow(), repos, state.next_ask())
+            let service = state.service().name();
+            (
+                jira,
+                service,
+                *self.logins().borrow(),
+                repos,
+                state.next_ask(),
+            )
         };
-        let call = fetch(FETCH_LIMIT, "Jira", async move { jira.fetch(&ask).await });
+        let call = fetch(FETCH_LIMIT, service, async move { jira.fetch(&ask).await });
         let answer = tokio::select! {
             // First, so that an answer for the old login never sets the pace of
             // the new one, even if both come at once.

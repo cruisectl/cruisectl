@@ -4,10 +4,12 @@ use uuid::Uuid;
 
 use super::super::create::drafts;
 use super::super::fake::{Reply, failing};
+use super::super::login::Two;
 use super::super::{Setup, open_store, synced_engine};
+use crate::domain::samples::account_on_github;
 use crate::domain::{
-    Audience, AudienceKind, KnownText, PostAnswer, PostInput, PostKind, PostNotice, PostPage,
-    PostRequest, PostStage, StoryKey, TypedPost, Typing,
+    Audience, AudienceKind, JiraAccount, KnownText, PostAnswer, PostInput, PostKind, PostNotice,
+    PostPage, PostRequest, PostStage, StoryKey, TypedPost, Typing,
 };
 use crate::engine::{Desk, Engine};
 use crate::ports::{PortError, Posted};
@@ -38,11 +40,24 @@ pub fn careful(answer: PostAnswer) -> PostNotice {
 
 pub struct Writer {
     pub t: Setup,
+    /// Whose data the windows show.
+    pub account: Option<JiraAccount>,
 }
 
 pub async fn writer() -> Writer {
     let t = synced_engine().await;
-    let w = Writer { t };
+    let w = Writer { t, account: None };
+    w.begin().await;
+    w
+}
+
+/// The same stories, as if they were issues.
+pub async fn writer_of_issues() -> Writer {
+    let account = account_on_github();
+    let w = Writer {
+        t: Two::of(account.clone()).await.t,
+        account: Some(account),
+    };
     w.begin().await;
     w
 }
@@ -109,7 +124,7 @@ impl Window {
 }
 
 impl Writer {
-    async fn begin(&self) {
+    pub async fn begin(&self) {
         let desk = Desk::new(self.store(), None);
         self.t.engine.keep_drafts(desk).await;
     }
@@ -124,6 +139,7 @@ impl Writer {
         let engine = Engine::new(self.t.fake.ports(), open_store(&self.t.dir), true);
         let w = Self {
             t: Setup { engine, ..self.t },
+            ..self
         };
         w.t.engine.sync().await;
         w.begin().await;
@@ -131,7 +147,7 @@ impl Writer {
     }
 
     pub async fn ask(&self, request: PostRequest) -> PostAnswer {
-        let answer = self.t.engine.post(None, request).await;
+        let answer = self.t.engine.post(self.account.clone(), request).await;
         self.t.engine.saved().await;
         answer
     }

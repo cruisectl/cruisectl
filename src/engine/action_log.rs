@@ -19,7 +19,7 @@ use super::failure::Failure;
 use super::state::State;
 use super::text::{self, Label};
 use super::trouble::Source;
-use crate::domain::{Actor, LogEntry, Stage};
+use crate::domain::{Actor, LogEntry, Stage, github_host};
 
 /// How many actions a snapshot shows.
 const MAX_LINES: usize = 100;
@@ -115,7 +115,9 @@ fn finished(entry: LogEntry, result: &str) -> LogEntry {
 
 /// The result of an entry that has none, because the engine ended too early.
 fn unknown(entry: &LogEntry) -> &'static str {
-    if is_on_github(&entry.what) {
+    // The settings can name another service by now.
+    let site = entry.site.as_deref();
+    if is_on_github(&entry.what) || site.is_some_and(|site| github_host(site).is_some()) {
         LogEntry::UNKNOWN_ON_GITHUB
     } else {
         LogEntry::UNKNOWN
