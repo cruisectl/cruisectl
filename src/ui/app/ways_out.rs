@@ -59,7 +59,7 @@ impl App {
         self.dispatch(vec![Effect::act(plan.action.clone())])
     }
 
-    /// The header leaves it out, because the keys for the next column are enough for most
+    /// The hints leave it out, because the keys for the next column are enough for most
     /// cards.
     pub(super) fn column_entry(&self) -> Option<(String, Target)> {
         const WHAT: &str = "Move to a column";
