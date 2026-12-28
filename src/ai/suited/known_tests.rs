@@ -1,3 +1,5 @@
+use std::fs;
+use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -50,6 +52,19 @@ fn the_built_in_list_can_be_read_and_begins_with_the_biggest() {
         let mut same = models[at + 1..].iter().filter(same);
         assert!(same.all(|other| other.parameters == model.parameters));
     }
+}
+
+/// Versions that are out ask for the file at this place.
+#[test]
+fn the_list_is_where_every_version_looks_for_it() {
+    let (_, place) = PATH
+        .split_once("/main/")
+        .expect("a file on the main branch");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(place);
+
+    let list = fs::read_to_string(file).expect("the list");
+
+    assert_eq!(list, BUILT_IN);
 }
 
 #[tokio::test]
@@ -142,6 +157,12 @@ fn only_plain_names_and_possible_sizes_are_taken() {
     for (field, value) in [
         ("name", json!("new-one")),
         ("name", json!("new-one:latest")),
+        // Ollama runs these at ollama.com.
+        ("name", json!("new-one:cloud")),
+        ("name", json!("new-one:30b-cloud")),
+        ("name", json!("new-one:30B-Cloud")),
+        // For Ollama, this isn't a tag but a place.
+        ("name", json!("new-one:local")),
         ("name", json!("new-one:30b; rm -rf ~")),
         ("name", json!("new-one:$(id)")),
         ("name", json!("new-one:30b\u{1b}[2J")),
@@ -176,9 +197,11 @@ fn a_list_that_is_too_long_or_names_a_model_twice_is_not_taken() {
     assert!(read(&of(MOST_MODELS)).is_some());
     assert!(read(&of(MOST_MODELS + 1)).is_none());
 
-    let mut twice = of(2);
-    twice["models"][1]["name"] = twice["models"][0]["name"].clone();
-    assert!(read(&twice).is_none());
+    for same in ["m0:1b", "M0:1b", "m0:1B"] {
+        let mut twice = of(2);
+        twice["models"][1]["name"] = json!(same);
+        assert!(read(&twice).is_none(), "{same}");
+    }
 
     let padded = format!("{}{}", list_with(|_| {}), " ".repeat(LARGEST));
     assert!(super::read(padded.as_bytes()).is_none());

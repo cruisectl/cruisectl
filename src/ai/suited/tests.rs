@@ -454,22 +454,39 @@ async fn models_that_suit_are_found_and_unknown_ones_are_named() {
     assert_eq!(found.computer, read_computer(COMPUTER).expect("read"));
 }
 
-/// Another version of llmfit may refuse something about a single model.
+/// New entries of the list meet versions of llmfit that nobody has tried them with.
 #[tokio::test]
-async fn a_model_that_llmfit_refuses_does_not_hide_the_others() {
+async fn a_model_that_llmfit_can_not_judge_does_not_hide_the_others() {
     if !has_sandbox() {
         return;
     }
-    let script = "case \"$*\" in *Devstral*) \
-        echo '{\"error\": {\"kind\": \"other\", \"message\": \"no\"}}'; exit 1 ;; esac";
+    for answer in [
+        "echo '{\"error\": {\"kind\": \"other\", \"message\": \"no\"}}'; exit 1",
+        "echo '{\"something\": \"else\"}'; exit 0",
+        "echo 'It broke.' >&2; exit 2",
+    ] {
+        let script = format!("case \"$*\" in *Devstral*) {answer} ;; esac");
 
-    let found = FakeLlmfit::new(script).ask(PATIENCE).await.expect("a list");
+        let found = FakeLlmfit::new(&script).ask(PATIENCE).await;
 
-    assert!(
-        found.unknown.contains(&"devstral-small-2:24b".into()),
-        "{found:?}"
-    );
-    assert_eq!(found.models.len(), 3);
+        let found = found.expect("a list");
+        let devstral = String::from("devstral-small-2:24b");
+        assert!(found.unknown.contains(&devstral), "{answer}: {found:?}");
+        assert_eq!(found.models.len(), 3, "{answer}");
+    }
+}
+
+/// Then the reason isn't one model, and the user has to know it.
+#[tokio::test]
+async fn an_llmfit_that_fails_for_every_model_says_why() {
+    if !has_sandbox() {
+        return;
+    }
+    let script = "case \"$*\" in *plan*) echo 'It broke.' >&2; exit 2 ;; esac";
+
+    let error = FakeLlmfit::new(script).ask(PATIENCE).await;
+
+    assert_eq!(error, Err(LlmfitError::Failed("It broke.".into())));
 }
 
 #[tokio::test]

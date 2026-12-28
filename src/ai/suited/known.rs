@@ -7,6 +7,7 @@ use reqwest::{Method, Request, Url};
 use serde::Deserialize;
 use tokio::time::timeout;
 
+use crate::ai::local::{is_of_cloud, is_small};
 use crate::http::web::Web;
 
 #[cfg(test)]
@@ -77,7 +78,7 @@ impl AgentModel {
 
     /// Whether an agent with it often needs help.
     pub fn is_small(&self) -> bool {
-        crate::ai::local::is_small(self.parameters)
+        is_small(self.parameters)
     }
 
     #[cfg(test)]
@@ -94,11 +95,14 @@ impl AgentModel {
     /// Whether it can be a real one. The names get into commands that the user copies, and
     /// the list comes from the internet.
     fn is_possible(&self) -> bool {
-        // Without a tag, or with this one, Ollama could mean another model some day.
-        let tagged = |(family, tag): (&str, &str)| {
-            is_name(family) && is_name(tag) && !tag.eq_ignore_ascii_case("latest")
-        };
+        // Without a tag, or with `latest`, Ollama could mean another model some day. It takes
+        // `local` for a place.
+        let is_no_version =
+            |tag: &str| (["latest", "local"].iter()).any(|other| tag.eq_ignore_ascii_case(other));
+        let tagged =
+            |(family, tag): (&str, &str)| is_name(family) && is_name(tag) && !is_no_version(tag);
         self.name.split_once(':').is_some_and(tagged)
+            && !is_of_cloud(&self.name)
             && self.name.len() <= LONGEST_NAME
             && (self.in_llmfit.split_once('/'))
                 .is_some_and(|(owner, name)| is_name(owner) && is_name(name))
@@ -158,7 +162,7 @@ fn read(file: &[u8]) -> Option<Vec<AgentModel>> {
     let File { models } = serde_json::from_slice(file).ok()?;
     let is_new = |(at, model): (usize, &AgentModel)| {
         let others = &models[..at];
-        others.iter().all(|other| other.name != model.name)
+        (others.iter()).all(|other| !other.name.eq_ignore_ascii_case(&model.name))
     };
     let is_fine = (1..=MOST_MODELS).contains(&models.len())
         && models.iter().all(AgentModel::is_possible)

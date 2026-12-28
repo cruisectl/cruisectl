@@ -126,17 +126,23 @@ impl Llmfit<'_> {
         };
         let computer = read_computer(&text)?;
         let (mut models, mut unknown) = (Vec::new(), Vec::new());
+        let mut problem = None;
         // One after the other: each time, llmfit measures how fast the memory is, and several
         // at once would slow each other down.
         for model in &known.models {
-            match self.needs(model).await? {
-                Some(needs) => models.extend(judge(model, &computer, &needs)),
-                None => unknown.push(model.name.clone()),
+            match self.needs(model).await {
+                Ok(Some(needs)) => models.extend(judge(model, &computer, &needs)),
+                Ok(None) => unknown.push(model.name.clone()),
+                // It can be about this model only.
+                Err(error) => {
+                    unknown.push(model.name.clone());
+                    problem.get_or_insert(error);
+                }
             }
         }
         // It must be something about all of them, such as an option with another name.
         if unknown.len() == known.models.len() {
-            return Err(LlmfitError::Unclear);
+            return Err(problem.unwrap_or(LlmfitError::Unclear));
         }
         sort(&mut models);
         Ok(SuitedModels {
