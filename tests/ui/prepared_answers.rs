@@ -334,37 +334,13 @@ fn a_draft_about_an_older_comment_says_so() {
     says(&ui, OLDER);
 }
 
-#[test]
-fn the_cursor_stays_at_the_conversation_once_it_is_answered() {
-    stays_once_answered(false);
-}
-
-/// Whoever has folded and unfolded a conversation sees all of it also once it is answered.
-#[test]
-fn the_cursor_stays_at_a_conversation_that_stays_unfolded() {
-    stays_once_answered(true);
-}
-
-#[track_caller]
-fn stays_once_answered(was_unfolded: bool) {
-    let mut ui = prepared(|_| {});
-    ui.click(DRAFT);
-    if was_unfolded {
-        ui.key(ENTER);
-        ui.key(ENTER);
-        ui.click(DRAFT);
-    }
-
+/// Reads all again, with these comments on GitHub now.
+fn read_later(ui: &mut Ui, known: &KnownReplies, all: &[Thread]) {
     let later = now() + SignedDuration::from_secs(20);
     while let Some((ask, about)) = ui.looks_for(later) {
         let mut content = look_in_demo(&about).expect("the comments");
-        knows(&known())(&mut content);
-        // The other one is the last row then, where a cursor that lost its place ends up.
-        threads(|all| {
-            for text in [COMMENT, OTHER_COMMENT] {
-                at(all, text).remarks[0].open = false;
-            }
-        })(&mut content);
+        knows(known)(&mut content);
+        threads(|threads| *threads = all.to_vec())(&mut content);
         let answer = Ok(Box::new(content));
         ui.app.on_message(ToUi::Look {
             ask,
@@ -372,14 +348,59 @@ fn stays_once_answered(was_unfolded: bool) {
             answer,
         });
     }
+}
+
+#[test]
+fn the_cursor_stays_at_the_conversation_once_it_is_answered() {
+    let mut ui = prepared(|_| {});
+    ui.click(DRAFT);
+
+    // The other one is the last row then, where a cursor that lost its place ends up.
+    let mut all = talk();
+    for text in [COMMENT, OTHER_COMMENT] {
+        at(&mut all, text).remarks[0].open = false;
+    }
+    read_later(&mut ui, &known(), &all);
 
     hides(&ui, &[DRAFT]);
-    if !was_unfolded {
-        assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
-    }
-    // The next conversation is Lena's.
+    assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
+}
+
+/// Whoever has folded and unfolded a conversation sees all of it also once it is answered.
+/// Others wait before and after it, where a cursor that lost its place could end up.
+#[test]
+fn the_cursor_stays_at_a_conversation_that_stays_unfolded() {
+    let mut all = talk();
+    let mut third = at(&mut all, OTHER_COMMENT).clone();
+    third.id = ThreadId("third".into());
+    let remark = &mut third.remarks[0];
+    (remark.id, remark.author) = (RemarkId("third".into()), person("Mia"));
+    (remark.text, remark.at) = ("Is this still needed?".into(), ago(1));
+    let mut known = known();
+    let draft = |text: &str| Proposed::Reply(text.into());
+    known.said.proposals[1].what = draft(SECOND);
+    known
+        .said
+        .proposals
+        .push(proposal(&third, draft("Yes, until May.")));
+    all.push(third);
+    let mut ui = tab_with(snapshot(), pr(NUMBER), REVIEW, |content| {
+        knows(&known)(content);
+        threads(|threads| threads.clone_from(&all))(content);
+    });
+    ui.size = (120, 90);
+    ui.click(SECOND);
+    ui.key(ENTER);
+    ui.key(ENTER);
+    ui.click(SECOND);
+
+    at(&mut all, OTHER_COMMENT).remarks[0].open = false;
+    read_later(&mut ui, &known, &all);
+
+    hides(&ui, &[SECOND]);
+    shows(&ui, &[OTHER_COMMENT, DRAFT, "Yes, until May."]);
     ui.keys("c");
-    shows(&ui, &["Answer Jonas"]);
+    shows(&ui, &["Answer Lena"]);
 }
 
 /// The user has answered, or the colleague has closed it.
@@ -526,18 +547,7 @@ fn after_writing(ui: &mut Ui, known: &KnownReplies, body: &str) {
     (remark.text, remark.at) = (body.into(), now());
     all.push(mine);
 
-    let later = now() + SignedDuration::from_secs(20);
-    while let Some((ask, about)) = ui.looks_for(later) {
-        let mut content = look_in_demo(&about).expect("the comments");
-        knows(known)(&mut content);
-        threads(|threads| threads.clone_from(&all))(&mut content);
-        let answer = Ok(Box::new(content));
-        ui.app.on_message(ToUi::Look {
-            ask,
-            at: about,
-            answer,
-        });
-    }
+    read_later(ui, known, &all);
 }
 
 fn with_two_drafts() -> (Ui, KnownReplies) {

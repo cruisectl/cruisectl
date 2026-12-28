@@ -102,6 +102,15 @@ impl fmt::Display for Failed {
 impl std::error::Error for Failed {}
 
 impl Failed {
+    /// Whether this login surely may not see it, or it isn't there. After every other error
+    /// it can work the next time, and until then what was known before is the best guess.
+    pub(super) fn is_closed_to_us(&self) -> bool {
+        matches!(
+            self,
+            Self::NotFound | Self::MissingRight { .. } | Self::Sso { .. }
+        )
+    }
+
     /// The same for something that came before a change, which wasn't sent then.
     pub(super) fn before_change(self) -> Self {
         match self {

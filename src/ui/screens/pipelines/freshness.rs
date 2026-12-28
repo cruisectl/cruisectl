@@ -11,6 +11,7 @@ use crate::ui::text::clean;
 /// Quiet repos are read less often, but never this rarely.
 const OLD: SignedDuration = SignedDuration::from_mins(10);
 const NO_RUNS: &str = "No pipeline runs yet. Runs of GitHub Actions show up here.";
+const NONE_AMONG_NEWEST: &str = "None among the newest runs.";
 const UNREAD: &str = "The pipeline runs were not read yet.";
 
 /// The line above the list, if a repo was not read or not for a while. It names
@@ -42,10 +43,13 @@ pub fn note(s: &Snapshot, now: Timestamp) -> Option<String> {
     })
 }
 
-/// What a group without runs says: `nothing` is only sure if all were read.
+/// What a group without runs says: `nothing` is only sure if all were read, and GitHub has
+/// no older ones.
 pub fn or_unread(s: &Snapshot, nothing: &'static str) -> &'static str {
     if s.repos.iter().any(|repo| repo.synced_at.is_none()) {
         NOT_ALL_READ
+    } else if s.repos.iter().any(|repo| repo.has_older_runs) {
+        NONE_AMONG_NEWEST
     } else {
         nothing
     }

@@ -14,6 +14,7 @@ fn repo() -> Repo {
         right: RepoRight::Write,
         synced_at: Some(at(1)),
         knows_prs: true,
+        has_older_runs: false,
         quick_environments: Vec::new(),
     }
 }
