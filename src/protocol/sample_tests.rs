@@ -642,7 +642,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 8], [ToUi; 3]) {
+fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
     let drafts = [
         DraftRequest::Read(pr_id()),
         DraftRequest::Note {
@@ -683,6 +683,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 3]) {
     let drafts = drafts.map(|request| ToEngine::Draft { ask: 1, request });
     let drafted = [
         Ok(Some(Box::new(review_draft()))),
+        Ok(Some(Box::new(given_draft()))),
         Ok(None),
         Err("The disk is full.".into()),
     ];

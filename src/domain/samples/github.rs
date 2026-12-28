@@ -368,6 +368,22 @@ pub fn review_draft() -> ReviewDraft {
     }
 }
 
+/// An agent in a terminal got two of its notes.
+pub fn given_draft() -> ReviewDraft {
+    let draft = review_draft();
+    let notes = [(1, Some(sha())), (0, None)];
+    let given = notes.map(|(nth, commit)| GivenNote {
+        note: draft.lines[nth].clone(),
+        commit,
+        at: at(7),
+    });
+    ReviewDraft {
+        given: given.into(),
+        lines: Vec::new(),
+        ..draft
+    }
+}
+
 pub fn run() -> Run {
     let states = [
         RunState::Queued,

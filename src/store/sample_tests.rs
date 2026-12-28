@@ -94,7 +94,7 @@ fn queue() -> [WorkId; 2] {
 }
 
 /// The first one is as older versions saved it: its notes know only their lines.
-fn drafts() -> [ReviewDraft; 2] {
+fn drafts() -> [ReviewDraft; 3] {
     let new = review_draft();
     let mut old = ReviewDraft {
         lost: Vec::new(),
@@ -109,11 +109,13 @@ fn drafts() -> [ReviewDraft; 2] {
             ..note.clone()
         };
     }
-    let pr = PrId {
-        number: 13,
-        ..pr_id()
+    let of = |number| PrId { number, ..pr_id() };
+    let new = ReviewDraft { pr: of(13), ..new };
+    let given = ReviewDraft {
+        pr: of(14),
+        ..given_draft()
     };
-    [old, ReviewDraft { pr, ..new }]
+    [old, new, given]
 }
 
 fn links() -> [PrLink; 2] {

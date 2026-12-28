@@ -1,0 +1,33 @@
+---
+source: tests/ui/telling_sessions.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   1 working   1 waiting
+ My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ Give claude your notes on PAY-151
+ Your notes on lines of shop/billing-api #85. They go into its terminal as one
+ message. You see it first, and send it there with Enter.
+
+ Your notes on lines, 2 of 2 go along:
+ ▌[x] src/pay.rs:11 Rename it
+  [x] src/pay.rs:12 Why?
+
+
+
+
+
+
+
+
+▌
+
+
+
+
+
+
+
+
+ Ctrl+s Show the message   Space Leave out   Esc Cancel
