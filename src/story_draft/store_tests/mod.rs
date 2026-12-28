@@ -373,7 +373,7 @@ fn only_a_draft_for_github_needs_the_newest_version() {
         let saved = save(&store, &one);
         let file = fs::read(store.folder.join(format!("{}.json", one.id))).expect("a draft");
         let file: Value = serde_json::from_slice(&file).expect("JSON");
-        assert_eq!(file["version"], version, "{:?}", one.account);
+        assert_eq!(file["version"], version);
         assert_eq!(all(&store), [saved]);
     }
 }

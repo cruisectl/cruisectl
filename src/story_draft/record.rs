@@ -15,7 +15,9 @@ use crate::domain::JiraAccount;
 /// Raise it whenever [`Draft`] or this file changes. Older versions of
 /// cruisectl then leave the file alone instead of dropping what is new.
 const VERSION: u64 = 4;
-/// Raise it too then.
+/// Never raise this one. The next `VERSION` is 5, for every file, and this constant goes
+/// away: 4 already stands for a file for GitHub, so a file for Jira with that number would
+/// be opened by a cruisectl that doesn't know what is new in it.
 const VERSION_FOR_JIRA: u64 = 3;
 /// In bytes, 4 MB. A draft that can't be read again is not written either.
 pub(super) const LARGEST: u64 = 4 << 20;
