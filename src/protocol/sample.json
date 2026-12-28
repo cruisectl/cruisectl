@@ -16717,7 +16717,23 @@
       {
         "DeleteAside": {
           "answer": {
-            "Ok": "Deleted"
+            "Ok": {
+              "Deleted": {
+                "rest": null
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "DeleteAside": {
+          "answer": {
+            "Ok": {
+              "Deleted": {
+                "rest": "/home/me/.local/share/cruisectl/git/scratch/1/2"
+              }
+            }
           },
           "ask": 1
         }

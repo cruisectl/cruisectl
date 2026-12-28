@@ -1,10 +1,13 @@
 //! What was put aside goes for good only if the user has seen what is in it.
 
+use std::cell::Cell;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 
 use super::world::{BRANCH, World};
-use crate::git::{GitError, Loss, Taken, TrashList, Trashed};
+use crate::git::stops::watch;
+use crate::git::{GitError, GivenUp, Loss, Taken, TrashList, Trashed};
 
 async fn removed(world: &World) -> Trashed {
     let folder = world.pushed().await;
@@ -13,7 +16,9 @@ async fn removed(world: &World) -> Trashed {
 
 async fn asked(world: &World, trashed: &Trashed, agreed: Option<&str>) -> Loss {
     let answer = world.folders.give_up(trashed, agreed).await;
-    let loss = answer.expect("a look").expect("should ask");
+    let GivenUp::Asks(loss) = answer.expect("a look") else {
+        panic!("should ask");
+    };
     assert!(trashed.path.exists());
     loss
 }
@@ -34,7 +39,7 @@ async fn a_removed_work_folder_goes_only_after_a_yes() {
         "a look changes nothing"
     );
     let gone = world.folders.give_up(&trashed, Some(&first.mark)).await;
-    assert_eq!(gone, Ok(None));
+    assert_eq!(gone, Ok(GivenUp::Deleted { rest: None }));
     assert!(!trashed.path.exists());
     assert_eq!(world.leftovers(), 0);
     let again = world.folders.give_up(&trashed, Some(&first.mark)).await;
@@ -72,6 +77,55 @@ async fn a_yes_is_only_for_what_the_user_has_seen() {
     ask_again("a commit").await;
 
     assert_eq!(before.only.own.len(), 1);
+}
+
+/// Git looks for a second or more, and a terminal or an editor can save something in that time.
+#[tokio::test]
+async fn what_is_saved_during_the_yes_is_not_deleted() {
+    let world = World::new().await;
+    let trashed = removed(&world).await;
+    let notes = trashed.path.join("notes.rs");
+    fs::write(&notes, "old").expect("write");
+    let mut steps = 0;
+    loop {
+        let before = asked(&world, &trashed, None).await;
+        let (step, is_saved) = (Cell::new(0), Rc::new(Cell::new(false)));
+        let (saved, notes) = (is_saved.clone(), notes.clone());
+        let save = move || {
+            if step.replace(step.get() + 1) == steps && notes.exists() {
+                fs::write(&notes, format!("new {steps}")).expect("write");
+                saved.set(true);
+            }
+        };
+
+        let answer = watch(save, world.folders.give_up(&trashed, Some(&before.mark))).await;
+
+        if !is_saved.get() {
+            assert_eq!(answer, Ok(GivenUp::Deleted { rest: None }));
+            break;
+        }
+        let Ok(GivenUp::Asks(now)) = answer else {
+            panic!("saved before step {steps}: {answer:?}");
+        };
+        assert_ne!(now.mark, before.mark);
+        steps += 1;
+    }
+    assert!(steps > 3, "it has more steps than {steps}");
+}
+
+/// It could be about to put the entry back.
+#[tokio::test]
+async fn nothing_goes_while_another_command_works_on_the_branch() {
+    let world = World::new().await;
+    let trashed = removed(&world).await;
+    let mark = asked(&world, &trashed, None).await.mark;
+    let lock = world.folders.lock(BRANCH).await.expect("the lock");
+
+    let answer = world.folders.give_up(&trashed, Some(&mark)).await;
+
+    assert_eq!(answer, Err(GitError::AlreadyWorking));
+    assert!(trashed.path.exists());
+    drop(lock);
 }
 
 /// Both have nothing of their own.

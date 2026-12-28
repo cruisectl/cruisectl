@@ -111,7 +111,9 @@ pub struct AsideMark(pub String);
 /// What came of the wish to delete one of them for good.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AsideDeletion {
-    Deleted,
+    /// If not all of it could be deleted, `rest` is where the rest is. No list has it any more,
+    /// and the next start of the engine tries again.
+    Deleted { rest: Option<String> },
     /// Nothing was touched. The user hasn't agreed to this yet, or it has changed since.
     Asks {
         only: Box<OnlyAside>,

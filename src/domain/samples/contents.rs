@@ -295,12 +295,17 @@ pub fn put_back() -> [PutBack; 3] {
 }
 
 /// One of each kind.
-pub fn aside_deletions() -> [AsideDeletion; 2] {
+pub fn aside_deletions() -> [AsideDeletion; 3] {
     let asks = AsideDeletion::Asks {
         only: Box::new(only_aside(true)),
         mark: aside_mark(),
     };
-    [AsideDeletion::Deleted, asks]
+    let rest = Some("/home/me/.local/share/cruisectl/git/scratch/1/2".into());
+    [
+        AsideDeletion::Deleted { rest: None },
+        AsideDeletion::Deleted { rest },
+        asks,
+    ]
 }
 
 pub fn aside_mark() -> AsideMark {

@@ -1,8 +1,12 @@
 //! The list of what was put aside, and a look into one of them.
 
+use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
+use std::rc::Rc;
+
+use jiff::Timestamp;
 
 use super::*;
 use crate::domain::put_aside::{
@@ -11,9 +15,13 @@ use crate::domain::put_aside::{
 };
 use crate::engine::hosting::AsideFolders;
 use crate::engine::hosting::folders::beside::Beside;
-use crate::engine::hosting::folders::put_aside::{GONE, MOVED, NO_STORE, only_aside, rescued_work};
+use crate::engine::hosting::folders::put_aside::{
+    GONE, MOVED, NO_STORE, not_deleted, only_aside, rescued_work,
+};
+use crate::git::stops::watch;
 use crate::git::{
-    Commit, Created, LeftBehind, LostCommit, OnlyThere, OpenFiles, Rescued, StagedFile, Trashed,
+    Commit, Created, GitError, LeftBehind, LostCommit, OnlyThere, OpenFiles, Rescued, StagedFile,
+    Trashed,
 };
 
 const TWO_WEEKS: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -570,7 +578,7 @@ async fn something_goes_for_good_only_after_a_yes_to_what_it_has() {
     assert_eq!(more.files.expect("files").new.total, 2);
     let gone = Beside::new(site.next()).delete_aside(&id, Some(&now)).await;
 
-    assert_eq!(gone, Ok(AsideDeletion::Deleted));
+    assert_eq!(gone, Ok(AsideDeletion::Deleted { rest: None }));
     assert!(!trashed.path.exists());
     assert_eq!(site.list().await, AsideList::default());
     let again = site.folders.delete_aside(&id, Some(&now)).await;
@@ -595,6 +603,64 @@ async fn what_nobody_can_read_is_not_deleted() {
     );
     assert!(failure.why.ends_with(&end) && !failure.again, "{failure:?}");
     assert!(trashed.path.exists());
+}
+
+/// Whoever deletes it by hand skips all checks.
+#[test]
+fn only_what_nobody_can_read_is_to_be_deleted_by_hand() {
+    let path = PathBuf::from("/trash/entry");
+    let found = Trashed {
+        branch: BRANCH.into(),
+        since: Timestamp::UNIX_EPOCH,
+        path: path.clone(),
+    };
+    let file = |path: PathBuf| GitError::File {
+        path,
+        why: "permission denied".into(),
+    };
+    let by_hand = "So nothing was deleted. Look into /trash/entry yourself, and delete it by hand \
+                   if you don't need it";
+    let passes = "Nothing was deleted";
+    let mounted = "Something else is mounted at /trash/entry/data, so nothing was deleted. \
+                   Unmount it, then try again";
+    let cases = [
+        (GitError::Failed("not a git repository".into()), by_hand),
+        (file(path.join("closed")), by_hand),
+        (
+            GitError::Damaged {
+                path: path.join("HEAD"),
+                why: "it is empty".into(),
+            },
+            by_hand,
+        ),
+        (GitError::AlreadyWorking, passes),
+        (GitError::TimedOut, passes),
+        (GitError::InUse("index.lock".into()), passes),
+        (file("/work/closed".into()), passes),
+        (GitError::Mounted(path.join("data")), mounted),
+        (GitError::Missing(path.clone()), GONE),
+    ];
+    for (error, end) in cases {
+        let failure = not_deleted(error, &found);
+        assert!(failure.why.ends_with(end), "{failure:?}");
+        assert_eq!(failure.again, end == passes, "{failure:?}");
+    }
+}
+
+#[tokio::test]
+async fn without_a_connection_nothing_is_deleted() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let (_, mark) = site.asked(&id, None).await;
+    fs::rename(site.world.path("shop/pay"), site.world.path("shop/away")).expect("rename");
+
+    let answer = site.folders.delete_aside(&id, Some(&mark)).await;
+
+    let failure = answer.expect_err("nobody answers");
+    let end = ". Nothing was deleted, because GitHub has to say first which commits it has";
+    assert!(failure.why.ends_with(end), "{failure:?}");
+    assert!(failure.again && trashed.path.exists());
 }
 
 /// Since the last look at GitHub, somebody can have deleted the branch there.
@@ -637,7 +703,45 @@ async fn nothing_is_deleted_while_a_terminal_is_open_in_it() {
     assert_eq!(answer, Err(why));
     assert!(trashed.path.exists());
     let gone = site.folders.delete_aside(&id, Some(&mark)).await;
-    assert_eq!(gone, Ok(AsideDeletion::Deleted));
+    assert_eq!(gone, Ok(AsideDeletion::Deleted { rest: None }));
+}
+
+/// Loading from the remote can take long.
+#[tokio::test]
+async fn a_terminal_that_is_opened_while_the_remote_is_asked_is_noticed() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let (_, mark) = site.asked(&id, None).await;
+    let folders = site.git_folders().await;
+    let all = steps_of(site.folders.delete_aside(&id, None)).await;
+    let last = all - steps_of(folders.give_up(&trashed, None)).await - 1;
+    let shell = Rc::new(RefCell::new(None));
+    let (opened, path, step) = (shell.clone(), trashed.path.clone(), Cell::new(0));
+    let open = move || {
+        if step.replace(step.get() + 1) == last {
+            let mut program = Command::new("sleep");
+            let program = program.arg("60").current_dir(&path).spawn();
+            *opened.borrow_mut() = Some(Ended(program.expect("a program")));
+        }
+    };
+
+    let answer = watch(open, site.folders.delete_aside(&id, Some(&mark))).await;
+
+    assert!(shell.borrow().is_some(), "it was opened");
+    let failure = answer.expect_err("it is open");
+    assert!(
+        failure.why.starts_with("A terminal or another program"),
+        "{failure:?}"
+    );
+    assert!(trashed.path.exists());
+}
+
+async fn steps_of<T>(work: impl Future<Output = T>) -> usize {
+    let steps = Rc::new(Cell::new(0));
+    let count = steps.clone();
+    watch(move || count.set(count.get() + 1), work).await;
+    steps.get()
 }
 
 /// The user has deleted the work folder by hand, and nobody has put anything aside.
@@ -697,6 +801,9 @@ async fn what_is_no_work_folder_hides_nothing_of_an_agent() {
         assert_eq!(ids.len(), 1, "{what}");
         let back = site.folders.put_back(&ids[0]).await;
         assert_eq!(back, Err(why.clone()), "{what}");
+        let deletion = site.folders.delete_aside(&ids[0], None).await;
+        let failure = deletion.expect_err("Git can't read an empty folder");
+        assert!(failure.why.contains("by hand"), "{what}: {failure:?}");
         fs::remove_file(&folder)
             .or_else(|_| fs::remove_dir(&folder))
             .expect("remove");
@@ -953,6 +1060,31 @@ async fn commits_of_an_agent_without_a_work_folder_come_into_a_new_one() {
 #[tokio::test]
 async fn commits_that_an_agent_has_left_come_into_a_new_work_folder() {
     into_a_new_folder(AsideKind::LeftByAgent).await;
+}
+
+/// An empty folder is in the place of the work folder, as an editor makes it again.
+#[tokio::test]
+async fn what_an_agent_has_left_goes_after_a_yes() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let folders = site.git_folders().await;
+    let folder = folders.folder_of(BRANCH);
+    let agent = folders.prepare_agent(&folder).await.expect("an agent");
+    let commit = site.world.agent_work(&agent, "late.rs");
+    fs::remove_dir_all(folder.path()).expect("delete");
+    fs::create_dir(folder.path()).expect("folder");
+    let id = site.ids(AsideKind::LeftByAgent).await.remove(0);
+
+    let (only, mark) = site.asked(&id, None).await;
+    assert_eq!(only.agent.first[0].id, Sha(commit.to_string()));
+    let gone = site.folders.delete_aside(&id, Some(&mark)).await;
+
+    assert_eq!(gone, Ok(AsideDeletion::Deleted { rest: None }));
+    assert!(!site.agent().exists());
+    assert_eq!(site.list().await, AsideList::default());
 }
 
 async fn into_a_new_folder(kind: AsideKind) {

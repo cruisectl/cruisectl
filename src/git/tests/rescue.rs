@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::world::{BRANCH, World, has_sandbox};
-use crate::git::{Commit, GitError, Imported, Taken, TrashList, Trashed};
+use crate::git::{Commit, GitError, GivenUp, Imported, Taken, TrashList, Trashed};
 
 /// The commits that the agent has made on the branch and on another one.
 async fn abandoned(world: &World) -> [Commit; 2] {
@@ -215,16 +215,18 @@ async fn an_old_folder_of_an_agent_goes_with_a_word_of_the_user() {
     abandoned(&world).await;
     let old = put_aside(&world).await;
 
-    let loss = world.folders.give_up(&old, None).await.expect("a look");
+    let answer = world.folders.give_up(&old, None).await.expect("a look");
 
-    let loss = loss.expect("nobody has agreed");
+    let GivenUp::Asks(loss) = answer else {
+        panic!("nobody has agreed");
+    };
     let agent = &loss.only.agent;
     assert_eq!((agent.commits.len(), agent.staged.len()), (2, 1));
     assert_eq!(loss.only.repos, [Path::new("modules/lib")]);
     assert!(old.path.exists());
     assert_eq!(
         world.folders.give_up(&old, Some(&loss.mark)).await,
-        Ok(None)
+        Ok(GivenUp::Deleted { rest: None })
     );
     assert!(!old.path.exists());
     assert_eq!(world.leftovers(), 0);

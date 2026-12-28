@@ -67,7 +67,7 @@ impl AsideFolders for OneAside {
         }
         let mut deleted = self.deleted.lock().expect("no panic");
         deleted.push((id.clone(), agreed.cloned()));
-        Ok(AsideDeletion::Deleted)
+        Ok(AsideDeletion::Deleted { rest: None })
     }
 }
 
@@ -114,7 +114,7 @@ async fn something_is_put_back_or_deleted_if_nobody_works_on_its_branch() {
     assert_eq!(gone, Err("It isn't there any more.".into()));
     let mark = AsideMark("all of it".into());
     let deleted = stage.engine.delete_aside(&id("one"), Some(&mark)).await;
-    assert_eq!(deleted, Ok(AsideDeletion::Deleted));
+    assert_eq!(deleted, Ok(AsideDeletion::Deleted { rest: None }));
     assert_eq!(aside.was_deleted(), [(id("one"), Some(mark))]);
     stage.stop().await;
 }
@@ -250,7 +250,7 @@ async fn nothing_is_put_back_while_it_is_deleted() {
     let deleting = stage.engine.delete_aside(&one, None);
     let (first, second) = tokio::join!(deleting, meanwhile);
 
-    assert_eq!(first, Ok(AsideDeletion::Deleted));
+    assert_eq!(first, Ok(AsideDeletion::Deleted { rest: None }));
     assert!(second.is_err(), "{second:?}");
     assert_eq!(aside.was_put_back(), []);
     stage.stop().await;

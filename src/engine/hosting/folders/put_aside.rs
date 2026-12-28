@@ -22,8 +22,8 @@ use crate::engine::text::sentence;
 use crate::engine::works::Failure;
 use crate::files::was_never_there;
 use crate::git::{
-    GitError, LostCommit, OnlyThere, RepoName, Rescued, Taken, TrashList, Trashed, UnreadTrash,
-    WorkFolders,
+    GitError, GivenUp, LostCommit, OnlyThere, RepoName, Rescued, Taken, TrashList, Trashed,
+    UnreadTrash, WorkFolders,
 };
 
 /// Of each kind of thing in an entry. Nobody reads more, and a folder can have thousands.
@@ -122,23 +122,34 @@ impl AsideFolders for GitFolders {
     ) -> Result<AsideDeletion, Failure> {
         let (found, folders) = self.open_aside(id).await?;
         check_quiet(&folders, &found).await?;
-        if look_at_programs(&found.path, quiet::has_visitor).await? {
-            return Err(question(format!(
-                "A terminal or another program is still open in {}. Close it, then try again",
-                shown(&found.path)
-            )));
-        }
-        let folders = self.linked.newest(&id.repo).await?;
+        check_visitor(&found).await?;
+        let folders = self.linked.newest(&id.repo).await.map_err(not_asked)?;
+        // That can take long, and somebody can have opened one meanwhile.
+        check_visitor(&found).await?;
         let agreed = agreed.map(|mark| &*mark.0);
-        let loss = folders.give_up(&found, agreed).await;
-        let loss = loss.map_err(|error| not_deleted(error, &found))?;
+        let given_up = folders.give_up(&found, agreed).await;
         Ok(
-            loss.map_or(AsideDeletion::Deleted, |loss| AsideDeletion::Asks {
-                only: Box::new(only_aside(&loss.only)),
-                mark: AsideMark(loss.mark),
-            }),
+            match given_up.map_err(|error| not_deleted(error, &found))? {
+                GivenUp::Deleted { rest } => AsideDeletion::Deleted {
+                    rest: rest.as_deref().map(shown),
+                },
+                GivenUp::Asks(loss) => AsideDeletion::Asks {
+                    only: Box::new(only_aside(&loss.only)),
+                    mark: AsideMark(loss.mark),
+                },
+            },
         )
     }
+}
+
+async fn check_visitor(found: &Trashed) -> Result<(), Failure> {
+    if !look_at_programs(&found.path, quiet::has_visitor).await? {
+        return Ok(());
+    }
+    Err(question(format!(
+        "A terminal or another program is still open in {}. Close it, then try again",
+        shown(&found.path)
+    )))
 }
 
 /// Fails if one of our programs still runs where the work of an entry was.
@@ -275,15 +286,42 @@ fn in_its_place(error: GitError, found: &Trashed) -> Failure {
     ))
 }
 
+/// Without its answer, nobody knows which commits would be lost.
+fn not_asked(failure: Failure) -> Failure {
+    let why = format!(
+        "{}. Nothing was deleted, because GitHub has to say first which commits it has",
+        failure.why
+    );
+    Failure { why, ..failure }
+}
+
 /// What can't be read stays, since nobody knows what would be lost.
-fn not_deleted(error: GitError, found: &Trashed) -> Failure {
-    if matches!(error, GitError::Missing(_) | GitError::Taken(_)) {
-        return question(GONE);
+pub(super) fn not_deleted(error: GitError, found: &Trashed) -> Failure {
+    let is_unreadable = match &error {
+        GitError::Missing(_) | GitError::Taken(_) => return question(GONE),
+        GitError::Mounted(path) => {
+            return question(format!(
+                "Something else is mounted at {}, so nothing was deleted. Unmount it, then try \
+                 again",
+                shown(path)
+            ));
+        }
+        GitError::File { path, .. } => path.starts_with(&found.path),
+        // Git was only asked about what is in it.
+        GitError::Failed(_) => true,
+        _ => false,
+    };
+    let failure = failed(error);
+    // Whoever deletes it by hand skips all checks, so nobody is told to because of something
+    // that passes.
+    if failure.again && !is_unreadable {
+        let why = format!("{}. Nothing was deleted", failure.why);
+        return Failure { why, ..failure };
     }
     question(format!(
         "{}. So nothing was deleted. Look into {} yourself, and delete it by hand if you don't \
          need it",
-        failed(error).why,
+        failure.why,
         shown(&found.path)
     ))
 }

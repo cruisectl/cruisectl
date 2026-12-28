@@ -164,7 +164,7 @@ pub use create::Created;
 pub(crate) use error::brought_back;
 pub use error::{Busy, GitError, Operation, Taken, TooBig};
 pub use forget::{ForgottenMerge, StillOpen};
-pub use give_up::Loss;
+pub use give_up::{GivenUp, Loss};
 pub use given::{Given, GivenFile, Harmless, looks_private};
 pub use half_merge::HalfMerge;
 pub use import::Imported;
