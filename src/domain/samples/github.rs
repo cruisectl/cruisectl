@@ -109,7 +109,6 @@ fn flaws() -> Vec<Flaw> {
 fn gaps() -> Vec<Gap> {
     vec![
         Gap::NotReadYet,
-        Gap::JustChanged,
         Gap::ChecksNotReadable,
         Gap::SourceFailed("the rules of shop/pay".into()),
         Gap::MoreThanWeRead("comments".into()),
@@ -342,6 +341,10 @@ pub fn prs() -> Vec<Pr> {
         numbered(22, |pr| Pr {
             link: Link::Unread,
             story: None,
+            ..short(pr)
+        }),
+        numbered(23, |pr| Pr {
+            clean: Cleanliness::Unknown(vec![Gap::JustChanged]),
             ..short(pr)
         }),
     ]
