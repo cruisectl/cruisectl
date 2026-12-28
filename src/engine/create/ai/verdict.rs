@@ -60,7 +60,7 @@ impl State {
         let reason = reason.map(|why| Reason::new("a field can't be filled in here", why));
         let reason = reason.or_else(|| no_epic(plan, writing));
         let reason = reason.or_else(|| wants(plan, draft));
-        let reason = reason.or_else(|| misfit(draft));
+        let reason = reason.or_else(|| misfit(plan, draft));
         let reason = reason.or_else(|| {
             // The AI can give two titles to the same note.
             let without = [replaced, &self.written_after(draft.id)].concat();
@@ -112,7 +112,7 @@ fn wants(plan: &Plan, draft: &Draft) -> Option<Reason> {
 }
 
 /// Whether the text isn't what the template asks for.
-fn misfit(draft: &Draft) -> Option<Reason> {
+fn misfit(plan: &Plan, draft: &Draft) -> Option<Reason> {
     let reason = |why| Some(Reason::new("it doesn't fit the template", why));
     let missing = draft.missing_sections().join(", ");
     if !missing.is_empty() {
@@ -124,6 +124,11 @@ fn misfit(draft: &Draft) -> Option<Reason> {
     if !empty.is_empty() {
         return reason(format!(
             "The AI left a part of the template empty: {empty}."
+        ));
+    }
+    if let Some(beginning) = plan.template.beginnings().broken(&draft.text) {
+        return reason(format!(
+            "The AI didn't finish the sentence of the template that begins with {beginning:?}."
         ));
     }
     let problem = draft.problems().into_iter().next()?;

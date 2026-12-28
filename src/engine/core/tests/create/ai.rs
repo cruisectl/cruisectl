@@ -199,6 +199,11 @@ async fn a_text_that_doesnt_fit_the_template_stops_at_the_draft() {
             "## User story\n\nText.\n\n## Acceptance criteria\n\n## Notes\n\nText.",
             "The AI left a part of the template empty: Acceptance criteria.",
         ),
+        (
+            "## User story\n\nAs a The user is still open.\nI want to pay.\n\n\
+             ## Acceptance criteria\n\n- [ ] It works\n\n## Notes\n\nText.",
+            "The AI didn't finish the sentence of the template that begins with \"As a\".",
+        ),
     ] {
         let a = author().await;
         a.ai.say(Ok(story(AI_TITLE, text)));
@@ -208,6 +213,25 @@ async fn a_text_that_doesnt_fit_the_template_stops_at_the_draft() {
         assert_eq!(a.w.count("create"), 0);
         assert_eq!(a.w.stages(), [UnsavedStage::AiStopped(why.into())]);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_note_leaves_open_does_not_break_a_sentence() {
+    let a = author_with(DRAFT_FIRST).await;
+    a.agree();
+    let text = "## User story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\
+                so that The benefit is still open.\n\n## Acceptance criteria\n\n\
+                - [ ] It works\n\n## Notes\n\nNothing else is known.";
+    let mut said = story(AI_TITLE, text);
+    if let Answer::Checked(said) = &mut said {
+        said["unsaid"] = serde_json::json!(["As a", "so that"]);
+    }
+    a.ai.say(Ok(said));
+
+    ended(a.ask(write(NOTE)).await);
+
+    let sentence = "## User story\n\nI want to pay by invoice.\n\n## Acceptance criteria\n";
+    assert!(a.w.texts()[0].starts_with(sentence), "{:?}", a.w.texts());
 }
 
 #[tokio::test(start_paused = true)]

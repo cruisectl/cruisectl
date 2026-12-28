@@ -25,7 +25,8 @@ Do what the note asks for. Leave all else word for word as it is: the team compa
 line by line, and each line that changed without a reason costs them time.
 If `data.note` is null, bring the text into the form of `data.template`, which this team uses for \
 the work type `data.kind`: its headings, in its words and language, with what the text says about \
-each. What stands in `<!-- -->` there explains a part to you: follow it and leave it out. Make \
+each. Where it begins sentences, such as with `As a`, go on in the same sentence, and leave out a \
+beginning that the text says nothing about. What stands in `<!-- -->` there explains a part to you: follow it and leave it out. Make \
 unclear sentences short and plain. Acceptance criteria are a list of `- [ ]` lines: each says one \
 thing that somebody can check. If the story is good already, give it back as it is.
 

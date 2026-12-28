@@ -25,6 +25,7 @@ fn answer() -> Value {
         "text": "## Why\n\nShops ask for it.",
         "questions": ["Which countries?"],
         "questions_title": "Open questions",
+        "unsaid": [],
     })
 }
 
@@ -32,6 +33,10 @@ fn with(name: &str, value: Value) -> Value {
     let mut answer = answer();
     answer[name] = value;
     answer
+}
+
+fn read_story(answer: &Value) -> Result<WrittenStory, BadStory> {
+    super::read_story(answer, &template())
 }
 
 #[test]
@@ -244,4 +249,43 @@ fn a_harmless_definition_stays() {
 fn an_answer_below_an_empty_note_is_tidied() {
     let raw = read_raw("\r", "    @anna");
     assert_eq!(clean_draft(&raw).trim_start_matches([' ', '\n']), "anna\n");
+}
+
+#[test]
+fn what_the_note_leaves_open_is_only_a_question() {
+    let template = Template {
+        text: "## Story\n\nAs a\nI want to\nso that\n".into(),
+        ..Template::default()
+    };
+    let mut said = with(
+        "text",
+        json!(
+            "## Story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\
+             so that The benefit is still open."
+        ),
+    );
+    said["unsaid"] = json!(["As a", "so that"]);
+    let story = super::read_story(&said, &template).expect("a story");
+    assert_eq!(story.text, "## Story\n\nI want to pay by invoice.");
+    assert_eq!(story.questions, ["Which countries?"]);
+
+    said["questions"] = json!([]);
+    let story = super::read_story(&said, &template).expect("a story");
+    assert_eq!(story.questions, ["As a …?", "so that …?"]);
+}
+
+/// What is left on both sides of it must not become a link.
+#[test]
+fn what_is_taken_out_leaves_nothing_live() {
+    let template = Template {
+        text: "As a\nI want to\nso that\n".into(),
+        ..Template::default()
+    };
+    let mut said = with(
+        "text",
+        json!("As a [shop\nI want to pay\nso that](https://a.example) @anna"),
+    );
+    said["unsaid"] = json!(["I want to"]);
+    let story = super::read_story(&said, &template).expect("a story");
+    assert_has_nothing_live(&story.text);
 }

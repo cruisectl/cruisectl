@@ -27,7 +27,7 @@ pub(super) struct Plan {
     pub form: StoryForm,
     /// Whether a finished story goes to Jira without a question.
     pub creates: bool,
-    template: Template,
+    pub template: Template,
     choice: Choice,
 }
 
@@ -395,7 +395,8 @@ async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Wr
     let name = plan.choice.program.name();
     match reply.answer {
         Answer::Checked(value) => {
-            let story = in_background(move || read_story(&value)).await;
+            let template = plan.template.clone();
+            let story = in_background(move || read_story(&value, &template)).await;
             let story = story.map_err(nothing)?;
             let story = story.map_err(|error| nothing(error.to_string()))?;
             Ok(Written {

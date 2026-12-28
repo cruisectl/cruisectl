@@ -20,13 +20,18 @@ number and no name of a person.
 `text`: the whole description as Markdown. `data.template` is the form that this team uses for the \
 work type `data.kind`. Keep all of its headings, in their order, in its words and language, and \
 fill in each part. What stands in `<!-- -->` explains a part to you: follow it and leave it out. \
-Where the template has an empty list or an unfinished sentence, finish it.
+Where the template has an empty list, fill it in. Where it begins sentences, such as with `As a` \
+or `I want to`, go on right behind each beginning, in the same sentence, so that all of it reads \
+as one.
 Write in the language of the note, whatever language the template has.
 Write short sentences in plain words, as one colleague to another. Acceptance criteria are a list \
 of `- [ ]` lines: each says one thing that somebody can check, three to seven in most cases.
 Only write what the note says or what clearly follows from it. Never invent numbers, names, dates, \
-addresses, other stories or decisions. If a part can't be filled in from the note, write there in \
-one line what is still open. No part may stay empty.
+addresses, other stories or decisions. If the note says nothing for a whole part below a heading, \
+write there in one short sentence what is still open. No part may stay empty.
+`unsaid`: the beginnings of sentences in the template that the note doesn't tell you how to \
+finish, such as who needs it or why, each copied exactly. Leave them out of `text`, never write \
+behind one that something is open, and ask for it in `questions`. An empty list if there is none.
 `questions`: what only the team can decide and what would change the story, at most 5, the most \
 important first, each in one sentence and in the language of the story. They are put below the \
 text, so don't repeat them in it. An empty list if nothing is open.
@@ -45,6 +50,8 @@ pub(super) const TEMPLATE: usize = 20_000;
 const QUESTIONS: usize = 5;
 const LONGEST_QUESTION: usize = 300;
 const LONGEST_HEADING: usize = 60;
+const UNSAID: usize = 20;
+const LONGEST_BEGINNING: usize = 200;
 
 /// Of an answer without a form.
 const LONGEST_RAW: usize = 20_000;
@@ -83,6 +90,9 @@ struct Said {
     text: String,
     questions: Vec<String>,
     questions_title: String,
+    /// Only a new story has it.
+    #[serde(default)]
+    unsaid: Vec<String>,
 }
 
 pub fn story_job(ask: &StoryAsk) -> Job {
@@ -90,7 +100,22 @@ pub fn story_job(ask: &StoryAsk) -> Job {
     Job {
         instructions: INSTRUCTIONS.into(),
         data: json!({ "note": ask.note, "kind": ask.kind, "template": template }),
-        shape: shape(TEXT),
+        shape: Shape::Object(fields(TEXT).into_iter().chain([unsaid()]).collect()),
+    }
+}
+
+/// As a field of its own, so that we can take them out, whatever the AI wrote behind them.
+fn unsaid() -> Field {
+    Field {
+        name: "unsaid",
+        meaning: "Beginnings of sentences in the template that the note doesn't finish",
+        shape: Shape::List {
+            item: Box::new(Shape::Text {
+                most: LONGEST_BEGINNING,
+            }),
+            most: UNSAID,
+        },
+        is_required: true,
     }
 }
 
@@ -98,6 +123,10 @@ pub fn story_job(ask: &StoryAsk) -> Job {
 /// ask for again. A title that is too long is not cut, since the user has to
 /// find a better one.
 pub(super) fn shape(longest: usize) -> Shape {
+    Shape::Object(fields(longest))
+}
+
+fn fields(longest: usize) -> Vec<Field> {
     let field = |name, meaning, shape| Field {
         name,
         meaning,
@@ -109,7 +138,7 @@ pub(super) fn shape(longest: usize) -> Shape {
         item: Box::new(text(2 * LONGEST_QUESTION)),
         most: 2 * QUESTIONS,
     };
-    Shape::Object(vec![
+    vec![
         field("title", "The title of the story", text(2 * TITLE)),
         field("text", "The description, as Markdown", text(longest)),
         field("questions", "What is still open", questions),
@@ -118,12 +147,23 @@ pub(super) fn shape(longest: usize) -> Shape {
             "“Open questions” in the language of the story",
             text(2 * LONGEST_HEADING),
         ),
-    ])
+    ]
 }
 
-/// Reads a checked answer.
-pub fn read_story(answer: &Value) -> Result<WrittenStory, BadStory> {
-    read_beside(answer, &Kept::default(), &Kept::default())
+/// Reads a checked answer about a note with this template.
+pub fn read_story(answer: &Value, template: &Template) -> Result<WrittenStory, BadStory> {
+    let mut said = said(answer)?;
+    let beginnings = template.beginnings();
+    // Before it is tidied, as what is left can form something new.
+    let (text, gone) = beginnings.without(&clean_draft(&said.text), &said.unsaid);
+    said.text = text;
+    let mut story = read(&said, &Kept::default(), &Kept::default())?;
+    if story.questions.is_empty() {
+        // Else nobody would see that something is missing.
+        let open = gone.iter().map(|one| tidy_line(&format!("{one} …?")));
+        story.questions = open.take(QUESTIONS).collect();
+    }
+    Ok(story)
 }
 
 /// The same for a story that was there before. What its title and its text had may stay.
@@ -132,11 +172,18 @@ pub(super) fn read_beside(
     in_title: &Kept,
     in_text: &Kept,
 ) -> Result<WrittenStory, BadStory> {
+    read(&said(answer)?, in_title, in_text)
+}
+
+fn said(answer: &Value) -> Result<Said, BadStory> {
     // A list would also be read as the fields in their order.
     if !answer.is_object() {
         return Err(BadStory);
     }
-    let said = Said::deserialize(answer).map_err(|_| BadStory)?;
+    Said::deserialize(answer).map_err(|_| BadStory)
+}
+
+fn read(said: &Said, in_title: &Kept, in_text: &Kept) -> Result<WrittenStory, BadStory> {
     let title = tidy_line_beside(&said.title, in_title);
     let text = tidy_text(&said.text, in_text);
     if !has_words(&title) || !has_words(&text) {
