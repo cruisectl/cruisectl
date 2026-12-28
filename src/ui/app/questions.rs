@@ -901,8 +901,9 @@ mod tests {
         let start = Timestamp::UNIX_EPOCH;
         let mut question = Question::new(words("Stop one?"), Answer::Leave(Leaving::ForGood));
         drawn(&question, 80, start);
-        question.on_other_key(KeyCode::Down.into(), start);
-        assert!(drawn(&question, 80, start).contains("❯ Yes"));
+        let later = start + SignedDuration::from_secs(1);
+        question.on_other_key(KeyCode::Down.into(), later);
+        assert!(drawn(&question, 80, later).contains("❯ Yes"));
         question.say(words("Stop two?"));
         question.show_again();
         assert!(drawn(&question, 80, start).contains("❯ No"));

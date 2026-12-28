@@ -159,7 +159,7 @@ impl Dialog {
         match self {
             Self::Choices(choices) => choices.least(width),
             Self::Sprint(sprint) => sprint.least(width),
-            Self::Menu(menu) => menu.least(),
+            Self::Menu(_) => Menu::LEAST,
             _ => 0,
         }
     }

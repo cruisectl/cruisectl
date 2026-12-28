@@ -34,6 +34,9 @@ pub(super) enum Picked {
 }
 
 impl Menu {
+    /// The rows for the title, one entry and the keys.
+    pub const LEAST: u16 = 3;
+
     /// `None` without anything to do.
     pub fn new(
         title: impl Into<String>,
@@ -96,11 +99,6 @@ impl Menu {
     /// The rows that it needs, of `most`.
     pub fn height(&self, most: u16) -> u16 {
         below::height(self.list.len() + 2).min(most)
-    }
-
-    /// The title, one entry and the keys.
-    pub fn least(&self) -> u16 {
-        below::height(2)
     }
 
     /// Draws it into `area`, over the whole width.
