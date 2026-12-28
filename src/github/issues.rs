@@ -78,6 +78,30 @@ impl Issues {
         self
     }
 
+    /// Whether the issues of this repo can be read, for the setup.
+    pub async fn check_repo(&self, repo: &str) -> Result<(), Failed> {
+        let reader = self.reader();
+        let all = list::All {
+            on: &reader,
+            preview: &self.preview,
+            repos: &self.repos,
+        };
+        all.check(repo).await
+    }
+
+    /// The same for the Project, if there is one.
+    pub async fn check_project(&self) -> Result<(), Failed> {
+        let Some(name) = &self.project else {
+            return Ok(());
+        };
+        let project = Project {
+            on: &self.reader(),
+            preview: &self.preview,
+            name,
+        };
+        project.check().await
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }

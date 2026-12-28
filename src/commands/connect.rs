@@ -13,7 +13,6 @@ use super::background::{Told, runtime, tell_of_login};
 use super::{Context, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
-use crate::config::issues::NOT_YET;
 use crate::config::setup::{
     AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, wait_for,
 };
@@ -35,8 +34,6 @@ const INTRO: &str = "This connects your Jira account. To look around first: crui
     You need an API token from https://id.atlassian.com/manage-profile/security/api-tokens\n";
 
 const NO_TOKEN_SAVED: &str = "Your Jira token is not saved.";
-const ISSUES_UNCHECKED: &str = "Setup doesn't check yet whether GitHub has what [issues] names, \
-    so look at the spelling yourself.";
 const NOT_CONNECTED: &str = "Jira isn't connected";
 
 /// What stands above the steps.
@@ -225,8 +222,6 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
 /// The rest of the setup for stories that are issues of GitHub.
 fn without_jira(context: &mut Context) -> Result<(), String> {
     context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
-    say(context, NOT_YET)?;
-    say(context, ISSUES_UNCHECKED)?;
     say(context, &no_jira(&context.flags))?;
     let token = TokenIs::Skipped;
     if context.interactive {

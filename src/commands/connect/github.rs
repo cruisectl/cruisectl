@@ -11,9 +11,9 @@ use super::super::{Context, is_missing, say};
 use super::{Reached, begin, load, nothing_saved, saved_so_far, token};
 use crate::cli::Service;
 use crate::config::setup::{SetupError, SetupStep, Wait, wait_for};
-use crate::config::{GitHubConfig, TokenFrom};
+use crate::config::{GitHubConfig, IssuesConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
-use crate::github::{Connected, Failed, Reader, Source, Wanted};
+use crate::github::{Connected, Failed, Issues, Reader, Source, Wanted};
 use crate::ports::PortError;
 use crate::secrets::github::entry;
 use crate::secrets::{Hidden, Reading, Secret};
@@ -81,7 +81,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
     }
     let config = load(context)?;
     let repos = repos_on_github(&config);
-    if repos.is_empty() {
+    if repos.is_empty() && config.issues.is_none() {
         return Ok(());
     }
     begin(context, SetupStep::GitHub);
@@ -108,18 +108,55 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         &format!("GitHub is connected as {name}, with {how}."),
     )?;
     warn(context, &connected)?;
-    let reader = Reader::new(connected.client);
+    let reader = Reader::new(connected.client.clone());
+    let mut unread = Vec::new();
     for repo in repos {
         let reading = try_to_read(&reader, &repo);
-        let read = context.talk(|talk| wait_for(talk, &runtime, Wait::GitHubRepo, reading));
-        match read {
-            Ok(Ok(())) => {}
-            Err(SetupError::Skipped) => say_unchecked(context, &repo)?,
-            Ok(Err(error)) => say(context, &format!("{repo} can't be read: {error}"))?,
-            Err(error) => return Err(stopped(context, &error, reached)),
+        if !is_readable(context, &runtime, reached, &repo, reading)? {
+            unread.push(repo);
         }
     }
-    Ok(())
+    let Some(IssuesConfig { repos, project }) = config.issues else {
+        return Ok(());
+    };
+    let issues = Issues::new(connected.client, repos.clone());
+    let issues = match &project {
+        Some(project) => issues.with_project(project.clone()),
+        None => issues,
+    };
+    for repo in &repos {
+        if unread.iter().any(|known| known.eq_ignore_ascii_case(repo)) {
+            continue;
+        }
+        let (what, reading) = (format!("The issues of {repo}"), issues.check_repo(repo));
+        is_readable(context, &runtime, reached, &what, reading)?;
+    }
+    if let Some(project) = &project {
+        let (what, reading) = (format!("The Project {project}"), issues.check_project());
+        is_readable(context, &runtime, reached, &what, reading)?;
+    }
+    let flags = &context.flags;
+    say(
+        context,
+        &format!("To see your issues, run: cruisectl{flags}"),
+    )
+}
+
+/// Tells the user if not, or if nobody knows because the user didn't wait.
+fn is_readable(
+    context: &mut Context,
+    runtime: &Runtime,
+    reached: &Reached,
+    what: &str,
+    reading: impl Future<Output = Result<(), Failed>>,
+) -> Result<bool, String> {
+    match context.talk(|talk| wait_for(talk, runtime, Wait::GitHubRepo, reading)) {
+        Ok(Ok(())) => return Ok(true),
+        Err(SetupError::Skipped) => say_unchecked(context, what)?,
+        Ok(Err(error)) => say(context, &format!("{what} can't be read: {error}"))?,
+        Err(error) => return Err(stopped(context, &error, reached)),
+    }
+    Ok(false)
 }
 
 fn say_unchecked(context: &mut Context, what: &str) -> Result<(), String> {
