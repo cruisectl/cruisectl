@@ -149,6 +149,7 @@ impl App {
             .chain(self.run_entries())
             .chain(self.pr_entries())
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
             let Some(cmd) = cmd_of(&target) else { continue };
@@ -256,7 +257,13 @@ impl App {
             _ if needs_engine(cmd) && self.engine != Engine::Connected => {
                 return self.no_engine();
             }
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Improve | Cmd::Ready(_)
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Improve
+            | Cmd::Ready(_)
+            | Cmd::Hints
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
@@ -416,6 +423,7 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
+            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",

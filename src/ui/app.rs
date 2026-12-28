@@ -50,6 +50,7 @@ mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod review_hints;
 mod right_click;
 mod shown;
 mod slides;

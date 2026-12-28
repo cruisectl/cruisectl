@@ -384,9 +384,14 @@ impl GitHub for Demo {
         Ok(github::merged(self.now, &time))
     }
 
-    async fn pr_texts(&self, _: &PrId) -> Result<PrTexts, PortError> {
-        // Only the works read them, and the demo has none.
-        Err(PortError::Refused("The demo doesn't have this.".into()))
+    async fn pr_texts(&self, id: &PrId) -> Result<PrTexts, PortError> {
+        let state = self.github();
+        let pr = github::find(&state.data, id);
+        let pr = pr.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))?;
+        Ok(PrTexts {
+            title: pr.title.clone(),
+            body: String::new(),
+        })
     }
 
     async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {

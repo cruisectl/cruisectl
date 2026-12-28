@@ -128,7 +128,7 @@ impl HintGap {
 }
 
 impl NoLines {
-    fn words(self) -> &'static str {
+    pub fn words(self) -> &'static str {
         match self {
             Self::Private => "looks like a key or a login",
             Self::TooLarge => "too large",

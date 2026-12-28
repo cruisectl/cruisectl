@@ -34,11 +34,17 @@ impl Detail {
             }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());
-                // Comments stand between the changes, so these come first.
+                // Comments and hints stand between the changes, so these come first.
                 let has_changes = self.looks.changes(&pr.id).is_some();
-                let said = has_changes.then(|| domain::Subject::Talk(pr.id.clone()));
+                let said = has_changes.then(|| {
+                    let pr = &pr.id;
+                    [
+                        domain::Subject::Talk(pr.clone()),
+                        domain::Subject::Hints(pr.clone()),
+                    ]
+                });
                 let all = [all].into_iter().chain(self.wants_since());
-                all.chain(said).collect()
+                all.chain(said.into_iter().flatten()).collect()
             }
             (Tab::Review, Some(pr)) => vec![domain::Subject::Talk(pr.id.clone())],
             (Tab::Agent, _) => {
@@ -65,7 +71,10 @@ impl Detail {
             Some(domain::Subject::Changes(pr)) => Some(pr.clone()),
             _ => None,
         };
-        let is_talk = matches!(self.looks.awaited(), Some(domain::Subject::Talk(_)));
+        let is_beside = matches!(
+            self.looks.awaited(),
+            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_))
+        );
         let head = |looks: &Looks| {
             let changes = looks.changes(pr.as_ref()?)?;
             Some(changes.head.clone())
@@ -76,8 +85,8 @@ impl Detail {
         if is_new {
             self.prepared = Prepared::default();
         }
-        // Comments that come between the lines don't change what is selected.
-        if is_new && !is_talk {
+        // What comes between the lines doesn't change what is selected.
+        if is_new && !is_beside {
             self.picked.end_selection();
         }
         self.moved.extend(pr.filter(|_| has_moved));
