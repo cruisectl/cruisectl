@@ -3,7 +3,7 @@
 use super::panes::LIST;
 use super::questions::Question;
 use super::way::not_here_yet;
-use super::{App, Effect, Engine};
+use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
@@ -85,6 +85,7 @@ impl App {
             Cmd::Report(cmd) => self.run_report(cmd),
             Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
+            Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
             Cmd::Improve => return self.ask_what_to_improve(),
@@ -173,13 +174,17 @@ impl App {
         self.follow_typing();
     }
 
-    /// What is not kept yet, and the end.
     pub(super) fn quit(&mut self) -> Vec<Effect> {
+        self.leave(Leaving::ForGood)
+    }
+
+    /// What is not kept yet, and the end.
+    pub(super) fn leave(&mut self, leaving: Leaving) -> Vec<Effect> {
         self.end_drag();
         let panes = self.keep_panes().into_iter();
         panes
             .chain(self.tell_seen())
-            .chain([Effect::Quit])
+            .chain([leaving.effect()])
             .collect()
     }
 

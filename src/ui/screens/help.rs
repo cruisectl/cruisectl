@@ -268,6 +268,15 @@ mod tests {
         assert_eq!(explained, known);
     }
 
+    /// Its name takes the place of Jira's, also where both were in the text.
+    #[test]
+    fn no_text_names_github_twice() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::GitHub);
+        for row in groups.iter().flat_map(|group| &group.rows) {
+            assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
+        }
+    }
+
     #[test]
     fn more_room_gives_more_columns() {
         let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
