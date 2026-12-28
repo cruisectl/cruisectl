@@ -104,6 +104,15 @@ impl App {
         form.is_some_and(Form::may_arrive)
     }
 
+    /// Whether the user has changed nothing in the form, so that nothing would be lost.
+    pub(super) fn is_untouched(&mut self) -> bool {
+        let is_changed = |writing: &mut Writing| {
+            let kind = writing.form.as_ref().map(|form| form.input().kind);
+            writing.is_typed || kind != writing.first_kind
+        };
+        !self.writing().is_some_and(is_changed) && !self.can_older_arrive()
+    }
+
     pub(super) fn drop_question(&mut self) -> String {
         match self.edited_key() {
             Some(key) if self.can_older_arrive() => {

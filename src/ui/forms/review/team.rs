@@ -38,7 +38,7 @@ const HOW: &str = "Names of people or teams, such as lena or shop/payments, with
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
 const NOBODY: &str = "Name a reviewer first.";
-const WAIT_FOR_OWNERS: &str = "Wait until it's clear who else gets a message.";
+const WAIT_FOR_NOTES: &str = "Wait until it's clear who gets a message and how big the change is.";
 const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
 
 pub fn open(pr: &Pr, head: &Sha, s: &Snapshot) -> Opened {
@@ -198,7 +198,7 @@ impl TeamForm {
         }
         let story = self.to_review()?;
         if self.is_draft && self.team.is_none() {
-            return Err(WAIT_FOR_OWNERS);
+            return Err(WAIT_FOR_NOTES);
         }
         match (self.errand(), story) {
             (Some(errand), story) => Ok(FormStep::Send(Box::new(Errand { story, ..errand }))),

@@ -186,6 +186,7 @@ fn offer_of(
             task: brief.task(),
             by_itself,
             local: Vec::new(),
+            notes: Vec::new(),
         },
         story,
     })

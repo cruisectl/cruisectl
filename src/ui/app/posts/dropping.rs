@@ -1,7 +1,7 @@
 //! Throws a comment away, once the user knows what goes with it.
 
 use super::{App, Effect, Engine, What};
-use crate::domain::PostRequest;
+use crate::domain::{PostKind, PostRequest};
 use crate::ui::app::Note;
 
 const MAY_BE_THERE: &str = "Jira may have this already, because its answer got lost. Then it \
@@ -15,6 +15,24 @@ impl App {
         } else {
             "Throw this text away?".into()
         }
+    }
+
+    /// Whether nothing would be lost with the form. A comment that is in Jira stays there,
+    /// so a changed one is only thrown away after a question, also without any text.
+    pub(super) fn is_post_empty(&mut self) -> bool {
+        self.posting().is_some_and(|posting| {
+            let is_typed = posting.is_typed;
+            posting.sheet.as_ref().is_some_and(|sheet| {
+                let page = sheet.page();
+                let input = sheet.input();
+                // The form begins with the time of now. The start of a draft is the user's.
+                let has_start = !input.started.trim().is_empty()
+                    && (page.is_kept || input.started != page.input.started);
+                let is_edit = matches!(page.kind, PostKind::Edit(_));
+                let is_blank = input.is_empty() && !has_start && !is_edit;
+                !page.may_be_there && (!is_typed || is_blank)
+            })
+        })
     }
 
     pub(super) fn throw_post_away(&mut self) -> Vec<Effect> {

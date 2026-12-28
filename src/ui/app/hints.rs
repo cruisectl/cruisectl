@@ -352,6 +352,10 @@ impl App {
 
     /// What the command does with what is chosen, if that isn't what it does elsewhere.
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        let report = self.open_report();
+        if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
+            return Some(name);
+        }
         let name = self.name_on_work(cmd);
         let name = name.or_else(|| self.name_in_talk(cmd));
         name.or_else(|| self.name_in_code(cmd))
