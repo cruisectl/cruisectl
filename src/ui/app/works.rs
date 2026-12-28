@@ -40,6 +40,8 @@ const TAKEN_BACK: &str = "cruisectl tests and commits all that is in the work fo
 const NO_PLAN: &str = "The agent doesn't go on with its plan. Finish what is missing first, or tell \
     the agent once it has nothing left to do.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
+const FINDINGS_STAY: &str =
+    "What the reviewer has found in its code stays there too, for about a year.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
@@ -668,6 +670,9 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
             format!("The branch is {}.", clean(&work.branch)),
             where_it_was(place),
         ]);
+        if work.pr.is_some() {
+            lines.push(FINDINGS_STAY.into());
+        }
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
