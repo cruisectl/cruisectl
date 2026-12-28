@@ -3,7 +3,7 @@
 use std::os::unix::fs::symlink;
 
 use super::*;
-use crate::domain::work::{LimitKind, Yield};
+use crate::domain::work::LimitKind;
 
 const BUILD: &str = include_str!("../../gemini/tests/lines/build.jsonl");
 /// Gemini CLI keeps its conversation in a file with such a name.
