@@ -160,7 +160,7 @@ impl Engine {
             })
         };
         let checked: Result<_, Trouble> = work.await;
-        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.end_look(id);
         // What was paid for stays, also if the stop came a moment later.
         checked.map_err(|trouble| {
             if cancel.is_cancelled() {
@@ -206,7 +206,7 @@ impl Engine {
         // The settings can have changed meanwhile too.
         let choose = self.choose_checker(account, (project, project), agreed);
         let choice = match unless_stopped(cancel, choose).await? {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;

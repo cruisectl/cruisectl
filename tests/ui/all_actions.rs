@@ -1422,7 +1422,7 @@ fn a_line_of_a_terminal_stays_in_view_above_it() {
 fn it_opens_in_front_of_a_question() {
     let mut ui = open(":board", real_snapshot());
     ui.keys(":menu");
-    ui.app.on_message(welcome(PROTOCOL, "0.0.9", 2));
+    ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9", 2));
     ui.key(ENTER);
     assert!(is_open(&ui), "{}", ui.text());
     ui.key(ESC);

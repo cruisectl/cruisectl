@@ -61,6 +61,7 @@ mod terminals;
 mod together;
 mod typed;
 mod undoing;
+mod unheard;
 mod way;
 mod works;
 
@@ -93,7 +94,7 @@ use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
 use dialogs::{Dialog, Sent};
-use engine::{Engine, WorksNews};
+use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
 use names::Names;
@@ -244,6 +245,7 @@ pub struct App {
     /// How many drafts of other accounts the user has heard of.
     elsewhere: usize,
     works_news: WorksNews,
+    offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
     /// What the engine hasn't answered about new stories.
@@ -337,6 +339,7 @@ impl App {
             on_screen: None,
             elsewhere: 0,
             works_news: WorksNews::Known,
+            offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
@@ -458,6 +461,7 @@ impl App {
                 self.follow_stories();
                 self.tell_unsent();
                 self.tell_works();
+                self.offer_when_idle();
                 self.leave_missing_panes();
                 self.follow_notes();
                 self.follow_story_held();

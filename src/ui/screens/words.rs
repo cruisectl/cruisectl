@@ -71,20 +71,28 @@ pub fn link_text(pr: &Pr) -> String {
     let story = pr.story.as_ref().map(|key| clean(&key.0));
     match (pr.link, story) {
         (Link::Manual, None) => "None, as you said".into(),
+        (Link::Unread, None) => "None found, but GitHub didn't tell what it closes".into(),
         (_, None) => "None that it names".into(),
         (Link::Manual, Some(key)) => format!("{key}, linked by you"),
+        (Link::Closes, Some(key)) => format!("{key}, which it closes"),
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
-        (Link::Guess | Link::None, Some(key)) => {
+        (Link::Number, Some(key)) => {
+            format!(
+                "{key} {}   only the number in its branch fits",
+                signs::UNSURE
+            )
+        }
+        (Link::Guess | Link::Unread | Link::None, Some(key)) => {
             format!("{key} {}   only its text names it", signs::UNSURE)
         }
     }
 }
 
-/// Behind the story of a pull request, if nothing but its text names it.
+/// Behind the story of a pull request, if that is only a guess.
 pub fn link_mark(pr: &Pr) -> String {
     match pr.link {
-        Link::Guess => format!(" {}", signs::UNSURE),
+        Link::Number | Link::Guess => format!(" {}", signs::UNSURE),
         _ => String::new(),
     }
 }

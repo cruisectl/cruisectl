@@ -24,7 +24,7 @@ mod review;
 mod rich;
 mod said;
 pub(super) mod search;
-pub(super) mod shorten;
+pub(in crate::ui) mod shorten;
 mod since;
 mod story;
 mod subject;

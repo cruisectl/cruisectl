@@ -1,4 +1,5 @@
 mod github;
+mod issues;
 mod login;
 mod logout;
 mod script;

@@ -1,6 +1,6 @@
 use serde_json::{from_value, json, to_value};
 
-use super::{BoardId, JiraAccount};
+use super::{BoardId, JiraAccount, github_project};
 use crate::domain::samples::{account, account_on_github};
 
 fn board(repos: &[&str], project: Option<&str>) -> BoardId {
@@ -50,5 +50,30 @@ fn a_board_of_issues_is_the_same_only_with_the_same_repos_and_project() {
         BoardId::Jira(7),
     ] {
         assert_ne!(known, other);
+    }
+}
+
+/// Its owner and number go into questions to GitHub, and into the name of the board.
+#[test]
+fn a_project_has_an_owner_and_a_number() {
+    assert_eq!(github_project("shop/7"), Some(("shop", 7)));
+    assert_eq!(github_project("my-shop/120"), Some(("my-shop", 120)));
+    for text in [
+        "",
+        "7",
+        "/7",
+        "shop",
+        "shop/",
+        "shop/0",
+        "shop/07",
+        "shop/+7",
+        "shop/-7",
+        "shop/x",
+        "shop/7/8",
+        "sh op/7",
+        "shop/99999999999",
+        "shop/7 ",
+    ] {
+        assert_eq!(github_project(text), None, "{text}");
     }
 }
