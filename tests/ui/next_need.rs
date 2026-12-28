@@ -116,6 +116,9 @@ fn from_an_open_entry_it_goes_on_with_the_one_behind_it() {
 #[test]
 fn from_a_page_that_isnt_in_the_list_it_begins_with_the_first() {
     let mut ui = ui();
+    // Also if some entries were open before.
+    ui.keys("gngn");
+    ui.key(ESC);
     ui.double_click("Add rate limit");
     ui.keys("gn");
     assert_at(&ui, 0);
@@ -168,10 +171,30 @@ fn behind_the_end_it_begins_again() {
 #[test]
 fn a_link_from_the_open_entry_doesnt_begin_anew() {
     let mut ui = ui();
-    ui.keys("gngn");
-    ui.double_click("#91");
+    ui.keys("gngngn");
+    follow(&mut ui, 151);
     ui.keys("gn");
-    assert_at(&ui, 2);
+    assert_at(&ui, 3);
+    ui.key(ESC);
+    assert!(ui.shows("Needs you  6"), "{}", ui.text());
+}
+
+#[test]
+fn from_a_link_it_leads_back_to_the_only_entry() {
+    let mut data = quiet();
+    let stories = snapshot().stories.into_iter();
+    let is_linked = |key: &str| ["PAY-142", "PAY-151"].contains(&key);
+    data.stories = stories.filter(|story| is_linked(&story.key.0)).collect();
+    data.columns = snapshot().columns;
+    let needs = work_list(&data).needs_you;
+    assert_eq!(needs.len(), 1, "{needs:?}");
+    let mut ui = Ui::showing(data);
+    ui.size = (120, 30);
+    ui.keys("gn");
+    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    follow(&mut ui, 151);
+    ui.keys("gn");
+    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
 }
 
 /// Everything was read, and there is nothing to do.
@@ -255,7 +278,7 @@ fn it_leaves_the_help_and_a_program() {
     split.ui.keys("gn");
     let text = split.ui.text();
     assert!(text.contains("2 of 6 that need you"), "{text}");
-    assert!(text.contains("bravo"), "{text}");
+    assert!(text.contains("shell in alpha"), "{text}");
 }
 
 #[test]

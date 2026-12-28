@@ -46,7 +46,6 @@ impl WayBack {
     /// Only the screens stay.
     pub fn forget_stories(&mut self) {
         self.stories.clear();
-        self.need = None;
         for step in &mut self.screens {
             step.stories.clear();
         }
