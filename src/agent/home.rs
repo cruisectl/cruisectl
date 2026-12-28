@@ -75,7 +75,8 @@ const EMPTY: [&str; 11] = [
 const FIXED: [(&str, &str); 6] = [
     ("CLAUDE.md", ""),
     ("keybindings.json", "{}"),
-    ("settings.json", "{}"),
+    // As in its first-run questions: light or dark, as the terminal is.
+    ("settings.json", r#"{"theme":"auto"}"#),
     ("settings.local.json", "{}"),
     ("remote-settings.json", "{}"),
     ("policy-limits.json", "{}"),

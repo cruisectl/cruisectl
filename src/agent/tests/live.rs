@@ -7,6 +7,7 @@ use crate::domain::samples::details;
 use crate::domain::work::Conversation;
 use crate::pty::tests::fake::{finish, wait_until};
 use crate::pty::{self, Launch, Limits, Running};
+use serde_json::{Value, json};
 
 fn live_job() -> LiveJob {
     let choice = Choice {
@@ -130,6 +131,30 @@ async fn an_agent_in_a_terminal_gets_its_task_its_login_and_no_secret() {
     assert_eq!(stage.copies(), 1);
     assert_eq!(login.finish().await, None);
     assert_eq!(stage.copies(), 0);
+}
+
+/// Each start has a new home, so the program would begin with its first-run questions each
+/// time.
+#[tokio::test]
+async fn a_program_in_a_terminal_has_no_first_run() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::new();
+    stage.play_only("cat \"$CLAUDE_CONFIG_DIR/.claude.json\" >\"$TMPDIR/state\"");
+
+    let Opened { launch, login } = stage.open().await.expect("opens");
+    let (said, ended) = finish(&start(launch).await).await;
+    assert!(matches!(ended, pty::Ended::Code(0)), "{said}");
+    login.finish().await;
+
+    let state: Value = serde_json::from_str(&stage.note("state")).expect("JSON");
+    assert_eq!(state["hasCompletedOnboarding"], json!(true));
+    // In a folder with trust, commands from the settings of the repo run without a question,
+    // and the agent before can have written them. So only the user can answer that.
+    let mut names: Vec<_> = state.as_object().expect("an object").keys().collect();
+    names.sort();
+    assert_eq!(names, ["hasCompletedOnboarding", "oauthAccount"]);
 }
 
 /// The service may not take the old one any more, so the next agent needs the new one.
