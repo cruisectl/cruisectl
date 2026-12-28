@@ -46,7 +46,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-pub use environment::Environment;
+pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
@@ -281,6 +281,8 @@ enum RunFile {
     /// Nothing yet.
     New,
     EmptyFolder,
+    /// A folder with only this one in it, which can't be written to.
+    ClosedFolder(&'static str),
     /// A file that only this user can read.
     Text(String),
 }
