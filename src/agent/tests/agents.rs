@@ -112,47 +112,26 @@ fn a_missing_login_is_named_before_the_start() {
 /// after the other one has done its work.
 #[test]
 fn only_a_login_that_a_start_would_take_is_there() {
-    let account = json!({"auth_mode": "chatgpt", "tokens": {"access_token": TOKEN}});
+    let account = json!({"auth_mode": "chatgpt", "tokens": {"access_token": TOKEN}}).to_string();
     let key = login_of_codex().to_string();
     let for_other = login_of_open_code("openai").to_string();
     let for_this = login_of_open_code("anthropic").to_string();
-    let of_gemini = json!({"GEMINI_API_KEY": TOKEN}).to_string();
+    let of_google = json!({"GEMINI_API_KEY": TOKEN}).to_string();
     let strange = json!({"GEMINI_API_KEY": format!("{TOKEN}\nX=1")}).to_string();
-    for (program, file, model, text, is_there) in [
-        (Program::Codex, "auth.json", None, "", false),
-        (
-            Program::Codex,
-            "auth.json",
-            None,
-            &*account.to_string(),
-            false,
-        ),
-        (Program::Codex, "auth.json", None, &key[..20], false),
-        (Program::Codex, "auth.json", None, &key, true),
-        (
-            Program::OpenCode,
-            ".credentials.json",
-            FOR_ANTHROPIC,
-            &for_other,
-            false,
-        ),
-        (
-            Program::OpenCode,
-            ".credentials.json",
-            FOR_ANTHROPIC,
-            &for_this[..20],
-            false,
-        ),
-        (
-            Program::OpenCode,
-            ".credentials.json",
-            FOR_ANTHROPIC,
-            &for_this,
-            true,
-        ),
-        (Program::Gemini, "key.json", None, &strange, false),
-        (Program::Gemini, "key.json", None, &of_gemini[..20], false),
-        (Program::Gemini, "key.json", None, &of_gemini, true),
+    let codex = (Program::Codex, "auth.json", None);
+    let gemini = (Program::Gemini, "key.json", None);
+    let open_code = (Program::OpenCode, ".credentials.json", FOR_ANTHROPIC);
+    for (name, (program, file, model), text, is_there) in [
+        ("nothing", codex, "", false),
+        ("an account", codex, &*account, false),
+        ("half a key", codex, &key[..20], false),
+        ("a key", codex, &key, true),
+        ("a key for another service", open_code, &for_other, false),
+        ("half of it", open_code, &for_this[..20], false),
+        ("a key for this service", open_code, &for_this, true),
+        ("a key with a second line", gemini, &strange, false),
+        ("half a key of Google", gemini, &of_google[..20], false),
+        ("a key of Google", gemini, &of_google, true),
     ] {
         let data = tempfile::tempdir().expect("a folder");
         let folders = Folders::new(data.path(), program);
@@ -161,8 +140,9 @@ fn only_a_login_that_a_start_would_take_is_there() {
         for file in [new, folders.login.join(".credentials.json")] {
             put(&file, text);
             let needs = needs(data.path(), program, model);
-            assert_eq!(needs.is_none(), is_there, "{program:?} {text}");
-            assert_eq!(fs::read_to_string(&file).expect("it stays"), text);
+            assert_eq!(needs.is_none(), is_there, "{name}");
+            let is_same = fs::read_to_string(&file).is_ok_and(|now| now == text);
+            assert!(is_same, "{name} stays");
             fs::remove_file(&file).expect("it was there");
         }
     }
