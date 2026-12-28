@@ -232,7 +232,7 @@ fn the_newest_copy_that_this_version_can_read_is_named() {
     damaged(6, &|bytes| bytes[4096..].fill(0xff));
     damaged(7, &|bytes| bytes.truncate(4096));
     damaged(8, &Vec::clear);
-    damaged(13, &|bytes| bytes[100..4096].fill(0xff));
+    damaged(12, &|bytes| bytes[100..4096].fill(0xff));
     // Without a version, as before anything was saved.
     damaged(11, &|bytes| bytes[60..64].fill(0));
     // Half a copy, and files that only look like one.
@@ -251,7 +251,7 @@ fn the_newest_copy_that_this_version_can_read_is_named() {
     let line = format!("before an update: {}\n", expected.display());
     assert!(text.contains(&line), "{text}");
     // A later one can be missed, so the user has to know.
-    let last = suffixed(&path, ".before-v13");
+    let last = suffixed(&path, ".before-v12");
     let line = format!(
         "\nA later copy is damaged: {} (and 5 more)\n",
         last.display()
@@ -382,11 +382,11 @@ fn the_steps_in_the_docs_open_the_old_data() {
     };
     let folder = "~/.local/share/cruisectl/default";
     assert!(
-        steps.contains(folder) && steps.contains(".before-v13"),
+        steps.contains(folder) && steps.contains(".before-v14"),
         "{steps}"
     );
     let here = path.parent().expect("a folder").display().to_string();
-    let steps = steps.replace(folder, &here).replace("v13", "v2");
+    let steps = steps.replace(folder, &here).replace("v14", "v2");
 
     run(&steps);
 

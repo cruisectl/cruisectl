@@ -11,7 +11,7 @@ use super::Host;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
-use crate::agent::step_programs;
+use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
@@ -437,10 +437,10 @@ pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Resul
 
 /// The program with this name in the settings, if it can work by itself.
 pub(super) fn program_of(agent: &str) -> Result<Program, String> {
-    step_programs()
+    agent_programs()
         .find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let able: Vec<_> = step_programs().map(Program::command).collect();
+            let able: Vec<_> = agent_programs().map(Program::command).collect();
             let able = match able.split_last() {
                 Some((last, first)) => format!("{} or {last}", first.join(", ")),
                 None => "no program".into(),

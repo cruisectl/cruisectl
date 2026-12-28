@@ -622,14 +622,14 @@ async fn an_offer_says_if_nobody_can_review() {
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"claude\", \"gemini\"]
-reviewer = \"gemini\"
+agents = [\"claude\", \"opencode\"]
+reviewer = \"opencode\"
 "
     .into();
     let offer = stage.look().await;
     let agent = offer.repos[0].agent("claude").expect("an agent");
     let why = agent.by_itself.clone().expect_err("nobody can review");
-    assert!(why.contains("name it as the \"reviewer\""), "{why}");
+    assert!(why.contains("no single model of opencode"), "{why}");
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 
@@ -653,7 +653,7 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
 }
 
 #[tokio::test]
-async fn gemini_can_start_only_in_a_terminal() {
+async fn gemini_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
 [[repos]]
@@ -667,11 +667,8 @@ agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
     assert_eq!(gemini.name, "Gemini CLI");
     assert_eq!(gemini.why_not, None);
     assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
-    let why = gemini.by_itself.clone().expect_err("it can't yet");
-    assert!(
-        why.starts_with("gemini can't work on a story by itself"),
-        "{why}"
-    );
+    let reviewer = gemini.by_itself.as_ref().expect("it can");
+    assert_eq!(reviewer.reviewer.id, "claude");
 }
 
 /// Nobody should see a choice that can't be made.

@@ -73,6 +73,9 @@ const NO_HOME_OF_1: (&str, &str, RunFile) = ("OPENCODE_TEST_HOME", "home", RunFi
 /// The same for version 2.
 const NO_SETTINGS_OF_2: (&str, &str, RunFile) =
     ("OPENCODE_CONFIG_DIR", "settings", RunFile::EmptyFolder);
+/// Without it, `OpenCode` asks a server for a new list of the models of all services at almost
+/// every start.
+const NO_NEW_LIST: &str = "OPENCODE_DISABLE_MODELS_FETCH";
 /// The first that waits for its own output. Those before it end when the model is done, often
 /// without having printed its answer, and call that a success.
 const FIRST_OF_1: Version = Version(1, 17, 0);
@@ -336,6 +339,9 @@ impl Writer for OpenCode {
         let wanted = self.wanted(answers)?;
         if wanted.is_some_and(|wanted| wanted.is_here()) {
             launch.variables.extend(self.environment.no_proxy_here());
+        } else {
+            // It might not know a new model of a service otherwise.
+            launch.variables.retain(|(name, _)| *name != NO_NEW_LIST);
         }
         Ok(launch)
     }
@@ -450,12 +456,13 @@ fn launch(release: Release, settings: &Value) -> Launch {
     launch
 }
 
-/// Leaves out what folders and Claude Code add.
+/// Leaves out what folders and Claude Code add, and doesn't ask a server for anything.
 fn alone() -> Vec<(&'static str, OsString)> {
     let names = [
         "OPENCODE_DISABLE_PROJECT_CONFIG",
         "OPENCODE_DISABLE_CLAUDE_CODE",
         "OPENCODE_DISABLE_AUTOUPDATE",
+        NO_NEW_LIST,
     ];
     names.map(|name| (name, "1".into())).to_vec()
 }
