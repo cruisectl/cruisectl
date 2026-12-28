@@ -17,7 +17,7 @@ pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
 use crate::cli::Service;
 use crate::domain::put_aside::{AsideId, PutBack};
-use crate::domain::work::WorkRequest;
+use crate::domain::work::{Noted, WorkRequest};
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
     FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
@@ -123,6 +123,17 @@ pub enum DraftRequest {
     Move {
         was: Box<ReviewDraft>,
         now: Box<ReviewDraft>,
+    },
+    /// These went into the terminal of an agent, with these places.
+    Give {
+        pr: PrId,
+        session: Uuid,
+        notes: Vec<Noted>,
+    },
+    /// The user doesn't need this one any more, which an agent got.
+    Forget {
+        pr: PrId,
+        note: Uuid,
     },
     /// The user leaves the form of this text, but wants to go on with it later.
     KeepText {

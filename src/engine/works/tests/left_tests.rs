@@ -4,6 +4,7 @@ use super::fix_tests::*;
 use super::hand_back_tests::{commit_by_hand, hand_back, take_over};
 use super::review_tests::*;
 use super::*;
+use crate::domain::work::{LostFile, LostId, Rejection};
 use crate::domain::{AboutWork, Left, ToTeam};
 use crate::engine::works::left::{CHECKS, FINDINGS, about};
 use serde_json::{Value, json};
@@ -368,4 +369,24 @@ async fn an_open_comment_is_not_named_twice() {
     stage.until_held(id).await;
     let left = left(&stage, id).await.expect("a work");
     assert_eq!(left.findings, []);
+}
+
+/// The agent has said why a merge is right without a line of the main branch. No reviewer has
+/// seen that yet.
+#[tokio::test(start_paused = true)]
+async fn what_a_merge_lacks_is_no_point_of_the_reviewer() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let mut saved = stage.saved(id);
+    let file = LostFile {
+        id: LostId("x".into()),
+        name: "src/pay.rs".into(),
+    };
+    saved.work.rejected.push(Rejection {
+        point: Open::Lost(file),
+        reason: "Both are one line now".into(),
+    });
+    let notes = stage.book.notes(NoteKind::Finding, id).await;
+    let left = about(&saved, Some(&notes.expect("notes")));
+    assert_eq!((left.disputed, left.rejected), (vec![], vec![]));
 }
