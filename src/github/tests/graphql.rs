@@ -46,7 +46,8 @@ async fn partial_data_keeps_its_errors() {
         path: "repository.state".into(),
         why: Failed::MissingRight { needs },
     };
-    assert_eq!(missing, Some(Missing::Denied(vec![denied])));
+    let (parts, and_items) = (vec![denied], false);
+    assert_eq!(missing, Some(Missing::Denied { parts, and_items }));
 }
 
 #[tokio::test(start_paused = true)]

@@ -292,6 +292,18 @@ impl Reply {
         let errors: Vec<_> = errors.iter().map(error).collect();
         Self::json(200, &json!({"data": data, "errors": errors}))
     }
+
+    /// The same without these files. They are pairs of the place in the answer, which is
+    /// `null`, and the name of the file, which GitHub repeats.
+    pub(crate) fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
+        let error = |(place, file): &(&str, &str)| {
+            let place: Vec<_> = place.split('.').collect();
+            let message = format!("Could not resolve file for path '{file}'.");
+            json!({"type": "NOT_FOUND", "path": place, "message": message})
+        };
+        let errors: Vec<_> = files.iter().map(error).collect();
+        Self::json(200, &json!({"data": data, "errors": errors}))
+    }
 }
 
 impl Seen {

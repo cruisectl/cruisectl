@@ -212,10 +212,8 @@ impl Failed {
 
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.
 fn why(missing: Option<&Missing>, path: &str) -> Option<Failed> {
-    match missing? {
-        Missing::Items => Some(Failed::Sso { link: None }),
-        Missing::Denied(_) => refused(missing, path),
-    }
+    let is_short = missing?.lacks_items();
+    refused(missing, path).or_else(|| is_short.then_some(Failed::Sso { link: None }))
 }
 
 /// Why something that is there lacks this part. That whole items are left out is no reason.
@@ -225,11 +223,12 @@ fn refused(missing: Option<&Missing>, path: &str) -> Option<Failed> {
         let rest = one.strip_prefix(other);
         rest.is_some_and(|rest| other.is_empty() || rest.is_empty() || rest.starts_with('.'))
     };
-    let Missing::Denied(all) = missing? else {
+    let Missing::Denied { parts, .. } = missing? else {
         return None;
     };
-    let mut all = all.iter();
-    let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
+    let found = parts
+        .iter()
+        .find(|it| is_in(path, &it.path) || is_in(&it.path, path));
     found.map(|denied| denied.why.clone())
 }
 
