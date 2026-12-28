@@ -344,6 +344,10 @@ fn a_foreign_commit_is_a_question_once_a_push_has_begun() {
     let paused = wish(&pushing, Wish::Pause).work;
     let gone_on = foreign(&wish(&paused, Wish::Go).work);
     assert_eq!(need(&gone_on), &Need::ForeignCommit);
+
+    let story = until(queued(), Step::Push);
+    let story = send(&story, &finds(&story, Found::NotDone)).work;
+    assert_eq!(foreign(&story).tidying, Tidying::default());
 }
 
 /// It is a wish of the user and no trouble, and all of it is paid for.
