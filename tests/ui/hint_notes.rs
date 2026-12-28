@@ -48,6 +48,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
         body: String::new(),
         lines,
         lost: Vec::new(),
+        given: Vec::new(),
         at: now(),
     }
 }

@@ -39,6 +39,7 @@ mod races;
 mod random;
 mod refused_undo;
 mod report;
+mod rules;
 mod shape;
 mod silence;
 mod slides;

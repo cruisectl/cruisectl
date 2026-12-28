@@ -21,6 +21,7 @@ use super::client::{Client, ClientError, connect_or_start};
 use super::inbox::Sender;
 use super::saving;
 use super::terminal::Input;
+use crate::pandoc::Pandoc;
 use crate::paths::Paths;
 use crate::protocol::{ToEngine, ToUi};
 
@@ -57,6 +58,7 @@ pub struct Link {
     /// Closed once the thread has ended.
     ended: mpsc::Receiver<()>,
     browser: Browser,
+    pandoc: Pandoc,
 }
 
 impl Link {
@@ -110,6 +112,7 @@ impl Link {
             inputs,
             ended,
             browser: Browser::of_system(|name| std::env::var_os(name)),
+            pandoc: Pandoc::of_system(|name| std::env::var_os(name)),
         })
     }
 
@@ -123,6 +126,7 @@ impl Link {
             Effect::Save(file) => return self.save(*file),
             // These are for the terminal and the keeper.
             Effect::Quit
+            | Effect::SetUp
             | Effect::Edit(_)
             | Effect::EditPost(_)
             | Effect::EditText(_)
@@ -144,11 +148,11 @@ impl Link {
         });
     }
 
-    /// In a thread of its own, since a slow disk must not hold up the screen.
+    /// In a thread of its own, since a slow disk or Pandoc must not hold up the screen.
     fn save(&self, file: NewFile) {
-        let inputs = self.inputs.clone();
+        let (inputs, pandoc) = (self.inputs.clone(), self.pandoc.clone());
         thread::spawn(move || {
-            let saved = saving::save(&file);
+            let saved = saving::save(&file, &pandoc);
             // If the UI has closed, nobody needs to know.
             let _ = inputs.send(Input::Saved(Box::new(file), saved));
         });
@@ -156,6 +160,7 @@ impl Link {
 
     /// Lets the last orders reach the engine, which keeps running.
     pub fn close(self) {
+        self.pandoc.end();
         drop(self.orders);
         let _ = self.ended.recv_timeout(PATIENCE);
     }
@@ -267,7 +272,7 @@ async fn closed(orders: &mut UnboundedReceiver<Order>) {
 
 /// The file of this program. Asked again each time, because an update replaces
 /// it while the program runs.
-fn program() -> Result<PathBuf, LinkError> {
+pub fn program() -> Result<PathBuf, LinkError> {
     let program = std::env::current_exe().map_err(LinkError::Start)?;
     // Linux adds " (deleted)" to the path of a file that is gone.
     if program.exists() {

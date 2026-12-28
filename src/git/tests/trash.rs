@@ -1,12 +1,13 @@
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::slice;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 
 use super::world::{BRANCH, World};
-use crate::git::{Agreed, GitError, Kept, Taken, TrashList};
+use crate::git::{Agreed, GitError, Kept, Taken, TrashList, Trashed, UnreadTrash};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -40,6 +41,22 @@ async fn a_new_work_folder_is_not_replaced_by_an_old_one() {
     let taken = Taken::WorkFolder(new);
     assert_eq!(restored, Err(GitError::Taken(taken)));
     assert!(trashed.path.exists());
+}
+
+/// Two windows can ask for the same one.
+#[tokio::test]
+async fn a_removed_work_folder_that_is_gone_moves_nothing_else() {
+    let world = World::new().await;
+    let folder = world.pushed().await;
+    let trashed = world.remove(&folder).await.expect("remove");
+    fs::remove_dir_all(&trashed.path).expect("delete");
+    let agent = world.folders.agent_of(BRANCH);
+    fs::create_dir_all(&agent).expect("folder");
+
+    let restored = world.folders.restore(&trashed).await;
+
+    assert_eq!(restored, Err(GitError::Missing(trashed.path)));
+    assert!(agent.exists());
 }
 
 #[tokio::test]
@@ -331,4 +348,58 @@ async fn a_trash_on_a_disk_that_is_not_there_is_not_empty() {
     let trash = world.folders.trash().await.expect("a list");
 
     assert_eq!((trash.entries.len(), trash.unread.len()), (0, 1));
+}
+
+/// The user has deleted the work folder by hand, and nothing says so.
+#[tokio::test]
+async fn an_agent_whose_work_folder_is_gone_has_left_its_git_folder() {
+    let world = World::new().await;
+    let left = || TrashList::left_by_agents(&world.path("data"), &world.repo.name);
+    assert_eq!(left(), TrashList::default());
+    let folder = world.create().await;
+    let agent = world.folders.agent_of(BRANCH);
+    fs::create_dir_all(&agent).expect("folder");
+    assert_eq!(left(), TrashList::default(), "it belongs to a work folder");
+    let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600);
+    let since = Timestamp::try_from(time).expect("a time");
+    let file = fs::File::open(&agent).expect("open");
+    file.set_modified(time).expect("set");
+    fs::create_dir(agent.with_file_name("no..branch")).expect("folder");
+
+    fs::remove_dir_all(folder.path()).expect("delete");
+
+    let found = left();
+    let expected = Trashed {
+        branch: BRANCH.into(),
+        since,
+        path: agent.clone(),
+    };
+    assert_eq!(found.entries, slice::from_ref(&expected));
+    let strange = agent.with_file_name("no..branch");
+    let why = GitError::UnknownName(strange.clone());
+    assert_eq!(found.unread, [UnreadTrash { path: strange, why }]);
+    fs::write(folder.path(), "no folder").expect("write");
+    assert_eq!(left().entries, [expected]);
+}
+
+/// The work folders can be on a disk that isn't connected now.
+#[tokio::test]
+async fn nobody_takes_a_work_folder_that_can_not_be_seen_for_gone() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    let agent = world.folders.agent_of(BRANCH);
+    fs::create_dir_all(&agent).expect("folder");
+    let works = [folder.path().to_path_buf(), world.path("data/work")];
+    for (at, works) in works.iter().enumerate() {
+        fs::rename(works, world.path(&format!("away-{at}"))).expect("rename");
+        symlink("/not/there", works).expect("link");
+
+        let found = TrashList::left_by_agents(&world.path("data"), &world.repo.name);
+
+        assert_eq!(found.entries, [], "{}", works.display());
+        let unread: Vec<_> = found.unread.iter().map(|one| &one.path).collect();
+        assert_eq!(unread, [&agent], "{}", works.display());
+        let why = found.unread[0].why.to_string();
+        assert!(why.contains(&*folder.path().to_string_lossy()), "{why}");
+    }
 }
