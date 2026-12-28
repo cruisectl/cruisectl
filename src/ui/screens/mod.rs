@@ -15,6 +15,7 @@ mod log;
 pub mod looks;
 pub(super) mod new_story;
 pub(super) mod new_there;
+mod noticed;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
@@ -29,7 +30,7 @@ mod work;
 
 pub(super) use agents::story_of_session;
 pub(super) use words::{
-    AGENTS, GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
+    GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,
 };
 
@@ -45,6 +46,7 @@ use super::app::Effect;
 use super::hits::{Hits, Pane, Spot};
 use super::theme::Theme;
 use super::{Cmd, ScreenId};
+use crate::domain::noticed::NoticedPutAway;
 use crate::domain::work::WorkId;
 use crate::domain::{Action, Doubt, ItemRef, Snapshot, StoryKey, Subject, WorkList, too_long_ago};
 use looks::Looks;
@@ -80,6 +82,12 @@ pub struct Way {
     /// What the user chooses by. If it changes, the choice is out of date.
     pub name: String,
     pub action: Action,
+}
+
+/// Something that the user can put away, and what the question about it says.
+pub struct PutAway {
+    pub question: Vec<String>,
+    pub what: NoticedPutAway,
 }
 
 /// The part between the first two rows and the message line.
@@ -200,6 +208,16 @@ pub trait Screen {
         None
     }
 
+    /// What the cursor is on that [`Cmd::Stop`] can delete for good.
+    fn put_away(&self) -> Option<PutAway> {
+        None
+    }
+
+    /// What a key does here, if that isn't what it does elsewhere.
+    fn name_of(&self, _cmd: Cmd) -> Option<&'static str> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
@@ -242,5 +260,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
         Page::new(ScreenId::Slides, "Slides", slides::screen()),
+        Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
     ]
 }

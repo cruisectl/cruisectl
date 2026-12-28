@@ -4,7 +4,7 @@
 use rusqlite::Transaction;
 
 use super::{Loaded, Store, StoreError};
-use crate::domain::noticed::{Noticed, NoticedGap, StepNoticed};
+use crate::domain::noticed::{Noticed, NoticedGap, NoticedId, NoticedPutAway, StepNoticed};
 
 const NAMES: [&str; 2] = [
     "report about what an agent noticed",
@@ -51,6 +51,22 @@ impl Store {
         let sql = "SELECT json FROM noticed_gaps ORDER BY rowid";
         let mut query = self.conn.prepare(sql)?;
         Loaded::from_rows(query.query([])?, GAPS)
+    }
+
+    /// Deletes them for good. Whatever isn't there any more is fine.
+    pub fn put_noticed_away(&mut self, away: &NoticedPutAway) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        for NoticedId { step, nth } in &away.noticed {
+            let nth = i64::try_from(*nth).unwrap_or(i64::MAX);
+            let sql = "DELETE FROM noticed WHERE step = ?1 AND nth = ?2";
+            tx.execute(sql, (step.to_string(), nth))?;
+        }
+        for step in &away.gaps {
+            let sql = "DELETE FROM noticed_gaps WHERE step = ?1";
+            tx.execute(sql, [step.to_string()])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 }
 
@@ -180,5 +196,66 @@ pub(super) mod tests {
         assert_eq!(loaded.problems, [problem]);
         let problem = "Could not read 1 note about reports that are missing, so it was skipped.";
         assert_eq!(gaps.expect("load").problems, [problem]);
+    }
+
+    #[test]
+    fn only_what_the_user_puts_away_goes() {
+        let (_dir, mut store) = temp_store();
+        let mut saved = saved_works().into_iter();
+        let second = StepNoticed {
+            noticed: Vec::new(),
+            gap: Some(noticed_gaps()[1].clone()),
+        };
+        for of_step in [of_step(), second] {
+            let saved = saved.next().expect("two works");
+            let result = store.save_work_with(&saved, &[], &[], None, &of_step);
+            result.expect("save");
+        }
+        let all = noticed();
+        let away = |noticed: &[&Noticed], gaps: &[NoticedGap]| NoticedPutAway {
+            noticed: noticed.iter().map(|it| it.id()).collect(),
+            gaps: gaps.iter().map(|gap| gap.from.step).collect(),
+        };
+
+        // Another window can have done it already.
+        for _ in 0..2 {
+            let two = away(&[&all[0], &all[2]], &[]);
+            store.put_noticed_away(&two).expect("put away");
+        }
+
+        let left = [all[1].clone(), all[3].clone()];
+        assert_eq!(store.noticed().expect("load").items, left);
+        assert_eq!(store.noticed_gaps().expect("load").items, noticed_gaps());
+
+        let gap = away(&[], &noticed_gaps()[..1]);
+        store.put_noticed_away(&gap).expect("put away");
+
+        assert_eq!(store.noticed().expect("load").items, left);
+        assert_eq!(
+            store.noticed_gaps().expect("load").items,
+            noticed_gaps()[1..]
+        );
+    }
+
+    /// Or the user would see some of them again, and take them for new ones.
+    #[test]
+    fn either_all_of_them_go_or_none() {
+        let (_dir, mut store) = temp_store();
+        let saved = saved_works().remove(0);
+        store
+            .save_work_with(&saved, &[], &[], None, &of_step())
+            .expect("save");
+        let refuse = "CREATE TRIGGER refuse BEFORE DELETE ON noticed_gaps
+            BEGIN SELECT RAISE(ABORT, 'refused'); END";
+        store.conn.execute_batch(refuse).expect("a trigger");
+
+        let all = NoticedPutAway {
+            noticed: noticed().iter().map(Noticed::id).collect(),
+            gaps: vec![noticed_gaps()[0].from.step],
+        };
+        let result = store.put_noticed_away(&all);
+
+        assert!(result.is_err());
+        assert_eq!(store.noticed().expect("load").items, noticed());
     }
 }

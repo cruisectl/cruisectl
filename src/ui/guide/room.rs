@@ -43,6 +43,15 @@ impl GuideRooms {
     /// Starts with what everything needs, and leaves out what matters least until the rest
     /// fits. The question and the answer under the cursor go last.
     pub fn fitted(self, height: usize) -> Self {
+        let rooms = self.shrunk(height);
+        if rooms.steps <= 1 || rooms.steps == self.steps {
+            return rooms;
+        }
+        // The steps have all their rows or one, and what that frees is for the rest.
+        Self { steps: 1, ..self }.shrunk(height)
+    }
+
+    fn shrunk(self, height: usize) -> Self {
         let mut rooms = self;
         for (part, least) in [
             (GuidePart::Answers, ENOUGH),

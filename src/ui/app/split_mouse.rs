@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
+use super::panes::Panes;
 use super::shown::was_before;
 use super::split::TOO_MANY;
 use super::{App, Effect};
@@ -117,7 +118,7 @@ impl App {
         if !self.panes.area.get().contains(place) || self.is_behind_message(place) {
             return None;
         }
-        let pane = self.pane_at(place);
+        let pane = self.panes.pane_at(place);
         let is_other = pane.is_some_and(|pane| pane != self.panes.focused());
         let is_left = button == MouseButton::Left;
         let session = match &target {
@@ -189,14 +190,6 @@ impl App {
     /// A long message lies over the lowest rows of the panes.
     pub(super) fn is_behind_message(&self, place: Position) -> bool {
         self.covered.get().contains(place)
-    }
-
-    /// `None` between the panes and outside.
-    fn pane_at(&self, place: Position) -> Option<PaneId> {
-        let layout = self.panes.layout();
-        let mut panes = layout.panes.iter();
-        let placed = panes.find(|placed| placed.area.contains(place));
-        placed.map(|placed| placed.pane)
     }
 
     fn pull_to(&mut self, place: Position) -> Option<Vec<Effect>> {
@@ -278,7 +271,7 @@ impl App {
             (Load::Pane(pane), Zone::Middle) => {
                 format!("{} changes places with {old}.", self.pane_name(pane))
             }
-            (Load::Session(id), Zone::Edge(_)) => format!("{} opens here.", self.name_of(id)),
+            (Load::Session(id), Zone::Edge(_)) => format!("{} opens here.", self.panes.name_of(id)),
             (Load::Session(id), Zone::Middle) => {
                 let terminal = self.panes.terminal_in(onto);
                 let runs = terminal.is_some_and(|x| !x.has_ended() && !x.is_of(id));
@@ -287,7 +280,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                format!("{} takes this place.{rest}", self.name_of(id))
+                format!("{} takes this place.{rest}", self.panes.name_of(id))
             }
         };
         let area = placed.map(|placed| placed.inner);
@@ -297,7 +290,7 @@ impl App {
     /// Cancels the drag of a session that is gone. Call this after each snapshot.
     pub(super) fn follow_session_held(&mut self) {
         if let Some(Drag::Moving(Load::Session(id), _)) = self.panes.drag
-            && self.session_name(id).is_none()
+            && self.panes.session_name(id).is_none()
         {
             self.end_drag();
         }
@@ -329,7 +322,7 @@ impl App {
     /// The wheel scrolls what is under the pointer, and the focus stays.
     fn scroll_other(&mut self, event: MouseEvent, lines: isize) -> Option<Vec<Effect>> {
         let place = Position::new(event.column, event.row);
-        let pane = self.pane_at(place)?;
+        let pane = self.panes.pane_at(place)?;
         if pane == self.panes.focused() || self.is_behind_message(place) {
             return None;
         }
@@ -347,5 +340,15 @@ impl App {
             page.screen.wheel(&Area::List, lines, snapshot);
         }
         Some(Vec::new())
+    }
+}
+
+impl Panes {
+    /// `None` between the panes and outside.
+    fn pane_at(&self, place: Position) -> Option<PaneId> {
+        let layout = self.layout();
+        let mut panes = layout.panes.iter();
+        let placed = panes.find(|placed| placed.area.contains(place));
+        placed.map(|placed| placed.pane)
     }
 }

@@ -372,19 +372,16 @@ impl<'a> Repo<'a> {
     }
 
     fn note_missing(&mut self, missing: Option<&Missing>, kinds: fn(&str) -> &'static [Lacks]) {
-        match missing {
-            None => {}
-            Some(Missing::Items) => {
-                let why = Failed::Sso { link: None };
-                note(&mut self.unread, Lacks::Something, self.id, &why);
-            }
-            Some(Missing::Denied(all)) => {
-                // What a pull request closes says nothing about what was done.
-                let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
-                for denied in all.iter().filter(|denied| !is_issue(denied)) {
-                    for what in kinds(&denied.path) {
-                        note(&mut self.unread, *what, self.id, &denied.why);
-                    }
+        if missing.is_some_and(Missing::lacks_items) {
+            let why = Failed::Sso { link: None };
+            note(&mut self.unread, Lacks::Something, self.id, &why);
+        }
+        if let Some(Missing::Denied { parts, .. }) = missing {
+            // What a pull request closes says nothing about what was done.
+            let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
+            for denied in parts.iter().filter(|denied| !is_issue(denied)) {
+                for what in kinds(&denied.path) {
+                    note(&mut self.unread, *what, self.id, &denied.why);
                 }
             }
         }

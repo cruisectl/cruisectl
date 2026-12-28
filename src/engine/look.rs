@@ -9,7 +9,8 @@ use crate::ports::{LOOK_LIMIT, PortError};
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
-    /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
+    /// Works and what agents noticed are here, and what a proof needs is in their folder and in
+    /// the logs of GitHub.
     /// Jira knows where a story goes, and a report needs all of them. For the rest it asks
     /// GitHub, but not as long as for a sync: somebody waits for it. Nothing of it is kept
     /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
@@ -35,6 +36,10 @@ impl Engine {
             Subject::Replies(pr) => {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
+            }
+            Subject::Noticed => {
+                let page = self.noticed_page().await?;
+                return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
             Subject::PutAside => {
                 let list = self.put_aside().await?;

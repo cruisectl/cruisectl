@@ -53,6 +53,7 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
+            WorkRequest::PutAway(away) => self.put_noticed_away(away).await.map(nothing_to_say),
             WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
