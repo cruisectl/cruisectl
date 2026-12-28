@@ -39,10 +39,10 @@ impl<'a> Answers<'a> {
         Some(Self { known, is_current })
     }
 
-    /// The one for this conversation, as long as somebody waits there.
+    /// The one for this conversation. It is only drawn as long as somebody waits there.
     pub fn to(self, thread: &Thread) -> Option<&'a Proposal> {
         let mut all = self.known.said.proposals.iter();
-        all.find(|one| *one.thread() == thread.id && thread.waits_for_author())
+        all.find(|one| *one.thread() == thread.id)
     }
 
     /// Whether something was written or changed since the AI has read it.

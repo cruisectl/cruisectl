@@ -5,6 +5,7 @@ use cruisectl::domain::replies::*;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use jiff::SignedDuration;
 
 use super::detail_support::*;
 use super::new_story_support::{answer, asked};
@@ -331,6 +332,33 @@ fn a_draft_about_an_older_comment_says_so() {
     ui.click(DRAFT);
     ui.keys("c");
     says(&ui, OLDER);
+}
+
+#[test]
+fn the_cursor_stays_at_the_conversation_once_it_is_answered() {
+    let mut ui = prepared(|_| {});
+    ui.click(DRAFT);
+
+    let later = now() + SignedDuration::from_secs(20);
+    while let Some((ask, about)) = ui.looks_for(later) {
+        let mut content = look_in_demo(&about).expect("the comments");
+        knows(&known())(&mut content);
+        // The other one is the last row then, where a cursor that lost its place ends up.
+        threads(|all| {
+            for text in [COMMENT, OTHER_COMMENT] {
+                at(all, text).remarks[0].open = false;
+            }
+        })(&mut content);
+        let answer = Ok(Box::new(content));
+        ui.app.on_message(ToUi::Look {
+            ask,
+            at: about,
+            answer,
+        });
+    }
+
+    hides(&ui, &[DRAFT]);
+    assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
 }
 
 /// The user has answered, or the colleague has closed it.
