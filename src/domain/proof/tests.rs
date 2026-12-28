@@ -106,6 +106,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>) -> Row {
         old,
         new,
         text,
+        named: None,
     }
 }
 
@@ -121,11 +122,16 @@ fn change(path: &str) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
         removed: 1,
-        body: ChangeBody::Rows(vec![Hunk { header, lines }]),
+        body: ChangeBody::Rows(vec![Hunk {
+            named: None,
+            header,
+            lines,
+        }]),
     }
 }
 
@@ -654,6 +660,7 @@ fn an_empty_line_is_no_proof() {
             ..row(RowKind::Added, None, Some(7))
         };
         let hunk = Hunk {
+            named: None,
             header: String::new(),
             lines: vec![added],
         };
@@ -682,6 +689,7 @@ fn changes_that_could_not_be_read_are_not_called_none() {
         })
     };
     let hunk = Hunk {
+        named: None,
         header: String::new(),
         lines: vec![row(RowKind::Cut, None, None)],
     };

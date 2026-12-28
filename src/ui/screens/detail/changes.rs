@@ -359,8 +359,8 @@ impl Inside {
     }
 }
 
-/// The name and what happened to the file. If no lines follow, also its size, why it may be
-/// folded, and what is in there.
+/// The name, what happened to the file, and what of it isn't shown as it is. If no lines follow,
+/// also its size, why it may be folded, and what is in there.
 fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let mark = if hidden.is_some() {
         signs::FOLDED
@@ -396,6 +396,22 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
         let missing = inside.missing.map(Missing::short);
         after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
+    // A line can be folded, or longer than the window is wide.
+    let odd_lines = match file.lines_with_hidden() {
+        0 => None,
+        many => {
+            let lines = count(many, "line", "lines");
+            Some(format!("{GAP}{lines} with hidden characters"))
+        }
+    };
+    let odd_names = [
+        (file.has_odd_path, "odd signs in the name"),
+        (file.has_odd_old_path, "odd signs in the old name"),
+    ];
+    let odd_names = odd_names.into_iter().filter(|(is_so, _)| *is_so);
+    let odd_names = odd_names.map(|(_, what)| format!("{GAP}{what}"));
+    let odd = odd_names.chain(odd_lines);
+    after.extend(odd.map(|text| Span::styled(text, doc.theme.warning())));
     doc.line_with(vec![mark], Long::path(path), after);
 }
 

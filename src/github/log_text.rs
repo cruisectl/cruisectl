@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use jiff::Timestamp;
 
-use crate::clean::{clean, clean_but_tabs};
+use crate::clean::{clean, clean_but_tabs, show_hidden};
 use crate::domain::{LineKind, LogLine, Row};
 
 #[cfg(test)]
@@ -109,7 +109,17 @@ pub(super) fn tidy(line: &str) -> String {
 /// The same for a line of code, which keeps its tabs. It is cut only after
 /// [`Row::MOST`] characters, so that the mark can be told from code.
 pub(crate) fn tidy_code(line: &str) -> String {
-    let mut text = clean_but_tabs(&without_codes(line));
+    cut_code(clean_but_tabs(&without_codes(line)))
+}
+
+/// The same line with a name for each character that [`tidy_code`] takes out, if there are
+/// any.
+pub(super) fn named_code(line: &str) -> Option<String> {
+    let named = show_hidden(line).replace('\r', "<U+000D>");
+    (named != line).then(|| cut_code(named))
+}
+
+fn cut_code(mut text: String) -> String {
     if let Some((end, _)) = text.char_indices().nth(Row::MOST) {
         text.truncate(end);
         text.push_str(CUT_MARK);

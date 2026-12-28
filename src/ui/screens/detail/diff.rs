@@ -33,7 +33,7 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     };
     let columns = number_columns(hunks.iter().flat_map(|hunk| &hunk.lines));
     for (at, hunk) in hunks.iter().enumerate() {
-        doc.note(&code(&hunk.header));
+        doc.note(&code(hunk.named.as_ref().unwrap_or(&hunk.header)));
         let mut was_change = false;
         for (line, row) in hunk.lines.iter().enumerate() {
             draw_row(doc, row, columns);
@@ -135,8 +135,35 @@ pub fn draw_row(doc: &mut Doc, row: &Row, columns: usize) {
         let number = number.map(|number| number.to_string());
         format!("{:>columns$} ", number.unwrap_or_default())
     };
-    doc.line(vec![
-        doc.dim(number(row.old) + &number(row.new)),
-        Span::styled(format!("{sign} {}", code(&row.text)), style),
-    ]);
+    let numbers = doc.dim(number(row.old) + &number(row.new));
+    let mut spans = vec![numbers, Span::styled(format!("{sign} "), style)];
+    let line = code(row.to_judge());
+    if row.named.is_some() {
+        let parts = with_names(&line).into_iter();
+        let warning = doc.theme.warning();
+        spans.extend(parts.map(|(part, is_name)| {
+            Span::styled(part.to_owned(), if is_name { warning } else { style })
+        }));
+    } else {
+        spans.push(Span::styled(line, style));
+    }
+    doc.line(spans);
+}
+
+/// The parts of a line, and whether each is a name such as `<U+202E>`.
+fn with_names(line: &str) -> Vec<(&str, bool)> {
+    let mut parts = Vec::new();
+    let (mut done, mut from) = (0, 0);
+    while let Some(at) = line[from..].find("<U+").map(|at| from + at) {
+        from = at + "<U+".len();
+        let digits = line[from..].bytes().take_while(u8::is_ascii_hexdigit);
+        let end = from + digits.count();
+        if end > from && line[end..].starts_with('>') {
+            parts.extend([(&line[done..at], false), (&line[at..=end], true)]);
+            (done, from) = (end + 1, end + 1);
+        }
+    }
+    parts.push((&line[done..], false));
+    parts.retain(|(part, _)| !part.is_empty());
+    parts
 }

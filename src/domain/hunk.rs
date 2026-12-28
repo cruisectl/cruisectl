@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 pub struct Hunk {
     /// The whole line that starts with `@@`.
     pub header: String,
+    /// The same with names, as in [`Row::named`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
     pub lines: Vec<Row>,
 }
 
@@ -19,6 +22,10 @@ pub struct Row {
     pub new: Option<u32>,
     /// May have tabs. If the line was too long, a mark says so at its end.
     pub text: String,
+    /// The same with a name such as `<U+202E>` for each hidden character, if the line of the
+    /// file has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
 }
 
 impl Row {
@@ -29,6 +36,11 @@ impl Row {
     pub fn code(&self) -> (&str, bool) {
         let end = self.text.char_indices().nth(Self::MOST);
         end.map_or((&self.text, false), |(end, _)| (&self.text[..end], true))
+    }
+
+    /// For a user who judges the line, so that it can't read differently from what it is.
+    pub fn to_judge(&self) -> &str {
+        self.named.as_ref().unwrap_or(&self.text)
     }
 }
 

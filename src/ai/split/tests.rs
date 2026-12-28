@@ -16,15 +16,18 @@ fn file(path: &str, lines: u32, text: &str) -> FileChange {
         old: None,
         new: Some(number),
         text: text.into(),
+        named: None,
     };
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: lines,
         removed: 0,
         body: ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -1 +1 @@".into(),
             lines: (1..=lines).map(row).collect(),
         }]),

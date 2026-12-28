@@ -5,7 +5,7 @@ use std::str::Split;
 
 use thiserror::Error;
 
-use super::log_text::{tidy, tidy_code};
+use super::log_text::{named_code, tidy, tidy_code};
 use crate::domain::{Hunk, Row, RowKind};
 
 #[cfg(test)]
@@ -49,6 +49,7 @@ pub fn patch(text: &str) -> Result<Vec<Hunk>, BadPatch> {
         }
         hunks.push(Hunk {
             header: tidy(line),
+            named: named_code(without_return(line)),
             lines: rows,
         });
         if is_cut {
@@ -110,11 +111,13 @@ impl Open {
             let next = is_in.then(|| side(self).next().ok_or(BadPatch::TooMany(at)));
             next.transpose()
         };
+        let line = without_return(text);
         Ok(Row {
             kind,
             old: number(in_old, |open| &mut open.old)?,
             new: number(in_new, |open| &mut open.new)?,
-            text: tidy_code(text.strip_suffix('\r').unwrap_or(text)),
+            text: tidy_code(line),
+            named: named_code(line),
         })
     }
 }
@@ -144,6 +147,11 @@ impl Side {
     }
 }
 
+/// Some files have it at the end of each line, which hides nothing.
+fn without_return(line: &str) -> &str {
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
 /// Digits only: `parse` alone also takes a `+`.
 fn number(text: &str) -> Option<u32> {
     text.bytes()
@@ -159,5 +167,6 @@ fn note(kind: RowKind, text: &str) -> Row {
         old: None,
         new: None,
         text: text.into(),
+        named: None,
     }
 }

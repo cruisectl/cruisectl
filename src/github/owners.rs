@@ -11,7 +11,7 @@ use super::prs::{Account, person};
 use super::reader::Reader;
 use super::workflows::{owner_and_name, whole};
 use crate::domain::code_owners::{CodeOwners, MOST_BYTES, PLACES};
-use crate::domain::{ChangeSize, Changes, HowBig, Most, Owners, PrId, ToTeam};
+use crate::domain::{ChangeSize, Changes, FileChange, HowBig, Most, Owners, PrId, ToTeam};
 use crate::http::aside::aside;
 
 /// GitHub takes the file from the branch that the pull request goes into.
@@ -188,10 +188,11 @@ fn owners(text: &str, changes: &Changes, author: Option<&str>) -> Owners {
         std::iter::once(&*file.path).chain(old)
     });
     let names = file.of_all(paths, author);
+    let is_odd = |file: &FileChange| file.has_odd_path || file.has_odd_old_path;
     let reasons = [
         (names.is_none(), TOO_MUCH),
         (changes.is_cut, CUT),
-        (changes.files.iter().any(|file| file.has_odd_path), ODD_NAME),
+        (changes.files.iter().any(is_odd), ODD_NAME),
         (file.is_unclear(), UNCLEAR),
     ];
     let reasons = reasons.into_iter().filter(|(is_so, _)| *is_so);
