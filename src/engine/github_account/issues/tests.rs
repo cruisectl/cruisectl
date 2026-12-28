@@ -246,6 +246,23 @@ async fn a_login_that_github_refuses_is_looked_for_anew() {
     assert!(stories(&*account).await.is_ok());
 }
 
+/// The next sync looks for another login then.
+#[tokio::test]
+async fn a_look_at_one_story_notices_that_the_login_ended() {
+    let both = Both::new(ISSUES);
+    let (github, account) = both.accounts();
+    account.prepare().await;
+    both.world.fake.edit(|data| data.expire(TOKEN));
+    both.lena();
+    let read = account.details(&StoryKey("shop/pay#1".into()), None).await;
+    assert!(matches!(&read, Err(PortError::Login { .. })), "{read:?}");
+
+    github.try_login_again();
+    account.prepare().await;
+
+    assert_eq!(account.current().account, of("lena"));
+}
+
 #[tokio::test]
 async fn the_settings_can_say_who_it_has_to_be() {
     let both = Both::new(&format!("user = \"alex\"{ISSUES}"));
@@ -287,6 +304,41 @@ async fn pull_requests_say_which_issues_they_close() {
         let mut asked = of_graphql.map(|seen| seen.json()["variables"]["closes"].clone());
         assert!(asked.any(|closes| closes == expected), "{settings}");
     }
+}
+
+/// The connection of before asked for something else.
+#[tokio::test]
+async fn pull_requests_follow_the_settings_too() {
+    let both = Both::new(JIRA);
+    both.world.write(JIRA, &["shop/pay"]);
+    let (github, _) = both.accounts();
+    assert!(github.fetch(&GitHubAsk::default()).await.is_ok());
+    let count = both.world.fake.seen().len();
+
+    both.world.write(ISSUES, &["shop/pay"]);
+    github.try_login_again();
+    assert!(github.fetch(&GitHubAsk::default()).await.is_ok());
+
+    let seen = both.world.fake.seen().split_off(count);
+    let of_graphql = seen.iter().filter(|seen| seen.url.path() == "/graphql");
+    let mut asked = of_graphql.map(|seen| seen.json()["variables"]["closes"].clone());
+    assert!(asked.any(|closes| closes == true));
+}
+
+#[tokio::test]
+async fn the_board_of_a_project_is_read_if_the_settings_name_one() {
+    let both = Both::new(&format!("{ISSUES}\nproject = \"shop/7\""));
+    let (_, account) = both.accounts();
+    account.prepare().await;
+
+    let _ = stories(&*account).await;
+
+    let seen = both.world.fake.seen();
+    let of_graphql = seen.iter().filter(|seen| seen.url.path() == "/graphql");
+    let mut asked = of_graphql.map(|seen| seen.json()["variables"].clone());
+    assert!(asked.any(|asked| asked["owner"] == "shop" && asked["number"] == 7));
+    let board = account.current().account.known().map(|now| now.board);
+    assert_eq!(board, Some(BoardId::of_issues(Some("shop/7"))));
 }
 
 /// What was read stays known, so not every look asks for all of it.

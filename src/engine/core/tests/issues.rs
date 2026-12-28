@@ -168,6 +168,19 @@ async fn another_person_who_logs_in_to_github_gets_a_board_of_their_own() {
     assert!(engine.lock().whose.left_for_good);
 }
 
+/// GitHub doesn't have to answer first.
+#[tokio::test]
+async fn a_login_looks_whether_the_settings_name_somebody_else_now() {
+    let profile = Profile::new(ISSUES);
+    let engine = profile.synced().await;
+    let settings = format!("user = \"lena\"{ISSUES}");
+    profile.both.world.write(&settings, &[]);
+
+    engine.login_changed(Service::Github);
+
+    assert_eq!(keys(&engine), [""; 0]);
+}
+
 #[tokio::test]
 async fn a_logout_from_github_takes_the_issues_along() {
     let profile = Profile::new(ISSUES);
