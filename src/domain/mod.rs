@@ -12,7 +12,7 @@ pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
-mod clean;
+mod cleanliness;
 mod closing;
 mod code_file;
 pub mod code_owners;
@@ -85,7 +85,7 @@ pub use attention::{
     WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
-pub use clean::{
+pub use cleanliness::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
 };
