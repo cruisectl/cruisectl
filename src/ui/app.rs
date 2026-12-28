@@ -31,6 +31,7 @@ mod muting;
 mod names;
 mod new_story;
 mod next_step;
+mod noticed;
 mod on_screen;
 mod pane_frame;
 mod pane_input;

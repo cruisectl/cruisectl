@@ -439,6 +439,9 @@ impl App {
             leaves_team,
             ..
         } = self.works_asked.remove(index);
+        if matches!(request, WorkRequest::PutAway(_)) {
+            self.read_noticed_again();
+        }
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }

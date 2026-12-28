@@ -70,6 +70,7 @@ mod ui {
     mod new_story;
     mod new_story_care;
     mod new_story_support;
+    mod noticed;
     mod older_engine;
     mod on_screen;
     mod opening;

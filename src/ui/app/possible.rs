@@ -354,6 +354,7 @@ impl App {
             return why;
         }
         match cmd {
+            Cmd::Stop if self.is_on(ScreenId::Noticed) => "there is nothing to put away",
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
             Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
                 if !self.is_on(ScreenId::Board) =>

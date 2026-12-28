@@ -7,6 +7,7 @@
 //! All of it comes from an agent that has read a repo and a story, any of which can tell it what
 //! to say. So it is only shown to the user, and never put into an order for another agent.
 
+mod page;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +25,8 @@ use super::likeness::{OneOfMany, tidy};
 use super::review::Said;
 use super::{FilePlace, StoryKey};
 use crate::clean::clean;
+
+pub use page::{MOST_SHOWN, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap};
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;

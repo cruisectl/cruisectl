@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
@@ -84,6 +85,9 @@ pub enum Subject {
     },
     /// What the user and their agents did. The engine puts it together.
     Report(ReportOf),
+    /// What agents noticed outside of their stories, and the user hasn't put away. The engine
+    /// has this.
+    Noticed,
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
     /// asks for a review by itself, and the engine what an agent has left.
     ToTeam(PrId),
@@ -109,6 +113,7 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     ToReview(ToReview),
     Report(Box<Report>),
+    Noticed(Box<NoticedPage>),
     ToTeam(Box<ToTeam>),
 }
 
