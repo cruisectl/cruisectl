@@ -106,6 +106,7 @@ impl App {
             tab: None,
             said: None,
             proof: None,
+            merge: None,
             item,
         }
     }

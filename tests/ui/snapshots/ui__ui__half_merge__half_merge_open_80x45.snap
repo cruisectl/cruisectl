@@ -1,0 +1,49 @@
+---
+source: tests/ui/half_merge.rs
+expression: ui.text()
+---
+[My work 5] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ claude   – dropped   now   shop/billing-api
+
+ ! A merge of the main branch isn't finished here. Enter shows it.
+
+ Story         Refund a part
+ Step          dropped
+ Branch        feat/PAY-155
+ Work fold┌ Please confirm ──────────────────────────────────────────┐
+          │ Count the merge in feat/PAY-155 in shop/billing-api as   │
+ Last test│ sorted out?                                              │
+ Command  │                                                          │
+ Result   │ This is about /home/alex/work/feat-PAY-155.              │
+ ! It want│                                                          │
+          │ 1 file has marks of a conflict:                          │
+ │ test re│ - src/tax.rs                                             │
+ │ error: │                                                          │
+          │ 1 file lacks something of the main branch, and your next │
+ Steps  th│ commit would take that back:                             │
+ ! testing│ - src/rate.rs (lines)                                    │
+   │ the t│                                                          │
+ ✓ buildin│ 1 file isn't committed yet:                              │
+ ✓ plannin│ - src/total.rs                                           │
+          │                                                          │
+ Plan  47m│ After a yes, cruisectl forgets the merge and changes no  │
+ │ 1. Add │ file.                                                    │
+ │ 2. Test│                                                          │
+          │ y Yes   n No                                             │
+          └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+                                                                synced just now

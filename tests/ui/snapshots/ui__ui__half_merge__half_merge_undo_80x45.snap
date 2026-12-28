@@ -1,0 +1,49 @@
+---
+source: tests/ui/half_merge.rs
+expression: ui.text()
+---
+[My work 5] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ claude   – dropped   now   shop/billing-api
+
+ ! A merge of the main branch isn't finished here. Enter shows it.
+
+ Story         Refund a part
+ Step          dropped
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
+
+ Last tests  27m ago
+ Command       just test
+ Result   ┌ Please confirm ──────────────────────────────────────────┐
+ ! It want│ Undo the merge in feat/PAY-155 in shop/billing-api?      │
+          │                                                          │
+ │ test re│ This is about /home/alex/work/feat-PAY-155.              │
+ │ error: │ All files go back to how they were before the merge.     │
+          │ The branch loses all that was committed since then: 2    │
+ Steps  th│ commits.                                                 │
+ ! testing│ What would be gone is kept first, and the Agent tab      │
+   │ the t│ shows it afterwards. Files that Git ignores, or that     │
+ ✓ buildin│ look like a key, stay as they are.                       │
+ ✓ plannin│                                                          │
+          │ y Yes   n No                                             │
+ Plan  47m└──────────────────────────────────────────────────────────┘
+ │ 1. Add the amount.
+ │ 2. Test it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                synced just now

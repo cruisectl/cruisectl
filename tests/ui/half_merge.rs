@@ -167,12 +167,14 @@ fn asks(mark: &str) -> MergeEnded {
     }
 }
 
-/// Whether both looks at it are due at once: the one of the page and the one of the tab.
+/// Whether what is known counts as old at once, on the page and then in the tab behind it.
 #[track_caller]
 fn assert_reads_again(ui: &mut Ui) {
-    for _ in ["the page", "the tab"] {
-        tell(ui, Ok(None));
-    }
+    tell(ui, Ok(None));
+    assert!(ui.shows("The work folder isn't there"), "{}", ui.text());
+    ui.key(KeyCode::Esc);
+    tell(ui, Ok(None));
+    assert!(!ui.shows("merge of the main branch"), "{}", ui.text());
 }
 
 #[test]
