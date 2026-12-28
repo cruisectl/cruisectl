@@ -14,6 +14,7 @@ mod life;
 mod lost_tests;
 mod noted_tests;
 mod pick_tests;
+mod prepare_tests;
 mod progress_tests;
 mod promises;
 mod queue_tests;

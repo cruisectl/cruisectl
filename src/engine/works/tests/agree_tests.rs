@@ -7,6 +7,7 @@ use super::agreed_tests::{
     AMEX, VISA, YEN, by_user, list, look, meanwhile, note, note_of, office, save, texts,
     until_built,
 };
+use super::folders::COPY;
 use super::*;
 use crate::ai::Program;
 use crate::domain::agreed::{Agreed, State, Way};
@@ -301,6 +302,25 @@ async fn the_program_that_reviews_reads_the_checks() {
     for job in team.jobs() {
         assert_ne!(job.choice.program, Program::OpenCode);
     }
+}
+
+/// The user has only agreed that the agent that builds can read the copies of ignored files.
+#[tokio::test(start_paused = true)]
+async fn the_second_agent_reads_a_copy_and_not_the_work_folder() {
+    let (stage, team, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    let places = Arc::new(Mutex::new(Vec::new()));
+    let (seen, judged) = (places.clone(), team.clone());
+    stage.world.truth().at_place = Some(Box::new(move |name| {
+        // The first two are for the look at the story and for the plan.
+        let now = (name.starts_with(COPY), judged.jobs().len());
+        seen.lock().expect("places").push(now);
+    }));
+
+    until_built(&stage, id).await;
+
+    assert_eq!(team.judge_jobs().len(), 1);
+    let places = places.lock().expect("places").clone();
+    assert_eq!(places, [(false, 0), (false, 0), (true, 1), (false, 1)]);
 }
 
 /// The story is changed while the plan is being made.
