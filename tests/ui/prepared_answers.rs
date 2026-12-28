@@ -157,7 +157,7 @@ fn general(thread: &mut Thread) {
 }
 
 fn at<'a>(all: &'a mut [Thread], text: &str) -> &'a mut Thread {
-    let has = |thread: &&mut Thread| thread.remarks[0].text.contains(text);
+    let has = |thread: &&mut Thread| thread.remarks.iter().any(|x| x.text.contains(text));
     all.iter_mut().find(has).expect("a thread")
 }
 
@@ -262,6 +262,31 @@ fn a_comment_without_the_cursor_on_its_draft_has_an_empty_form() {
     assert!(ui.hints().contains("c Answer"), "{}", ui.hints());
     ui.keys("c");
     hides(&ui, &[NOTE]);
+}
+
+/// The AI only answers people.
+#[test]
+fn a_draft_is_for_the_person_who_waits() {
+    let ai_first = |all: &mut Vec<Thread>| {
+        let thread = at(all, COMMENT);
+        let mut first = thread.remarks[0].clone();
+        first.id = RemarkId("ai".into());
+        first.author = person("Robot");
+        (first.from_ai, first.text) = (true, "Check this.".into());
+        thread.remarks.insert(0, first);
+    };
+    let mut all = talk();
+    ai_first(&mut all);
+    let asked = AskedThread::new(at(&mut all, COMMENT));
+    let mut ui = prepared_in(
+        snapshot(),
+        |known| known.said.proposals[0].asked = asked,
+        ai_first,
+    );
+    ui.click(DRAFT);
+    ui.keys("c");
+    shows(&ui, &["Answer Jonas", DRAFT]);
+    hides(&ui, &[OLDER]);
 }
 
 /// Those are words of the user.
