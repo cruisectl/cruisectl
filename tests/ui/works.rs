@@ -23,7 +23,7 @@ fn line_of(ui: &Ui, text: &str) -> usize {
 
 /// The rows as one text, so that a line break doesn't matter.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace(['│', '▌'], " ");
+    let text = ui.text().replace(['│', '❯'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

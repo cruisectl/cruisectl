@@ -270,9 +270,9 @@ fn a_failed_login_asks_again_with_the_reason() {
     assert_eq!(shown.outcome.result, Ok(()));
     // Site and email are still there, and the reason stays until the login is tried again.
     for (question, typed) in [
-        ("Your Jira site", "▌ example.atlassian.net\n"),
-        ("Your Jira email", "▌ alex@example.com\n"),
-        ("Jira API token", "▌ •••••••••••\n"),
+        ("Your Jira site", "❯ example.atlassian.net\n"),
+        ("Your Jira email", "❯ alex@example.com\n"),
+        ("Jira API token", "❯ •••••••••••\n"),
     ] {
         let frame = shown.frame(question);
         assert!(frame.contains(typed), "{question}:\n{frame}");
@@ -400,14 +400,14 @@ fn wrong_answers_can_be_corrected() {
         .frames
         .iter()
         .filter(|frame| frame.contains("Your Jira site"));
-    let mut again = sites.filter(|frame| frame.contains("Type the address of your site"));
+    let mut again = sites.filter(|frame| frame.contains("This isn't a site in Jira Cloud."));
     assert!(!again.next().expect("asked again").contains("typed"));
     let mut frames = shown.frames.iter();
     let again = frames.find(|frame| frame.contains("Please type your email"));
     assert!(!again.expect("asked again").contains("typed"));
     let folder = shown.frame("Folder to search");
     assert!(folder.contains("✓ Board       PAY, Payments"), "{folder}");
-    assert!(shown.frame("Folder to search").contains("▌ ~/wor\n"));
+    assert!(shown.frame("Folder to search").contains("❯ ~/wor\n"));
 }
 
 #[test]
@@ -630,7 +630,7 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
         .iter()
         .find(|frame| frame.contains("That is not a folder.") && frame.contains("Which repos"));
     assert!(!list.expect("asked again").contains("made-up"));
-    assert!(!after("has no board").contains("▌ MADEUP"));
+    assert!(!after("has no board").contains("❯ MADEUP"));
     // Nor does it get to Jira as the name of a project.
     let asked = world.jira.paths().concat().to_uppercase();
     assert!(!asked.contains("MADE-UP"), "{asked}");

@@ -172,7 +172,7 @@ fn left_at(path: PathBuf, works: &Path, names: &Path) -> Result<Option<Trashed>,
 
 /// Whether [`check`] takes it for one, or an error if it can't be seen. An empty folder in its
 /// place, or a link to where the user has moved it, is none.
-fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
+pub(super) fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
     let data = folder.join(".git");
     match fs::read_dir(&data) {
         Ok(_) => Ok(check(folder).is_ok()),
@@ -263,11 +263,7 @@ impl WorkFolders {
     pub(super) async fn delete_soon(&self, folder: &Path) -> Result<(), GitError> {
         let gone = self.store.scratch.name();
         rename(folder, &gone).await?;
-        let deleted = on_disk(move || delete(&gone).map_err(|error| GitError::file(&gone, &error)));
-        // The next start of the program tries again.
-        if let Err(error) = deleted.await {
-            tracing::warn!("could not delete all of a folder: {error}");
-        }
+        delete_all(gone).await;
         Ok(())
     }
 
@@ -301,6 +297,16 @@ impl WorkFolders {
         rename(&folder.path, &trashed.path).await?;
         Ok(trashed)
     }
+}
+
+/// Deletes what was moved out of the way. If not all of it can be deleted, this says where the
+/// rest is, and the next start of the program tries again.
+pub(super) async fn delete_all(gone: PathBuf) -> Option<PathBuf> {
+    let place = gone.clone();
+    let deleted = on_disk(move || delete(&gone).map_err(|error| GitError::file(&gone, &error)));
+    let error = deleted.await.err()?;
+    tracing::warn!("could not delete all of a folder: {error}");
+    Some(place)
 }
 
 /// Whether anything in it was changed after it was moved. A terminal or an editor can go

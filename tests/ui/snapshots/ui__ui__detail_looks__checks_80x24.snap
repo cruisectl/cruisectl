@@ -9,7 +9,7 @@ expression: ui.text()
 
  #90 Fix date parsing   draft
 
-▌✗ CI   failed   pull request   4m
+❯✗ CI   failed   pull request   4m
    ✗ unit tests    3m 2s
 
      Why unit tests failed   src/date.rs:41

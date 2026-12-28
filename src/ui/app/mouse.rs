@@ -55,7 +55,7 @@ impl App {
         // Some terminals report every move.
         if event.kind != MouseEventKind::Moved {
             self.note_seen(now);
-            self.forget_way_out();
+            self.panes.forget_way_out();
             self.made = None;
         }
         if let Some(effects) = self.on_story_mouse(event, now) {

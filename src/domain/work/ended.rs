@@ -192,7 +192,14 @@ impl Turn<'_> {
             _ => None,
         };
         let work = known.unwrap_or(work);
+        let files = match end {
+            StepEnd::Done(Yield::MergedMain(Merged::Done { tree, .. })) => {
+                work.files.clone().with_late(tree)
+            }
+            _ => work.files.clone(),
+        };
         self.proceed(Work {
+            files,
             step: None,
             wait: None,
             open: conflict.into_iter().chain(work.open.clone()).collect(),
@@ -291,6 +298,7 @@ impl Turn<'_> {
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
             (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
+            (_, Yield::CommitWithout { .. }) => self.committed(without_lost(work), true),
             (_, Yield::Lacks { files, main }) => self.lacks(work, files, main),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));

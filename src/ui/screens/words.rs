@@ -424,12 +424,11 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
 
 /// Whether a problem of the engine is a service that is not set up.
 pub fn is_about_connection(problem: &str) -> bool {
-    let services = ["Jira", GITHUB, AGENTS];
+    let services = ["Jira", GITHUB];
     services.iter().any(|service| misses(problem, service))
 }
 
 pub const GITHUB: &str = "GitHub";
-pub const AGENTS: &str = "any agent";
 
 /// Whether the problem is that this service is not set up.
 pub fn misses(problem: &str, service: &str) -> bool {
@@ -438,8 +437,8 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
-    if s.service == StoryService::GitHub {
-        return Some(IssueGap::Move.why().into());
+    if s.service == StoryService::GitHub && right != Right::Move {
+        return Some(IssueGap::Plan.why().into());
     }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
         return Some("This story isn't on the board any more. You can only edit it.".into());

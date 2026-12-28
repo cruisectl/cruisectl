@@ -110,7 +110,7 @@ fn reply(body: &str) -> Deed {
 
 /// The text without the frame and the ends of rows.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace(['│', '┃', '▌'], " ");
+    let text = ui.text().replace(['│', '┃', '❯'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

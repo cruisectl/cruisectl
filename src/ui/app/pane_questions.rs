@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::App;
 use super::dialogs::Dialog;
 use super::pane_input::{amount, judged};
+use super::panes::Panes;
 use super::pasted::Texts;
 use super::pasting::with_hidden_shown;
 use super::questions::{Answer, Question};
@@ -60,13 +61,15 @@ impl App {
                 continue;
             };
             let paragraphs = match &question.yes {
-                Answer::Paste(texts) if self.are_named(&texts.sessions) => {
-                    Some(about_paste(texts, &self.names_for(texts)).0)
+                Answer::Paste(texts) if self.panes.are_named(&texts.sessions) => {
+                    Some(about_paste(texts, &self.panes.names_for(texts)).0)
                 }
-                Answer::Copy(id, text) => {
-                    self.current_name(*id).map(|name| about_copy(&name, text).0)
-                }
+                Answer::Copy(id, text) => self
+                    .panes
+                    .current_name(*id)
+                    .map(|name| about_copy(&name, text).0),
                 Answer::Stop(id, unsaved) => self
+                    .panes
                     .current_name(*id)
                     .map(|name| about_stop(&name, unsaved)),
                 _ => None,
@@ -76,10 +79,6 @@ impl App {
             }
         }
         self.dialogs = dialogs;
-    }
-
-    fn are_named(&self, sessions: &[Uuid]) -> bool {
-        sessions.iter().all(|id| self.current_name(*id).is_some())
     }
 }
 
@@ -124,4 +123,10 @@ fn about_copy(name: &str, text: &str) -> (Vec<String>, bool) {
         amount(text)
     );
     (with_text(first, lines), is_odd)
+}
+
+impl Panes {
+    fn are_named(&self, sessions: &[Uuid]) -> bool {
+        sessions.iter().all(|id| self.current_name(*id).is_some())
+    }
 }

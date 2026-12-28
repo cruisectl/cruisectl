@@ -4,7 +4,7 @@
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
-use super::command::tools;
+use super::command::{SWITCHED_OFF, built_in, tools};
 use super::fault::{Fault, Limit, is_known};
 use super::result::Outcome;
 use super::{Claude, NAME, Rest};
@@ -20,6 +20,18 @@ const OWN_TOOLS: [&str; 2] = [ANSWER_TOOL, "EndConversation"];
 /// In bytes.
 const MOST_VERSION: usize = 12;
 const MOST_NAME: usize = 40;
+/// Those of its own plugins that we have seen, besides those that are switched off.
+/// The first two guard the rules of a company and only come with one.
+pub(super) const KNOWN_PLUGINS: [&str; 6] = [
+    "cc-plugin-sec-default",
+    "cc-plugin-hipaa-default",
+    "cc-plugin-privacy",
+    "cc-plugin-flag-gate",
+    "cc-plugin-flag",
+    "cc-plugin-verbs",
+];
+/// In one start, so that nobody can fill the log.
+const MOST_NOTED: usize = 10;
 const MOST_WAIT: SignedDuration = SignedDuration::from_hours(8 * 24);
 
 pub(super) fn read(claude: &mut Claude, line: &[u8]) -> Vec<Sign> {
@@ -93,6 +105,10 @@ fn counts_on(version: &Value) -> bool {
 fn begin(claude: &mut Claude, event: &Value) -> Sign {
     match strange(claude.rights, event) {
         None => {
+            // An agent could write more lines like this one.
+            if !claude.has_begun {
+                note_plugins(event);
+            }
             claude.has_begun = true;
             Sign::Alive
         }
@@ -113,7 +129,7 @@ fn strange(rights: Rights, event: &Value) -> Option<String> {
     let never = |_: &Value| false;
     let mode = &event["permissionMode"];
     let problem = unexpected("MCP server", &event["mcp_servers"], never)
-        .or_else(|| unexpected("plugin", &event["plugins"], never))
+        .or_else(|| unexpected("plugin", &event["plugins"], is_own_plugin))
         .or_else(|| unexpected("tool", &event["tools"], is_known))
         .or_else(|| {
             let is_right = mode == "dontAsk";
@@ -121,6 +137,42 @@ fn strange(rights: Rights, event: &Value) -> Option<String> {
         })?;
     let version = named(&event["claude_code_version"], MOST_VERSION);
     Some(format!("{NAME} {version} {problem}"))
+}
+
+/// Newer versions bring plugins of their own and list them too. One that we don't
+/// know is allowed, or each new version could stop all agents. What it can use
+/// still has to be in the list of tools. One from a repo, a folder or a marketplace
+/// has its real place here.
+fn is_own_plugin(plugin: &Value) -> bool {
+    let name = plugin["name"].as_str().unwrap_or_default();
+    let is_built_in = plugin["path"] == "builtin" && plugin["source"] == built_in(name);
+    is_built_in && !name.is_empty() && !should_be_off(name)
+}
+
+/// Also under a new name, which our setting would miss. Another of these plugins
+/// got the start of its name only in a later version.
+fn should_be_off(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let is_same = |off: &str| name == off || off.strip_prefix("cc-plugin-") == Some(&name);
+    name.contains("agents-md") || SWITCHED_OFF.into_iter().any(is_same)
+}
+
+/// A plugin that we don't know may have to be switched off too.
+fn note_plugins(event: &Value) {
+    let version = named(&event["claude_code_version"], MOST_VERSION);
+    for plugin in unknown_plugins(event) {
+        tracing::warn!("{NAME} {version} has a plugin of its own that is new: {plugin}");
+    }
+}
+
+pub(super) fn unknown_plugins(event: &Value) -> Vec<String> {
+    let all = event["plugins"].as_array().into_iter().flatten();
+    let unknown = all.map(|plugin| &plugin["name"]).filter(|name| {
+        let is_known = |known: &&str| *name == *known;
+        !KNOWN_PLUGINS.iter().any(is_known)
+    });
+    let names = unknown.map(|name| named(name, MOST_NAME));
+    names.take(MOST_NOTED).collect()
 }
 
 /// The same with what the user can do. A question of the work has no room for

@@ -137,15 +137,14 @@ impl Repo<'_> {
         let place = |why: &Failed, all: &mut MergedPrs| {
             note(&mut all.unread, Lacks::PullRequests, self.id, why);
         };
-        match missing {
-            None => {}
-            Some(Missing::Items) => place(&Failed::Sso { link: None }, all),
-            Some(Missing::Denied(denied)) => {
-                // Without them, the pull request itself is still there, and it says so.
-                let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
-                let denied = denied.iter().filter(|denied| !is_issue(denied));
-                denied.for_each(|denied| place(&denied.why, all));
-            }
+        if missing.as_ref().is_some_and(Missing::lacks_items) {
+            place(&Failed::Sso { link: None }, all);
+        }
+        if let Some(Missing::Denied { parts, .. }) = missing {
+            // Without them, the pull request itself is still there, and it says so.
+            let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
+            let denied = parts.iter().filter(|denied| !is_issue(denied));
+            denied.for_each(|denied| place(&denied.why, all));
         }
         self.prs.add(answer.prs);
         Ok(self.prs.next() != Next::End && self.prs.items.len() < MOST)

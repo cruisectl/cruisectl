@@ -512,8 +512,7 @@ impl Findings {
     /// question of its own.
     fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_open = |point: &Open| {
-            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == *point)
+            !self.is_left(point) && !work.rejected.iter().any(|old| old.point == *point)
         };
         let before = self.fixed_before.iter().cloned().map(Open::Remark);
         let points = self.claimed(head).cloned().chain(before);
@@ -531,6 +530,12 @@ impl Findings {
 
     pub fn wanted(&self) -> &[RemarkId] {
         &self.wanted
+    }
+
+    /// Whether the user wants a point to be fixed, or may have said so.
+    pub fn has_wishes(&self) -> bool {
+        let mut answered = self.answered.iter();
+        !self.unread.is_empty() || answered.any(|id| !self.left.contains(id))
     }
 
     /// Whether the user has said after `then` that one of these has to be fixed.
@@ -677,6 +682,11 @@ impl Findings {
     pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
         let known = self.review.iter().flat_map(|review| &review.findings);
         known.map(|finding| (point_of(&finding.id), finding))
+    }
+
+    /// Whether the user leaves it as it is.
+    pub fn is_left(&self, point: &Open) -> bool {
+        id_of(point).is_some_and(|id| self.left.contains(&id))
     }
 
     /// What our own reviewer has found, without the comments of others that it was asked about.

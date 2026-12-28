@@ -7,7 +7,7 @@ expression: ui.text()
                                                                                                                                                 1 more column →
   Inbox 0                 │ [Ready 3]                │  In Progress 3           │  In Review 3            │  Testing 0               │  Waiting for release 0
                           │                          │                          │                         │                          │
-  No cards                │ ▌ ○ PAY-155        3 pts │   ! PAY-142   #88  5 pts │   ! PAY-139  #85  2 pts │  No cards                │  No cards
+  No cards                │ ❯ ○ PAY-155        3 pts │   ! PAY-142   #88  5 pts │   ! PAY-139  #85  2 pts │  No cards                │  No cards
                           │     Cache customer       │     Retry failed         │     Rename export       │                          │
                           │     lookup               │     webhooks             │     columns             │                          │
                           │                          │     your check, 35m      │     Jonas commented, 8m │                          │
@@ -15,7 +15,7 @@ expression: ui.text()
                           │     Improve errors       │                          │                         │                          │
                           │                          │   ● PAY-151        3 pts │   ○ PAY-133  #83  5 pts │                          │
                           │   ○ PAY-158        2 pts │     Add rate limit       │     Audit log endpoint  │                          │
-                          │     Update API docs      │     claude works         │     waits too long: 5d  │                          │
+                          │     Update API docs      │     claude works         │     late: 5d            │                          │
                           │     nobody has it        │                          │     not proven          │                          │
                           │                          │   ● PAY-148   #90  2 pts │     waiting for Lena    │                          │
                           │                          │     Fix date parsing     │                         │                          │

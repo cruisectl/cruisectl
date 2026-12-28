@@ -14,6 +14,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use super::lists::with_log;
+use super::noticed::several;
 use super::report::{facts, report, sprint};
 use super::slides::material;
 use super::support::*;
@@ -37,9 +38,11 @@ fn looks() -> Looks {
     let mut looks = Looks::default();
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
+    let noticed = Content::Noticed(Box::new(several()));
     let all = [
         (Subject::Report(sprint(42)), report),
         (Subject::Slides(sprint(42)), slides),
+        (Subject::Noticed, noticed),
     ];
     for (at, content) in all {
         looks.ask(1, at.clone(), &[at], now());
@@ -49,7 +52,7 @@ fn looks() -> Looks {
 }
 
 /// What the screen shows, and what each cell of it stands for.
-fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffer, Hits) {
+pub fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffer, Hits) {
     let hits = Hits::default();
     let work = work_list(data);
     let looks = looks();

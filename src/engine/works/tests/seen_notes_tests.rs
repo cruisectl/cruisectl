@@ -131,6 +131,19 @@ fn a_note_names_the_first_commit_after_it() {
     assert_eq!(steps.ends(&done_work()), [changed("Done.", "1111111")]);
 }
 
+/// The user can agree to what a merge lacks while the agent does a note in the same round.
+#[test]
+fn a_commit_that_lacks_something_on_purpose_is_named_too() {
+    let steps = Steps::default().says(["a", "b"], claims("Done."));
+    let without = Yield::CommitWithout {
+        commit: sha("1111111"),
+        left_out: Vec::new(),
+    };
+    let steps = steps.step(Step::Commit, Before::default(), done(without));
+    let steps = steps.commit("2222222");
+    assert_eq!(steps.ends(&done_work()), [changed("Done.", "1111111")]);
+}
+
 /// The second one only finishes what the first one had begun.
 #[test]
 fn an_agent_that_was_cut_short_may_have_changed_it() {

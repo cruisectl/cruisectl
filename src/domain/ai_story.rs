@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::report::PageToTell;
-use super::{PrId, Sha, StoryKey};
+use super::{PrId, PutAway, Sha, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -119,6 +119,8 @@ pub enum AiRequest {
         page: Box<PageToTell>,
         agreed: Option<AiTarget>,
     },
+    /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
+    PutAway(Box<PutAway>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].

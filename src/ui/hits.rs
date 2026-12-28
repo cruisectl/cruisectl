@@ -16,6 +16,7 @@ use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
+use crate::domain::noticed::NoticedId;
 use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
@@ -162,8 +163,22 @@ pub enum Spot {
     Session(Uuid),
     /// Something that was done, in the report.
     Done(RowId),
+    Noticed(NoticedRow),
     /// A story that has a slide or could have one.
     Slide(RowId),
+}
+
+/// A row in the list of what agents noticed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticedRow {
+    /// A group, by its oldest one.
+    Group(NoticedId),
+    /// One of a group that shows all of them.
+    One(NoticedId),
+    /// What is missing of a story, by the first of its steps.
+    Gap(Uuid),
+    /// Another sentence about what is missing, by its place.
+    Missing(usize),
 }
 
 /// A row of a text, described by what it says.

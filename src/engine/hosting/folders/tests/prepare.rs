@@ -762,7 +762,10 @@ async fn what_the_tests_had_never_gets_into_a_commit_or_a_push() {
     assert_eq!(printed, text);
     let commit = async || {
         let tree = site.folders.tree(&place()).await.expect("a tree");
-        let committed = site.folders.commit(&place(), &base, &tree, "Round").await;
+        let committed = site
+            .folders
+            .commit(&place(), &base, &tree, "Round", &[])
+            .await;
         let failure = committed.expect_err("a copy");
         assert!(!failure.again && failure.why.contains(FILE), "{failure:?}");
     };

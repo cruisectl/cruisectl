@@ -7,7 +7,7 @@ expression: ui.text()
  Disagreement of the agents 1 of 2 in PAY-155
 
  The reviewer (opencode) has found this and calls it important:
-▌│ It forgets yen
+ │ It forgets yen
 
  It names line 12 of this file:
  │ src/pay.rs

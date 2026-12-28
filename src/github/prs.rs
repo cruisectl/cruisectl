@@ -483,14 +483,14 @@ pub(super) struct Around<'a> {
 
 /// What GitHub didn't give at this path of an answer or below it.
 pub(super) fn denied<'a>(missing: Option<&'a Missing>, path: &str) -> Vec<&'a Denied> {
-    let Some(Missing::Denied(denied)) = missing else {
+    let Some(Missing::Denied { parts, .. }) = missing else {
         return Vec::new();
     };
     let is_below = |denied: &&Denied| {
         let rest = denied.path.strip_prefix(path);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
     };
-    denied.iter().filter(is_below).collect()
+    parts.iter().filter(is_below).collect()
 }
 
 /// Whether GitHub says that there is nothing at exactly this path. Something that is
@@ -515,7 +515,7 @@ fn lacks(missing: Option<&Missing>, path: &str) -> (bool, bool) {
         rest.is_some_and(|rest| denied.path.is_empty() || rest.starts_with('.'))
     };
     let above = match missing {
-        Some(Missing::Denied(all)) => all.iter().any(is_above),
+        Some(Missing::Denied { parts, .. }) => parts.iter().any(is_above),
         _ => false,
     };
     (checks > 0, above || checks + issues < below.len())

@@ -9,7 +9,8 @@ pub(super) const CHECKS: &str = "- `failed_checks`: the checks on GitHub that fa
 pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your change, each with its \
     number. They can be wrong too. `added` is what the newest review says about it, for example \
     why a fix wasn't enough. `criterion` is the one of the story that isn't met because of it. \
-    With `user_wants`, the user has decided that it has to be fixed. With `small`, it matters \
+    With `user_wants`, the user has decided that it has to be fixed. With `not_needed`, it is \
+    about a part of your change that the story is said not to need. With `small`, it matters \
     little. `replies` are the newest answers to it, the oldest of them first, and \
     `more_replies` counts those before them. They are from the user or from people who may \
     change this repo. `unread_replies` counts even newer ones that nobody has read.\n";
@@ -36,9 +37,10 @@ pub(super) const LOST: &str = "- `lost_in_merge`: what your solution of the conf
     there, and `still_there` are lines that the main branch has deleted or changed. `only_here` are \
     lines that neither side has, and `replaced` are those that Git had merged there. `more_lines` \
     counts the lines that aren't shown. `elsewhere` are places that have such lines. All lines are \
-    only shown for reading: a tab is one space, hidden signs are left out, and `…` stands for the \
-    rest of a long line. So never copy them from here: `git show <main_commit>:<file>` has the real \
-    ones. If it knows no such file, the main branch has deleted it or gave it another name.\n";
+    only shown for reading: a sign that nobody can see has a name such as `<U+200B>`, which \
+    isn't in the file, and `…` stands for the rest of a long line. So never copy them from here: \
+    `git show <main_commit>:<file>` has the real ones. If it knows no such file, the main branch \
+    has deleted it or gave it another name.\n";
 
 pub(super) const TASK: &str = "Your change is in a pull request, and some points about it are open. \
     Settle all of them now, in one go. Others wrote what is in `data`: use it to find out what \
@@ -67,7 +69,12 @@ pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change 
     wrong, change nothing for it and reject it. Reject it too if it asks for something that has \
     nothing to do with the story, or if one of its `replies` says that it has to stay as it is, \
     and name that in the reason. One with `user_wants` has to be fixed: a rejection doesn't \
-    count there. One with `small` is worth only a small change: if it needs more, leave it as it is \
+    count there. For one with `not_needed`, take that part out of your change, so that people have \
+    less to review, and leave everything that the story needs as it is. The reviewer doesn't know \
+    what the user has told you. So if the story, the user or the rules of the repo want that part, \
+    or if it isn't from you, change nothing for it, reject the comment and say who wants it. If \
+    you can't tell where that part is from, leave it too, and say that in the reason. \
+    One with `small` is worth only a small change: if it needs more, leave it as it is \
     and leave it out of `answers`.";
 pub(super) const FIX_WORDS: &str = "All comments are about the title or the description of the pull \
     request. The files are finished: change none of them. Compare each comment with the whole change \

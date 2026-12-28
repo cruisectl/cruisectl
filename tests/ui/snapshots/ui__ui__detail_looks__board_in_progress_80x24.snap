@@ -6,7 +6,7 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
   To Do 3  [In Progress 3]  In Review 3   Done 1
 
- ▌ ! PAY-142  Retry failed webhooks                                  #88  5 pts
+ ❯ ! PAY-142  Retry failed webhooks                                  #88  5 pts
               your check, 35m · clean
 
    ● PAY-151  Add rate limit                                              3 pts
