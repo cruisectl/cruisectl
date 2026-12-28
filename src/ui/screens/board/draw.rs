@@ -387,18 +387,13 @@ impl Painter<'_> {
             let mut text = row;
             text.x += CURSOR_WIDTH;
             text.width = text.width.saturating_sub(CURSOR_WIDTH);
+            let mut line = line.clone();
             if has_cursor {
-                // One plain block; colors would turn into a patchwork.
-                let block = Rect {
-                    x: row.x + 1,
-                    width: row.width - 1,
-                    ..row
-                };
-                frame.render_widget(line.to_string(), text);
-                frame.buffer_mut().set_style(block, theme.selected());
-            } else {
-                frame.render_widget(line, text);
+                for span in &mut line.spans {
+                    span.style = theme.chosen(line.style.patch(span.style));
+                }
             }
+            frame.render_widget(line, text);
         }
     }
 
