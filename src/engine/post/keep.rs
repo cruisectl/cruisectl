@@ -83,9 +83,12 @@ impl State {
     /// `None` if Jira has the same already, or the user threw the same away.
     fn take_post(&mut self, account: &Account, typed: &TypedPost) -> Option<Taken> {
         if let Some(entry) = self.posts.find_mut(typed.id, account) {
+            let is_same = entry.draft.input == typed.input;
+            let is_known = entry.is_known_to(&typed.typing.seen);
+            if is_same {
+                entry.is_also_called(typed.typing.now);
+            }
             let draft = &mut entry.draft;
-            let is_same = draft.input == typed.input;
-            let is_known = typed.typing.seen.contains(&draft.version);
             if !is_same && !is_known {
                 let copy = with_text(draft, typed);
                 return Some(self.add_post(copy, MOVED));

@@ -96,6 +96,37 @@ async fn two_windows_with_the_same_words_keep_one_comment() {
     assert_eq!(w.texts(), ["Done now, really", "Not done"]);
 }
 
+/// The question doesn't say what the engine calls the text.
+#[tokio::test(start_paused = true)]
+async fn a_no_to_the_question_makes_no_second_comment() {
+    for drops in [true, false] {
+        let w = writer().await;
+        let mut first = w.start(STORY, PostKind::Comment).await.typed("Start");
+        let answer = w.keep(&mut first).await;
+        first.hear(&answer);
+        let mut second = w.open(first.page.id).await.typed("Done");
+        let mut third = w.open(first.page.id).await;
+        w.keep(&mut first.typed("Done")).await;
+
+        w.question(&mut second).await;
+
+        if drops {
+            let dropped = w.ask(second.drop_it()).await;
+            assert_eq!(dropped, PostAnswer::Done(String::new()));
+            assert_eq!(w.texts(), [""; 0]);
+            continue;
+        }
+        second.input.text = "Done now".into();
+        let answer = w.keep(&mut second).await;
+        assert_eq!(moved(&answer), None);
+        // The names only counted for the text before.
+        third.seen = vec![second.seen[1]];
+        third.input.text = "Not done".into();
+        assert!(moved(&w.keep(&mut third).await).is_some());
+        assert_eq!(w.texts(), ["Done now", "Not done"]);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_window_can_save_the_same_text_again_and_go_on() {
     let w = writer().await;
