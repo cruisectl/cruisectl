@@ -25,8 +25,9 @@ use signal_hook::low_level::emulate_default_handler;
 use super::Input;
 use super::editing::LOAN;
 use super::outer::{self, Answers};
+use crate::cli::report_command;
+use crate::crash::Crash;
 use crate::paths::Paths;
-use crate::problem::{Crash, command};
 use crate::ui::inbox::Sender;
 
 /// Asks for clicks, drags and the wheel, also far to the right in a wide window.
@@ -124,8 +125,9 @@ pub(super) fn on_signals(
     }
 }
 
-/// Ends the program as the signal does without the UI.
-pub(super) fn end_program(signal: i32) {
+/// Ends the program as the signal does without the UI. If the terminal is taken, it gets
+/// it back first.
+pub fn end_program(signal: i32) {
     within(PATIENCE, restore);
     if emulate_default_handler(signal).is_err() {
         process::exit(1);
@@ -288,9 +290,9 @@ pub fn end_on_panic(paths: &Paths) {
 pub(super) fn on_panic(flags: String, end: impl Fn(String, Crash) + Send + Sync + 'static) {
     panic::set_hook(Box::new(move |info| {
         let crash = Crash::now(info.location());
-        let place = crash.place().map(|place| format!(" at {place}"));
+        let place = crash.place.as_ref().map(|place| format!(" at {place}"));
         let place = place.unwrap_or_default();
-        let command = command(&flags);
+        let command = report_command(&flags);
         let text = format!("cruisectl crashed{place}.\nTo report it, run: {command}");
         end(text, crash);
     }));

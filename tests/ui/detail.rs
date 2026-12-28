@@ -292,14 +292,14 @@ fn new_data_keeps_the_tab_and_the_position() {
     ui.read();
     ui.keys("jjjjjjjjjj");
     let before = cursor(&ui);
-    assert!(!before.trim_matches(['▌', ' ']).is_empty(), "{}", ui.text());
+    assert!(!before.trim_matches(['❯', ' ']).is_empty(), "{}", ui.text());
 
     // A file more above, and another item first.
     show(&mut ui, with(|s| s.stories.reverse()));
     let (ask, at) = ui
         .looks_for(now() + SignedDuration::from_secs(20))
         .expect("a new question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
+    let answer = look_in_demo(&at);
     let mut content = answer.expect("the changes");
     files(|files| {
         let first = FileChange {

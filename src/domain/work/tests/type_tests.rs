@@ -58,12 +58,29 @@ fn ends_of_steps_are_kept() {
         Yield::OnlyWords {
             tree: tree(),
             points: vec![Open::Finding(FindingId("f".into()))],
+            says: Some("Only you can.".into()),
+        },
+        Yield::NotDescribed(Some("Somebody changed it.".into())),
+        Yield::Reworded {
+            tree: tree(),
+            answers: vec![Answer {
+                point: Open::Finding(FindingId("f".into())),
+                how: Settled::Fixed,
+            }],
+            has_words: true,
         },
         Yield::Tested {
             tree: tree(),
             passed: false,
         },
         Yield::Commit(None),
+        Yield::Lacks {
+            files: vec![LostFile {
+                id: LostId("l1".into()),
+                name: "a.rs".into(),
+            }],
+            main: sha(),
+        },
         Yield::Inspected(vec![WeakId("w1".into())]),
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),
@@ -115,6 +132,10 @@ fn questions_are_kept() {
         Open::Remark(RemarkId("r".into())),
         Open::Finding(FindingId("f".into())),
         Open::Conflict(Vec::new()),
+        Open::Lost(LostFile {
+            id: LostId("l1".into()),
+            name: "a.rs".into(),
+        }),
         wish("Use the old form"),
         Open::Weakened(WeakId("w".into())),
         Open::Undo {

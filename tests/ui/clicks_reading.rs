@@ -64,8 +64,8 @@ fn a_click_puts_the_cursor_on_a_row_of_the_text() {
         ui.keys("G");
         let before = ui.lines();
         ui.mouse(LEFT, (12, 10));
-        assert_eq!(ui.place_of("▌").1, 10, "{}", ui.text());
-        let text = |line: &str| line.replace('▌', " ").trim_end().to_string();
+        assert_eq!(ui.place_of("❯").1, 10, "{}", ui.text());
+        let text = |line: &str| line.replace('❯', " ").trim_end().to_string();
         assert_eq!(text(&ui.lines()[10]), text(&before[10]), "nothing scrolled");
     }
 }
@@ -81,7 +81,7 @@ fn a_row_that_is_gone_is_not_selected() {
     ui.app.on_tick(at(20));
     let (_, y) = ui.place_of("Second.");
     ui.keys("gg");
-    let before = ui.place_of("▌");
+    let before = ui.place_of("❯");
     let longer = StoryDetails {
         description: vec![paragraph("First."), paragraph("New."), paragraph("Second.")],
         ..whole(142)
@@ -90,7 +90,7 @@ fn a_row_that_is_gone_is_not_selected() {
 
     ui.blind_mouse(LEFT, (5, y), 1000);
 
-    assert_eq!(ui.place_of("▌"), before, "{}", ui.text());
+    assert_eq!(ui.place_of("❯"), before, "{}", ui.text());
 }
 
 fn link(text: &str, address: &str) -> Span {
@@ -133,7 +133,7 @@ fn a_link_opens_with_a_double_click_as_with_enter() {
     let mut ui = with_links();
     assert_eq!(ui.click("the plan"), [], "the first click only selects");
     let (_, y) = ui.place_of("the plan");
-    assert_eq!(ui.place_of("▌").1, y);
+    assert_eq!(ui.place_of("❯").1, y);
 
     let page = |n| {
         [Effect::Browse(format!(
@@ -293,7 +293,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
 #[test]
 fn a_click_alone_never_stops_the_engine() {
     let mut ui = Ui::demo();
-    ui.size = (160, 45);
+    ui.size = (160, 60);
     ui.keys("?");
     assert_eq!(ui.click(":shutdown"), []);
     assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());

@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ? asks you   9m   shop/billing-api
+❯claude   ? asks you   9m   shop/billing-api
 
  Before the story is built: it's open how to check 1 criterion. Go on to take
  the checks of the agent that builds, or tell it what you want instead. Also go
@@ -46,4 +46,4 @@ expression: ui.text()
 
 
 
- a Go on   Esc Back   C Answer   x Drop   Space Menu   ? Keys   synced just now
+ a Go on   Esc Back   C Answer   x Drop   W Why stuck   Space Menu   ? Keys

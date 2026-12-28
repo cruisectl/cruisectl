@@ -137,7 +137,7 @@ impl App {
             self.last_click = None;
             return Some(Vec::new());
         }
-        self.take_hit(place);
+        self.take_hit(place, now);
         if self.prompt.is_some() {
             self.leave_prompt();
         }

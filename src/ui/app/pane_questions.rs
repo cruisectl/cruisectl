@@ -9,9 +9,10 @@ use super::App;
 use super::dialogs::Dialog;
 use super::pane_input::{amount, judged};
 use super::pasted::Texts;
+use super::pasting::with_hidden_shown;
 use super::questions::{Answer, Question};
 use super::stopping::about_stop;
-use crate::terminal::{link_host, shown_paste};
+use crate::terminal::link_host;
 use crate::ui::text::clean;
 
 impl Question {
@@ -21,9 +22,14 @@ impl Question {
     /// is no doubt about the program.
     pub fn paste(texts: Texts, names: &[String]) -> Self {
         let (paragraphs, is_odd) = about_paste(&texts, names);
+        let after_no = if texts.are_notes {
+            "Nothing was pasted. C lists your notes as given."
+        } else {
+            "Nothing was pasted."
+        };
         Self::new(paragraphs, Answer::Paste(texts))
             .needs_reading(is_odd)
-            .after_no("Nothing was pasted.")
+            .after_no(after_no)
     }
 
     pub fn copy(session: Uuid, name: &str, text: String) -> Self {
@@ -85,9 +91,7 @@ fn with_text(first: String, lines: Vec<String>) -> Vec<String> {
 
 /// Whether the text has hidden signs comes with it.
 fn about_paste(texts: &Texts, names: &[String]) -> (Vec<String>, bool) {
-    let shown = shown_paste(&texts.text);
-    let lines: Vec<String> = shown.lines().map(clean).collect();
-    let is_odd = shown.contains("<U+");
+    let (lines, is_odd) = with_hidden_shown(&texts.text);
     let (into, who) = match names {
         [] => (String::new(), "The program"),
         [name] => (format!(" into {name}"), "The program"),

@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use crate::domain::BoardKind;
+use crate::domain::{BoardKind, StoryService};
 use crate::ui::Cmd;
 use crate::ui::entries::{Entry, entries};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -47,9 +47,9 @@ pub struct Help {
 
 impl Help {
     /// Leaves out what the board doesn't have.
-    pub fn new(keymap: &KeyMap, board: BoardKind) -> Self {
+    pub fn new(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Self {
         Self {
-            groups: groups(keymap, board),
+            groups: groups(keymap, board, service),
             offset: 0,
             size: Cell::default(),
         }
@@ -129,11 +129,13 @@ fn draw_position(
 
 /// The commands, because `:q` is what people look for first, and then the
 /// groups in the order in which they are first used.
-fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
+fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Vec<Group> {
     let known = entries(board);
     let mut groups = vec![Group {
         name: "Commands",
-        rows: known.iter().filter_map(command_row).collect(),
+        rows: (known.iter())
+            .filter_map(|entry| command_row(entry, service))
+            .collect(),
     }];
     for binding in keymap.bindings() {
         let cmd = binding.action.cmd;
@@ -154,12 +156,12 @@ fn groups(keymap: &KeyMap, board: BoardKind) -> Vec<Group> {
     groups
 }
 
-fn command_row(entry: &Entry) -> Option<Row> {
+fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
     let names = entry.command?.names;
     let typed: Vec<_> = names.iter().map(|name| format!(":{name}")).collect();
     Some(Row {
         keys: typed.join(", "),
-        what: entry.command_text()?.to_string(),
+        what: service.says(entry.command_text()?),
         // Several names are the same command.
         target: Target::Typed(names.first()?),
     })
@@ -259,7 +261,7 @@ mod tests {
 
     #[test]
     fn every_usable_command_is_explained() {
-        let groups = groups(&KeyMap::default(), BoardKind::Sprints);
+        let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
 
         let commands = groups.first().expect("a group");
         let mut explained: Vec<_> = commands
@@ -274,9 +276,18 @@ mod tests {
         assert_eq!(explained, known);
     }
 
+    /// Its name takes the place of Jira's, also where both were in the text.
+    #[test]
+    fn no_text_names_github_twice() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::GitHub);
+        for row in groups.iter().flat_map(|group| &group.rows) {
+            assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
+        }
+    }
+
     #[test]
     fn more_room_gives_more_columns() {
-        let groups = groups(&KeyMap::default(), BoardKind::Sprints);
+        let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
 
         for (width, columns) in [(40, 1), (78, 2), (118, 3)] {
             assert_eq!(arrange(&groups, width).len(), columns, "{width}");

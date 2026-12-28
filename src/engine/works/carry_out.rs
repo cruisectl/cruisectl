@@ -1,5 +1,6 @@
 //! Does one step for real, once.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -9,7 +10,9 @@ use uuid::Uuid;
 use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
+use super::outside::{
+    Assignment, Cut, Failure, Given, LoopCommit, NoJob, Prepared, Readied, Reading,
+};
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -45,6 +48,8 @@ struct Extra {
     notes: Notes,
     story: Option<ToldStory>,
     text: Option<TextNow>,
+    has_lost: bool,
+    new_secrets: Vec<String>,
 }
 
 /// What became of our text in the description of the pull request.
@@ -126,13 +131,15 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
         notes: extra.notes,
         story: extra.story,
         text: extra.text,
+        has_lost: extra.has_lost,
+        new_secrets: extra.new_secrets,
         weakened,
         ..event.into()
     }
 }
 
 impl Task {
-    fn place(&self) -> WorkPlace {
+    pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
     }
 
@@ -167,7 +174,7 @@ impl Task {
 
     /// The newest commit that the work knows. Before the first one, that is the start
     /// of the branch.
-    fn since(&self) -> Result<&Sha, Failure> {
+    pub(super) fn since(&self) -> Result<&Sha, Failure> {
         let head = self.record.before.head.as_ref();
         let head = head.or(self.saved.work.base.as_ref());
         head.ok_or_else(|| unknown("commit"))
@@ -182,6 +189,50 @@ impl Task {
                 Yield::Folder {
                     base: start.base,
                     tree: start.tree,
+                }
+            }
+            Step::Prepare => {
+                let known = &self.saved.beside.known_secrets;
+                let Readied {
+                    how,
+                    lost,
+                    notes,
+                    new_secrets,
+                } = folders.prepare(place, known, self.stop.clone()).await?;
+                extra.new_secrets = new_secrets;
+                let has_lost = lost.is_some();
+                let to_know: Vec<String> = lost.into_iter().chain(notes).collect();
+                let to_know = (!to_know.is_empty()).then(|| to_know.join(" "));
+                let prepared = match how {
+                    // The next run says it, also after the user had the folder.
+                    Ok(Cut::Stopped) => return Ok(Cut::Stopped),
+                    Ok(Cut::Done(prepared)) => prepared,
+                    Err(failure) => {
+                        // Another try says it too, and only the last one asks the user.
+                        extra.has_lost = has_lost && !failure.again;
+                        let why = test_run::with_more(failure.why, None, to_know);
+                        return Err(Failure { why, ..failure });
+                    }
+                };
+                extra.has_lost = has_lost;
+                let now = self.hub.outside.clock.now();
+                match prepared {
+                    Prepared::Nothing | Prepared::Already => {}
+                    Prepared::Now(run) => {
+                        let note = test_run::setup_note(run, now);
+                        extra.notes.push((NoteKind::Proof, note));
+                    }
+                    Prepared::Failed { run, left } => {
+                        let why = test_run::why_not_set_up(&run, left, to_know);
+                        let note = test_run::setup_note(run, now);
+                        extra.notes.push((NoteKind::Proof, note));
+                        // The same command would fail again.
+                        return Err(Failure { why, again: false });
+                    }
+                }
+                Yield::Prepared {
+                    tree: folders.tree(place).await?,
+                    to_know,
                 }
             }
             Step::Test => {
@@ -204,7 +255,10 @@ impl Task {
                     message = self.hub.outside.script.message(&self.saved) => message?,
                 };
                 let since = self.since()?;
-                Yield::Commit(folders.commit(place, since, files, &message).await?)
+                match folders.commit(place, since, files, &message).await? {
+                    LoopCommit::Made(commit) => Yield::Commit(commit),
+                    LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
+                }
             }
             Step::Push => {
                 let commit = before.head.clone().ok_or_else(|| unknown("commit"))?;
@@ -329,7 +383,7 @@ impl Task {
                 let note = kept.and_then(|kept| kept.after(&Answered::NotSent));
                 extra.notes.extend(note.map(|note| (NoteKind::Proof, note)));
                 extra.text = Some(TextNow::NotSent);
-                return Ending::Is(StepEnd::Done(Yield::Nothing));
+                return Ending::Is(StepEnd::Done(Yield::NotDescribed(None)));
             }
             Err(error) => Err(error),
         };
@@ -347,7 +401,10 @@ impl Task {
             extra.text = Some(TextNow::About(asked.criteria));
         }
         match answer {
-            Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
+            Answered::Theirs(why) => Ending::Is(StepEnd::Done(match record.step {
+                Step::Describe => Yield::NotDescribed(Some(why)),
+                _ => Yield::Noted(why),
+            })),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
             // Without a trace on GitHub, a look couldn't tell this from a lost answer.
@@ -384,6 +441,8 @@ pub(super) fn stopped() -> Failure {
 
 /// What an agent was told, as far as it matters after its end.
 struct Told {
+    /// The folder in which the agent worked.
+    folder: PathBuf,
     story: Option<ToldStory>,
     given: Option<Given>,
     model: Model,
@@ -445,10 +504,12 @@ async fn let_agent(task: &Task) -> Outcome {
             }));
         }
         Err(NoJob::OnlyWords { tree, points }) => {
-            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points }));
+            let says = None;
+            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points, says }));
         }
     };
     let Told {
+        folder,
         story,
         given,
         model,
@@ -478,6 +539,9 @@ async fn let_agent(task: &Task) -> Outcome {
         text: None,
         about_checks,
         notes,
+        has_lost: false,
+        new_secrets: Vec::new(),
+        noticed: task.noticed(&folder, &end).await,
     }
 }
 
@@ -532,8 +596,9 @@ impl Task {
         } = assignment;
         // These two are never a matter of words.
         job.conversation = conversation;
+        let is_about_words = matches!(&given, Some(Given::Fix(given)) if given.is_about_words());
         job.rights = match record.step {
-            Step::Build | Step::Fix => Rights::Write,
+            Step::Build | Step::Fix if !is_about_words => Rights::Write,
             _ => Rights::Read,
         };
         let program = job.choice.program;
@@ -543,6 +608,7 @@ impl Task {
                 let commit = commit.ok_or_else(|| unknown("commit"))?;
                 outside.folders.review_place(place, commit).await?
             }
+            Step::Agree => outside.folders.reading_place(place).await?,
             _ => outside.folders.agent_place(place).await?,
         };
         let (mut end, model) = self.run_job(&agent_place, job).await?;
@@ -551,6 +617,7 @@ impl Task {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
+            folder: agent_place.folder,
             story,
             given,
             model,
@@ -597,6 +664,26 @@ impl Task {
         let outside = &self.hub.outside;
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
+            Reading::Reworded(built, words) => match outside.folders.tree_of_agent(place).await {
+                Ok(tree) => {
+                    let result = Yield::Reworded {
+                        tree,
+                        answers: built.answers,
+                        has_words: words.is_some(),
+                    };
+                    let mut notes = about_findings(built.notes);
+                    notes.extend(words.map(|note| (NoteKind::Proof, note)));
+                    Heard {
+                        notes,
+                        ..StepEnd::Done(result).into()
+                    }
+                }
+                Err(failure) => failed(failure).into(),
+            },
+            Reading::NoWords(points, says) => match outside.folders.tree_of_agent(place).await {
+                Ok(tree) => StepEnd::Done(Yield::OnlyWords { tree, points, says }).into(),
+                Err(failure) => failed(failure).into(),
+            },
             Reading::Plan { text, checks } => Heard {
                 about_checks: checks,
                 ..StepEnd::Done(Yield::Plan(text)).into()

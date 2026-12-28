@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌Description
+❯Description
  As a payment operator I want failed webhooks retried so that customers don't miss events.
 
  How it should work
@@ -46,4 +46,4 @@ expression: ui.text()
 
                                                                                                                                                      1-37 of 63
 
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys

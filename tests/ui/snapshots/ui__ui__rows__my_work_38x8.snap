@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+Needs you  7
+❯ ✗ run      Night…    Nightly e…   6h
+  ! PAY-129  Token r…  your revi…   2h
+  ! PAY-142  Retry f…  your check  35m
+  ! run      v2.14.0   deploy to…  25m
+  ! PAY-139  Rename …  Jonas com…   8m
+  ! PAY-158  Update …  Paused. G…  now
+                               1 of 11

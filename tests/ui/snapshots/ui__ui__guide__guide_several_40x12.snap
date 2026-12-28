@@ -1,0 +1,16 @@
+---
+source: tests/ui/guide.rs
+expression: frame
+---
+ cruisectl  First start     step 3 of 4
+ 2 of 4 done
+ Which repos do you want to add?
+ cruisectl reads their pull requests
+ and builds.
+   [x] ~/work/billing-api   shop/billi…
+ ❯ [x] ~/work/web-shop      shop/web-s…
+   [ ] ~/code/notes         alex/notes
+       Another folder
+       Go on with 2 repos         Enter
+       Skip this step               Esc
+ Space Tick   Esc Skip   Ctrl+c Stop

@@ -6,21 +6,21 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  [To Do 5]                             │  In Progress ! 3/2                     │  In Review 3/3                        │  Done ! 1 (min 2)
                                        │                                        │                                       │
- ▌ ○ PAY-155                     3 pts │   ! PAY-142                 #88  5 pts │   ! PAY-139                #85  2 pts │   ✓ PAY-130                      1 pt
+ ❯ ○ PAY-155                     3 pts │   ! PAY-142                 #88  5 pts │   ! PAY-139                #85  2 pts │   ✓ PAY-130                      1 pt
      Cache customer lookup             │     Retry failed webhooks              │     Rename export columns             │     Clean up old jobs
      ready                             │     your check, 35m · clean            │     Jonas commented, 8m               │     Jonas · Released
                                        │                                        │     not proven: checks not finished   │
    ○ PAY-163                     3 pts │   ● PAY-151                      3 pts │                                       │
      Export to CSV                     │     Add rate limit                     │   ○ PAY-133                #83  5 pts │
      nobody has it                     │     claude works                       │     Audit log endpoint                │
-                                       │                                        │     waits too long: 5d                │
+                                       │                                        │     late: 5d · waiting for Lena       │
    ! PAY-157                     5 pts │   ● PAY-148                 #90  2 pts │     not proven: checks missing        │
-     Improve errors                    │     Fix date parsing                   │     waiting for Lena                  │
-     unclear                           │     not clean: checks failed           │                                       │
-                                       │     copilot works                      │   ! PAY-129                #91  3 pts │
-   ○ PAY-164                     2 pts │                                        │     Token refresh                     │
-     Remove old login page             │                                        │     Lena · your review, 2h            │
-     nobody has it                     │                                        │     not proven: checks missing        │
+     Improve errors                    │     Fix date parsing                   │                                       │
+     unclear                           │     not clean: checks failed           │   ! PAY-129                #91  3 pts │
+                                       │     copilot works                      │     Token refresh                     │
+   ○ PAY-164                     2 pts │                                        │     Lena · your review, 2h            │
+     Remove old login page             │                                        │     not proven: checks missing        │
+     nobody has it                     │                                        │                                       │
                                        │                                        │                                       │
    ○ PAY-158                     2 pts │                                        │                                       │
      Update API docs                   │                                        │                                       │

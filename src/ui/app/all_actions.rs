@@ -465,7 +465,7 @@ impl App {
         let words = words.chain(other_words(entry.cmd).iter().copied());
         Some(Row {
             cmd: entry.cmd,
-            text: name_here.clone().unwrap_or_else(|| text.into()),
+            text: name_here.clone().unwrap_or_else(|| self.says(text)),
             name_here,
             words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),
@@ -496,10 +496,12 @@ impl App {
         let is_other = self.offers().name_here(cmd) != name_here.as_deref();
         // A shell can be for the folder of a work, and has another name then.
         let is_any_shell = cmd == Cmd::Shell && !is_other && !self.is_for_work(cmd);
-        if is_for_no_item(cmd) || is_any_shell {
+        let is_mute = cmd == Cmd::Mute && !is_other;
+        if is_for_no_item(cmd) || is_any_shell || is_mute {
             return match target {
                 Target::Typed(text) => self.run_or_fill_in(text),
-                _ => self.run(cmd),
+                // Says the same as its key.
+                _ => self.run_counted(cmd),
             };
         }
         if is_other || matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {

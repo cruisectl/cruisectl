@@ -28,6 +28,7 @@ mod parts;
 mod private;
 mod proven;
 mod quiet;
+mod reason;
 mod reviewed;
 mod said;
 mod stricter;
@@ -37,15 +38,19 @@ mod title;
 
 pub use accepted::accepted;
 pub use code::fits_as_reason;
-pub(crate) use confidential::{code_without_secrets, without_names_of_homes, without_secrets};
+pub(crate) use confidential::{
+    all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
+    without_secrets,
+};
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
 pub use ours::{PartFacts, our_part};
 pub use part::{PartMissing, add_part, own_part, part_hash, replace_part};
 pub use parts::has_parts;
-pub(crate) use private::without_home;
 pub use private::{Places, Private, StoryNames, is_two_short_words};
+pub(crate) use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
+pub use reason::reason;
 pub use reviewed::{Reviewed, Shown, reviewed};
 pub use stricter::stricter;
 pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};

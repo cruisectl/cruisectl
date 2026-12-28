@@ -26,6 +26,7 @@ use crate::agent::start::crashed;
 use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai::{self, AiError, Version};
+use crate::domain::Price;
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Piped};
 
@@ -104,6 +105,23 @@ impl Agent for OpenCodeAgent {
 
     fn renews_login(&self) -> bool {
         false
+    }
+
+    fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String> {
+        match service_of(model).ok()? {
+            Service::Online(service) if !home::finds_key(folders, service.name) => Some(format!(
+                "OpenCode needs an API key for {}. An account there doesn't work.",
+                service.name
+            )),
+            _ => None,
+        }
+    }
+
+    fn price(&self, model: Option<&str>) -> Price {
+        match service_of(model) {
+            Ok(Service::Local(_)) => Price::Told,
+            _ => Price::TellsSome,
+        }
     }
 
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError> {
@@ -317,7 +335,7 @@ impl Runner {
         match session::read(&answer.text, &step.session) {
             // It says that with an error.
             Some(Session::Missing) => Ok(Session::Missing),
-            Some(known) if answer.is_good => Ok(known),
+            Some(known) if answer.is_good() => Ok(known),
             _ => Err(Refusal::Silent),
         }
     }

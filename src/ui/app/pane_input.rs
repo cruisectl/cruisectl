@@ -113,6 +113,7 @@ impl App {
     pub(super) fn settle_for_pane(&mut self, answer: Answer) -> Vec<Effect> {
         match answer {
             Answer::Paste(texts) => self.paste_confirmed(&texts),
+            Answer::Give(giving, told) => self.give_notes(&giving, told),
             Answer::Copy(session, text) => {
                 self.panes.may_copy.insert(session, true);
                 self.messages.inform(&format!("Copied {}.", amount(&text)));
@@ -133,7 +134,8 @@ impl App {
             | Answer::Story(_)
             | Answer::Post(_)
             | Answer::Sprint(_)
-            | Answer::Quit
+            | Answer::Leave(_)
+            | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
@@ -142,7 +144,7 @@ impl App {
         }
     }
 
-    /// Commands for a session: the open one, or the one in the list. `None` if it
+    /// Commands for a session: the open one, or the one in the list or on a page. `None` if it
     /// is a command for the screen.
     pub(super) fn run_on_session(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let session = self.current_session();
@@ -157,6 +159,7 @@ impl App {
             }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
+            (Cmd::Answer, _) if self.is_at_session() => return Some(self.tell_session()),
             (Cmd::Open | Cmd::Type, Some(session)) => self.open_pane(session, cmd == Cmd::Type),
             _ => return None,
         }
@@ -174,7 +177,7 @@ impl App {
                 self.check_together();
                 self.follow_typing();
             }
-            Cmd::Undo => self.messages.inform(NO_UNDO_HERE),
+            Cmd::Undo => self.messages.inform(&self.says(NO_UNDO_HERE)),
             Cmd::Reload => return self.reset_terminal(),
             _ => {
                 let pane = self.panes.open_mut();
@@ -252,6 +255,7 @@ impl App {
             self.note = None;
             self.forget_keys();
             self.messages.drop_seen();
+            self.messages.engine.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }

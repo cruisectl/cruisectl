@@ -53,6 +53,12 @@ impl Saying {
         (saying != Self::default()).then_some(saying)
     }
 
+    /// Whether our part of the description says something else with it than with `old`. The
+    /// title and the sections count only when the pull request is opened.
+    pub fn is_other_description(&self, old: &Self) -> bool {
+        self.summary.is_some() && self.summary != old.summary
+    }
+
     pub fn note(&self) -> Note {
         Note {
             id: ID.into(),

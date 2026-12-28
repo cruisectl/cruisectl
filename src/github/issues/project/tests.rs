@@ -140,7 +140,7 @@ impl Shop {
         }
         let owner = json!({
             "planningStatuses": self.statuses.as_ref().map(|nodes| json!({"nodes": nodes})),
-            "projectV2": {"fields": {"nodes": self.fields}},
+            "projectV2": {"id": "PVT_7", "fields": {"nodes": self.fields}},
         });
         Self::answer(&owner, &self.field_errors)
     }
@@ -337,7 +337,7 @@ async fn an_issue_of_a_project_becomes_a_story() {
     assert_eq!(story.key.0, "shop/web#12");
     assert!(!story.title.contains('\u{1b}'), "{}", story.title);
     assert_eq!(story.assignee.as_ref().expect("somebody").name, "lena");
-    assert_eq!(status_of(&fetched, 0), ("O2", "In[2J progress"));
+    assert_eq!(status_of(&fetched, 0), ("project:O2", "In[2J progress"));
     assert_eq!(story.points, Some(2.5));
     assert_eq!(story.sprint, Some(data(&fetched).sprints[0].id));
     assert!(fetched.problems.is_empty(), "{:?}", fetched.problems);
@@ -369,13 +369,24 @@ async fn the_choices_of_the_status_are_the_columns() {
     assert_eq!(
         columns(&fetched),
         [
-            ("No status", vec!["no-status", "open", "unread"]),
-            ("Todo", vec!["O1"]),
-            ("In progress", vec!["O2"]),
-            ("Done", vec!["O3", "closed", "not-planned", "duplicate"]),
+            (
+                "No status",
+                vec!["project:no-status", "project:open", "project:unread"]
+            ),
+            ("Todo", vec!["project:O1"]),
+            ("In progress", vec!["project:O2"]),
+            (
+                "Done",
+                vec![
+                    "project:O3",
+                    "project:closed",
+                    "project:not-planned",
+                    "project:duplicate"
+                ]
+            ),
         ]
     );
-    assert_eq!(status_of(&fetched, 1), ("no-status", "No status"));
+    assert_eq!(status_of(&fetched, 1), ("project:no-status", "No status"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -383,7 +394,12 @@ async fn a_backlog_column_also_has_what_has_no_status() {
     let mut shop = of(vec![todo(1)]);
     shop.fields = vec![status(&[("O0", "Backlog"), ("O1", "Todo"), ("O3", "Done")])];
     let fetched = read(shop).await;
-    let backlog = vec!["O0", "no-status", "open", "unread"];
+    let backlog = vec![
+        "project:O0",
+        "project:no-status",
+        "project:open",
+        "project:unread",
+    ];
     assert_eq!(columns(&fetched)[0], ("Backlog", backlog));
     assert_eq!(columns(&fetched).len(), 3);
 }
@@ -400,7 +416,10 @@ async fn two_choices_with_the_same_name_stay_apart() {
     let fetched = read(shop).await;
     assert_eq!(
         columns(&fetched)[2..4],
-        [("Review", vec!["O2"]), ("Review", vec!["O4"])]
+        [
+            ("Review", vec!["project:O2"]),
+            ("Review", vec!["project:O4"])
+        ]
     );
 }
 
@@ -430,15 +449,15 @@ async fn the_status_of_the_project_counts() {
         item(with(issue(2), &own), &json!({})),
     ];
     let fetched = read(of(items)).await;
-    assert_eq!(status_of(&fetched, 0), ("O1", "Todo"));
-    assert_eq!(status_of(&fetched, 1), ("no-status", "No status"));
+    assert_eq!(status_of(&fetched, 0), ("project:O1", "Todo"));
+    assert_eq!(status_of(&fetched, 1), ("project:no-status", "No status"));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_status_that_belongs_to_the_issue_is_read_too() {
     let value = json!({"issueFieldValue": chosen("O2", "In progress")});
     let fetched = read(of(vec![item(issue(1), &json!({"Status": value}))])).await;
-    assert_eq!(status_of(&fetched, 0), ("O2", "In progress"));
+    assert_eq!(status_of(&fetched, 0), ("project:O2", "In progress"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -472,7 +491,7 @@ async fn an_own_status_that_github_refuses_is_unknown() {
 #[tokio::test(start_paused = true)]
 async fn a_value_of_another_kind_is_no_value() {
     let fetched = read(of(vec![item(issue(1), &json!({"Status": {}}))])).await;
-    assert_eq!(status_of(&fetched, 0), ("no-status", "No status"));
+    assert_eq!(status_of(&fetched, 0), ("project:no-status", "No status"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -531,7 +550,12 @@ async fn iterations_become_sprints() {
     let (now, next) = (Some(data.sprints[0].id), Some(data.sprints[1].id));
     assert_eq!(of, [now, next, None, None, None]);
     // The backlog is a list of its own, so there is no column for it.
-    let todo = vec!["O1", "no-status", "open", "unread"];
+    let todo = vec![
+        "project:O1",
+        "project:no-status",
+        "project:open",
+        "project:unread",
+    ];
     assert_eq!(columns(&fetched)[0], ("Todo", todo));
 }
 
@@ -586,7 +610,7 @@ async fn an_issue_leaves_the_board_two_weeks_after_it_was_closed() {
     ];
     let fetched = read(of(items)).await;
     assert_eq!(keys(&fetched), ["shop/pay#1"]);
-    assert_eq!(status_of(&fetched, 0), ("closed", "Closed"));
+    assert_eq!(status_of(&fetched, 0), ("project:closed", "Closed"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -648,7 +672,7 @@ async fn a_status_that_github_refuses_is_unknown() {
         "repositoryOwner.projectV2.items.nodes.1.status",
     )];
     let fetched = read(shop).await;
-    assert_eq!(status_of(&fetched, 1), ("unread", "Unknown"));
+    assert_eq!(status_of(&fetched, 1), ("project:unread", "Unknown"));
     let expected = "shop/7: GitHub left out something, so issues or parts of them can be \
                     missing. Something is SERVICE_UNAVAILABLE";
     assert_eq!(fetched.problems.len(), 1);
@@ -748,7 +772,7 @@ async fn an_issue_that_comes_twice_is_shown_once() {
     let newer = item(issue(1), &json!({"Status": chosen("O2", "In progress")}));
     let fetched = read(of(vec![todo(1), todo(2), newer])).await;
     assert_eq!(keys(&fetched), ["shop/pay#2", "shop/pay#1"]);
-    assert_eq!(status_of(&fetched, 1), ("O2", "In progress"));
+    assert_eq!(status_of(&fetched, 1), ("project:O2", "In progress"));
 }
 
 /// All cards would lose their status, as if nobody had begun.
@@ -795,11 +819,11 @@ async fn statuses_that_are_missing_only_matter_without_a_status_field() {
     shop.statuses = None;
     shop.field_errors = vec![("SERVICE_UNAVAILABLE", "repositoryOwner.planningStatuses")];
     let world = World::new(shop).await;
-    assert_eq!(status_of(&world.all().await, 0), ("O1", "Todo"));
+    assert_eq!(status_of(&world.all().await, 0), ("project:O1", "Todo"));
     world.edit(|shop| shop.fields = Vec::new());
     advance(Duration::from_secs(61)).await;
     let fetched = world.all().await;
-    assert_eq!(status_of(&fetched, 0), ("O1", "Todo"));
+    assert_eq!(status_of(&fetched, 0), ("project:O1", "Todo"));
     assert!(fetched.problems[0].contains("SERVICE_UNAVAILABLE"));
     world.edit(|shop| {
         shop.field_errors = Vec::new();
@@ -807,7 +831,7 @@ async fn statuses_that_are_missing_only_matter_without_a_status_field() {
     });
     advance(Duration::from_secs(61)).await;
     let fetched = world.all().await;
-    assert_eq!(status_of(&fetched, 0), ("O1", "Todo"));
+    assert_eq!(status_of(&fetched, 0), ("project:O1", "Todo"));
     assert!(fetched.problems[0].contains("didn't give all fields"));
 }
 
@@ -888,6 +912,31 @@ async fn a_project_that_is_not_there_is_named() {
             fetched.problems
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_of_a_project_asks_only_for_its_fields() {
+    let world = World::new(Shop::default()).await;
+    assert_eq!(world.issues.check_project().await, Ok(()));
+    assert_eq!(world.asked(), ["ProjectFields"]);
+
+    let (fake, client) = start(Data::default().person("ghp_made-up-by-alex", 101, "alex")).await;
+    let without = Issues::new(client, vec!["shop/pay".into()]);
+    assert_eq!(without.check_project().await, Ok(()));
+    assert_eq!(questions(&fake).len(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_says_why_a_project_can_not_be_read() {
+    let world = World::new(Shop::default()).await;
+    world.edit(|shop| shop.broken = Some(lacks_scope()));
+    let error = world.issues.check_project().await.expect_err("no right");
+    assert!(error.to_string().contains("gh auth refresh -s project"));
+
+    let nothing = json!({"repositoryOwner": null});
+    world.edit(|shop| shop.broken = Some(Reply::graph(&nothing, &[])));
+    let error = world.issues.check_project().await;
+    assert_eq!(error, Err(Failed::NotFound));
 }
 
 #[tokio::test(start_paused = true)]
@@ -1212,9 +1261,9 @@ mod oddities {
             ("O3", "Done"),
         ])];
         let fetched = read(shop).await;
-        assert_eq!(status_of(&fetched, 0), ("O3", "Done"));
-        assert_eq!(status_of(&fetched, 1), ("unread", "Unknown"));
-        assert_eq!(status_of(&fetched, 2), ("unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 0), ("project:O3", "Done"));
+        assert_eq!(status_of(&fetched, 1), ("project:unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 2), ("project:unread", "Unknown"));
         assert_eq!(fetched.cut, [Part::Stories(None)]);
     }
 
@@ -1253,7 +1302,7 @@ mod oddities {
         )]);
         shop.fields.push(field("F_estimate", "Estimate", "NUMBER"));
         let fetched = read(shop).await;
-        assert_eq!(status_of(&fetched, 0), ("no-status", "No status"));
+        assert_eq!(status_of(&fetched, 0), ("project:no-status", "No status"));
         assert_eq!(data(&fetched).stories[0].points, None);
         assert!(fetched.problems.is_empty(), "{:?}", fetched.problems);
     }
@@ -1266,8 +1315,8 @@ mod oddities {
             item(issue(2), &nameless("O9")),
         ];
         let fetched = read(of(items)).await;
-        assert_eq!(status_of(&fetched, 0), ("O2", "In progress"));
-        assert_eq!(status_of(&fetched, 1), ("unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 0), ("project:O2", "In progress"));
+        assert_eq!(status_of(&fetched, 1), ("project:unread", "Unknown"));
         assert_eq!(fetched.cut, [Part::Stories(None)]);
     }
 
@@ -1282,8 +1331,8 @@ mod oddities {
         ]);
         shop.fields.push(field("F_estimate", "Estimate", "NUMBER"));
         let fetched = read(shop).await;
-        assert_eq!(status_of(&fetched, 0), ("unread", "Unknown"));
-        assert_eq!(status_of(&fetched, 1), ("O1", "Todo"));
+        assert_eq!(status_of(&fetched, 0), ("project:unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 1), ("project:O1", "Todo"));
         assert_eq!(fetched.cut, [Part::Stories(None)]);
         let mut shop = of(vec![item(
             issue(2),
@@ -1411,7 +1460,12 @@ mod oddities {
         )]);
         shop.fields = vec![status(&[("O0", "Backlog")])];
         let fetched = read(shop).await;
-        let backlog = vec!["O0", "no-status", "open", "unread"];
+        let backlog = vec![
+            "project:O0",
+            "project:no-status",
+            "project:open",
+            "project:unread",
+        ];
         assert_eq!(columns(&fetched)[0], ("Backlog", backlog));
         assert_eq!(columns(&fetched)[1].0, "Test");
     }
@@ -1489,8 +1543,8 @@ mod oddities {
             "repositoryOwner.projectV2.items.nodes.10.status",
         )];
         let fetched = read(shop).await;
-        assert_eq!(status_of(&fetched, 1), ("no-status", "No status"));
-        assert_eq!(status_of(&fetched, 10), ("unread", "Unknown"));
+        assert_eq!(status_of(&fetched, 1), ("project:no-status", "No status"));
+        assert_eq!(status_of(&fetched, 10), ("project:unread", "Unknown"));
         // The beginning of a path is no place either.
         let mut items: Vec<_> = (1..=11)
             .map(|number| item(issue(number), &json!({})))
@@ -1499,7 +1553,7 @@ mod oddities {
         let mut shop = of(items);
         shop.errors = vec![("FORBIDDEN", "repositoryOwner.projectV2.items.nodes.1")];
         let fetched = read(shop).await;
-        assert_eq!(status_of(&fetched, 9), ("no-status", "No status"));
+        assert_eq!(status_of(&fetched, 9), ("project:no-status", "No status"));
     }
 
     /// Of a company that wants a login of its own. It hides items, not values.
@@ -1511,7 +1565,7 @@ mod oddities {
         let page = page.header("X-GitHub-SSO", "partial-results; organizations=21955855");
         world.edit(|shop| shop.broken_items = Some(page));
         let fetched = world.all().await;
-        assert_eq!(status_of(&fetched, 0), ("no-status", "No status"));
+        assert_eq!(status_of(&fetched, 0), ("project:no-status", "No status"));
         assert_eq!(fetched.cut, [Part::Stories(None)]);
     }
 

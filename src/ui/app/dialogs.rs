@@ -20,6 +20,7 @@ use super::questions::{Answer, Question, ToShow};
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
+use super::why::WhyBox;
 use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -47,6 +48,8 @@ pub(super) enum Dialog {
     Menu(Menu),
     /// Everything that can be done, to search in.
     All(Box<AllActions>),
+    /// What holds up a story or a pull request.
+    Why(Box<WhyBox>),
     /// A new story that is being written.
     Story(Box<Writing>),
     /// A comment that is being written, or time.
@@ -111,6 +114,7 @@ impl Dialog {
             Self::Address(address) => address.draw(frame, body, theme, now, waiting, hits),
             Self::Menu(menu) => menu.draw(frame, body, theme, now, hits),
             Self::All(all) => all.draw(frame, body, theme, now, hits),
+            Self::Why(why) => why.draw(frame, body, theme, now, hits),
             Self::Story(writing) => writing.draw(frame, body, theme, now, waiting, hits),
             Self::Post(posting) => posting.draw(frame, body, theme, now, hits),
             Self::Ideas(ideas) => ideas.draw(frame, body, theme, now, hits),
@@ -130,6 +134,7 @@ impl Dialog {
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
             Self::All(all) => all.takes_answers(now),
+            Self::Why(why) => why.takes_answers(now),
             Self::Story(writing) => writing.takes_answers(now),
             Self::Post(posting) => posting.takes_answers(now),
             Self::Ideas(ideas) => ideas.takes_answers(now),
@@ -150,6 +155,7 @@ impl Dialog {
             Self::Address(_)
             | Self::Menu(_)
             | Self::All(_)
+            | Self::Why(_)
             | Self::Story(_)
             | Self::Post(_)
             | Self::Ideas(_)
@@ -162,10 +168,29 @@ impl Dialog {
         matches!(self, Self::Question(question) if question.is_restart())
     }
 
-    /// Whether it is the form that a question about its sprint lies on top of. It
+    /// Whether it still has to be answered or read. A form that a question lies on top of
     /// is no question of its own.
-    pub fn is_sprint_form(&self) -> bool {
-        matches!(self, Self::Sprint(_))
+    pub fn is_question(&self) -> bool {
+        match self {
+            Self::Question(_) | Self::Choices(_) | Self::Address(_) | Self::Typed(_) => true,
+            Self::Menu(_)
+            | Self::All(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Sprint(_)
+            | Self::Agent(_)
+            | Self::Why(_)
+            | Self::Form(_) => false,
+        }
+    }
+
+    /// Whether there is something to fill in and to send.
+    pub fn is_form(&self) -> bool {
+        matches!(
+            self,
+            Self::Story(_) | Self::Post(_) | Self::Sprint(_) | Self::Agent(_) | Self::Form(_)
+        )
     }
 
     /// Whether it asks about a text that the user has just pasted.
@@ -193,6 +218,15 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether it is about a report or slides, or has them in it.
+    pub fn is_about_report(&self) -> bool {
+        match self {
+            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Menu(menu) => menu.is_about_report(),
+            _ => false,
+        }
+    }
+
     pub fn is_about_story(&self) -> bool {
         match self {
             Self::Question(question) => {
@@ -212,6 +246,7 @@ impl Dialog {
             | Self::Address(_)
             | Self::Menu(_)
             | Self::All(_)
+            | Self::Why(_)
             | Self::Ideas(_)
             | Self::Sprint(_)
             | Self::Agent(_) => true,
@@ -273,7 +308,7 @@ impl App {
             | ActionOutcome::NeedsConfirmation(_)
                 if is_foreign =>
             {
-                self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+                self.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
             }
             ActionOutcome::Choose { question, options } => {
                 self.ask_to_choose(Choices::way(id, action, &question, options));
@@ -330,6 +365,10 @@ impl App {
                     self.on_action(*chosen)
                 }
             },
+            Some(Dialog::Why(why)) => {
+                let step = why.on_key(event, now);
+                self.on_why_step(step)
+            }
             Some(Dialog::Story(_)) => self.on_story_key(event),
             Some(Dialog::Post(_)) => self.on_post_key(event),
             Some(Dialog::Ideas(ideas)) => {
@@ -459,7 +498,11 @@ impl App {
                 self.dialogs.pop_front();
                 self.send_deed(*asked, Consent::Yes)
             }
-            Answer::Quit => self.quit(),
+            Answer::Leave(leaving) => self.leave(leaving),
+            Answer::ReplaceFile(file) => {
+                self.dialogs.pop_front();
+                self.write(*file)
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;

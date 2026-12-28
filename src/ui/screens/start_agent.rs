@@ -3,6 +3,7 @@
 
 mod draw;
 mod local;
+mod notes;
 mod reader;
 mod told;
 
@@ -93,10 +94,17 @@ pub(in crate::ui) struct AgentSheet {
 }
 
 #[derive(Debug)]
+struct Command {
+    text: String,
+    /// What the agent needs, as in [`AgentNote::needs`].
+    gets: Option<String>,
+}
+
+#[derive(Debug)]
 struct Problem {
     why: String,
     /// What the user has to run in a terminal first.
-    command: Option<String>,
+    command: Option<Command>,
     /// Why the agent needs a fresh Git folder, exactly as the engine has said it. So the yes
     /// is only for this.
     fresh: Option<String>,
@@ -232,9 +240,15 @@ impl AgentSheet {
 
     /// The user has to run this first.
     pub fn say_login(&mut self, why: &str, command: String, notes: &[String]) {
+        let agent = self.agent();
+        let note = agent.and_then(|agent| self.offer.note(&agent.id, agent.model.as_deref()));
+        let gets = note.and_then(|note| note.needs.clone());
         self.problem = Some(Problem {
             why: format!("{why} Run this in a terminal, then start the agent again:"),
-            command: Some(command),
+            command: Some(Command {
+                text: command,
+                gets,
+            }),
             fresh: None,
             more: notes.join(" "),
             written: None,
@@ -381,6 +395,7 @@ impl AgentSheet {
             words,
             asks_copilot: repo.asks_copilot,
             only_here: self.is_only_here(),
+            prepare: repo.prepare.clone(),
         })
     }
 
@@ -453,8 +468,10 @@ impl AgentSheet {
                 }
                 KeyCode::Char('y') => {
                     let problem = self.problem.as_ref();
-                    let command = problem.and_then(|problem| problem.command.clone());
-                    return command.map_or(AgentWish::Nothing, AgentWish::Copy);
+                    let command = problem.and_then(|problem| problem.command.as_ref());
+                    return command.map_or(AgentWish::Nothing, |command| {
+                        AgentWish::Copy(command.text.clone())
+                    });
                 }
                 KeyCode::Char('e') => return AgentWish::Edit,
                 _ => {}

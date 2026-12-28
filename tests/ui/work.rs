@@ -41,11 +41,11 @@ fn every_row_says_why_and_for_how_long() {
             ["Nightly e2e failed on main", "6h"],
         ),
         (
-            "Deploy production  billin… v2.14.0",
+            "Deploy production  bill… v2.14.0",
             ["deploy to production waits", "25m"],
         ),
         ("Add rate limit", ["claude works", "12m"]),
-        ("Audit log endpoint", ["waiting for Lena", "5d!"]),
+        ("Audit log endpoint", ["waiting for Lena, late", "5d"]),
         ("Improve errors", ["unclear", ""]),
         ("Cache customer lookup", ["ready", ""]),
     ] {
@@ -83,7 +83,7 @@ fn a_pull_request_without_a_story_has_its_repo_and_number() {
     let ui = open(":work", data);
 
     let row = ui.lines().swap_remove(line_of(&ui, "Token refresh"));
-    assert!(row.trim_start().starts_with("billing-api#91  "), "{row}");
+    assert!(row.starts_with("   ! billing-api#91  "), "{row}");
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn a_long_repo_keeps_the_number_and_leaves_room_for_titles() {
     let ui = open(":work", data);
 
     let row = ui.lines().swap_remove(line_of(&ui, "Token refresh"));
-    assert!(row.starts_with("   billing-and-…#91  Token"), "{row}");
+    assert!(row.starts_with("   ! billing-and-…#91  Token"), "{row}");
 }
 
 #[test]
@@ -227,11 +227,8 @@ fn a_waiting_deployment_loses_its_repo_before_its_version() {
             .swap_remove(line_of(&ui, "deploy to production waits"))
     };
 
-    let full = row("billing", "Deploy production");
-    assert!(
-        full.contains("Deploy production  billing v2.14.0  "),
-        "{full}"
-    );
+    let full = row("web", "Deploy production");
+    assert!(full.contains("Deploy production  web v2.14.0  "), "{full}");
 
     let long_repo = row("billing-and-invoicing-service", "Deploy production");
     assert!(long_repo.contains("Deploy production  bill"), "{long_repo}");

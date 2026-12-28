@@ -31,11 +31,12 @@ const BOARD_MESSAGE: &str = "\"board\" must be the number of a board, like 42. T
     a list, remove this line and run: cruisectl setup";
 
 /// Those that end up in a table by mistake if they come after it.
-const OF_NO_TABLE: [&str; 4] = [
+const OF_NO_TABLE: [&str; 5] = [
     "mouse",
     "leave_terminal",
     "notifications",
     "continue_after_limit",
+    "demo_template",
 ];
 
 type Value<'a> = Spanned<DeValue<'a>>;
@@ -171,6 +172,7 @@ impl Checker<'_> {
                 "leave_terminal",
                 "notifications",
                 "continue_after_limit",
+                "demo_template",
                 "keys",
             ],
         );
@@ -189,6 +191,7 @@ impl Checker<'_> {
             of_loop: self.of_loop(document),
             mouse: self.flag(document, "mouse", true),
             leave_terminal: self.as_written(document, "leave_terminal"),
+            demo_template: self.demo_template(document),
             notifications: self.notifications(document),
             sounds: self.sounds(document),
             continue_after_limit: self.flag(document, "continue_after_limit", false),

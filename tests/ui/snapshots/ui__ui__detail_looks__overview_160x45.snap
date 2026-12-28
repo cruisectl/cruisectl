@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌Waiting for
+❯Waiting for
  You           Check what claude did   35m
 
  Status        In Progress
@@ -46,4 +46,4 @@ expression: ui.text()
 
 
 
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys

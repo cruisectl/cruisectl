@@ -12,7 +12,7 @@ expression: ui.text()
    ! PAY-157  Improve errors                                              5 pts
               unclear
 
- ▌ ○ PAY-158  Update API docs                                             2 pts
+ ❯ ○ PAY-158  Update API docs                                             2 pts
               nobody has it
 
 

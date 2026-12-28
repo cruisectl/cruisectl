@@ -47,7 +47,7 @@ fn a_generated_file_shows_its_name_and_why() {
     ui.click(name);
     ui.key(ENTER);
     assert!(ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), "▌▾ web/yarn.lock");
+    assert_eq!(cursor(&ui), "❯▾ web/yarn.lock");
     ui.key(ENTER);
     assert!(!ui.shows(INSIDE), "{}", ui.text());
 }
@@ -99,6 +99,7 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
         };
         let note = LineRemark::about("web/yarn.lock", &[&row], "Why?").expect("a note");
         s.reviews = vec![ReviewDraft {
+            given: Vec::new(),
             pr: pr.id,
             head: pr.head,
             verdict: None,
