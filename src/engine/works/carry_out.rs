@@ -6,6 +6,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
 use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
@@ -419,6 +420,13 @@ async fn let_agent(task: &Task) -> Outcome {
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
         Err(NoJob::OtherAgent) => return unspent(failed(other_agent())),
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
+        Err(NoJob::Checks(about)) => {
+            return Outcome {
+                about_checks: Some(about),
+                // What is left to do shows once this is in the list.
+                ..unspent(StepEnd::Done(Yield::Nothing))
+            };
+        }
         Err(NoJob::Unreachable) => return unspent(StepEnd::Unreachable),
         Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
         Err(NoJob::Closed(pr)) => {
@@ -445,7 +453,11 @@ async fn let_agent(task: &Task) -> Outcome {
         given,
         model,
     } = told;
-    let (told, notes) = task.result(&place, given.as_ref(), &end).await;
+    let Heard {
+        end: told,
+        notes,
+        about_checks,
+    } = task.result(&place, given.as_ref(), &end).await;
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let event = Event::Ended {
@@ -464,6 +476,7 @@ async fn let_agent(task: &Task) -> Outcome {
         weakened: None,
         checked: None,
         text: None,
+        about_checks,
         notes,
     }
 }
@@ -534,7 +547,7 @@ impl Task {
         };
         let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
-        if let (Step::Review, StepEnd::Failed { why, .. }) = (record.step, &mut end.end) {
+        if let (true, StepEnd::Failed { why, .. }) = (record.step.is_by_reviewer(), &mut end.end) {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
@@ -575,27 +588,24 @@ impl Task {
 
     /// What the step has given, as Git and the answer show it. That the program
     /// ended says nothing about its work.
-    async fn result(
-        &self,
-        place: &WorkPlace,
-        given: Option<&Given>,
-        end: &AgentEnd,
-    ) -> (StepEnd, Notes) {
-        let nothing = Vec::new();
+    async fn result(&self, place: &WorkPlace, given: Option<&Given>, end: &AgentEnd) -> Heard {
         match &end.end {
             StepEnd::Done(_) => {}
-            StepEnd::Failed { .. } if self.stop.is_cancelled() => {
-                return (StepEnd::Stopped, nothing);
-            }
-            other => return (other.clone(), nothing),
+            StepEnd::Failed { .. } if self.stop.is_cancelled() => return StepEnd::Stopped.into(),
+            other => return other.clone().into(),
         }
         let outside = &self.hub.outside;
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
-            Reading::Plan { text, checks } => {
-                let notes = checks.into_iter().map(|note| (NoteKind::Proof, note));
-                (StepEnd::Done(Yield::Plan(text)), notes.collect())
-            }
+            Reading::Plan { text, checks } => Heard {
+                about_checks: checks,
+                ..StepEnd::Done(Yield::Plan(text)).into()
+            },
+            Reading::Checks(about) => Heard {
+                about_checks: Some(about),
+                // What is left to do shows once this is in the list.
+                ..StepEnd::Done(Yield::Nothing).into()
+            },
             Reading::Built(built) => match outside.folders.tree_of_agent(place).await {
                 Ok(tree) => {
                     let result = Yield::Files {
@@ -606,15 +616,36 @@ impl Task {
                     };
                     let mut notes = about_findings(built.notes);
                     notes.extend(script.notes(&self.record, end));
-                    (StepEnd::Done(result), notes)
+                    Heard {
+                        notes,
+                        ..StepEnd::Done(result).into()
+                    }
                 }
-                Err(failure) => (failed(failure), nothing),
+                Err(failure) => failed(failure).into(),
             },
-            Reading::Reviewed(findings) => {
-                (StepEnd::Done(Yield::Reviewed), about_findings(findings))
-            }
-            Reading::GaveUp(words) => (StepEnd::GaveUp(words), nothing),
-            Reading::Failed(failure) => (failed(failure), nothing),
+            Reading::Reviewed(findings) => Heard {
+                notes: about_findings(findings),
+                ..StepEnd::Done(Yield::Reviewed).into()
+            },
+            Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
+            Reading::Failed(failure) => failed(failure).into(),
+        }
+    }
+}
+
+/// What an agent has said, as far as its step needs it.
+struct Heard {
+    end: StepEnd,
+    notes: Notes,
+    about_checks: Option<AboutChecks>,
+}
+
+impl From<StepEnd> for Heard {
+    fn from(end: StepEnd) -> Self {
+        Self {
+            end,
+            notes: Vec::new(),
+            about_checks: None,
         }
     }
 }

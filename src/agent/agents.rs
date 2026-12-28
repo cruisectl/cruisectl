@@ -16,6 +16,7 @@ use super::refusal::Refusal;
 use super::verdict::Verdict;
 use super::{AgentPlace, Runner, StepJob, claude, codex, copilot, opencode};
 use crate::ai;
+use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
 
@@ -63,6 +64,11 @@ pub fn goes_on_in_terminal(program: ai::Program) -> bool {
     agent_of(program).is_ok_and(Agent::goes_on_in_terminal)
 }
 
+/// Whether an agent says what it costs. One that never starts costs nothing.
+pub fn price_of(program: ai::Program, model: Option<&str>) -> Price {
+    agent_of(program).map_or(Price::Told, |agent| agent.price(model))
+}
+
 /// One of the programs. What decides about code, questions or a login has no default here, so
 /// that nobody forgets it for a new one.
 #[async_trait]
@@ -76,6 +82,12 @@ pub(super) trait Agent: Sync {
     /// Whether the program renews its login by itself. Otherwise it has a key, which stays
     /// as it is.
     fn renews_login(&self) -> bool;
+
+    /// Which login the user has to get for this model, as a sentence for them. `None` if a
+    /// start would find one that fits. It reads the login, but changes nothing.
+    fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String>;
+
+    fn price(&self, model: Option<&str>) -> Price;
 
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError>;
 

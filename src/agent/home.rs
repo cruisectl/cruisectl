@@ -123,6 +123,12 @@ pub(crate) fn has_login(data_dir: &Path, program: Program) -> io::Result<bool> {
     }
 }
 
+/// See [`LiveAgents::needs`](super::live::LiveAgents::needs).
+pub(super) fn needs(data_dir: &Path, program: Program, model: Option<&str>) -> Option<String> {
+    let agent = agent_of(program).ok()?;
+    agent.needs(&Folders::new(data_dir, program), model)
+}
+
 #[derive(Clone)]
 pub(super) struct Folders {
     pub all: PathBuf,
@@ -300,6 +306,16 @@ pub(super) fn new_login(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
     // The program may still be writing whose login it is.
     let account = account.ok().filter(|file| account::is_named(file))?;
     Some((new, account))
+}
+
+/// Whether the next step would get a login. Nobody has tried whether it works.
+pub(super) fn finds_login(folders: &Folders) -> bool {
+    let login = match new_login(folders) {
+        Some((new, _)) => new,
+        None if account::check(folders).is_ok() => folders.login.join(LOGIN),
+        None => return false,
+    };
+    plain::read(&login).is_ok_and(|login| leak::in_use_of(&login).is_ok())
 }
 
 /// Something else in this place is found out before the start.
