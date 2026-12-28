@@ -20,11 +20,7 @@ pub(super) struct Change {
     pub name: Option<String>,
 }
 
-pub(super) fn tidy(markdown: &str) -> String {
-    tidy_beside(markdown, &Kept::default())
-}
-
-/// The same, but what the text had before may stay.
+/// What the text had before may stay.
 pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     let mut text = markdown.to_string();
     for _ in 0..PASSES {
@@ -42,10 +38,22 @@ pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     text.replace("](", "] (").replace("][", "] [")
 }
 
+/// A whole text without the empty lines around it.
+///
+/// The spaces of its first line stay. Without them, code would become words that nobody
+/// has tidied.
+pub(super) fn tidy_text(markdown: &str, kept: &Kept) -> String {
+    let text = tidy_beside(markdown, kept);
+    let lines = text.split_inclusive('\n');
+    let empty = lines.take_while(|line| line.trim().is_empty());
+    let start: usize = empty.map(str::len).sum();
+    text[start..].trim_end().into()
+}
+
 /// One line that calls nobody, hides nothing and begins no block of code.
 ///
 /// Whoever cuts it does this once more: without its end, code is no code any more.
-pub(super) fn tidy_line(text: &str) -> String {
+pub(crate) fn tidy_line(text: &str) -> String {
     tidy_line_beside(text, &Kept::default())
 }
 
@@ -325,6 +333,10 @@ pub(super) mod tests {
         // It would take the text after it for code.
         let is_fence = line.starts_with("```") || line.starts_with("~~~");
         assert!(!is_fence, "{line}");
+    }
+
+    fn tidy(markdown: &str) -> String {
+        tidy_beside(markdown, &Kept::default())
     }
 
     #[test]

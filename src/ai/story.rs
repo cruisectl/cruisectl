@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::kept::Kept;
-use super::tidy::{tidy, tidy_beside, tidy_line, tidy_line_beside};
+use super::tidy::{tidy_line, tidy_line_beside, tidy_text};
 use super::{Field, Job, Shape};
 use crate::story_draft::Template;
 
@@ -134,7 +134,7 @@ pub(super) fn read_beside(
     }
     let said = Said::deserialize(answer).map_err(|_| BadStory)?;
     let title = tidy_line_beside(&said.title, in_title);
-    let text = tidy_beside(&said.text, in_text).trim().to_string();
+    let text = tidy_text(&said.text, in_text);
     if !has_words(&title) || !has_words(&text) {
         return Err(BadStory);
     }
@@ -177,7 +177,7 @@ impl WrittenStory {
 
 /// An answer that has no usable form, for the user to read.
 pub fn read_raw(text: &str) -> String {
-    tidy(text).trim().to_string()
+    tidy_text(text, &Kept::default())
 }
 
 fn has_words(text: &str) -> bool {

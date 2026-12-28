@@ -236,3 +236,10 @@ fn a_new_mark_takes_none_out_of_the_other_lines() {
         "In code `<!-- a -->`.\nIn code ` a `.\n"
     );
 }
+
+#[test]
+fn a_link_with_wide_spaces_in_a_title_stays() {
+    let title = "Fix [a  b](https://a.example)";
+    let read = read_improved(&answer(title, "Two", &[]), title, TEXT).expect("a story");
+    assert_eq!(read.title, title);
+}

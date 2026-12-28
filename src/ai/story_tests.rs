@@ -120,3 +120,18 @@ fn no_line_of_a_story_calls_somebody_or_hides_something() {
     let story = read_story(&with("questions", json!([long]))).expect("a story");
     assert_leads_nobody_astray(&story.questions[0]);
 }
+
+/// As code, nothing in it does anything. Without its spaces, it would be a sentence.
+#[test]
+fn code_at_the_start_of_a_text_stays_code() {
+    let code = "    @anna [the clock](https://a.example)\n\nThen the rest.";
+    for text in [
+        code.to_string(),
+        format!("\n \t\n{code}\n\n"),
+        format!("![x](https://a.example/p.png)\n\n{code}"),
+    ] {
+        let story = read_story(&with("text", json!(text))).expect("a story");
+        assert_eq!(story.text, code);
+        assert_eq!(read_raw(&text), code);
+    }
+}
