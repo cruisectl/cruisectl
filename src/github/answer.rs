@@ -18,7 +18,20 @@ pub enum Missing {
     /// GitHub has more items than these, or hides some of them.
     Items,
     /// These parts are `null` because GitHub didn't give them.
-    Denied(Vec<Denied>),
+    Denied {
+        parts: Vec<Denied>,
+        /// Whether the same as with `Items` is true besides.
+        and_items: bool,
+    },
+}
+
+impl Missing {
+    pub(super) fn lacks_items(&self) -> bool {
+        match self {
+            Self::Items => true,
+            Self::Denied { and_items, .. } => *and_items,
+        }
+    }
 }
 
 /// A part of the data that is missing.

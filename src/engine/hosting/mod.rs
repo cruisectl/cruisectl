@@ -54,8 +54,6 @@ pub struct Host {
     settings: Reader,
     /// Whether works wait for the settings, or may do so.
     has_waiting: AtomicBool,
-    /// Why no story can be handed over at all.
-    closed: Option<&'static str>,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
@@ -77,21 +75,11 @@ impl Host {
             settings: Reader::new(settings),
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
-            closed: None,
             live: None,
             save_setup: None,
             aside: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
-        }
-    }
-
-    /// Takes no story, for this reason.
-    #[must_use]
-    pub fn closed(self, why: &'static str) -> Self {
-        Self {
-            closed: Some(why),
-            ..self
         }
     }
 

@@ -15,7 +15,7 @@ fn a_price_of_a_whole_conversation_is_not_that_of_the_step() {
 
 /// The run with this version in its start.
 fn by_version(version: &Value) -> String {
-    let changed = BUILD.replace("\"2.1.356\"", &version.to_string());
+    let changed = BUILD.replace("\"2.1.358\"", &version.to_string());
     assert_ne!(changed, BUILD);
     changed
 }

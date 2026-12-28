@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::{Given, InputKind};
 use crate::github::client::Client;
-use crate::github::fake::workflows::{Place, file, files, workflow};
+use crate::github::fake::workflows::{Place, file, file_named, files, workflow};
 use crate::github::fake::{Data, Fake, Reply};
 use crate::github::tests::start;
 
@@ -197,6 +197,28 @@ async fn a_workflow_missing_on_the_default_branch_is_named() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_workflow_on_neither_branch_is_named() {
+    let why = refusal("active", file(false, Place::Without)).await;
+    assert!(why.starts_with("ci.yml isn't on main"), "{why}");
+}
+
+/// GitHub repeats the name of the file in its message.
+#[tokio::test(start_paused = true)]
+async fn the_name_of_a_missing_file_does_not_say_why_it_is_missing() {
+    for name in ["ci.yml", "SAML.yml", "rate limit.yml"] {
+        let path = format!(".github/workflows/{name}");
+        let data = data().page(CI, workflow(7, "CI", &path, "active"));
+        let answer = file_named(&path, true, Place::Without);
+        let (_fake, client) = start(data.query("WorkflowFile", answer)).await;
+
+        let found = inputs(&reader(&client), "shop/pay", 7, "topic").await;
+
+        let why = format!("\"topic\" doesn't have {name}. Choose another branch.");
+        assert_eq!(found, Err(Failed::Refused(why)));
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_is_in_the_way_of_a_start_is_named() {
     let on = |there| file(true, there);
     for (state, answer, expected) in [
@@ -208,6 +230,11 @@ async fn what_is_in_the_way_of_a_start_is_named() {
         (
             "active",
             on(Place::Without),
+            "\"topic\" doesn't have ci.yml. Choose another branch.",
+        ),
+        (
+            "active",
+            on(Place::TagWithout),
             "\"topic\" doesn't have ci.yml. Choose another branch.",
         ),
         (
@@ -227,6 +254,24 @@ async fn what_is_in_the_way_of_a_start_is_named() {
         ),
     ] {
         assert_eq!(refusal(state, answer).await, expected);
+    }
+}
+
+/// Then it can be there, so another branch wouldn't help.
+#[tokio::test(start_paused = true)]
+async fn a_workflow_file_that_github_keeps_back_is_not_called_missing() {
+    let repo = json!({
+        "defaultBranchRef": {"name": "main", "target": {"file": {"path": PATH}}},
+        "ref": {"target": {"file": null}},
+    });
+    for (kind, path) in [
+        ("FORBIDDEN", "repository.ref.target.file"),
+        ("NOT_FOUND", "repository.ref.target"),
+    ] {
+        let answer = Reply::graph(&json!({"repository": repo}), &[(kind, path)]);
+        let (_fake, found) = inputs_of("active", answer).await;
+        let is_other = matches!(found, Err(Failed::MissingRight { .. } | Failed::NotFound));
+        assert!(is_other, "{kind} {path}: {found:?}");
     }
 }
 
