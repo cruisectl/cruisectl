@@ -164,7 +164,7 @@ fn what_can_not_be_opened_says_why() {
     let mut ui = texts(|_| {});
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
-    let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     if let Content::NewPr(plan) = &mut content {
         plan.existing = Some(pr_id(12));
     }

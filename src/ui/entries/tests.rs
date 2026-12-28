@@ -102,6 +102,7 @@ fn every_cmd() -> Vec<Cmd> {
             NewStory,
             AskAi,
             Improve,
+            Hints,
             Redraw,
             Sync,
             Quit,

@@ -77,7 +77,7 @@ impl App {
             }
             Cmd::NotReady(_) => self.messages.inform(&cmd.notice().unwrap_or_default()),
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
+            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -181,6 +181,9 @@ impl App {
         }
         if let Cmd::Ready(cmd) = cmd {
             return self.run_ready(cmd);
+        }
+        if cmd == Cmd::Hints {
+            return self.run_hints();
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {

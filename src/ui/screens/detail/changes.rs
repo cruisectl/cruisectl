@@ -3,11 +3,13 @@
 use crate::ui::signs::{self, LOOK};
 use std::collections::BTreeMap;
 
+use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::Context;
 use super::diff::{self, Below};
 use super::doc::{About, Doc, GAP, removed};
+use super::hints::{self, Hints};
 use super::said::{self, ByFile, Said};
 use super::shorten::{Long, fit_path};
 use super::since::{Lost, Shown};
@@ -70,6 +72,7 @@ pub fn draw(
     };
     let talk = looks.talk(&pr.id);
     draw_state_of_talk(doc, pr, looks, context);
+    hints::draw_problem(doc, looks, &pr.id, context);
     let all = match shown {
         Shown::Only { all, .. } => all,
         _ => changes,
@@ -86,7 +89,15 @@ pub fn draw(
         notes.retain(|note| has_line_of(changes, note));
         draw_hidden_notes(doc, before - notes.len());
     }
+    let hints = Hints::of(looks, &pr.id);
+    if let Some(hints) = hints {
+        doc.part("hints");
+        hints.draw(doc, context);
+    }
+    // Always, so that the cursor stays on its file when hints come above it.
+    doc.part("files");
     let beside = Beside {
+        hints,
         notes: &notes,
         talk,
         folds: reader.folds,
@@ -99,12 +110,16 @@ pub fn draw(
     draw_files(doc, (changes, shown), &beside);
 }
 
-/// Says that there is something new, or why this isn't the whole pull request.
-fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, context: &Context) {
-    let ago = |seen: &SeenCommit| match age(context.now, seen.at).as_str() {
+pub fn ago(now: Timestamp, at: Timestamp) -> String {
+    match age(now, at).as_str() {
         "now" => "just now".into(),
         age => format!("{age} ago"),
-    };
+    }
+}
+
+/// Says that there is something new, or why this isn't the whole pull request.
+fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, context: &Context) {
+    let ago = |seen: &SeenCommit| ago(context.now, seen.at);
     let warning = context.theme.warning();
     let (text, style) = match shown {
         Shown::All(_) => {
@@ -144,6 +159,7 @@ fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, c
 
 /// What stands beside the changes themselves.
 struct Beside<'a> {
+    hints: Option<Hints<'a>>,
     notes: &'a [LineRemark],
     talk: Option<&'a Talk>,
     folds: Option<&'a Folds>,
@@ -302,12 +318,17 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             doc.note(&format!("Before: {}", clean(old)));
         }
         let first = doc.rows.len();
+        if let Some(hints) = beside.hints {
+            hints.draw_missing(doc, &file.path);
+        }
         said.draw_above(doc, beside.reader);
         for row in &mut doc.rows[first..] {
             row.about = Some(About::File(index));
         }
         let below = Below {
             notes: beside.notes,
+            hints: beside.hints,
+            is_new: beside.is_new,
             said,
             reader: beside.reader,
         };

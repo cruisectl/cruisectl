@@ -1,0 +1,223 @@
+//! What an AI told the reviewer, above the files and below the lines that it means. It is no
+//! verdict, so nothing here looks like a check that has passed.
+
+use ratatui::style::Style;
+use ratatui::text::Span;
+
+use super::Context;
+use super::changes::ago;
+use super::doc::{About, Doc};
+use super::shorten::Long;
+use crate::domain::{
+    ChangeBody, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere, KnownHints, PrId,
+    RiskyPlace, Row, RowKind, Side, Subject,
+};
+use crate::ui::screens::looks::Looks;
+use crate::ui::signs::LOOK;
+use crate::ui::text::{clean, pad};
+
+const INDENT: &str = "  ";
+/// Of a text below the name of what it is about.
+const DEEPER: usize = 4;
+/// The columns of what the AI says about a criterion.
+const SAYS: usize = 16;
+/// In front of a hint between the code.
+const MARK: &str = "    AI hint: ";
+/// So many of the things that the AI didn't get are named. The rest is only counted.
+const GAPS: usize = 10;
+
+const LIMITS: &str =
+    "It got only the changed lines and those around them. It can be wrong and miss things.";
+const OLDER: &str = "These hints are about an older commit. :hints asks again.";
+const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is none.";
+const NOT_SEEN: &str = "It didn't get these, so look at them yourself:";
+
+/// The hints for the pull request in front.
+#[derive(Clone, Copy)]
+pub struct Hints<'a> {
+    known: &'a KnownHints,
+    /// Whether they are about the commit on the screen. Its lines have other numbers than
+    /// those of an older one.
+    is_current: bool,
+}
+
+impl<'a> Hints<'a> {
+    /// `None` if nobody has asked for some, or as long as the changes aren't here.
+    pub fn of(looks: &'a Looks, pr: &PrId) -> Option<Self> {
+        let known = looks.hints(pr)?;
+        let is_current = looks.changes(pr)?.head == known.head;
+        Some(Self { known, is_current })
+    }
+
+    pub fn draw(self, doc: &mut Doc, context: &Context) {
+        let said = &self.known.said;
+        let age = ago(context.now, self.known.at);
+        doc.heading(
+            &format!("Hints from {}", clean(&self.known.by)),
+            &format!("{age}, only you see this"),
+        );
+        if !self.is_current {
+            doc.wrapped(Span::raw(""), OLDER, doc.theme.warning());
+        }
+        doc.prose_note(LIMITS);
+        doc.quoted(INDENT.len(), &said.summary);
+        doc.gap();
+        if !said.criteria.is_empty() {
+            doc.heading("Criteria of the story, as the AI sees them", "");
+            said.criteria
+                .iter()
+                .for_each(|one| draw_criterion(doc, one));
+            doc.gap();
+        }
+        doc.heading("Where to look closely", "");
+        if said.places.is_empty() {
+            doc.prose_note(NO_PLACE);
+        }
+        for (index, place) in said.places.iter().enumerate() {
+            draw_place(doc, index, place);
+        }
+        match said.made_up {
+            0 => {}
+            1 => {
+                doc.prose_note("1 more hint was about a file that it didn't get, so it isn't here.")
+            }
+            some => doc.prose_note(&format!(
+                "{some} more hints were about files that it didn't get, so they aren't here."
+            )),
+        }
+        doc.gap();
+        draw_gaps(doc, &said.gaps);
+        doc.gap();
+    }
+
+    /// What it said about this line. In changes that are only the new ones, removed lines have
+    /// the numbers of another version.
+    pub fn draw_below(self, doc: &mut Doc, path: &str, row: &Row, is_new: bool) {
+        let places = self.known.said.places.iter();
+        for place in places.filter(|_| self.is_current) {
+            let HintPlace::Line(of, line) = &place.at else {
+                continue;
+            };
+            if of == path && is_at(row, *line) && !(is_new && line.side == Side::Old) {
+                let lead = Span::styled(MARK, doc.theme.warning());
+                doc.wrapped(lead, &one_line(&place.words), Style::new());
+            }
+        }
+    }
+
+    /// No hint at a file that the AI didn't get says nothing about it.
+    pub fn draw_missing(self, doc: &mut Doc, path: &str) {
+        let mut gaps = self.known.said.gaps.iter().filter(|_| self.is_current);
+        let text = gaps.find_map(|gap| match gap {
+            HintGap::File { path: of, .. } if of == path => {
+                Some("No hints here: the AI got none of its lines.")
+            }
+            HintGap::PartOfFile { path: of } if of == path => {
+                Some("The AI got only a part of its lines.")
+            }
+            _ => None,
+        });
+        if let Some(text) = text {
+            doc.wrapped(Span::raw(" ".repeat(DEEPER)), text, doc.theme.dim());
+        }
+    }
+
+    /// The file of a place, and the line if it can be found.
+    pub fn place(self, index: usize) -> Option<(&'a str, Option<HintLine>)> {
+        match &self.known.said.places.get(index)?.at {
+            HintPlace::Texts => None,
+            HintPlace::File(path) | HintPlace::UnknownLine(path) => Some((path, None)),
+            HintPlace::Line(path, line) => Some((path, Some(*line).filter(|_| self.is_current))),
+        }
+    }
+}
+
+/// Says why hints that may be there aren't shown. That they are on their way isn't worth a
+/// word, because mostly there are none.
+pub fn draw_problem(doc: &mut Doc, looks: &Looks, pr: &PrId, context: &Context) {
+    let at = Subject::Hints(pr.clone());
+    let state = looks.state(&at, context.now, context.theme);
+    let problem =
+        state.and_then(|(text, style)| Some((text.strip_prefix(LOOK)?.to_owned(), style)));
+    if let Some((why, style)) = problem {
+        doc.wrapped(Span::raw(""), &format!("{LOOK} Hints:{why}"), style);
+        doc.gap();
+    }
+}
+
+/// Where the line stands in the file, as the part and its place in there.
+pub fn find_line(file: &FileChange, line: HintLine) -> Option<(usize, usize)> {
+    let ChangeBody::Rows(hunks) = &file.body else {
+        return None;
+    };
+    let mut hunks = hunks.iter().enumerate();
+    hunks.find_map(|(at, hunk)| {
+        let found = hunk.lines.iter().position(|row| is_at(row, line))?;
+        Some((at, found))
+    })
+}
+
+/// A line that didn't change has the name of its new number.
+fn is_at(row: &Row, line: HintLine) -> bool {
+    let number = match (line.side, row.kind) {
+        (Side::Old, RowKind::Removed) => row.old,
+        (Side::New, RowKind::Added | RowKind::Same) => row.new,
+        _ => None,
+    };
+    number == Some(line.number)
+}
+
+/// No sign and no color: nobody has checked it.
+fn draw_criterion(doc: &mut Doc, hint: &CriterionHint) {
+    let says = match hint.is_there {
+        IsThere::Yes => "Seems done",
+        IsThere::No => "Seems missing",
+        IsThere::Unsure => "Can't tell",
+    };
+    let says = Span::raw(format!("{INDENT}{}", pad(says, SAYS)));
+    let path = clean(hint.path.as_deref().unwrap_or_default());
+    doc.line_with(vec![says], Long::path(doc.dim(path)), Vec::new());
+    doc.quoted(DEEPER, &hint.criterion);
+    if let Some(words) = &hint.words {
+        doc.quoted(DEEPER, &format!("Why: {}", one_line(words)));
+    }
+}
+
+fn draw_place(doc: &mut Doc, index: usize, place: &RiskyPlace) {
+    let first = doc.rows.len();
+    let (path, after) = match &place.at {
+        HintPlace::Texts => ("The texts of the pull request or its story", String::new()),
+        HintPlace::File(path) => (path.as_str(), String::new()),
+        HintPlace::UnknownLine(path) => (path.as_str(), ", but it isn't clear where".into()),
+        HintPlace::Line(path, line) => (
+            path.as_str(),
+            match line.side {
+                Side::New => format!(":{}", line.number),
+                Side::Old => format!(", removed line {}", line.number),
+            },
+        ),
+    };
+    let long = Long::path(Span::raw(clean(path)));
+    doc.line_with(vec![Span::raw(INDENT)], long, vec![Span::raw(after)]);
+    doc.quoted(DEEPER, &place.words);
+    for row in &mut doc.rows[first..] {
+        row.about = Some(About::Hint(index));
+    }
+}
+
+fn draw_gaps(doc: &mut Doc, gaps: &[HintGap]) {
+    if gaps.is_empty() {
+        return;
+    }
+    doc.prose_note(NOT_SEEN);
+    for gap in gaps.iter().take(GAPS) {
+        doc.wrapped(Span::raw(INDENT), &gap.words(), doc.theme.dim());
+    }
+    if let Some(more) = gaps.len().checked_sub(GAPS).filter(|more| *more > 0) {
+        doc.note(&format!("{INDENT}and {more} more"));
+    }
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

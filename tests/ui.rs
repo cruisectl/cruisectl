@@ -50,6 +50,7 @@ mod ui {
     mod handing_over;
     mod held_keys;
     mod help;
+    mod hints;
     mod improve;
     mod kanban;
     mod keeping;

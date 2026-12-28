@@ -1,0 +1,109 @@
+//! `:hints`: an AI looks at the changes that the user reviews, and only they see what it says.
+
+use uuid::Uuid;
+
+use super::{App, Effect};
+use crate::domain::{AiRequest, PrId, Sha, Subject};
+use crate::ui::command::Cmd;
+use crate::ui::hits::Target;
+
+/// For the menu that a right click opens.
+const GET: &str = "Get hints from an AI (:hints)";
+const STOP: &str = "Stop getting hints (:hints)";
+
+/// Why there is nothing that an AI could look at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum NoHints {
+    NoPr,
+    OtherTab,
+    Closed,
+    NotRead,
+}
+
+impl NoHints {
+    fn message(self) -> &'static str {
+        match self {
+            Self::NoPr | Self::OtherTab => "Open the Changes tab of a pull request first.",
+            Self::Closed => "This pull request isn't open any more.",
+            Self::NotRead => "The changes aren't here yet. Try again in a moment.",
+        }
+    }
+
+    /// For the menu with all actions.
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::NoPr => "open a pull request first",
+            Self::OtherTab => "only in the Changes tab",
+            Self::Closed => "it isn't open any more",
+            Self::NotRead => "the changes aren't here yet",
+        }
+    }
+}
+
+impl App {
+    /// The same command again stops it.
+    pub(super) fn run_hints(&mut self) -> Vec<Effect> {
+        let (pr, head) = match self.pr_for_hints() {
+            Ok(both) => both,
+            Err(why) => {
+                self.messages.inform(why.message());
+                return Vec::new();
+            }
+        };
+        if let Some(id) = self.hints_under_way(&pr) {
+            return self.stop_ai(id);
+        }
+        let request = AiRequest::Hints {
+            id: Uuid::new_v4(),
+            pr,
+            head,
+            agreed: None,
+        };
+        let account = self.account();
+        self.send_to_ai(account, request)
+    }
+
+    /// The pull request whose changes are in front, and their commit. The hints have to be
+    /// about what the user sees.
+    pub(super) fn pr_for_hints(&self) -> Result<(PrId, Sha), NoHints> {
+        let both = self.detail.as_ref().zip(self.snapshot.as_ref());
+        let (detail, snapshot) = both.ok_or(NoHints::NoPr)?;
+        // The page of a story is no pull request, but one can be in another tab.
+        let page = detail
+            .page(snapshot)
+            .filter(|(_, is_in_changes)| *is_in_changes);
+        let (pr, _) = page.ok_or(NoHints::OtherTab)?;
+        if !pr.is_open() {
+            return Err(NoHints::Closed);
+        }
+        let changes = detail.looks().changes(&pr.id).ok_or(NoHints::NotRead)?;
+        Ok((pr.id.clone(), changes.head.clone()))
+    }
+
+    fn hints_under_way(&self, of: &PrId) -> Option<Uuid> {
+        self.request_under_way(|wanted| match wanted {
+            AiRequest::Hints { id, pr, .. } if pr == of => Some(*id),
+            _ => None,
+        })
+    }
+
+    /// The header has no room for it.
+    pub(super) fn hints_entry(&self) -> Option<(String, Target)> {
+        if self.shows_no_item() {
+            return None;
+        }
+        let (pr, _) = self.pr_for_hints().ok()?;
+        let text = match self.hints_under_way(&pr) {
+            Some(_) => STOP,
+            None => GET,
+        };
+        Some((text.into(), Target::Cmd(Cmd::Hints)))
+    }
+
+    /// The hints are on the way to the screen, which would only ask for them again later.
+    pub(super) fn on_hints(&mut self, pr: &PrId, text: &str) {
+        self.read_in_all(&Subject::Hints(pr.clone()));
+        let text = format!("{text} Its hints stand above the files.");
+        self.messages.inform(&text);
+    }
+}

@@ -48,6 +48,8 @@ pub type Links = Vec<(Range<usize>, Link)>;
 /// [`Changes`](crate::domain::Changes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About {
+    /// A place that an AI named, in its list.
+    Hint(usize),
     /// A file in the list at the top.
     Listed(usize),
     /// The name of a file above its lines.
@@ -61,9 +63,11 @@ pub enum About {
 }
 
 impl About {
-    pub fn file(self) -> usize {
-        let (Self::Listed(file) | Self::File(file) | Self::Line { file, .. }) = self;
-        file
+    pub fn file(self) -> Option<usize> {
+        match self {
+            Self::Listed(file) | Self::File(file) | Self::Line { file, .. } => Some(file),
+            Self::Hint(_) => None,
+        }
     }
 }
 

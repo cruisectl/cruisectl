@@ -131,6 +131,8 @@ pub enum Cmd {
     AskAi,
     /// Let an AI rewrite a story. The note comes with [`improve`].
     Improve,
+    /// Let an AI say what to look at in the changes of a pull request.
+    Hints,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -276,6 +278,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
+    command(Cmd::Hints, &["hints"], "Let an AI look at a PR"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
