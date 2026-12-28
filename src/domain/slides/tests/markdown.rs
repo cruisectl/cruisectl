@@ -682,6 +682,13 @@ fn what_does_not_fit_on_a_slide_is_whole_in_the_notes() {
     let rest = format!("Not whole on the slide:\n\n{}\n\n:::", rest.join("\n"));
     assert!(notes.contains(&rest), "{notes}");
 
+    // One of which only the start fits.
+    let long = ["wonderful"; 60].join(" ");
+    deck.slides[0].details = vec![long.clone()];
+    let (shown, notes) = first_story(&deck);
+    assert!(shown.contains(" wonderful…\n"), "{shown}");
+    assert!(notes.contains(&format!("\n- {long}\n")), "{notes}");
+
     // The speaker reads them there already.
     deck.slides[0].show = deck.slides[0].details.join("\n");
     let (_, notes) = first_story(&deck);
@@ -719,6 +726,8 @@ fn words_of_the_user_that_do_not_fit_are_in_the_notes_too() {
     assert!(shown.contains(for_whom), "{shown}");
     assert!(shown.contains(&format!("\n\n{LONG}, Customers")), "{shown}");
     assert!(!shown.contains("One more line"), "{shown}");
+    // Nothing of the list is there, so there is nothing to add to.
+    assert!(!shown.contains("and 2 more"), "{shown}");
     for text in [
         format!("- {LONG}\n"),
         format!("- For {LONG}\n"),
@@ -763,6 +772,21 @@ Not whole on the slide:
     );
     let markdown = written(&deck);
     assert!(markdown.starts_with(&expected), "{markdown}");
+}
+
+#[test]
+fn what_stands_above_a_list_takes_room_from_it() {
+    let mut deck = full();
+    let entries = |deck: &Deck| written(deck).matches("\n- Bill (").count();
+    deck.also = (1..=8)
+        .map(|at| line(&format!("PAY-{at}"), "Bill"))
+        .collect();
+    deck.next.clear();
+    assert_eq!(entries(&deck), 5);
+    // Now there is also the sentence that nothing was finished.
+    std::mem::swap(&mut deck.also, &mut deck.next);
+    deck.slides.clear();
+    assert_eq!(entries(&deck), 4);
 }
 
 #[test]

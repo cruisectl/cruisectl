@@ -64,9 +64,6 @@ impl SlideRoom {
     /// even one line is left.
     pub fn take_start(&mut self, text: &str, most: usize) -> Option<String> {
         let lines = most.min(self.left.saturating_sub(GAP) / LINE);
-        if lines == 0 {
-            return None;
-        }
         let is_short = |text: &String| self.lines(text) <= lines;
         // A word that goes to the next line leaves a gap, so it can be less than this.
         let limits = (1..=self.width * lines).rev();
