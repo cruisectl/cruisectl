@@ -359,6 +359,44 @@ async fn commits_that_a_cut_off_undo_has_taken_from_the_branch_still_count() {
     assert_eq!((undone.commits, undone.to), (1, head));
 }
 
+/// Nobody asks the remote for that name here.
+#[tokio::test]
+async fn a_newer_default_branch_with_any_name_does_not_stop_an_undo() {
+    for name in ["main", "trunk"] {
+        let site = Site::new().await;
+        let move_on = |file: &str| {
+            site.world.write(&format!("repo/{file}"), "theirs\n");
+            site.git(Path::new("repo"), &["add", "."]);
+            site.git(Path::new("repo"), &["commit", "--quiet", "-m", "newer"]);
+            site.git(Path::new("repo"), &["push", "--quiet", "origin", name]);
+        };
+        for place in ["remote", "repo"] {
+            site.git(Path::new(place), &["branch", "-M", "main", name]);
+        }
+        let base = site.make().await;
+        site.write(TOTAL, "ours\n").await;
+        let head = site.commit(&base).await;
+        move_on(TOTAL);
+        let merged = site.folders.merge_main(&place(), &head).await;
+        assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+        move_on("newer.rs");
+        let folder = site.folder().await;
+        site.git(&folder, &["stash", "--quiet", "--include-untracked"]);
+        site.git(&folder, &["fetch", "--quiet", "origin", name]);
+        let merge = ["merge", "--quiet", "-s", "ours", "-m", "by hand"];
+        site.git(&folder, &[&merge[..], &["FETCH_HEAD"]].concat());
+
+        let look = site.waiting().await.expect("it waits");
+        let ended = site.end(MergeEnd::Undo).await;
+
+        assert_eq!(look.commits, 1, "{name}");
+        let MergeEnded::Undone(undone) = ended else {
+            panic!("it should be undone: {ended:?}");
+        };
+        assert_eq!((undone.commits, undone.to), (1, head), "{name}");
+    }
+}
+
 #[tokio::test]
 async fn a_note_that_nobody_can_read_says_how_to_go_on() {
     let (site, _) = in_conflict().await;

@@ -205,13 +205,12 @@ async fn from_branch(
     tip: &Commit,
 ) -> Result<(HalfMerge, usize), GitError> {
     let ours = half.goes_to(own, tip).await?;
-    let since = Since::of(own, &half, &ours).await?;
-    if since.is_sent(own, tip).await? {
+    let since = Since::of(own, &half, &ours, tip).await?;
+    if since.is_sent() {
         return Err(Refused::Pushed.into());
     }
     half.taken_back.extend(keep_ours(own, &half, tip).await?);
-    let commits = since.count(own, tip).await?;
-    Ok((HalfMerge { ours, ..half }, commits))
+    Ok((HalfMerge { ours, ..half }, since.commits()))
 }
 
 fn not_kept(files: Vec<PathBuf>, submodules: Vec<PathBuf>) -> Vec<PathBuf> {

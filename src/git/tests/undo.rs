@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::finish::in_conflict;
 use super::story::{Story, only};
-use super::world::has_sandbox;
+use super::world::{BRANCH, has_sandbox};
 use crate::git::{Agreed, Commit, GitError, Kept, MainMerged, Refused};
 
 /// A half merge with `total.rs` in conflict.
@@ -267,6 +267,41 @@ async fn commits_that_the_user_has_pushed_from_the_folder_are_not_undone() {
     }
 }
 
+/// Main has the commits of the branch then, but they didn't come in from there.
+#[tokio::test]
+async fn commits_that_are_in_main_by_now_are_not_undone() {
+    for (store_knows, is_deleted) in [(true, false), (false, false), (true, true), (false, true)] {
+        let (story, _) = half().await;
+        story.write("total.rs", "solved\n");
+        story.git(&["commit", "--quiet", "--all", "-m", "solved"]);
+        let commit = story.head();
+        story.git(&["push", "--quiet", "origin", "HEAD"]);
+        let in_repo = |words: &[&str]| story.world.git_in("repo", words);
+        in_repo(&["fetch", "--quiet", "origin"]);
+        let theirs = format!("origin/{BRANCH}");
+        let merge = ["merge", "--quiet", "--no-ff", "-m", "their pull request"];
+        in_repo(&[&merge[..], &["-X", "theirs", &theirs]].concat());
+        in_repo(&["push", "--quiet", "origin", "main"]);
+        if is_deleted {
+            in_repo(&["push", "--quiet", "origin", "--delete", BRANCH]);
+        }
+        if store_knows {
+            story.world.folders.store().fetch().await.expect("fetch");
+        } else {
+            story.git(&["fetch", "--quiet", "--prune", "origin"]);
+        }
+
+        let looked = story.world.folders.look_at_merge(&story.folder).await;
+        let undone = story.world.folders.undo_merge(&story.folder).await;
+
+        let case = format!("store: {store_knows}, deleted: {is_deleted}");
+        assert_eq!(undone, Err(GitError::Refused(Refused::Pushed)), "{case}");
+        assert_eq!(story.head(), commit, "{case}");
+        let looked = looked.expect("a look").expect("it waits");
+        assert_eq!(looked.commits, 1, "{case}");
+    }
+}
+
 /// Its commits are at the remote, but nobody has made them here.
 #[tokio::test]
 async fn a_newer_main_that_the_user_has_merged_does_not_stop_an_undo() {
@@ -362,7 +397,7 @@ async fn a_look_at_a_half_merge_waits_for_nobody_and_changes_nothing() {
     let (story, _) = half().await;
     let folders = &story.world.folders;
     let half = folders.half_merge(&story.folder).await;
-    let lock = folders.lock(super::world::BRANCH).await.expect("a lock");
+    let lock = folders.lock(BRANCH).await.expect("a lock");
 
     let looked = folders.look_at_merge(&story.folder).await;
 

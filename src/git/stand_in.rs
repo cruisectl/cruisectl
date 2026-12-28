@@ -183,20 +183,6 @@ impl<'a> StandIn<'a> {
         self.store.without_known().await
     }
 
-    pub fn default_branch(&self) -> &str {
-        &self.store.repo().default_branch
-    }
-
-    /// Where the default branch of the remote was at the last fetch of the store.
-    pub async fn newest_main(&self) -> Result<Option<String>, GitError> {
-        let refs = self.store.refs().await?;
-        let main = format!("refs/heads/{}", self.default_branch());
-        let refs = String::from_utf8_lossy(&refs);
-        let mut refs = refs.lines().filter_map(|line| line.split_once(' '));
-        let found = refs.find(|(_, name)| *name == main);
-        Ok(found.map(|(commit, _)| commit.to_string()))
-    }
-
     /// A free name next to the settings.
     pub fn name(&self, name: &str) -> PathBuf {
         self.temp.path.join(name)

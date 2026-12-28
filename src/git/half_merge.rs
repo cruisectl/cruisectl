@@ -170,7 +170,7 @@ impl WorkFolders {
         };
         let tip = tip_of(&own, folder).await?;
         let to = half.goes_to(&own, &tip).await?;
-        let commits = Since::of(&own, &half, &to).await?.count(&own, &tip).await?;
+        let commits = Since::of(&own, &half, &to, &tip).await?.commits();
         let in_the_way = check_free(&own, folder).await.err();
         Ok(Some(MergeLook {
             half,
