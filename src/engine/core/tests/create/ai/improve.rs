@@ -657,3 +657,46 @@ async fn a_secret_in_the_template_needs_a_yes_too() {
     a.adds_a_line().await;
     improved(a.window(agreeing_to(None, asked)).await);
 }
+
+/// Signs before others can stand in a text that somebody typed as Markdown, and cruisectl
+/// writes them itself where a text would mean something else without them.
+#[tokio::test(start_paused = true)]
+async fn a_secret_is_found_behind_backslashes() {
+    let a = editor().await;
+    a.w.t.fake.on_opened(|story| {
+        let written = secret().replace('_', "\\_");
+        let text = format!("{}\n## {written} ~~\\~~~\n", story.input().text);
+        with_text(story, text);
+    });
+
+    let note = format!("Say {} too.", secret().replace('_', "\\_"));
+    let (question, asked) = consent(a.improve(Some(&note)).await);
+
+    let places = "in the description and your note";
+    assert!(question.contains(places), "{question}");
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(Some(&note), asked)).await);
+    assert_eq!(a.ai.runs()[0].1["note"], json!(note));
+}
+
+/// Else the next question comes only after all other stories are done.
+#[tokio::test(start_paused = true)]
+async fn the_first_question_names_all_places() {
+    let a = editor().await;
+    let repo = a.w.t.dir.path();
+    let written = secret().replace('_', "\\_");
+    std::fs::write(repo.join("story.md"), format!("Log in with {written}")).expect("write");
+    let settings = format!(
+        "[[repos]]\npath = {repo:?}\njira_projects = [\"PAY\"]\n\
+         templates = {{ story = \"story.md\" }}\n"
+    );
+    std::fs::write(repo.join("settings.toml"), settings).expect("write");
+    let note = format!("Say {} too.", secret());
+
+    let (question, asked) = consent(a.improve(Some(&note)).await);
+
+    let places = "in your note and the template";
+    assert!(question.contains(places), "{question}");
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(Some(&note), asked)).await);
+}

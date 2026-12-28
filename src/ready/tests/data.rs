@@ -495,3 +495,113 @@ fn a_secret_that_is_cut_is_hidden_too() {
         &description[before.len()..]
     );
 }
+
+fn first_line() -> String {
+    format!("-----BEGIN {}-----", "PRIVATE KEY")
+}
+
+fn last_line() -> String {
+    first_line().replace("BEGIN", "END")
+}
+
+/// The lines between these two, with a short one at the end.
+fn lines_of_key() -> Vec<String> {
+    let long = |number| format!("{}{number}", "a1B2".repeat(15));
+    let lines = (0..4).map(long);
+    lines.chain(["Zz9=".into()]).collect()
+}
+
+/// A story as Jira gives it, with these blocks as its text.
+fn story_of(blocks: &[Value]) -> StoryDetails {
+    let document = json!({"version": 1, "type": "doc", "content": blocks});
+    let description = adf::read(&document);
+    StoryDetails {
+        criteria: adf::criteria(&description),
+        description,
+        ..details()
+    }
+}
+
+fn in_paragraph(text: &str) -> Value {
+    json!({"type": "paragraph", "content": [{"type": "text", "text": text}]})
+}
+
+fn in_list(texts: &[String]) -> Vec<Value> {
+    let item = |text: &String| json!({"type": "listItem", "content": [in_paragraph(text)]});
+    let items: Vec<_> = texts.iter().map(item).collect();
+    vec![json!({"type": "bulletList", "content": items})]
+}
+
+fn in_paragraphs(texts: &[String]) -> Vec<Value> {
+    texts.iter().map(|text| in_paragraph(text)).collect()
+}
+
+/// Each line is a criterion of its own then.
+#[test]
+fn a_key_is_hidden_across_criteria() {
+    let name = |text: &str| {
+        let content = json!([{"type": "text", "text": text}]);
+        json!({"type": "heading", "attrs": {"level": 2}, "content": content})
+    };
+    let around = |lines: Vec<String>| [vec!["Visa works".into()], lines].concat();
+    let whole = [vec![first_line()], lines_of_key(), vec![last_line()]].concat();
+    let end = whole[1..].to_vec();
+    let after = |lines: &[String]| [lines, &["Refunds work".into()]].concat();
+    for lines in [after(&whole), after(&end), whole, end] {
+        let lines = around(lines);
+        for blocks in [in_paragraphs(&lines), in_list(&lines)] {
+            for title in ["Acceptance criteria", "Notes"] {
+                let details = story_of(&[vec![name(title)], blocks.clone()].concat());
+
+                let data = ready_job(&details, None).data;
+
+                let text = data.to_string();
+                for line in lines_of_key() {
+                    assert!(!text.contains(&line), "{line} in {data:#}");
+                }
+                assert!(text.contains("Visa works"), "{data:#}");
+                let has_more = lines.last().is_some_and(|line| line == "Refunds work");
+                assert_eq!(text.contains("Refunds work"), has_more, "{data:#}");
+                assert_eq!(left_out(&details, None), []);
+            }
+        }
+    }
+}
+
+/// Nobody can tell where it ends, so all that follows is hidden. The user and the AI have
+/// to know that.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
+    let sentence = format!("The upload refuses a file with {} in it.", first_line());
+    let more = paragraph("Refunds take three days.");
+    let with_description = StoryDetails {
+        description: vec![paragraph(&sentence), more],
+        ..details()
+    };
+    let with_criterion = StoryDetails {
+        criteria: vec![sentence.clone(), "Refunds work".into()],
+        ..details()
+    };
+    let with_comment = StoryDetails {
+        comments: vec![comment(&sentence)],
+        ..details()
+    };
+    for (details, guide, part) in [
+        (with_description, None, LeftOut::Description),
+        (with_criterion, None, LeftOut::Criteria),
+        (with_comment, None, LeftOut::Comments),
+        (details(), Some(&*sentence), LeftOut::Guide),
+    ] {
+        assert_eq!(left_out(&details, guide), [part]);
+        let data = ready_job(&details, guide).data;
+        assert_eq!(data["left_out"], json!([part.words()]));
+    }
+
+    // Nothing is lost behind it here.
+    let sentence = format!("The upload refuses {}.", first_line());
+    let details = StoryDetails {
+        description: vec![paragraph(&sentence)],
+        ..details()
+    };
+    assert_eq!(left_out(&details, None), []);
+}

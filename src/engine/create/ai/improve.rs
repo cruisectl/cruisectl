@@ -71,8 +71,11 @@ impl Engine {
             ai.choose(account, purpose, &rules, wanted.agreed, secrets)
                 .await
         };
-        // Whoever has to say yes first doesn't wait for other stories.
-        let secrets = secrets_in(&story, wanted.note, None);
+        // Whoever has to say yes first doesn't wait for other stories. So the question is
+        // about all that would be sent.
+        let template = self.template_for(account, &story);
+        let (template, _) = unless_stopped(cancel, template).await?;
+        let secrets = secrets_in(&story, wanted.note, &template);
         if let Chosen::Ask(first) = unless_stopped(cancel, choose(&secrets)).await? {
             return Ok(needs_yes(first));
         }
@@ -82,7 +85,7 @@ impl Engine {
         let story = unless_stopped(cancel, read()).await?;
         let template = self.template_for(account, &story);
         let (template, remarks) = unless_stopped(cancel, template).await?;
-        let secrets = secrets_in(&story, wanted.note, Some(&template));
+        let secrets = secrets_in(&story, wanted.note, &template);
         let choice = match unless_stopped(cancel, choose(&secrets)).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
@@ -143,13 +146,13 @@ impl Engine {
     }
 }
 
-fn secrets_in(story: &OpenStory, note: Option<&str>, template: Option<&Template>) -> ShownSecrets {
+fn secrets_in(story: &OpenStory, note: Option<&str>, template: &Template) -> ShownSecrets {
     let input = story.input();
     let texts = [
         ("the title", Some(&*input.title)),
         ("the description", Some(&*input.text)),
         ("your note", note),
-        ("the template", template.map(|template| &*template.text)),
+        ("the template", Some(&*template.text)),
     ];
     let texts = texts.into_iter();
     ShownSecrets::in_texts(texts.filter_map(|(place, text)| Some((place.into(), text?))))
