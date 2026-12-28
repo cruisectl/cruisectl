@@ -94,10 +94,18 @@ fn an_older_sprint_is_only_offered_if_the_user_chose_something_for_it() {
         ui.command(":demo");
         ui.click("2  Sprint 43");
         answer(&mut ui, Ok(material()));
-        receive(&mut ui, after_the_end(None));
-        ui.command(":demo");
-        assert_shows(&ui, &["1  Sprint 43 (has ended)", "The last 14 days"]);
-        assert_eq!(ui.shows("Sprint 42 (has ended)"), is_own, "{}", ui.text());
+        for looks_back in [false, true] {
+            if looks_back {
+                ui.key(ESC);
+                ui.command(":demo");
+                ui.click(if is_own { "Sprint 42" } else { "Sprint 43" });
+                answer(&mut ui, Ok(material()));
+            }
+            receive(&mut ui, after_the_end(None));
+            ui.command(":demo");
+            assert_shows(&ui, &["1  Sprint 43 (has ended)", "The last 14 days"]);
+            assert_eq!(ui.shows("Sprint 42 (has ended)"), is_own, "{}", ui.text());
+        }
     }
 }
 
@@ -112,9 +120,40 @@ fn another_login_forgets_the_old_sprints_too() {
     };
     receive(&mut ui, other);
     assert!(!ui.shows("Which slides?"), "{}", ui.text());
-    ui.command(":demo");
-    assert!(!ui.shows("Which slides?"), "{}", ui.text());
     assert_eq!(answer(&mut ui, Ok(material())), sprint(43));
+
+    let other = Snapshot {
+        me: other_login().me,
+        ..after_the_end(None)
+    };
+    receive(&mut ui, other);
+    ui.command(":demo");
+    assert_shows(&ui, &["1  Sprint 43 (has ended)", "2  The last 14 days"]);
+}
+
+/// The names come from Jira, and new data can come while the list is open.
+#[test]
+fn the_list_of_slides_is_safe_and_stays_as_it_is() {
+    let odd = |mut data: Snapshot| {
+        for sprint in &mut data.sprints {
+            sprint.name = format!("Sprint\u{202e} {}", sprint.id);
+        }
+        data
+    };
+    let mut ui = in_folder(open(":demo", odd(real_snapshot())));
+    answer(&mut ui, Ok(material()));
+    receive(&mut ui, odd(after_the_end(Some(43))));
+    ui.command(":board");
+    go_to(&mut ui, "PAY-142");
+    ui.command(":demo");
+    assert_shows(&ui, &["1  Sprint 42 (has ended)", "2  Sprint 43"]);
+    assert!(!ui.text().contains('\u{202e}'), "{}", ui.text());
+
+    let mut newer = odd(after_the_end(Some(43)));
+    newer.stories.retain(|story| story.key.0 != "PAY-142");
+    receive(&mut ui, newer);
+    ui.keys("1");
+    assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
 }
 
 /// Without sprints, `:demo` means other days after midnight.

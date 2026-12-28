@@ -125,9 +125,6 @@ impl SlidesScreen {
         let mut all = self.usual.iter_mut();
         if let Some(before) = all.find(|usual| is_days(&usual.of) && is_days(of)) {
             self.choice.get_mut().go_on(&before.of, of);
-            if self.of.as_ref() == Some(&before.of) {
-                self.of = Some(of.clone());
-            }
             before.of = of.clone();
             return;
         }
