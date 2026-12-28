@@ -17,6 +17,7 @@ use crate::domain::work::{
     Work, answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
+use crate::store::SavedWork;
 
 /// If nothing is open but what the user wants, or tests that fail.
 const TASK: &str = "Your change is in a pull request. Go on with it now: do what `orders`, `undo` \
@@ -89,11 +90,12 @@ impl Words {
     /// What to tell the writer. `known` was read for the points that the step was told of.
     pub(super) async fn order(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         record: &StepRecord,
         story: &StoryDetails,
         known: &OnGitHub,
     ) -> Result<Order, NoJob> {
+        let work = &saved.work;
         let told = &record.before.told;
         let findings = self.findings(work).await?;
         let head = work.pushed.as_ref().ok_or_else(|| Failure {
@@ -114,6 +116,10 @@ impl Words {
                 talk: known.talk.as_ref(),
                 review: findings.review(),
                 wanted: findings.wanted(),
+                // Its conversation can have been lost, and nobody tells it older orders again.
+                is_all_told: work.is_as_ordered()
+                    && !saved.beside.are_words_lost
+                    && !findings.has_wishes(),
                 criteria: &story.criteria,
                 lost: &lost,
                 hide: &|text| self.hidden.redact(text),

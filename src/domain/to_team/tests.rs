@@ -18,12 +18,54 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
         "These points stay as they are:",
         "- \"Use a constant here.\", because: \"It is used only once.\"",
+        "The agent rejected these points, but our reviewer hasn't agreed:",
+        "- \"The names differ.\", because: \"They have to.\"",
         "Our reviewer still says:",
         "- \"The amount can be negative.\"",
         "cruisectl couldn't read what became of the comments.",
         "Some of what the review has said can't be read any more.",
     ];
     assert_eq!(lines, expected);
+}
+
+/// Its words may only name the part, which reads like praise.
+#[test]
+fn what_the_story_does_not_need_is_called_that() {
+    let mut team = to_team();
+    let title = "Our reviewer says that the story doesn't need these parts:";
+    let export = "- \"An export of all payments\"";
+    assert_eq!(team.needless(), [title, export, "- and 2 more"]);
+
+    let work = team.work.as_mut().expect("a work");
+    work.disputed = vec![Left {
+        reason: Some("The user wants it".into()),
+        ..work.findings.pop().expect("an export")
+    }];
+    let line = "- \"An export of all payments\" (the story doesn't need it, our reviewer says), \
+        because: \"The user wants it\"";
+    let lines = team.lines();
+    assert!(lines.contains(&line.into()), "{lines:?}");
+    // The others are there all the same.
+    assert_eq!(team.needless(), [title, "- and 2 more"]);
+    assert_eq!(ToTeam::default().needless(), [""; 0]);
+}
+
+/// What an older version has asked is in the log of actions.
+#[test]
+fn a_question_from_before_there_were_these_parts_is_still_read() {
+    let mut saved = serde_json::to_value(to_team()).expect("JSON");
+    let work = saved["work"].as_object_mut().expect("a work");
+    work.remove("disputed");
+    work.remove("more_needless");
+    for name in ["accepted", "rejected", "findings"] {
+        for left in work[name].as_array_mut().expect("a list") {
+            left.as_object_mut().expect("a point").remove("is_needless");
+        }
+    }
+    let read: ToTeam = serde_json::from_value(saved).expect("a question");
+    let work = read.work.expect("a work");
+    assert_eq!((work.disputed.len(), work.more_needless), (0, 0));
+    assert_eq!(work.findings.len(), 2);
 }
 
 #[test]
@@ -68,7 +110,7 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
     };
     size.largest[0].0 = evil.into();
     let lines = team.lines();
-    assert_eq!(lines.len(), 14);
+    assert_eq!(lines.len(), 16);
     let evil = lines.iter().filter(|line| line.contains("Everything"));
     assert_eq!(evil.clone().count(), 7);
     for line in evil {

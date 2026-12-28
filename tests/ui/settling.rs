@@ -667,6 +667,7 @@ fn a_disagreement_shows_what_both_agents_say() {
     dispute.left_out = LeftOut {
         high: 1,
         low: 2,
+        needless: 0,
         checked: 3,
     };
     let text = all_of(settling(s, page(9, Unsettled::Disputed(dispute))));
@@ -833,6 +834,11 @@ fn what_is_special_about_a_point_is_said() {
     assert!(
         not_told.contains("that the pull request doesn't tell"),
         "{not_told}"
+    );
+    let not_needed = shown(&|_, finding| finding.about = About::NotNeeded);
+    assert!(
+        not_needed.contains("that the story doesn't need"),
+        "{not_needed}"
     );
     let unknown = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
     assert!(unknown.contains("doesn't know which one"), "{unknown}");
