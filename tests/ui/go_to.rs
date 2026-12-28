@@ -10,6 +10,7 @@ use cruisectl::ui::keymap::KeyMap;
 use super::accounts;
 use super::detail_support::body;
 use super::new_story_support::answer as answer_form;
+use super::news::{REVIEW, tell};
 use super::read_after_change::{saved, send_edit};
 use super::reading::key;
 use super::split_kept::with_pane_of;
@@ -506,4 +507,19 @@ fn the_way_back_has_at_most_20_steps() {
     }
     assert_eq!(steps, 20, "{}", ui.text());
     assert!(is_on(&ui, "[Backlog"), "{}", ui.text());
+}
+
+#[test]
+fn news_can_follow_g_only_if_there_is_some() {
+    let mut ui = Ui::showing(snapshot());
+    ui.size = (120, 30);
+    ui.keys("g");
+    assert!(!ui.hints().contains("m News"), "{}", ui.hints());
+    ui.key(ESC);
+
+    tell(&mut ui, REVIEW);
+    ui.keys("g");
+    assert!(ui.hints().contains("m News"), "{}", ui.hints());
+    ui.keys("m");
+    assert!(body(&ui)[0].starts_with(" PAY-129 "), "{}", ui.text());
 }

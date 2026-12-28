@@ -80,9 +80,11 @@ impl App {
         let screens = screens.map(|page| (vec![Cmd::Show(page.id)], page.name));
         let has_story = self.help.is_none() && self.available_here().contains(&Cmd::Story);
         let story = has_story.then(|| (vec![Cmd::Story], "Story"));
+        let news = self.has_news_to_open();
+        let news = news.then(|| (vec![Cmd::OpenNews], "News"));
         let top = (vec![Cmd::Top], "Top");
         // All screens have to fit into 80 columns.
-        screens.chain(story).chain([top]).collect()
+        screens.chain(story).chain(news).chain([top]).collect()
     }
 
     /// The keys that are left of a sequence that has begun.

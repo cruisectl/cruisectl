@@ -101,6 +101,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::OnlyNew, "only_new", "Show only what is new", "Search", &["d"]),
     action(Cmd::Help, "help", "Show all keys", "General", &["?"]),
     action(Cmd::Mute, "mute", "Mute notifications", "General", &["Q"]),
+    action(Cmd::OpenNews, "open_news", "Open the last news", "General", &["g m"]),
     action(Cmd::Redraw, "redraw", "Draw the screen anew", "General", &["ctrl+l"]),
     action(Cmd::ToggleSprint, "toggle_sprint", "Toggle sprint", "Cards", &["b"]),
     action(Cmd::Status, "status", "Move to a column", "Cards", &["m"]),

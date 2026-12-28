@@ -189,6 +189,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("only_new", "d", Cmd::OnlyNew),
     ("help", "?", Cmd::Help),
     ("mute", "Q", Cmd::Mute),
+    ("open_news", "g m", Cmd::OpenNews),
     ("redraw", "ctrl+l", Cmd::Redraw),
     ("toggle_sprint", "b", Cmd::ToggleSprint),
     ("status", "m", Cmd::Status),
@@ -348,7 +349,7 @@ fn a_key_that_starts_another_sequence_is_refused() {
             r#""g" (comment) is also the start of "gg" (top)."#,
             r#""g" (comment) is also the start of "gw" (go_to_work)."#,
             r#""g" (comment) is also the start of "gb" (go_to_board)."#,
-            r#""g" (comment) is also the start of 6 other keys."#,
+            r#""g" (comment) is also the start of 7 other keys."#,
         ]
     );
     assert_eq!(
