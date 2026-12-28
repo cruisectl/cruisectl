@@ -443,6 +443,15 @@ async fn one_on_the_board_that_may_close_an_issue_is_a_gap() {
     pr.title = "Add card form".into();
     pr.also = Vec::new();
     pr.issues = PrIssues::default();
+    // GitHub told that it closes none.
+    let mut told = pr.clone();
+    told.issues.knows_closed = true;
+    t.engine
+        .change(|state| state.github.data.prs = vec![told.clone()]);
+    let unread = t.days().await.unread;
+    let unread = unread.iter().map(|unread| unread.what);
+    assert_eq!(unread.collect::<Vec<_>>(), [Missing::Something]);
+
     let show = |state: PrState| {
         t.engine.change(|all| {
             let pr = Pr {
@@ -474,7 +483,7 @@ async fn one_on_the_board_that_may_close_an_issue_is_a_gap() {
     show(PrState::Closed(Timestamp::now()));
     assert_eq!(lacks().await, []);
 
-    // Since then, GitHub told that it closes none.
+    // Since the last sync, GitHub told that it closes none.
     show(PrState::Merged(Timestamp::now()));
     let mut told = merged(REPO, id.number, "patch-1", &[]);
     told.pr.issues.knows_closed = true;
