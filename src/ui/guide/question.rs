@@ -61,6 +61,15 @@ pub(super) struct Several {
     pub at: usize,
 }
 
+/// What a key means where nothing is typed: `j` and `k` move, as in every list of cruisectl.
+fn in_a_list(key: KeyEvent) -> KeyCode {
+    match key.code {
+        KeyCode::Char('j') if key.modifiers.is_empty() => KeyCode::Down,
+        KeyCode::Char('k') if key.modifiers.is_empty() => KeyCode::Up,
+        code => code,
+    }
+}
+
 impl OneOf {
     pub fn new(options: &[String]) -> Self {
         Self {
@@ -82,7 +91,7 @@ impl OneOf {
     }
 
     fn on_key(&mut self, key: KeyEvent) -> GuideThen {
-        match key.code {
+        match in_a_list(key) {
             KeyCode::Up => self.at = self.at.saturating_sub(1),
             KeyCode::Down => self.at = (self.at + 1).min(self.options.len().saturating_sub(1)),
             KeyCode::Char('y' | 'Y') if self.is_yes_or_no => self.at = YES,
@@ -147,7 +156,7 @@ impl Several {
             }
             return GuideThen::Stay;
         }
-        match key.code {
+        match in_a_list(key) {
             KeyCode::Up => self.at = self.at.saturating_sub(1),
             KeyCode::Down => self.at = (self.at + 1).min(self.rows().saturating_sub(1)),
             KeyCode::Enter | KeyCode::Char(' ') if self.is_at_other() => self.is_typing = true,
