@@ -287,12 +287,10 @@ fn in_its_place(error: GitError, found: &Trashed) -> Failure {
 }
 
 /// Without its answer, nobody knows which commits would be lost.
-fn not_asked(failure: Failure) -> Failure {
-    let why = format!(
-        "{}. Nothing was deleted, because GitHub has to say first which commits it has",
-        failure.why
-    );
-    Failure { why, ..failure }
+fn not_asked(mut failure: Failure) -> Failure {
+    let why = ". Nothing was deleted, because GitHub has to say first which commits it has";
+    failure.why.push_str(why);
+    failure
 }
 
 /// What can't be read stays, since nobody knows what would be lost.
@@ -311,12 +309,12 @@ pub(super) fn not_deleted(error: GitError, found: &Trashed) -> Failure {
         GitError::Failed(_) => true,
         _ => false,
     };
-    let failure = failed(error);
+    let mut failure = failed(error);
     // Whoever deletes it by hand skips all checks, so nobody is told to because of something
     // that passes.
     if failure.again && !is_unreadable {
-        let why = format!("{}. Nothing was deleted", failure.why);
-        return Failure { why, ..failure };
+        failure.why.push_str(". Nothing was deleted");
+        return failure;
     }
     question(format!(
         "{}. So nothing was deleted. Look into {} yourself, and delete it by hand if you don't \
