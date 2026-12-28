@@ -1025,92 +1025,6 @@
       "synced_at": "1970-01-01T00:00:07Z"
     }
   ],
-  "noticed": [
-    {
-      "file": {
-        "There": {
-          "line": 12,
-          "path": "src/refund.rs"
-        }
-      },
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": "example.atlassian.net",
-        "step": "00000000-0000-0000-0000-000000000001",
-        "story": "PAY-1"
-      },
-      "nth": 0,
-      "what": "The refund rounds",
-      "why": "Customers get too little back."
-    },
-    {
-      "file": "NotThere",
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": "example.atlassian.net",
-        "step": "00000000-0000-0000-0000-000000000001",
-        "story": "PAY-1"
-      },
-      "nth": 1,
-      "what": "The refund rounds",
-      "why": "Customers get too little back."
-    },
-    {
-      "file": {
-        "Unread": {
-          "line": 12,
-          "path": "src/unread.rs"
-        }
-      },
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": "example.atlassian.net",
-        "step": "00000000-0000-0000-0000-000000000001",
-        "story": "PAY-1"
-      },
-      "nth": 2,
-      "what": "The refund rounds",
-      "why": null
-    },
-    {
-      "file": "NotNamed",
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": "example.atlassian.net",
-        "step": "00000000-0000-0000-0000-000000000001",
-        "story": "PAY-1"
-      },
-      "nth": 3,
-      "what": "The refund rounds",
-      "why": "Customers get too little back."
-    }
-  ],
-  "noticed_gap": [
-    {
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": null,
-        "step": "00000000-0000-0000-0000-000000000001",
-        "story": "PAY-1"
-      },
-      "left_out": 2
-    },
-    {
-      "from": {
-        "at": "1970-01-01T00:00:03Z",
-        "repo": "shop/pay",
-        "site": null,
-        "step": "00000000-0000-0000-0000-000000000002",
-        "story": "PAY-1"
-      },
-      "left_out": null
-    }
-  ],
   "own_session": [
     {
       "account": {
@@ -4394,6 +4308,115 @@
       "title": "Add card form",
       "updated": "1970-01-01T00:00:03Z",
       "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 20,
+        "repo": "shop/pay"
+      },
+      "issues": {
+        "knows_closed": true,
+        "named": [
+          [
+            "shop/pay#7",
+            "Closes"
+          ],
+          [
+            "shop/web#9",
+            "Guess"
+          ]
+        ]
+      },
+      "link": "Closes",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 21,
+        "repo": "shop/pay"
+      },
+      "link": "Number",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 22,
+        "repo": "shop/pay"
+      },
+      "link": "Unread",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": null,
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
     }
   ],
   "pr_link": [
@@ -4804,6 +4827,137 @@
         "repo": "shop/pay"
       },
       "verdict": "RequestChanges"
+    }
+  ],
+  "review_hints": [
+    {
+      "asked": "5ca1ab1e",
+      "told": {
+        "at": "1970-01-01T00:00:05Z",
+        "by": "Claude Code",
+        "head": "a1b2c3",
+        "hints": {
+          "criteria": [
+            {
+              "criterion": "Visa works",
+              "is_there": "Yes",
+              "path": "src/card.rs",
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "No",
+              "path": null,
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "Unsure",
+              "path": null,
+              "words": null
+            }
+          ],
+          "gaps": [
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Private"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "TooLarge"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Binary"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Unread"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "NoRoom"
+              }
+            },
+            {
+              "PartOfFile": {
+                "path": "src/card.rs"
+              }
+            },
+            "MoreFiles",
+            "TitleOfPr",
+            "TextOfPr",
+            {
+              "Story": "Description"
+            },
+            "Comments",
+            "Attachments",
+            {
+              "PerhapsStories": [
+                "OPS-12"
+              ]
+            }
+          ],
+          "made_up": 1,
+          "places": [
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "New"
+                  }
+                ]
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "Old"
+                  }
+                ]
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "File": "src/card.rs"
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "UnknownLine": "src/card.rs"
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": "Texts",
+              "words": "A second click pays twice."
+            }
+          ],
+          "summary": "Shops can take cards."
+        },
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
+        }
+      },
+      "whose": "a1"
     }
   ],
   "run": [
@@ -10782,6 +10936,112 @@
         "is_ready": false,
         "next_order": 1,
         "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-116",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": null,
+        "id": "00000000-0000-0000-0000-000000000074",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [
+          {
+            "Noted": {
+              "id": 3,
+              "note": {
+                "commit": "a1b2c3",
+                "may_not_fit": true,
+                "note": {
+                  "body": "Why twice?",
+                  "code": "pay();",
+                  "from": 1,
+                  "id": "00000000-0000-0000-0000-000000000002",
+                  "line": 3,
+                  "near": {
+                    "after": null,
+                    "before": "if open {",
+                    "is_alone": true
+                  },
+                  "path": "src/card.rs",
+                  "side": "New",
+                  "written_at": 2
+                }
+              }
+            }
+          }
+        ],
         "past": [],
         "phase": "Checking",
         "pr": null,

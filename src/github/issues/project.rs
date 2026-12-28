@@ -20,10 +20,10 @@ use super::list::{Issue, Node, Nodes, SHOWN_AFTER_CLOSE, key};
 use super::look::{Gaps, Look, NEARLY_USED_UP, TOO_SLOW, about, as_they_were, in_time, pause};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::{refused, why};
-use crate::domain::{BoardKind, Column, Person, Sprint, Status, StatusId, Story};
+use crate::domain::{BoardKind, Column, Person, Sprint, Status, StatusId, Story, github_project};
+use crate::github::answer::Missing;
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
-use crate::github::found::Missing;
 use crate::github::prs::PageInfo;
 use crate::github::reader::Reader;
 use crate::github::repos::concerns_all;
@@ -289,10 +289,7 @@ impl Project<'_> {
     }
 
     async fn read(&self, on: &Reader, ends: Instant, pages: &mut u32) -> Result<Plan, Failed> {
-        let address = self.name.split_once('/').and_then(|(owner, number)| {
-            let number = number.parse::<i32>().ok().filter(|number| *number > 0)?;
-            (!owner.is_empty()).then_some((owner, number))
-        });
+        let address = github_project(self.name);
         let (owner, number) = address.ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))?;
         *pages += 1;
         let (fields, statuses) = self.fields(on, owner, number).await?;

@@ -45,7 +45,7 @@ pub(super) enum Yes {
 }
 
 impl App {
-    /// Everything that can be done with sprints, for the key and the header.
+    /// Everything that can be done with sprints, for the key and the hint.
     pub(super) fn open_sprints(&mut self) -> Vec<Effect> {
         let Some(sprints) = self.sprints_to_change() else {
             return Vec::new();

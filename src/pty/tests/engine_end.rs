@@ -1,12 +1,15 @@
 //! What becomes of programs when the engine ends in an orderly way.
 
+use std::thread;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::{Builder, Runtime};
+use tokio::task::{JoinHandle, spawn_blocking};
 
+use super::super::child::{last_step, stop_all_with};
 use super::super::start::start_sending;
 use super::super::*;
-use super::fake::{Fake, Shell, has_sandbox, read_until, wait_until, with_variable};
+use super::fake::{Fake, PATIENCE, Shell, has_sandbox, read_until, wait_until, with_variable};
 
 const LIMIT: Duration = Duration::from_secs(2);
 
@@ -106,15 +109,16 @@ fn an_agent_ends_with_the_runtime() {
 
 /// Ignores the closed terminal, but has it open.
 const STUBBORN: &str = "trap '' HUP; echo ready; while :; do sleep 0.05; done";
+/// Needs a moment to save something once its terminal is closed.
+const SLOW: &str = "trap 'sleep 0.3; : >saved; exit' HUP; echo ready; while :; do sleep 0.01; done";
 
 #[tokio::test]
-async fn all_can_be_stopped_within_one_limit() {
+async fn all_are_stopped_at_the_same_time() {
     let shells = [Shell::new(), Shell::new(), Shell::new()];
     let mut all = vec![with_job(&shells[0]).await];
     all.push(shells[1].start(&format!("({STUBBORN}) & read -r _")));
-    // One that needs a moment, and doesn't get it if it has to wait for others.
-    let slow = "trap 'sleep 0.3; : >saved; exit' HUP; echo ready; while :; do sleep 0.01; done";
-    all.push(shells[2].start(slow));
+    // It doesn't get its moment if it has to wait for others.
+    all.push(shells[2].start(SLOW));
     let fake = Fake::new();
     if has_sandbox() {
         let launch = fake.launch(STUBBORN, fake.agent());
@@ -123,14 +127,63 @@ async fn all_can_be_stopped_within_one_limit() {
     for one in &all[1..] {
         read_until(one, "ready").await;
     }
-    let begin = Instant::now();
 
-    let results = stop_all(&all, LIMIT).await;
+    // On a busy computer, one second can be too short to kill them.
+    let time = Duration::from_secs(1);
+    let results = stop_all_with(&all, time + PATIENCE, PATIENCE).await;
 
     assert!(shells[2].path("saved").exists());
-    assert!(begin.elapsed() < LIMIT + Duration::from_millis(500));
     assert_eq!(results, vec![Stopped::Gone; all.len()]);
     assert!(shells.iter().all(|shell| shell.all().is_empty()));
+}
+
+#[test]
+fn one_second_is_kept_for_killing_or_half_of_a_short_limit() {
+    let seconds = Duration::from_secs_f64;
+    for (limit, step) in [(12.5, 1.0), (2.0, 1.0), (1.0, 0.5)] {
+        assert_eq!(last_step(seconds(limit)), seconds(step));
+    }
+}
+
+/// Looks until this is true, for as long as a busy computer may need. A clock that
+/// was paused stands still meanwhile.
+fn look_for(is_true: impl Fn() -> bool + Send + 'static) -> JoinHandle<bool> {
+    spawn_blocking(move || {
+        let begin = Instant::now();
+        while !is_true() {
+            if begin.elapsed() > PATIENCE {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        true
+    })
+}
+
+#[tokio::test]
+async fn nobody_is_killed_before_the_last_step_or_waited_for_after_it_began() {
+    let [first, second] = [Shell::new(), Shell::new()];
+    let stubborn = first.start(&format!("({STUBBORN}) & read -r _"));
+    let slow = second.start(SLOW);
+    for one in [&stubborn, &slow] {
+        read_until(one, "ready").await;
+    }
+    // From here on, only the steps below move the clock. So the time that a program
+    // has to end by itself is never over.
+    tokio::time::pause();
+    let steps = async {
+        let saved = second.path("saved");
+        let saved = look_for(move || saved.exists());
+        // The last of the two seconds is for killing.
+        tokio::time::advance(Duration::from_millis(999)).await;
+        assert!(saved.await.expect("should look"), "no time to save");
+
+        let gone = look_for(move || first.all().is_empty());
+        tokio::time::advance(Duration::from_millis(2)).await;
+        assert!(gone.await.expect("should look"), "not killed in time");
+    };
+
+    tokio::join!(stop_all([&stubborn, &slow], LIMIT), steps);
 }
 
 #[tokio::test]

@@ -4,11 +4,12 @@
 //! It counts only for what the last frame showed. Whatever changed since then
 //! gets no click that was meant for something else.
 
-use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
+use super::possible::cmd_of;
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
@@ -148,6 +149,9 @@ impl App {
         let Some(hit) = self.take_hit(place) else {
             return Vec::new();
         };
+        if self.is_left_over(&hit.target, place, now) {
+            return Vec::new();
+        }
         let (target, is_double) = self.count_click(hit.target, place, now);
         let hit = Hit { target, ..hit };
         if self.prompt.is_some() {
@@ -167,6 +171,20 @@ impl App {
             return Vec::new();
         }
         self.act(hit.target, is_double)
+    }
+
+    /// Whether this is the second click on a key that did its work with the first one, and
+    /// something else came into its place. It wasn't meant for that.
+    fn is_left_over(&mut self, hit: &Target, place: Position, now: Timestamp) -> bool {
+        let is_other = |last: &Click| {
+            let cmd = cmd_of(&last.target);
+            last.is_soon(now) && last.place == place && cmd.is_some() && cmd != cmd_of(hit)
+        };
+        let is_left_over = self.last_click.as_ref().is_some_and(is_other);
+        if is_left_over {
+            self.last_click = None;
+        }
+        is_left_over
     }
 
     /// Whether this is the second click on something whose first one has done
@@ -241,12 +259,8 @@ impl App {
         is_double: bool,
         now: Timestamp,
     ) -> Vec<Effect> {
-        let is_seen = |dialog: &Dialog| dialog.takes_answers(now);
-        if matches!(hit.target, Target::Key(_)) && !self.dialogs.front().is_some_and(is_seen) {
-            return Vec::new();
-        }
         match (&hit.target, self.dialogs.front_mut()) {
-            (Target::Key(key), Some(_)) => self.on_dialog_key(*key, now),
+            (Target::Key(key), Some(_)) => self.on_clicked_key(*key, now),
             (Target::Input { text, limit }, Some(Dialog::Choices(choices))) => {
                 choices.point(text, *limit, column(hit, place));
                 Vec::new()
@@ -257,7 +271,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
                 if sprint.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -284,7 +298,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
                 if choices.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -324,6 +338,17 @@ impl App {
         }
     }
 
+    /// A click that stands for a key. It has to wait like an answer.
+    fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(dialog) if !dialog.takes_answers(now) => {
+                dialog.on_early_click();
+                Vec::new()
+            }
+            _ => self.on_dialog_key(key, now),
+        }
+    }
+
     /// Does what the target says, if it is still there.
     pub(super) fn act(&mut self, target: Target, is_double: bool) -> Vec<Effect> {
         match target {
@@ -342,10 +367,6 @@ impl App {
             }
             Target::Typed(text) => self.run_or_fill_in(text),
             Target::Restart if self.can_restart() => self.on_restart_key(),
-            Target::Menu if self.is_same_place() => {
-                self.open_menu();
-                Vec::new()
-            }
             Target::Spot(spot) => {
                 let opens = is_double && !matches!(spot, Spot::Near(_) | Spot::Column(_));
                 if self.select(&spot) && opens {
@@ -353,6 +374,7 @@ impl App {
                 }
                 Vec::new()
             }
+            Target::Link(link) => self.open_link(&link),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
@@ -416,8 +438,7 @@ impl App {
         if !self.select_row(row) || !opens {
             return Vec::new();
         }
-        let links = self.links_at_cursor().map(|(_, links)| links);
-        let links = links.unwrap_or_default();
+        let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
         let opens_file = both.is_some_and(|(detail, snapshot)| detail.opens_file(snapshot));
         match link.and_then(|number| links.get(number)) {
@@ -428,6 +449,17 @@ impl App {
             }
             None => self.run(Cmd::Open),
         }
+    }
+
+    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
+            Some(Dialog::Typed(typed)) => typed.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            _ => return self.on_dialog_key(key.into(), now),
+        }
+        Vec::new()
     }
 
     pub(super) fn on_wheel(
@@ -442,10 +474,8 @@ impl App {
         let lines = if key == KeyCode::Down { LINES } else { -LINES };
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
-            let keys = (0..LINES).filter(|_| is_dialog);
-            return keys
-                .flat_map(|_| self.on_dialog_key(key.into(), now))
-                .collect();
+            let steps = (0..LINES).filter(|_| is_dialog);
+            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
             return Vec::new();

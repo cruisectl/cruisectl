@@ -24,7 +24,7 @@ use super::{fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
-use crate::clean::clean_lines;
+use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
@@ -170,23 +170,33 @@ pub(super) fn no_answer(why: &str) -> Reading {
 pub(super) fn cannot(answer: &Value) -> Option<String> {
     let why = clean_lines(answer["cannot"].as_str()?);
     let why = why.trim();
-    let cut: String = why.chars().take(MOST_QUESTION).collect();
-    let end = if cut.len() < why.len() { "…" } else { "" };
-    (!why.is_empty()).then(|| format!("{cut}{end}"))
+    (!why.is_empty()).then(|| cut_after(why, MOST_QUESTION))
 }
 
 /// What the user wants, as far as this version can pass it on.
 struct Wanted {
     orders: Vec<String>,
+    /// What the user has written beside them, for the agent alone too.
+    notes: Vec<String>,
     undo: Undo,
 }
 
 impl Wanted {
+    fn in_own_words(&self) -> Vec<String> {
+        [&self.orders[..], &self.notes].concat()
+    }
+
     fn of(told: &[Open], seen: Option<&[SeenChange]>, step: Step) -> Result<Self, Failure> {
         let undo = Undo::of(told, seen);
-        let orders = Vec::new();
-        let mut wanted = Self { orders, undo };
+        let mut wanted = Self {
+            orders: Vec::new(),
+            notes: Vec::new(),
+            undo,
+        };
         for open in told {
+            if let Open::Noted { note, .. } = open {
+                wanted.notes.push(note.note.body.clone());
+            }
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
@@ -197,6 +207,7 @@ impl Wanted {
                 | Open::Finding(_)
                 | Open::Conflict(_)
                 | Open::Picked { .. }
+                | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }
@@ -336,7 +347,7 @@ impl Words {
         &self,
         saved: &SavedWork,
         story: &StoryDetails,
-        orders: &[String],
+        wanted: &[String],
     ) -> (ToldStory, bool) {
         let print = Fingerprint::of_details(story);
         let before = saved.beside.told.as_ref();
@@ -354,7 +365,7 @@ impl Words {
         other_titles.retain(|title| *title != story.title);
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
         let words = saved.beside.words.iter().map(OwnWords::as_str);
-        let words = words.chain(orders.iter().map(String::as_str));
+        let words = words.chain(wanted.iter().map(String::as_str));
         add_new(&mut texts, story_texts(story).iter().map(String::as_str));
         add_new(&mut texts, words.flat_map(telling_sentences));
         let told = ToldStory {
@@ -467,7 +478,7 @@ impl Script for Words {
         // The user can have changed the settings meanwhile too.
         let means = self.sources.means(saved, step).await?;
         let limits = limits_of(&means, saved)?;
-        let (mut told, has_changed) = self.told(saved, &story, &wanted.orders);
+        let (mut told, has_changed) = self.told(saved, &story, &wanted.in_own_words());
         if let Some(doubts) = doubts(saved, record) {
             add_new(&mut told.texts, doubts.texts());
         }

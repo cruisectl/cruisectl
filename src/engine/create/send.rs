@@ -3,7 +3,7 @@
 use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE, one_line};
+use super::super::text::{Label, OFFLINE_IN_FORM, one_line};
 use super::claim::{Claimed, Typed};
 use super::desk::{at_stage, remarks};
 use super::{Account, Engine, GONE, IS_SENT, State};
@@ -211,7 +211,10 @@ impl Engine {
             // It stays sent, so a search settles it.
             Err((id, problem)) => {
                 self.seek(id, account.clone());
-                StoryAnswer::Failed(format!("{why} {problem}"))
+                StoryAnswer::Failed(format!(
+                    "{why} {problem} Once cruisectl has made sure that Jira doesn't have the \
+                     story, you can send it again."
+                ))
             }
         }
     }
@@ -278,7 +281,7 @@ impl State {
         let text = match () {
             () if self.whose.account != *account => super::ACCOUNT_CHANGED,
             () if self.stop.is_on => super::STOPPING,
-            () if self.offline => OFFLINE,
+            () if self.offline => OFFLINE_IN_FORM,
             () if draft.is_unplaced() => UNPLACED,
             () if title.is_empty() => "The story needs a title.",
             () if title.contains(char::is_control) => "The title has to be a single line.",

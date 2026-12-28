@@ -14,7 +14,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 13] = [
+const SAMPLES: [&str; 14] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -28,6 +28,7 @@ const SAMPLES: [&str; 13] = [
     include_str!("sample_v11.json"),
     include_str!("sample_v12.json"),
     include_str!("sample_v13.json"),
+    include_str!("sample_v14.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -79,6 +80,7 @@ fn current() -> Value {
         "remark_answer": answers(),
         "review_draft": drafts(),
         "last_look": [last_look()],
+        "review_hints": [saved_hints()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -94,6 +96,14 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
     })
+}
+
+pub(super) fn saved_hints() -> SavedHints {
+    SavedHints {
+        asked: "5ca1ab1e".into(),
+        whose: Some("a1".into()),
+        told: known_hints(),
+    }
 }
 
 fn queue() -> [WorkId; 2] {
@@ -239,6 +249,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
+                "review_hints" => {
+                    let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
@@ -372,6 +386,8 @@ fn rows_of_every_version_can_be_read() {
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),
         );
+        let hints = store.hints();
+        assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));

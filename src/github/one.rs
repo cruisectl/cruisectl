@@ -6,8 +6,9 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::Failed;
-use super::found::{Found, Missing};
+use super::named_issues::CLOSES;
 use super::prs::checks::{Checks, Context, Suite, may_go_on, of_contexts, of_suite};
 use super::prs::{
     About, Account, Answer, Listed, Mark, Node, Oid, PageInfo, context, denied, is_not_found,
@@ -36,7 +37,7 @@ macro_rules! whole_pr {
         concat!(
             "query WholePr(
   $owner: String!, $name: String!, $number: Int!, $first: Int!
-  $isFirst: Boolean!, $signatures: Boolean!
+  $isFirst: Boolean!, $signatures: Boolean!, $closes: Boolean!
   $threads: String, $with_threads: Boolean!
   $comments: String, $with_comments: Boolean!
   $reviews: String, $with_reviews: Boolean!
@@ -255,6 +256,8 @@ pub(super) struct Wish<'a> {
     pub teams: bool,
     /// Whether it matters if its commits are signed.
     pub signatures: bool,
+    /// Whether it matters which issues it closes.
+    pub issues: bool,
     /// Names from the settings that count as an AI.
     pub ai_reviewers: &'a [String],
 }
@@ -281,6 +284,7 @@ pub(super) async fn read(on: &Reader, id: &PrId, wish: &Wish<'_>) -> Result<Read
             "first": PER_PAGE,
             "isFirst": page == 0,
             "signatures": page == 0 && wish.signatures,
+            "closes": wish.issues,
         });
         for (list, next) in LISTS.iter().zip(all.next()) {
             variables[format!("with_{list}")] = json!(next != Next::End);
@@ -464,9 +468,11 @@ impl Gathered {
         let is_about = |part: &str| refused.iter().filter(|x| x.path.contains(part)).count();
         let of_checks = is_about(".statusCheckRollup");
         let of_suites = is_about(".checkSuites");
+        // `Listed` says that these are unknown.
+        let of_issues = is_about(CLOSES);
         self.lacks_suites |= of_suites > 0;
-        self.lacks_more |=
-            refused.len() > of_checks + of_suites || matches!(missing, Some(Missing::Items));
+        self.lacks_more |= refused.len() > of_checks + of_suites + of_issues
+            || matches!(missing, Some(Missing::Items));
         self.threads.add(page.threads);
         self.comments.add(page.comments);
         self.reviews.add(page.reviews);
@@ -582,7 +588,7 @@ async fn files_that_moved(on: &Reader, id: &PrId, all: &Gathered) -> Result<Move
     let what = || "changed files".to_string();
     Ok(match on.pages::<Listed>(&parts, &[], MOST_FILES).await {
         Ok(found) => {
-            let is_cut = matches!(found, Found::Part(..));
+            let is_cut = matches!(found, GitHubAnswer::Part(..));
             let (files, _) = found.split();
             Moved {
                 from: files

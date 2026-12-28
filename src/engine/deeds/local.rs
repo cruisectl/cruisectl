@@ -119,6 +119,17 @@ impl Engine {
         is_saved(&disk, Source::SavedAnswers).await
     }
 
+    /// Somebody else has these notes now. Returns whether that is saved.
+    pub(in crate::engine) async fn drop_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
+        let disk = {
+            let mut state = self.lock();
+            state.drop_notes(pr, notes);
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedReviews).await
+    }
+
     /// Returns the disk that saves it now.
     fn keep_here(&self, me: Option<&str>, deed: Deed) -> Result<Disk, String> {
         let mut state = self.lock();
@@ -333,15 +344,36 @@ impl State {
 
     /// The words of these are in a text now that is on disk.
     pub fn drop_lost_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
+        self.take_notes(pr, |draft| retain_others(&mut draft.lost, notes));
+    }
+
+    fn drop_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
+        self.take_notes(pr, |draft| {
+            retain_others(&mut draft.lines, notes);
+            retain_others(&mut draft.lost, notes);
+        });
+    }
+
+    fn take_notes(&mut self, pr: &PrId, take: impl FnOnce(&mut ReviewDraft)) {
         let Some(mut draft) = self.reviews.of(pr).cloned() else {
             return;
         };
-        let before = draft.lost.len();
-        let is_in_text = |note: &LineRemark| notes.iter().any(|its| its.is_same(note));
-        draft.lost.retain(|note| !is_in_text(note));
-        if draft.lost.len() < before {
+        let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
+        let before = count(&draft);
+        take(&mut draft);
+        if count(&draft) < before {
             self.keep_review(draft);
         }
+    }
+
+    /// Whether the user still has each of these with the same text, wherever it stands by now.
+    pub fn has_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
+        let known = self.reviews.of(pr).into_iter();
+        let known: Vec<_> = known
+            .flat_map(|draft| draft.lines.iter().chain(&draft.lost))
+            .collect();
+        let is_known = |note: &LineRemark| known.iter().any(|its| its.is_same(note));
+        notes.iter().all(is_known)
     }
 
     /// The notes that this review had are on GitHub now, wherever new commits have moved
@@ -350,20 +382,14 @@ impl State {
         let Some(saved) = self.known.get(id) else {
             return;
         };
-        let (Deed::Review { pr, .. }, notes) = (&saved.deed, saved.notes.clone()) else {
-            return;
-        };
-        let Some(mut draft) = self.reviews.of(pr).cloned() else {
+        let (Deed::Review { pr, .. }, notes) = (saved.deed.clone(), saved.notes.clone()) else {
             return;
         };
         let was_sent = |note: &LineRemark| !note.id.is_nil() && notes.contains(&note.as_sent());
-        let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
-        let before = count(&draft);
-        draft.lines.retain(|note| !was_sent(note));
-        draft.lost.retain(|note| !was_sent(note));
-        if count(&draft) < before {
-            self.keep_review(draft);
-        }
+        self.take_notes(&pr, |draft| {
+            draft.lines.retain(|note| !was_sent(note));
+            draft.lost.retain(|note| !was_sent(note));
+        });
     }
 
     /// A review has the notes that the user saw in its window. They can be on GitHub by
@@ -392,6 +418,10 @@ impl State {
         let is_as_seen = lines.iter().all(has) && lost.all(is_lost);
         (!is_as_seen).then(|| OTHER_NOTES.into())
     }
+}
+
+fn retain_others(all: &mut Vec<LineRemark>, notes: &[LineRemark]) {
+    all.retain(|note| !notes.iter().any(|its| its.is_same(note)));
 }
 
 async fn is_saved(disk: &Disk, source: Source) -> bool {

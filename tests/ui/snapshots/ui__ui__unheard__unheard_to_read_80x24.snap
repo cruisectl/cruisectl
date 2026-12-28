@@ -1,0 +1,28 @@
+---
+source: tests/ui/unheard.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ cursor=0 ┌ Please confirm ──────────────────────────────────────────┐
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ A long line of text about this.                          │
+          │ Read to the end, then you can say yes.                   │
+          │ n No   j Read on   k Back up                             │
+          └──────────────────────────────────────────────────────────┘
+
+                                                                synced just now

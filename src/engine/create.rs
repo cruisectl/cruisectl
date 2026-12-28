@@ -30,7 +30,7 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING};
+use super::text::{ACCOUNT_CHANGED, STOPPING, try_again};
 use super::trouble::Source;
 use crate::domain::{
     FoundText, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
@@ -39,13 +39,35 @@ use crate::ports::{Jira, PortError};
 use crate::story_draft::{Draft, DraftStage, Removal};
 
 pub(super) const NO_DRAFTS: &str = "Stories can't be written here.";
-const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it.";
-const IS_SENT: &str = "This story is on its way to Jira, so it can't be changed now.";
-const CHANGED_ELSEWHERE: &str =
-    "This story was changed in another window meanwhile, so it was not thrown away.";
+const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it. \
+    Then it's in :backlog, or on the board in its sprint.";
+const IS_SENT: &str = "This story is on its way to Jira, so it can't be changed now. Look at \
+    it again in a moment.";
+const CHANGED_ELSEWHERE: &str = "This story was changed in another window meanwhile, so it was \
+    not thrown away. Look at it again first.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 pub(super) type Account = Option<JiraAccount>;
+
+/// Whether the user did something. What they type is saved again by itself.
+pub(super) fn is_step(request: &StoryRequest) -> bool {
+    !matches!(
+        request,
+        StoryRequest::Keep { .. } | StoryRequest::Shown { .. }
+    )
+}
+
+/// Says to try again if the step of the user ended because of the disk.
+pub(super) fn after_step(answer: StoryAnswer) -> StoryAnswer {
+    match answer {
+        StoryAnswer::NotSent { id, why } => StoryAnswer::NotSent {
+            id,
+            why: try_again(why),
+        },
+        StoryAnswer::Failed(why) => StoryAnswer::Failed(try_again(why)),
+        answer => answer,
+    }
+}
 
 impl Engine {
     /// Drafts are kept there from now on. Reads those from before.
@@ -105,6 +127,7 @@ impl Engine {
         if self.desk().is_none() {
             return StoryAnswer::Failed(NO_DRAFTS.into());
         }
+        let is_step = is_step(&request);
         let result = match request {
             StoryRequest::Start { sprint } => self.start_story(&account, sprint).await,
             StoryRequest::Kind {
@@ -162,7 +185,8 @@ impl Engine {
                 seen,
             } => self.say_ready(&account, &key, is_ready, seen).await,
         };
-        result.unwrap_or_else(StoryAnswer::Failed)
+        let answer = result.unwrap_or_else(StoryAnswer::Failed);
+        if is_step { after_step(answer) } else { answer }
     }
 
     async fn start_story(

@@ -1,11 +1,12 @@
 //! Codex in a terminal, with a key of the user. Its version is checked before it gets a
 //! home, and what it asks before it starts.
 
-use super::{Adapter, Ask, Command, LiveError};
+use super::HOSTS;
+use crate::agent::live::{Adapter, Ask, Command, LiveError};
 
-pub(super) struct Codex;
+pub(super) struct Terminal;
 
-impl Adapter for Codex {
+impl Adapter for Terminal {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let mut arguments = vec![
             // Otherwise a server stays in the background after the end.
@@ -21,7 +22,7 @@ impl Adapter for Codex {
         Ok(Command {
             arguments,
             environment: vec![("CODEX_HOME", ask.places.home.into())],
-            hosts: &["api.openai.com"],
+            hosts: &HOSTS,
             model: None,
         })
     }

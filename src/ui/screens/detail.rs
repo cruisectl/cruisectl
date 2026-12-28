@@ -24,7 +24,7 @@ mod review;
 mod rich;
 mod said;
 pub(super) mod search;
-pub(super) mod shorten;
+pub(in crate::ui) mod shorten;
 mod since;
 mod story;
 mod subject;
@@ -44,6 +44,7 @@ use jiff::Timestamp;
 
 use super::looks::Looks;
 use super::queue::keys_for;
+use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
 use crate::domain::work::WorkView;
 use crate::domain::{self, Closed, ItemRef, Pr, PrId, Snapshot, StoryDetails, StoryKey, Unread};
@@ -364,6 +365,14 @@ impl Detail {
         !std::mem::take(&mut self.search).is_empty()
     }
 
+    /// What `Back` does as long as [`Self::end_search`] has something to end.
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        if self.picked.has_selection() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.search.is_empty()).then_some(CLEAR_SEARCH)
+    }
+
     /// Goes to the first match from where the search began. An empty text ends
     /// the search and goes back there.
     pub fn set_search(&mut self, text: &str, s: &Snapshot) {
@@ -385,7 +394,7 @@ impl Detail {
         }
     }
 
-    /// The keys to list at the top. Those for switching between pull requests
+    /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
         let Some(subject) = Subject::find(&self.item, s) else {

@@ -198,9 +198,17 @@ impl Theme {
         self.color(|palette| Some(palette.here)).bold()
     }
 
-    /// The open tab or the row under the cursor.
+    /// The open tab of an item, or the row under the cursor.
     pub fn selected(self) -> Style {
         Style::new().bold().reversed()
+    }
+
+    /// The open screen. The brackets around it say the same.
+    pub fn tab(self) -> Style {
+        match self.colors {
+            Some(_) => self.here(),
+            None => self.selected(),
+        }
     }
 
     /// Done and fine. Only for signs, see [`Theme::word`].

@@ -53,7 +53,10 @@ impl Engine {
         let result = match &answer {
             Ok(()) => "ok".to_string(),
             Err(PortError::NoAnswer(_) | PortError::Other(_)) => {
-                format!("Jira's answer got lost, so it's unclear whether {key} is deleted.")
+                format!(
+                    "Jira's answer got lost, so it's unclear whether {key} is deleted. Look at \
+                     it in Jira."
+                )
             }
             Err(error) => error.to_string(),
         };
