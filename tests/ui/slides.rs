@@ -680,7 +680,10 @@ fn nothing_is_made_while_a_question_is_open() {
 
 #[test]
 fn nothing_is_made_after_a_failure() {
-    let (mut ui, file) = making();
+    let mut ui = showing(material());
+    ui.command(":demo save demo.pptx");
+    let file = written(&ui.click("Without agents"));
+    // Before the next frame, so nobody has seen that it was being made.
     ui.app.on_saved(file, Err("Pandoc took too long.".into()));
     assert_shows(&ui, &["Pandoc took too long."]);
     ui.key(KeyCode::Down);
