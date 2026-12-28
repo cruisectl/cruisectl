@@ -96,6 +96,16 @@ fn esc_leads_back_to_where_it_began() {
 }
 
 #[test]
+fn after_esc_it_begins_with_the_first_again() {
+    let mut ui = ui();
+    ui.keys("gngn");
+    ui.key(ESC);
+    ui.keys("gn");
+    assert_at(&ui, 0);
+    assert!(ui.bottom().starts_with(" 1 of "), "{}", ui.bottom());
+}
+
+#[test]
 fn from_an_open_entry_it_goes_on_with_the_one_behind_it() {
     let mut ui = ui();
     ui.double_click("Token refresh");
@@ -242,6 +252,10 @@ fn it_leaves_the_help_and_a_program() {
         "{}",
         split.ui.text()
     );
+    split.ui.keys("gn");
+    let text = split.ui.text();
+    assert!(text.contains("2 of 6 that need you"), "{text}");
+    assert!(text.contains("bravo"), "{text}");
 }
 
 #[test]
