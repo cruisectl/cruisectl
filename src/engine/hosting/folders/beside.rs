@@ -167,9 +167,14 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         note(cleaned.await);
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.prepare(&work, stop).await })
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        let (work, known_secrets) = (work.clone(), known_secrets.to_vec());
+        self.run(|inner| async move { inner.prepare(&work, &known_secrets, stop).await })
             .await
     }
 

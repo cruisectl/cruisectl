@@ -381,6 +381,7 @@ impl AgentSheet {
             words,
             asks_copilot: repo.asks_copilot,
             only_here: self.is_only_here(),
+            prepare: repo.prepare.clone(),
         })
     }
 

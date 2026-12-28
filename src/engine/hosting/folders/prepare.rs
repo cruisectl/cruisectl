@@ -40,13 +40,16 @@ impl GitFolders {
     pub(super) async fn prepare_folder(
         &self,
         work: &WorkPlace,
+        known_secrets: &[String],
         stop: CancellationToken,
     ) -> Result<Readied, Failure> {
         let (folders, folder) = self.open(work).await?;
         let (_, repo) = self.linked.settings_of(work).await?;
-        let nothing = Harmless::Named(Vec::new());
-        let given = give((&folders, &folder), &repo, &nothing).await;
-        let given = given.map_err(failed)?;
+        let harmless = Harmless::AllBut(known_secrets.to_vec());
+        let given = match give((&folders, &folder), &repo, &harmless).await {
+            Err(GitError::NewSecret(files)) => return Ok(asks_about(&files, &folder)),
+            given => given.map_err(failed)?,
+        };
         Ok(self.set_up((&folders, &folder), &repo, &given, stop).await)
     }
 
@@ -110,7 +113,12 @@ impl GitFolders {
             }
         };
         let notes = about(given, folder);
-        Readied { how, lost, notes }
+        Readied {
+            how,
+            lost,
+            notes,
+            new_secrets: Vec::new(),
+        }
     }
 
     async fn set_up_in(
@@ -272,6 +280,22 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
     }
 }
 
+/// These may hold secrets, and nobody has told the user.
+fn asks_about(files: &[PathBuf], folder: &WorkFolder) -> Readied {
+    let why = format!(
+        "This may hold secrets by now, so nothing was copied: {}. Go on if the agent may read \
+         it, or take it out of \"copy_files\" in your settings first",
+        names(folder.path(), files)
+    );
+    let files = files.iter().filter_map(|path| path.to_str());
+    Readied {
+        how: Err(question(why)),
+        lost: None,
+        notes: Vec::new(),
+        new_secrets: files.map(String::from).collect(),
+    }
+}
+
 fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
     let folder = folder.path().display();
     question(format!(
@@ -317,8 +341,8 @@ fn about(given: &Given, folder: &WorkFolder) -> Vec<String> {
     let others: Vec<PathBuf> = others.map(of).collect();
     let others = (!others.is_empty()).then(|| {
         format!(
-            "Not copied, because the work folder has another file there: {}. If the agent should \
-             have yours, move that one away and start it again.",
+            "Not copied, because the work folder has another file there: {}. Move that one \
+             away to have yours copied the next time.",
             names(folder.path(), &others)
         )
     });

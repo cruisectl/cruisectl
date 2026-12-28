@@ -2,6 +2,8 @@
 
 use super::folders::readied;
 use super::*;
+use crate::engine::works::drive::Outcome;
+use crate::engine::works::entries::with_secrets;
 use crate::engine::works::page::how_ended;
 
 const TESTS_BLOCKED: &str = "It wanted to reach example.com";
@@ -290,6 +292,7 @@ async fn lost_changes_are_said_until_the_user_is_asked() {
                 how: Err(failure),
                 lost: Some("All changes in total.rs are gone.".into()),
                 notes: Vec::new(),
+                new_secrets: Vec::new(),
             })),
             ..Plan::default()
         };
@@ -301,6 +304,75 @@ async fn lost_changes_are_said_until_the_user_is_asked() {
         assert_eq!(why, "The disk is full. All changes in total.rs are gone");
         assert_eq!(stage.world.truth().told_of_lost, told);
     }
+}
+
+/// The question can stand there for long, and nobody is asked the same twice.
+#[tokio::test(start_paused = true)]
+async fn whoever_goes_on_after_the_question_about_a_secret_has_said_yes() {
+    let why = "This may hold secrets by now, so nothing was copied: plain.log";
+    let asks = Readied {
+        how: Err(Failure {
+            why: why.into(),
+            again: false,
+        }),
+        new_secrets: vec!["plain.log".into()],
+        ..readied(Cut::Done(Prepared::Nothing))
+    };
+    let plan = Plan {
+        setup: Some(Ok(asks)),
+        ..Plan::default()
+    };
+    let mut stage = Stage::with_team(plan, settings(), None);
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.known_secrets = vec![".env.test".into()];
+    let id = stage.works.add(new).await.expect("add");
+
+    let hold = stage.until_held(id).await;
+
+    let (step, why) = (Step::Prepare, why.into());
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(stage.world.truth().known_secrets, [".env.test"]);
+    stage.kill();
+    stage.restart().await;
+    stage.world.truth().plan.setup = Some(Ok(readied(Cut::Done(Prepared::Already))));
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(stage.world.truth().setups, 2);
+    let known = [".env.test", "plain.log"];
+    assert_eq!(stage.world.truth().known_secrets, known);
+}
+
+/// Such as after a takeover that came first.
+#[test]
+fn a_secret_that_nobody_was_asked_about_stays_unknown() {
+    let outcome = |new_secrets: &[&str]| Outcome {
+        new_secrets: new_secrets.iter().map(ToString::to_string).collect(),
+        ..Event::User(Wish::Pause).into()
+    };
+    let known = |hold: Hold| {
+        let work = Work {
+            hold: Some(hold),
+            ..Work::new(
+                WorkId(Uuid::nil()),
+                fixtures::key("PAY-1"),
+                "r".into(),
+                "b".into(),
+                fixtures::at(1),
+            )
+        };
+        let beside = Beside::default();
+        let beside = with_secrets(beside, Some(&outcome(&["a.log", "b.log"])), &work);
+        let beside = with_secrets(beside, Some(&outcome(&["b.log"])), &work);
+        beside.known_secrets
+    };
+    let asks = Need::StepFailed {
+        step: Step::Prepare,
+        why: "why".into(),
+    };
+    assert_eq!(known(Hold::TakenOver), Vec::<String>::new());
+    assert_eq!(known(Hold::Paused), Vec::<String>::new());
+    assert_eq!(known(Hold::Needs(asks)), ["a.log", "b.log"]);
 }
 
 /// It says itself whether another try may help.

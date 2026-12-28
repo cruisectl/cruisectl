@@ -23,8 +23,8 @@ use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Session, Sha,
-    Snapshot,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Preparing, Session,
+    Sha, Snapshot,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
@@ -244,6 +244,7 @@ impl LiveFolders for Fake {
             how,
             lost: now.lost.clone(),
             notes: now.about_files.clone(),
+            new_secrets: Vec::new(),
         })
     }
 
@@ -534,11 +535,12 @@ impl Stage {
             words: None,
             asks_copilot: false,
             only_here: false,
+            prepare: Preparing::default(),
         }
     }
 
     pub async fn hand_over(&self, branch: &str) -> ActionOutcome {
-        let request = WorkRequest::Start(self.handing_over(branch));
+        let request = WorkRequest::Start(Box::new(self.handing_over(branch)));
         self.engine.work(request).await
     }
 

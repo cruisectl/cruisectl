@@ -46,7 +46,7 @@ fn by_itself(offer: AgentOffer) -> Ui {
 #[track_caller]
 fn hands_over(ui: &mut Ui) -> (u64, HandOver) {
     match asked_once(&ui.ctrl('s')) {
-        (id, WorkRequest::Start(order)) => (id, order),
+        (id, WorkRequest::Start(order)) => (id, *order),
         other => panic!("{other:?}"),
     }
 }
@@ -130,6 +130,12 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
     let s = snapshot();
     let mut offer = both();
     offer.repos[1].agents[0].by_itself = Ok(alone(Some("sonnet")));
+    let prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 7,
+        files: Vec::new(),
+    };
+    offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
     // To the other repo, and then to the choice of how it works.
     ui.key(KeyCode::Right);
@@ -152,6 +158,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         words: None,
         asks_copilot: true,
         only_here: false,
+        prepare: prepare.clone(),
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -478,7 +485,7 @@ fn the_form_follows_the_login_on_github() {
     let (id, order) = {
         let effects = ui.app.on_key(ctrl_s, later);
         match asked_once(&effects) {
-            (id, WorkRequest::Start(order)) => (id, order),
+            (id, WorkRequest::Start(order)) => (id, *order),
             other => panic!("{other:?}"),
         }
     };

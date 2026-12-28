@@ -246,6 +246,8 @@ pub struct Truth {
     pub setups: usize,
     /// How often the user knew that a setup had undone something.
     pub told_of_lost: usize,
+    /// What the last setup was told.
+    pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// Each change of them that the works have made, in its order.

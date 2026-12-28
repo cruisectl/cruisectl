@@ -74,6 +74,20 @@ pub struct Preparing {
     pub files: Vec<CopiedFile>,
 }
 
+impl Preparing {
+    /// Whether whoever has seen this knows all that would happen `now`. A file that may have
+    /// held a secret can be harmless by then, but not the other way round.
+    pub fn tells(&self, now: &Self) -> bool {
+        let knows = |(seen, now): (&CopiedFile, &CopiedFile)| {
+            seen.path == now.path && (seen.may_be_secret || !now.may_be_secret)
+        };
+        self.setup == now.setup
+            && (self.setup.is_none() || self.minutes == now.minutes)
+            && self.files.len() == now.files.len()
+            && self.files.iter().zip(&now.files).all(knows)
+    }
+}
+
 /// The agent can read it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CopiedFile {

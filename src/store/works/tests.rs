@@ -113,6 +113,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -236,6 +237,16 @@ fn from_the_form() -> SavedWork {
             kind: Some("Bug".into()),
             words: Some(own_words()),
             ..beside()
+        },
+    }
+}
+
+fn with_known_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(405),
+        beside: Beside {
+            known_secrets: vec![".env.test".into()],
+            ..Beside::default()
         },
     }
 }
@@ -455,6 +466,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_picked_comment(),
         without_price(),
         failed_elsewhere(),
+        with_known_secrets(),
     ];
     works.chain(last).collect()
 }
@@ -737,7 +749,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
     "me",
     "earlier",
     "account",
@@ -751,6 +763,7 @@ const PARTS: [&str; 13] = [
     "kind",
     "words",
     "only_here",
+    "known_secrets",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -773,6 +786,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then it asks once more.
+        "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -786,6 +801,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     for part in PARTS {

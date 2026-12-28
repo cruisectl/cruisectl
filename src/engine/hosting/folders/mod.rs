@@ -264,8 +264,13 @@ impl Folders for GitFolders {
         self.clean_up_at(Timestamp::now()).await;
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
-        self.prepare_folder(work, stop).await
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        self.prepare_folder(work, known_secrets, stop).await
     }
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {

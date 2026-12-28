@@ -8,6 +8,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
+use super::live::preparing;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
@@ -27,7 +28,7 @@ use crate::store::Beside;
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
-const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 const GIVEN: &str = "The agent gets this comment.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
@@ -43,7 +44,7 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
-            WorkRequest::Start(order) => self.hand_over(&host, order).await,
+            WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
             }
@@ -96,13 +97,16 @@ impl Engine {
         let start = up_to_key(&repo.branch);
         // A branch that is there already needs no setting, so a mistake in that stops nothing.
         let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
-        let is_as_seen = branch == order.branch
+        let is_as_seen = order.prepare.tells(&preparing(live, repo).await)
+            && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
             && copilot_effort(&config, &name).is_some() == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let files = order.prepare.files.into_iter();
+        let known_secrets = files.filter(|file| file.may_be_secret);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -115,6 +119,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here,
+                known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },
         };

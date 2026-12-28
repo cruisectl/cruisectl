@@ -127,6 +127,22 @@ async fn a_folder_around_an_own_file_keeps_it() {
     assert_eq!(in_the_way(&story).await, (1, paths(&["run"])));
 }
 
+/// It wasn't ignored before, so only Git's list of new files had it.
+#[tokio::test]
+async fn a_new_file_of_the_user_keeps_a_folder_that_the_setup_has_git_ignore() {
+    let Some(story) = story().await else { return };
+    story.write("run/notes.txt", "mine");
+    begins(&story, "npm ci").await;
+    story.write(".gitignore", "node_modules/\n/run\n");
+    story.write("run/made", "x");
+    story.write(PACKAGE, "x");
+    end(&story, true).await;
+    story.git(&["commit", "--quiet", "-am", "rules"]);
+    story.git(&["push", "--quiet", "origin", "HEAD"]);
+
+    assert_eq!(in_the_way(&story).await, (2, paths(&["run"])));
+}
+
 /// The other way round: only a part of the folder from before is ignored by then.
 #[tokio::test]
 async fn a_folder_inside_of_an_own_one_keeps_it() {

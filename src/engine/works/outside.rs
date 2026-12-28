@@ -147,6 +147,9 @@ pub struct Readied {
     pub lost: Option<String>,
     /// About the copied files, in the same way.
     pub notes: Vec<String>,
+    /// Files that may hold secrets, which the user has to hear first. `how` asks them, and
+    /// nothing was copied.
+    pub new_secrets: Vec<String>,
 }
 
 /// Without what the command wrote.
@@ -272,8 +275,14 @@ pub trait Folders: Send + Sync {
 
     /// Before an agent starts in the folder: copies the files that the settings name, and
     /// runs their setup unless it has worked there already. What it changes may only be
-    /// what Git ignores, the rest is a question.
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
+    /// what Git ignores, the rest is a question. So is a file that may hold secrets and isn't
+    /// one of `known_secrets`.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure>;
 
     /// The user knows now which changes are gone, see [`Readied::lost`].
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;

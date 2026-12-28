@@ -44,6 +44,7 @@ struct Extra {
     story: Option<ToldStory>,
     text: Option<TextNow>,
     has_lost: bool,
+    new_secrets: Vec<String>,
 }
 
 /// What became of our text in the description of the pull request.
@@ -126,6 +127,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
         story: extra.story,
         text: extra.text,
         has_lost: extra.has_lost,
+        new_secrets: extra.new_secrets,
         weakened,
         ..event.into()
     }
@@ -185,8 +187,14 @@ impl Task {
                 }
             }
             Step::Prepare => {
-                let Readied { how, lost, notes } =
-                    folders.prepare(place, self.stop.clone()).await?;
+                let known = &self.saved.beside.known_secrets;
+                let Readied {
+                    how,
+                    lost,
+                    notes,
+                    new_secrets,
+                } = folders.prepare(place, known, self.stop.clone()).await?;
+                extra.new_secrets = new_secrets;
                 let has_lost = lost.is_some();
                 let to_know: Vec<String> = lost.into_iter().chain(notes).collect();
                 let to_know = (!to_know.is_empty()).then(|| to_know.join(" "));
@@ -497,6 +505,7 @@ async fn let_agent(task: &Task) -> Outcome {
         text: None,
         notes,
         has_lost: false,
+        new_secrets: Vec::new(),
     }
 }
 

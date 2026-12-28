@@ -299,6 +299,8 @@ impl WorkFolders {
         if let Some(before) = notes.ignored.take() {
             let now = ignored_in(&own, folder).await?;
             notes.made.retain(|path| now.contains(path));
+            // The setup can have made Git ignore a file of the user that was only new before.
+            let before: BTreeSet<&String> = before.iter().chain(open.keys()).collect();
             notes.made.extend(new_folders(folder, &before, now).await?);
         }
         let files = Some(files).filter(|files| *files != SetupFiles::default());
@@ -377,7 +379,7 @@ async fn ignored_in(own: &StandIn<'_>, folder: &WorkFolder) -> Result<BTreeSet<S
 /// Those of `now` that are folders, and in which nothing was before.
 async fn new_folders(
     folder: &WorkFolder,
-    before: &BTreeSet<String>,
+    before: &BTreeSet<&String>,
     now: BTreeSet<String>,
 ) -> Result<Vec<String>, GitError> {
     let is_near = |path: &Path| {

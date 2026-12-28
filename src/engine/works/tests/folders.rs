@@ -89,6 +89,7 @@ pub fn readied(how: Cut<Prepared>) -> Readied {
         how: Ok(how),
         lost: None,
         notes: Vec::new(),
+        new_secrets: Vec::new(),
     }
 }
 
@@ -290,9 +291,15 @@ impl Folders for World {
         self.truth().cleaned += 1;
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
         let prepared = self.in_folder(work, |truth| {
             truth.setups += 1;
+            truth.known_secrets = known_secrets.to_vec();
             let nothing = Ok(readied(Cut::Done(Prepared::Nothing)));
             truth.plan.setup.clone().unwrap_or(nothing)
         });

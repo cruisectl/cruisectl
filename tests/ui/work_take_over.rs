@@ -255,6 +255,27 @@ fn what_was_taken_over_is_handed_back_after_a_yes() {
     }
 }
 
+/// The tests and a commit come only after an agent has built it.
+#[test]
+fn a_story_that_nobody_has_built_yet_is_handed_back_for_its_setup() {
+    let mut ui = opened(work(|x| {
+        x.hold = Some(Hold::TakenOver);
+        x.phase = Phase::Doing(Step::Prepare);
+    }));
+    ui.keys("t");
+    let text = question(&ui);
+    for part in [
+        "Save and close what you have open in the work folder first",
+        "No agent has worked there yet. cruisectl gets the work folder ready with your setup first.",
+        "Then an agent plans and builds the story, with all that is in the folder now.",
+    ] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    assert!(!text.contains("tests and commits"), "{text}");
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(UserWish::HandBack));
+}
+
 /// Whoever is told to hand it back has to know how.
 #[test]
 fn the_keys_for_the_agent_name_the_way_back() {

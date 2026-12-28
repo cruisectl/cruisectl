@@ -16,7 +16,8 @@ use uuid::Uuid;
 
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
-    accepted, agreed, learned, lines, with_login, with_text, with_word, without_request,
+    accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
+    without_request,
 };
 use super::look_up::look_up;
 use super::outside::Page;
@@ -74,6 +75,8 @@ pub(super) struct Outcome {
     pub notes: Vec<(NoteKind, Note)>,
     /// The event names changes that are gone since a setup.
     pub has_lost: bool,
+    /// Files that may hold secrets, which the event asks about.
+    pub new_secrets: Vec<String>,
 }
 
 impl From<Event> for Outcome {
@@ -88,6 +91,7 @@ impl From<Event> for Outcome {
             text: None,
             notes: Vec::new(),
             has_lost: false,
+            new_secrets: Vec::new(),
         }
     }
 }
@@ -271,6 +275,7 @@ impl Driver {
             self.stop_step();
         }
         let beside = learned(&before.beside, &before.work, outcome);
+        let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
         let mut beside = with_word(beside, &before.work, event, &work, now);
