@@ -1,6 +1,7 @@
 //! Whole works in a made-up world, with a clock that only moves when all wait.
 
 mod agents;
+mod agree_tests;
 mod agreed_tests;
 mod answer_tests;
 mod bot_tests;

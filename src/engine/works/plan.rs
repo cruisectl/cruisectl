@@ -18,16 +18,20 @@ const TASK: &str = "Make a plan for this story. You can only read now, and you b
 
 const CHECKS: &str = "- `checks`: how somebody can see later that each criterion in `criteria` is \
     met. You settle that now, before you build. Give exactly one entry for each of them, with its \
-    `number`, and in `check`:\n\
-    \u{20} - `kind`: `test` for a test that runs by itself, `run` for a run of a pipeline on the \
-    pull request, or `look` for something that only a person can see in the app. Take `test` \
-    wherever a test can show it.\n\
+    `number`, and in `check`:";
+
+/// What a check has in it.
+pub(super) const FORM_OF_CHECK: &str = "\u{20} - `kind`: `test` for a test that runs by itself, \
+    `run` for a run of a pipeline on the pull request, or `look` for something that only a person \
+    can see in the app. Take `test` wherever a test can show it.\n\
     \u{20} - `what`: what the test shows, the name of the run, or where to look and what has to be \
     there. One or two short sentences.\n\
     \u{20} - `path`: the file that the test will be in, from the root of the repo. `null` if it isn't \
-    a test.\n\
-    \u{20} Name a check also for a criterion that the user doesn't want or has changed. It is \
-    about the criterion as it is in the story, and you don't have to build it for that.";
+    a test.";
+
+const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user doesn't want or has \
+    changed. It is about the criterion as it is in the story, and you don't have to build it for \
+    that.";
 
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,7 +52,9 @@ pub(super) fn order(checks: Checks) -> (String, Value) {
 fn task(checks: Checks) -> String {
     let checks = match checks {
         Checks::NotAsked => String::new(),
-        Checks::Whole | Checks::Any => format!("\n{CHECKS}"),
+        Checks::Whole | Checks::Any => {
+            format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
+        }
     };
     format!("{TASK}{checks}\n- {CANNOT}")
 }
@@ -117,7 +123,7 @@ fn texts(list: &Value) -> Vec<&str> {
 pub(super) fn newest(steps: &[StepLine]) -> Option<(&str, Timestamp)> {
     steps.iter().rev().find_map(|line| match &line.part {
         StepPart::Ended {
-            result: StepResult::Said(StepEnd::Done(Yield::Plan(text))),
+            result: StepResult::Said(StepEnd::Done(Yield::Plan(text) | Yield::PlanWithChecks(text))),
             at,
             ..
         } => Some((text.as_str(), *at)),
