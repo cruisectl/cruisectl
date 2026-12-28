@@ -2,6 +2,7 @@
 //! them is packed or cleaned up in that time.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -28,7 +29,28 @@ pub struct Trashed {
     pub path: PathBuf,
 }
 
+/// Everything that was put aside in one place.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TrashList {
+    /// The newest first.
+    pub entries: Vec<Trashed>,
+    /// There can be work in these too.
+    pub unread: Vec<UnreadTrash>,
+}
+
+/// An entry, or the whole place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadTrash {
+    pub path: PathBuf,
+    pub why: GitError,
+}
+
 impl Trashed {
+    /// The clean-up doesn't delete it before that, and also leaves it later if it has new work.
+    pub fn stays_until(&self) -> Timestamp {
+        self.since.checked_add(TIME).unwrap_or(Timestamp::MAX)
+    }
+
     /// The name says everything, so that moving a folder is a single step.
     fn at(path: PathBuf, names: &Path) -> Option<Self> {
         let (since, branch) = path.file_name()?.to_str()?.split_once('~')?;
@@ -40,23 +62,47 @@ impl Trashed {
     }
 }
 
+impl TrashList {
+    fn read(folder: &Path, names: &Path) -> Self {
+        let mut list = Self::default();
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            // Nothing was ever put there.
+            Err(error) if error.kind() == ErrorKind::NotFound => return list,
+            Err(error) => {
+                list.miss(folder, GitError::file(folder, &error));
+                return list;
+            }
+        };
+        for entry in entries {
+            match entry {
+                Ok(entry) => match Trashed::at(entry.path(), names) {
+                    Some(trashed) => list.entries.push(trashed),
+                    None => list.miss(&entry.path(), GitError::UnknownName(entry.path())),
+                },
+                Err(error) => list.miss(folder, GitError::file(folder, &error)),
+            }
+        }
+        list.entries
+            .sort_by_key(|trashed| std::cmp::Reverse(trashed.since));
+        list
+    }
+
+    fn miss(&mut self, path: &Path, why: GitError) {
+        let path = path.to_path_buf();
+        self.unread.push(UnreadTrash { path, why });
+    }
+}
+
 impl WorkFolders {
     /// Everything in the trash, the newest first.
-    pub async fn trash(&self) -> Result<Vec<Trashed>, GitError> {
+    pub async fn trash(&self) -> Result<TrashList, GitError> {
         self.all_in("trash").await
     }
 
-    pub(super) async fn all_in(&self, kind: &str) -> Result<Vec<Trashed>, GitError> {
+    pub(super) async fn all_in(&self, kind: &str) -> Result<TrashList, GitError> {
         let (folder, names) = (self.place(kind), self.names());
-        on_disk(move || {
-            let entries = fs::read_dir(&folder).into_iter().flatten().flatten();
-            let mut found: Vec<Trashed> = entries
-                .filter_map(|entry| Trashed::at(entry.path(), &names))
-                .collect();
-            found.sort_by_key(|trashed| std::cmp::Reverse(trashed.since));
-            Ok(found)
-        })
-        .await
+        on_disk(move || Ok(TrashList::read(&folder, &names))).await
     }
 
     /// Puts a work folder back to where it was.
@@ -93,9 +139,12 @@ impl WorkFolders {
 
     async fn empty(&self, kind: &str, now: Timestamp) -> Result<usize, GitError> {
         let mut count = 0;
-        for trashed in self.all_in(kind).await? {
-            let age = now.duration_since(trashed.since);
-            if age.unsigned_abs() < TIME || age.is_negative() {
+        let TrashList { entries, unread } = self.all_in(kind).await?;
+        for UnreadTrash { path, why } in unread {
+            tracing::warn!("kept {}: {why}", path.display());
+        }
+        for trashed in entries {
+            if now < trashed.stays_until() {
                 continue;
             }
             // Someone could be about to restore it.

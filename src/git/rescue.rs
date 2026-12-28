@@ -13,7 +13,7 @@ use super::sizes::{Limits, check_sizes};
 use super::staged::{LeftBehind, StagedFile};
 use super::stand_in::StandIn;
 use super::transfer::{pack, receive};
-use super::trash::Trashed;
+use super::trash::{TrashList, Trashed};
 use super::work_folder::WorkFolders;
 
 /// The newest commits that were kept, each under its ID.
@@ -54,7 +54,7 @@ impl WorkFolders {
         let git = self.agent_of(branch);
         let (left, repos) = if git.exists() {
             let repos = repos_of_agent(&git).await?;
-            (self.only_in_agent(&git).await?, repos)
+            (self.only_in_agent(&git, None).await?, repos)
         } else {
             (LeftBehind::default(), Vec::new())
         };
@@ -68,20 +68,25 @@ impl WorkFolders {
         })
     }
 
-    /// What the agent has committed or staged and the remote doesn't have.
-    pub(super) async fn only_in_agent(&self, git: &Path) -> Result<LeftBehind, GitError> {
+    /// What the agent has committed or staged and the remote doesn't have. Files that are just
+    /// so in the work folder, if there is one, are not named.
+    pub(super) async fn only_in_agent(
+        &self,
+        git: &Path,
+        own: Option<&StandIn<'_>>,
+    ) -> Result<LeftBehind, GitError> {
         let agent = StandIn::of_agent(&self.store, git).await?;
         let known = self.store.without_known().await?;
         Ok(LeftBehind {
             commits: lost_commits(&agent, &["--all", "--reflog"], &known, None).await?,
-            staged: self.only_staged(&agent, None).await?,
+            staged: self.only_staged(&agent, own).await?,
         })
     }
 
     /// Whether the Git folder of an agent has anything that the remote lacks.
     pub(super) async fn has_agent_work(&self, git: &Path) -> Result<bool, GitError> {
         let repos = repos_of_agent(git).await?;
-        Ok(!repos.is_empty() || !self.only_in_agent(git).await?.is_empty())
+        Ok(!repos.is_empty() || !self.only_in_agent(git, None).await?.is_empty())
     }
 
     /// Copies them from the Git folder of the agent to the clone in `folder`.
@@ -113,7 +118,7 @@ impl WorkFolders {
     /// The Git folders of agents that were taken away, the newest first. One
     /// with commits or staged files that the remote lacks stays until those are
     /// there, or until [`WorkFolders::delete_old_agent`].
-    pub async fn old_agents(&self) -> Result<Vec<Trashed>, GitError> {
+    pub async fn old_agents(&self) -> Result<TrashList, GitError> {
         self.all_in("git/old").await
     }
 
@@ -144,7 +149,7 @@ impl WorkFolders {
         if !repos.is_empty() {
             return Err(Kept::Repos(repos));
         }
-        let agent = self.only_in_agent(&old.path).await?;
+        let agent = self.only_in_agent(&old.path, None).await?;
         if agent.ids().any(|id| !agreed.contains(id)) {
             let own = Vec::new();
             return Err(Kept::Forgotten(Forgotten { own, agent }));

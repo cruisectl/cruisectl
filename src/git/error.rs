@@ -86,6 +86,9 @@ pub enum GitError {
     Taken(#[from] Taken),
     #[error("The work folder {} is gone. It was moved or deleted.", .0.display())]
     Missing(PathBuf),
+    /// For something that was put aside.
+    #[error("The name of {} doesn't say which branch it belongs to.", .0.display())]
+    UnknownName(PathBuf),
     #[error("{} is no longer the clone that was made for this story.", .0.display())]
     Changed(PathBuf),
     #[error(
