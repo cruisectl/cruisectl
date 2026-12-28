@@ -314,6 +314,55 @@ fn the_arrow_stays_in_the_list() {
     assert_eq!(ticked.expect("answered").places, [0, 1, 2]);
 }
 
+/// As in the lists of cruisectl itself. Whoever is used to it would tick the wrong repo.
+#[test]
+fn j_and_k_move_in_every_list() {
+    let options = ["a", "b", "c"].map(String::from);
+    let person = Person::new(SMALL, [Act::Type("jjk"), key(ENTER)]);
+    assert_eq!(person.guide().choose("one", &options).expect("answered"), 1);
+
+    let person = Person::new(SMALL, [Act::Type("j"), key(ENTER)]);
+    assert!(!person.guide().agree("Connect it now?").expect("answered"));
+
+    let person = Person::new(SMALL, [Act::Type("jjk "), key(ENTER)]);
+    let ticked = person.guide().tick_or_name(&ticks(&repos()));
+    assert_eq!(ticked.expect("answered").places, [0]);
+
+    // In a field they are letters.
+    let acts = [Act::Click("Another folder"), Act::Type("~/jk"), key(ENTER)];
+    let person = Person::new(SMALL, acts);
+    let ticked = person.guide().tick_or_name(&ticks(&repos()));
+    assert_eq!(ticked.expect("answered").named.as_deref(), Some("~/jk"));
+
+    // Together with Ctrl, some terminals send them for Enter and other keys.
+    let person = Person::new(SMALL, [Act::Type("j"), ctrl('j'), ctrl('k'), key(ENTER)]);
+    assert_eq!(person.guide().choose("one", &options).expect("answered"), 1);
+}
+
+#[test]
+fn only_ctrl_c_stops_at_a_question() {
+    let letters = ('a'..='z').filter(|c| *c != 'c').map(ctrl);
+    let others = [
+        KeyCode::Tab,
+        KeyCode::BackTab,
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::Delete,
+        KeyCode::F(1),
+        KeyCode::F(10),
+    ];
+    let last = [ctrl('u'), Act::Type("PAY"), key(ENTER)];
+    let person = Person::new(SMALL, letters.chain(others.map(key)).chain(last));
+    let project = person.guide().ask("Key of your Jira project", None);
+    assert_eq!(project.expect("answered"), "PAY");
+
+    let person = Person::new(SMALL, [Act::Type("PAY"), ctrl('c')]);
+    let project = person.guide().ask("Key of your Jira project", None);
+    assert!(matches!(project, Err(SetupError::Cancelled)));
+}
+
 #[test]
 fn the_arrow_can_begin_at_another_answer() {
     let ways = ["gh".to_string(), "token".to_string()];
