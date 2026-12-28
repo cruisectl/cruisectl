@@ -116,3 +116,22 @@ impl Pasted {
         self.texts.clear();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that refuses something doesn't say which text it means.
+    #[test]
+    fn only_notes_for_this_program_are_said_to_be_on_the_list() {
+        let [one, other] = [1, 2].map(Uuid::from_u128);
+        let mut pasted = Pasted::default();
+        pasted.add("a text", vec![one]);
+        pasted.add_notes("notes", other);
+        assert!(!pasted.take_notes(one));
+        assert!(pasted.take_notes(other));
+        assert!(!pasted.take_notes(other));
+        // The other text is still known.
+        assert!(pasted.take(1, one).is_some_and(|texts| !texts.are_notes));
+    }
+}
