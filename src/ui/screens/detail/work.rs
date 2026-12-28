@@ -42,6 +42,7 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     doc.line_with(Vec::new(), agent, rest);
     draw_question(doc, work);
     draw_left(doc, work);
+    super::half_merge::draw(doc, work, looks, context);
     let page = looks.work(work.id);
     if let Some(page) = page.filter(|_| is_at_end_of_rounds(work)) {
         doc.part(format!("{name} tried"));
@@ -143,7 +144,12 @@ pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
             wait.until.map(|end| left(end, context)),
         ]
     });
-    let own = [Some(age(work.since)), state.map(|(text, _)| text)];
+    let merge = super::half_merge::problem(work, looks, context);
+    let own = [
+        Some(age(work.since)),
+        state.map(|(text, _)| text),
+        merge.map(|(text, _)| text),
+    ];
     let page = looks.work(work.id).into_iter().flat_map(|page| {
         let steps = page.steps.iter().map(|step| step.began);
         let others = [

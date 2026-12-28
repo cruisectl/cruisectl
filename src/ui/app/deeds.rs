@@ -269,6 +269,7 @@ impl App {
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
+            FormStep::EndMerge(wish) => return self.want_end_of_merge(*wish),
         }
         Vec::new()
     }

@@ -30,6 +30,7 @@ use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::saving::NewFile;
+use crate::ui::screens::half_merge::MergeWish;
 use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
 
@@ -91,6 +92,8 @@ pub(super) enum Answer {
     Tell(Box<WorkRequest>),
     /// Do this with work that was put aside.
     Aside(Box<AsideWish>),
+    /// End a merge that waits in a work folder.
+    EndMerge(Box<MergeWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
 }

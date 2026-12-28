@@ -52,6 +52,7 @@ mod ui {
     mod going_on;
     mod guide;
     mod guide_support;
+    mod half_merge;
     mod handing_over;
     mod held_keys;
     mod help;

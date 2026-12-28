@@ -12,6 +12,7 @@ pub(super) mod doc;
 mod facts;
 mod flow;
 pub(super) mod frame;
+mod half_merge;
 mod hints;
 mod look;
 mod mouse;

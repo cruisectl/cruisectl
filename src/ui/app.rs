@@ -18,6 +18,7 @@ mod engine;
 mod frame;
 mod giving;
 mod going_on;
+mod half_merge;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
@@ -283,6 +284,7 @@ pub struct App {
     works_asked: Vec<works::Asked>,
     /// What it hasn't answered about work that was put aside.
     saved_work: put_aside::AsideWishes,
+    merges: half_merge::MergeWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
     /// What it hasn't answered about sprints.
@@ -377,6 +379,7 @@ impl App {
             offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
             saved_work: put_aside::AsideWishes::default(),
+            merges: half_merge::MergeWishes::default(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
@@ -553,6 +556,7 @@ impl App {
             ToUi::File { ask, answer } => self.on_file(ask, answer),
             ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
             ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
+            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
             ToUi::News {
                 text,
                 account,

@@ -70,28 +70,29 @@ impl AsidePage {
         let why = has_failed.then(|| view.looks.state(&self.at, view.now, view.theme));
         why.flatten()
     }
+}
 
-    fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-        if self.page.is_typing() {
-            return vec![
-                key("Enter", "Keep", KeyCode::Enter),
-                key("Esc", "Cancel", KeyCode::Esc),
-            ];
-        }
-        let is_searching = self.page.is_searching();
-        let mut hints = Vec::new();
-        if is_searching {
-            hints.push(key("n", "Next", KeyCode::Char('n')));
-            hints.push(key("N", "Previous", KeyCode::Char('N')));
-        }
-        if self.page.has_rows() {
-            hints.push(key("/", "Search", KeyCode::Char('/')));
-        }
-        let back = if is_searching { "End search" } else { "Close" };
-        hints.push(key("Esc", back, KeyCode::Esc));
-        hints
+/// The keys of a page, with those of its own first.
+pub fn hints<K: PartialEq>(page: &Page<K>, own: Vec<Hint>) -> Vec<Hint> {
+    let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+    if page.is_typing() {
+        return vec![
+            key("Enter", "Keep", KeyCode::Enter),
+            key("Esc", "Cancel", KeyCode::Esc),
+        ];
     }
+    let is_searching = page.is_searching();
+    let mut hints = own;
+    if is_searching {
+        hints.push(key("n", "Next", KeyCode::Char('n')));
+        hints.push(key("N", "Previous", KeyCode::Char('N')));
+    }
+    if page.has_rows() {
+        hints.push(key("/", "Search", KeyCode::Char('/')));
+    }
+    let back = if is_searching { "End search" } else { "Close" };
+    hints.push(key("Esc", back, KeyCode::Esc));
+    hints
 }
 
 impl Form for AsidePage {
@@ -127,7 +128,7 @@ impl Form for AsidePage {
         self.page
             .draw(frame, body, (view.hits, view.theme), (basis, make));
 
-        let hints = self.hints();
+        let hints = hints(&self.page, Vec::new());
         let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(view.theme)));
         frame.render_widget(line, keys);
         place(view.hits, keys, hints.iter());
@@ -210,13 +211,13 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, kind: AsideKind, view: &View) {
     }
 }
 
-fn names(doc: &mut Doc, heading: &'static str, names: &FirstOf<String>) {
+pub fn names(doc: &mut Doc, heading: &'static str, names: &FirstOf<String>) {
     list(doc, (heading, ""), names, |doc, name| {
         whole(doc, &clean(name));
     });
 }
 
-fn commits(
+pub fn commits(
     doc: &mut Doc,
     heading: (&'static str, &str),
     commits: &FirstOf<AsideCommit>,
