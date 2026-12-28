@@ -244,7 +244,7 @@ mod tests {
                 branch: branch.into(),
                 story: None,
                 since: Timestamp::UNIX_EPOCH,
-                stays_until: Timestamp::UNIX_EPOCH,
+                stays_until: None,
                 path: String::new(),
             };
             story_of(&entry, &works, &stories).map(|key| key.0)

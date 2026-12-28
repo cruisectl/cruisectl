@@ -19,6 +19,7 @@ pub mod github;
 mod host_names;
 pub mod http;
 pub mod jira;
+mod pandoc;
 pub mod paths;
 pub mod ports;
 mod problem;

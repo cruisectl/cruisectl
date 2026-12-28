@@ -67,11 +67,8 @@ async fn stories_of(branch: &'static str) -> Vec<Option<String>> {
 #[tokio::test(start_paused = true)]
 async fn an_entry_has_the_story_that_its_branch_names() {
     let known = Some(STORY.to_string());
-    assert_eq!(
-        stories_of("fix/utf-8-pay-155-names").await,
-        [known.clone(), known]
-    );
-    assert_eq!(stories_of("fix/utf-8-names").await, [None, None]);
+    assert_eq!(stories_of("fix/utf-8-pay-155-names").await, vec![known; 3]);
+    assert_eq!(stories_of("fix/utf-8-names").await, [None, None, None]);
 }
 
 #[tokio::test(start_paused = true)]

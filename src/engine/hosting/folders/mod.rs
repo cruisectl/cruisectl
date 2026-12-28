@@ -708,6 +708,10 @@ async fn make_room(
     match folders.remove(folder, &agreed, None).await {
         Ok(_) => Ok(()),
         Err(Kept::Busy(busy)) => Err(failed(busy.into())),
+        Err(Kept::Unknown(error @ GitError::Damaged { .. })) => Err(question(format!(
+            "{}. Repair it or move the work folder {path} elsewhere, then go on",
+            failed(error).why
+        ))),
         Err(Kept::Unknown(error)) => Err(failed(error)),
         Err(Kept::Ignored(_)) => Err(question(move_it("files that Git ignores"))),
         Err(_) => Err(question(move_it("changes"))),
