@@ -474,6 +474,8 @@ fn a_saved_token_for_github_that_fails_can_be_replaced() {
 #[test]
 fn a_token_for_another_host_is_not_sent() {
     let world = with_repos("[github]\nhost = \"example.ghe.com\"\nlogin = \"own\"\n");
+    let on_host = "github = \"shop/pay\"\nagents = []";
+    world.write(&world.settings().replace("agents = []", on_host));
     let other = crate::secrets::github::entry("github.com", &Secret::new("typed-token"));
     world.store.set(Service::Github, &other).expect("save");
 
