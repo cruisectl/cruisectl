@@ -21,7 +21,7 @@ use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reviewed, stricter, summary,
+    headings, name, our_part, proven, reviewed, safe_words, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -507,7 +507,7 @@ impl Facts<'_> {
         let mut seen = seen.clone();
         if let Some(agreed) = &mut seen.agreed {
             agreed.reason = self.with_private(|private| {
-                let reason = private.taken_out(&agreed.reason);
+                let reason = safe_words(&private.taken_out(&agreed.reason));
                 match private.count_in(&reason) {
                     0 => reason,
                     _ => NO_REASON.into(),
