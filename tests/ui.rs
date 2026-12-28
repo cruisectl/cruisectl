@@ -48,6 +48,7 @@ mod ui {
     mod foot;
     mod frame;
     mod giving_comments;
+    mod go_to;
     mod going_on;
     mod guide;
     mod guide_support;
@@ -55,6 +56,8 @@ mod ui {
     mod held_keys;
     mod help;
     mod improve;
+    mod issue_texts;
+    mod issues;
     mod kanban;
     mod keeping;
     mod links;
@@ -72,6 +75,7 @@ mod ui {
     mod new_story_support;
     mod news;
     mod news_care;
+    mod note_answers;
     mod noticed;
     mod older_engine;
     mod on_screen;
@@ -113,6 +117,7 @@ mod ui {
     mod size;
     mod skipped;
     mod skipping;
+    mod slides;
     mod split_care;
     mod split_kept;
     mod split_looks;

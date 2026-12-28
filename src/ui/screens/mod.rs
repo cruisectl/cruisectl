@@ -22,6 +22,7 @@ pub(super) mod prompt;
 pub mod proof;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -108,7 +109,7 @@ pub trait Screen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     /// Runs a command. The app keeps `CommandPrompt`, `Filter`, `Help`, `Show`,
-    /// `Sync`, `Undo`, `Quit`, `Shutdown` and `NotReady` for itself, and `Open`
+    /// `Sync`, `Undo`, `Quit` and `Shutdown` for itself, and `Open`
     /// if [`current`](Self::current) names an item. For a key without a use,
     /// leave [`notice`](words::notice) as the answer.
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect>;
@@ -129,6 +130,11 @@ pub trait Screen {
     /// What `Back` does now, if it doesn't lead back.
     fn name_of_back(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether `Back` still has something to do on this screen.
+    fn ends_something(&self) -> bool {
+        self.name_of_back().is_some()
     }
 
     /// Called with every character typed after `/`, and with an empty text to
@@ -193,6 +199,15 @@ pub trait Screen {
         None
     }
 
+    /// So have the slides for a demo.
+    fn slides(&self) -> Option<&slides::SlidesScreen> {
+        None
+    }
+
+    fn slides_mut(&mut self) -> Option<&mut slides::SlidesScreen> {
+        None
+    }
+
     /// What the cursor is on that [`Cmd::Stop`] can delete for good.
     fn put_away(&self) -> Option<PutAway> {
         None
@@ -249,6 +264,7 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Slides, "Slides", slides::screen()),
         Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
     ]
 }

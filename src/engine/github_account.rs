@@ -30,7 +30,7 @@ use crate::ports::{
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
 
-const FOREIGN: &str = "The token in your keyring is for another host.";
+pub const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;

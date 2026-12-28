@@ -1096,6 +1096,36 @@
           "ask": 1,
           "at": "Noticed"
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": "PutAside"
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "OnlyAside": {
+              "folder": "1767225600000~feat~card",
+              "kind": "WorkFolder",
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "OnlyAside": {
+              "folder": "1767225600000~feat~card",
+              "kind": "AgentGit",
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     [
@@ -2373,6 +2403,46 @@
                   "leave": null,
                   "point": {
                     "Remark": "r1"
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "Decide": {
+                  "leave": "",
+                  "point": {
+                    "Noted": {
+                      "id": 3,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
                   }
                 }
               },
@@ -7335,6 +7405,7 @@
             "workflow": "deploy"
           }
         ],
+        "service": "Jira",
         "sessions": [
           {
             "account": {
@@ -10341,6 +10412,142 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "LinesLost": {
+                  "files": [
+                    {
+                      "file": {
+                        "id": "l1",
+                        "name": "a.rs"
+                      },
+                      "reason": "It is meant so."
+                    }
+                  ],
+                  "main": "a1b2c3"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002d",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NotesRefused": [
+                  {
+                    "Noted": {
+                      "id": 3,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Noted": {
+                      "id": 4,
+                      "note": {
+                        "commit": "a1b2c3",
+                        "is_wanted": true,
+                        "may_not_fit": true,
+                        "note": {
+                          "body": "Why twice?",
+                          "code": "pay();",
+                          "from": 1,
+                          "id": "00000000-0000-0000-0000-000000000002",
+                          "line": 3,
+                          "near": {
+                            "after": null,
+                            "before": "if open {",
+                            "is_alone": true
+                          },
+                          "path": "src/card.rs",
+                          "side": "New",
+                          "written_at": 2
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002e",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -12536,8 +12743,62 @@
             "Ok": {
               "Work": {
                 "earlier": 2,
+                "earlier_notes": 4,
                 "folder": "/home/alex/work/feat-pay-1",
                 "is_folder_unread": true,
+                "notes": [
+                  {
+                    "end": "Open",
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Refused": "Named after the card."
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Refused": null
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Left": "Named after the card."
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Changed": {
+                        "commit": "1a2b3c4",
+                        "words": "Named after the card."
+                      }
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": {
+                      "Changed": {
+                        "commit": null,
+                        "words": "Named after the card."
+                      }
+                    },
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  },
+                  {
+                    "end": "Dropped",
+                    "place": "src/card.rs:3",
+                    "text": "Rename it."
+                  }
+                ],
                 "plan": {
                   "at": "1970-01-01T00:00:01Z",
                   "is_old": true,
@@ -12669,8 +12930,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -12707,8 +12970,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -12745,8 +13010,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -12783,8 +13050,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -12821,8 +13090,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -12912,8 +13183,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -13242,8 +13515,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -13572,8 +13847,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -13902,8 +14179,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -14232,8 +14511,10 @@
             "Ok": {
               "Work": {
                 "earlier": 0,
+                "earlier_notes": 0,
                 "folder": null,
                 "is_folder_unread": false,
+                "notes": [],
                 "plan": null,
                 "steps": [],
                 "story_changed": null,
@@ -14540,6 +14821,89 @@
                         }
                       ]
                     }
+                  }
+                },
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Notes": [
+                      {
+                        "id": 3,
+                        "note": {
+                          "commit": "a1b2c3",
+                          "may_not_fit": true,
+                          "note": {
+                            "body": "Why twice?",
+                            "code": "pay();",
+                            "from": 1,
+                            "id": "00000000-0000-0000-0000-000000000002",
+                            "line": 3,
+                            "near": {
+                              "after": null,
+                              "before": "if open {",
+                              "is_alone": true
+                            },
+                            "path": "src/card.rs",
+                            "side": "New",
+                            "written_at": 2
+                          }
+                        },
+                        "reason": "The name is used elsewhere."
+                      },
+                      {
+                        "id": 4,
+                        "note": {
+                          "commit": "a1b2c3",
+                          "is_wanted": true,
+                          "may_not_fit": true,
+                          "note": {
+                            "body": "Why twice?",
+                            "code": "pay();",
+                            "from": 1,
+                            "id": "00000000-0000-0000-0000-000000000002",
+                            "line": 3,
+                            "near": {
+                              "after": null,
+                              "before": "if open {",
+                              "is_alone": true
+                            },
+                            "path": "src/card.rs",
+                            "side": "New",
+                            "written_at": 2
+                          }
+                        },
+                        "reason": null
+                      }
+                    ]
                   }
                 },
                 "unread": [],
@@ -15815,6 +16179,190 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "PutAside": {
+                "entries": [
+                  {
+                    "branch": "feat/card",
+                    "id": {
+                      "folder": "1767225600000~feat~card",
+                      "kind": "WorkFolder",
+                      "repo": "shop/pay"
+                    },
+                    "path": "/data/trash/shop/pay/1767225600000~feat~card",
+                    "since": "1970-01-01T00:00:00Z",
+                    "stays_until": "1970-01-01T00:00:01Z",
+                    "story": "PAY-1"
+                  },
+                  {
+                    "branch": "feat/card",
+                    "id": {
+                      "folder": "1767225600000~feat~card",
+                      "kind": "AgentGit",
+                      "repo": "shop/pay"
+                    },
+                    "path": "/data/trash/shop/pay/1767225600000~feat~card",
+                    "since": "1970-01-01T00:00:00Z",
+                    "stays_until": "1970-01-01T00:00:01Z",
+                    "story": null
+                  }
+                ],
+                "unread": [
+                  {
+                    "path": "/data/trash/shop/old",
+                    "why": "Permission denied."
+                  }
+                ]
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "OnlyAside": {
+                "agent": {
+                  "first": [
+                    {
+                      "date": null,
+                      "id": "a1b2c3",
+                      "is_amended": false,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "files": {
+                  "changed": {
+                    "first": [
+                      "changed.rs"
+                    ],
+                    "total": 1
+                  },
+                  "ignored": {
+                    "first": [
+                      "build"
+                    ],
+                    "total": 1
+                  },
+                  "new": {
+                    "first": [
+                      "new.rs"
+                    ],
+                    "total": 1
+                  }
+                },
+                "own": {
+                  "first": [
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "is_amended": true,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "repos": {
+                  "first": [
+                    "vendor/other"
+                  ],
+                  "total": 1
+                },
+                "staged": {
+                  "first": [
+                    "staged.rs"
+                  ],
+                  "total": 1
+                },
+                "too_deep": {
+                  "first": [
+                    "a/b/c"
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "OnlyAside": {
+                "agent": {
+                  "first": [
+                    {
+                      "date": null,
+                      "id": "a1b2c3",
+                      "is_amended": false,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "files": null,
+                "own": {
+                  "first": [
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "is_amended": true,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "repos": {
+                  "first": [
+                    "vendor/other"
+                  ],
+                  "total": 1
+                },
+                "staged": {
+                  "first": [
+                    "staged.rs"
+                  ],
+                  "total": 1
+                },
+                "too_deep": {
+                  "first": [
+                    "a/b/c"
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -17053,6 +17601,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -17082,6 +17631,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -17169,6 +17719,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {
@@ -17198,6 +17749,7 @@
                   },
                   "has_tests": true,
                   "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
                       {

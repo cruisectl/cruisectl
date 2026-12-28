@@ -41,6 +41,7 @@ mod write;
 
 pub use crate::domain::criteria;
 pub(crate) use align::align;
+pub(crate) use definitions::without_definitions;
 pub use edit::{Editable, NotEditable, open};
 use node::{attr, attr_text, children, is_inline, is_list, kind};
 pub use placeholder::Placeholder;

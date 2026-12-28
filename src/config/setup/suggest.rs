@@ -1,5 +1,5 @@
-//! What the first start can suggest. It only looks at files: no program is started, and
-//! nothing is asked over the network.
+//! Which repos the first start can suggest. It only looks at files: no program is started,
+//! and nothing is asked over the network.
 
 use std::collections::HashSet;
 use std::io;
@@ -20,13 +20,11 @@ const MOST_REPOS: usize = 50;
 const LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Suggested<T> {
+pub struct Suggested {
     /// Those near the start first. None of them is in the settings.
     pub repos: Vec<SuggestedRepo>,
     /// Why there may be more repos.
     pub gap: Option<Gap>,
-    /// Which programs are there. `None` if the disk didn't answer in time.
-    pub installed: Option<T>,
 }
 
 /// Its texts can hold anything that a folder can be called, so clean them for the screen.
@@ -48,24 +46,28 @@ pub enum Gap {
     Unread,
 }
 
-/// Looks for repos in the folder of the start and in the usual ones. The look for programs
-/// comes from the caller, and has to end in the same time.
-pub fn suggest<T: Send + 'static>(
-    started_in: Option<PathBuf>,
-    home: Option<PathBuf>,
-    settings: &Config,
-    look_for_programs: impl FnOnce() -> T + Send + 'static,
-) -> Suggested<T> {
-    suggest_within(LIMIT, started_in, home, settings, look_for_programs)
+impl Gap {
+    /// The first half of a sentence.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::TooMany => "Not all repos have room here",
+            Self::TooSlow => "The search took too long",
+            Self::Unread => "Some folders can't be read",
+        }
+    }
 }
 
-fn suggest_within<T: Send + 'static>(
+/// Looks for repos in the folder of the start and in the usual ones.
+pub fn suggest(started_in: Option<PathBuf>, home: Option<PathBuf>, settings: &Config) -> Suggested {
+    suggest_within(LIMIT, started_in, home, settings)
+}
+
+fn suggest_within(
     limit: Duration,
     started_in: Option<PathBuf>,
     home: Option<PathBuf>,
     settings: &Config,
-    look_for_programs: impl FnOnce() -> T + Send + 'static,
-) -> Suggested<T> {
+) -> Suggested {
     let latest = Instant::now() + limit;
     let known = settings.repos.iter().map(|repo| repo.path.clone());
     let search = Search {
@@ -77,15 +79,8 @@ fn suggest_within<T: Send + 'static>(
     };
     // Nothing can end a thread that hangs. It goes on without us then.
     let steps = in_thread(move |steps| search.run(steps));
-    let installed = in_thread(move |answer| {
-        let _ = answer.send(look_for_programs());
-    });
     let (repos, gap) = collect(&steps, latest);
-    Suggested {
-        repos,
-        gap,
-        installed: next(&installed, latest),
-    }
+    Suggested { repos, gap }
 }
 
 /// Without a thread, the answer never comes.

@@ -13,7 +13,7 @@ const NOTHING_HERE: &str = "There is nothing to put away here.";
 
 impl App {
     /// The open list, if no story lies on top of it.
-    fn list_of_noticed(&self) -> Option<&dyn Screen> {
+    pub(super) fn list_of_noticed(&self) -> Option<&dyn Screen> {
         if self.detail.is_some() {
             return None;
         }

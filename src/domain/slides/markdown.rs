@@ -75,19 +75,21 @@ impl Deck {
 }
 
 impl Slide {
+    /// Without a text of its own, a slide has the key of its story.
+    pub fn title(&self) -> String {
+        let better = lines(&self.better).into_iter();
+        let mut titles = better.chain([one_line(&self.story.key.0)]);
+        titles.next().unwrap_or_default()
+    }
+
     fn blocks(&self, agents: AgentsOnSlides) -> Vec<String> {
-        let mut better = lines(&self.better);
-        let title = if better.is_empty() {
-            one_line(&self.story.key.0)
-        } else {
-            better.remove(0)
-        };
+        let better = lines(&self.better).into_iter().skip(1);
         let mut blocks = vec![
-            heading(&title),
+            heading(&self.title()),
             ":::::: columns".into(),
             "::::: column".into(),
         ];
-        blocks.extend(better.iter().map(|line| escaped(line)));
+        blocks.extend(better.map(|line| escaped(&line)));
         let for_whom = one_line(&self.for_whom);
         if !for_whom.is_empty() {
             blocks.push(escaped(&format!("For {for_whom}")));

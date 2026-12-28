@@ -293,7 +293,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
 #[test]
 fn a_click_alone_never_stops_the_engine() {
     let mut ui = Ui::demo();
-    ui.size = (160, 45);
+    ui.size = (160, 60);
     ui.keys("?");
     assert_eq!(ui.click(":shutdown"), []);
     assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());

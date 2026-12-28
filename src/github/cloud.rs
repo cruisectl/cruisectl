@@ -117,6 +117,9 @@ impl GitHubCloud {
                 "GitHub doesn't know what agents noticed.".into(),
             )),
             Subject::Hints(_) => Err(Failed::NotSent("GitHub doesn't know hints.".into())),
+            Subject::PutAside | Subject::OnlyAside(_) => Err(Failed::NotSent(
+                "GitHub doesn't know what was put aside.".into(),
+            )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
             )),

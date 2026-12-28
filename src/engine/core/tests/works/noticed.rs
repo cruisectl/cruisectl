@@ -3,6 +3,7 @@
 use rusqlite::Connection;
 use serde_json::json;
 
+use super::super::hanging_disk::hang;
 use super::*;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin, StepNoticed,
@@ -109,6 +110,28 @@ async fn what_the_user_puts_away_is_gone_and_the_others_stay() {
         (gap.steps.clone(), gap.may_be_more),
         (vec![Uuid::from_u128(3)], true)
     );
+}
+
+/// The user would wait for it without a word.
+#[tokio::test(start_paused = true)]
+async fn a_disk_that_hangs_is_told_after_a_while() {
+    let office = office(vec![of_step(1, &[REFUND])]).await;
+    let release = hang(&office.t).await;
+    let engine = office.t.engine.clone();
+    let asked = tokio::spawn(async move { engine.look_at(Subject::Noticed).await });
+
+    // The clock does not go on by itself while something waits for the disk.
+    for _ in 0..40 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    assert!(asked.is_finished(), "the list still waits");
+    drop(release);
+    let why = "The disk of this computer didn't answer in time.";
+    assert_eq!(asked.await.expect("an answer").err().as_deref(), Some(why));
 }
 
 /// Or the user would take what is left for all of it.

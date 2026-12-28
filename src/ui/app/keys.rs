@@ -50,7 +50,7 @@ impl App {
             return self.on_unseen_key(as_everywhere(event));
         }
         self.unseen = Unseen::default();
-        self.messages.drop_seen();
+        let has_read_failure = self.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
         self.messages.engine.on_input(goes_on, now);
         if self.is_typing() {
@@ -80,6 +80,12 @@ impl App {
         if !self.dialogs.is_empty() {
             self.forget_keys();
             return self.on_dialog_key(sending(event), now);
+        }
+        // Who puts a failure away with Esc doesn't want to leave the screen.
+        let is_back = self.press(&[], event) == Press::Run(Cmd::Back);
+        if has_read_failure && is_back && self.leads_to_screen() {
+            self.forget_keys();
+            return Vec::new();
         }
         self.on_bound_key(event)
     }
@@ -142,7 +148,8 @@ impl App {
         let prompt = self.unseen.prompt.take();
         let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
         if typed == Typed::Submitted && quits {
-            if self.has_text_at_risk() && !std::mem::replace(&mut self.unseen.was_warned, true) {
+            let is_at_risk = self.has_text_at_risk() || self.unsaved_slides().is_some();
+            if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.note = Some(Note::QuitAgain);
                 return Vec::new();
             }
