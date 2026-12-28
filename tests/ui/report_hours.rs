@@ -559,6 +559,9 @@ fn leaving_with_typed_hours_asks() {
         &["Your hours for PAY-142 are in no file yet.", "Quit anyway?"],
     );
     ui.keys("n");
+    assert_eq!(ui.command(":connect"), []);
+    assert_shows(&ui, &["Your hours for PAY-142 are in no file yet."]);
+    ui.keys("n");
 
     // A page without them saves nothing of them.
     ui.keys("h");

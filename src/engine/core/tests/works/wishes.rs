@@ -81,7 +81,7 @@ async fn a_decision_about_a_finding_counts_only_for_what_the_user_saw() {
     let point = Open::Finding(FindingId("gone".into()));
     for leave in [None, Some("It is fine.".to_string())] {
         let wish = UserWish::Decide {
-            point: point.clone(),
+            point: Box::new(point.clone()),
             leave,
         };
 
@@ -202,7 +202,11 @@ async fn the_user_decides_which_story_comes_first() {
     sleep(MINUTE + Duration::from_secs(1)).await;
     for story in ["PAY-155", "PAY-157", "PAY-158"] {
         let start = office.handing_over_of(story);
-        let outcome = office.t.engine.work(WorkRequest::Start(start)).await;
+        let outcome = office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(start)))
+            .await;
         assert!(matches!(outcome, Done(_)), "{outcome:?}");
     }
     office
@@ -458,7 +462,11 @@ async fn a_work_that_was_dropped_before_it_began_says_so() {
     sleep(MINUTE + Duration::from_secs(1)).await;
     for story in ["PAY-155", "PAY-157"] {
         let start = office.handing_over_of(story);
-        let outcome = office.t.engine.work(WorkRequest::Start(start)).await;
+        let outcome = office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(start)))
+            .await;
         assert!(matches!(outcome, Done(_)), "{outcome:?}");
     }
     office

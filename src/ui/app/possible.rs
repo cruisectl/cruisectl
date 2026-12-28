@@ -72,6 +72,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         cmd,
         Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -83,6 +84,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Sprints
             | Cmd::Sprint(_)
             | Cmd::OpenNews
+            | Cmd::NextNeed
             | Cmd::Report(_)
             | Cmd::Slides(_)
     )
@@ -149,6 +151,7 @@ impl App {
             .chain(self.run_entries())
             .chain(self.pr_entries())
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
             let Some(cmd) = cmd_of(&target) else { continue };
@@ -256,7 +259,13 @@ impl App {
             _ if needs_engine(cmd) && self.engine != Engine::Connected => {
                 return self.no_engine();
             }
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Improve | Cmd::Ready(_)
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Improve
+            | Cmd::Ready(_)
+            | Cmd::Hints
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
@@ -268,6 +277,7 @@ impl App {
             }
             Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -312,6 +322,7 @@ impl App {
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
+            | Cmd::NextNeed
             | Cmd::Mute
             | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown
@@ -416,14 +427,13 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
+            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
             Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
-            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
-            Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
-            Cmd::Answer | Cmd::EditComment => "go to a comment first",
+            Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::Browser | Cmd::Reload => {
@@ -444,6 +454,15 @@ impl App {
                 self.no_pane(cmd)
             }
             _ => NOT_THIS,
+        }
+    }
+
+    fn no_comment_for(&self, cmd: Cmd) -> &'static str {
+        match cmd {
+            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
+            _ if self.is_on_work() => NOT_THIS,
+            _ => "go to a comment first",
         }
     }
 

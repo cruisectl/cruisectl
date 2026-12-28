@@ -7,11 +7,13 @@ use std::time::Duration;
 
 use super::noticed::tests::{noticed, noticed_gaps, of_step};
 use super::numbers::tests::work_records;
-use super::sample_tests::saved_hints;
+use super::rules::tests::{kept_comments, read};
+use super::sample_tests::{saved_hints, saved_replies};
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
 use super::*;
-use crate::domain::{Answered, RemarkId, samples};
+use crate::domain::replies::Replies;
+use crate::domain::{Answered, RemarkId, ReviewHints, samples};
 
 /// Another migration, as a later version might add it.
 const NEXT: &str = "CREATE TABLE extra (id INTEGER)";
@@ -88,12 +90,17 @@ fn links_drafts_and_works_survive_the_migration() {
     let ready = saved_ready().remove(0);
     store.save_ready(&ready).expect("ready");
     store.save_queue(&[id]).expect("queue");
-    store.save_hints(&saved_hints()).expect("hints");
+    store.save_said(&saved_hints()).expect("hints");
+    store.save_said(&saved_replies()).expect("answers");
     // A logout is about Jira. The hints have words of its stories.
     store.forget_board(Copies::Delete).expect("forget");
     store.replace(&[story("PAY-1")]).expect("stories");
-    assert_eq!(store.hints().expect("hints").items, []);
-    store.save_hints(&saved_hints()).expect("hints");
+    assert_eq!(store.said::<ReviewHints>().expect("hints").items, []);
+    assert_eq!(store.said::<Replies>().expect("answers").items, []);
+    store.save_said(&saved_hints()).expect("hints");
+    store.save_said(&saved_replies()).expect("answers");
+    let comments = read(&kept_comments());
+    store.keep_comments(&comments).expect("comments");
     drop(store);
 
     let next = [MIGRATIONS, &["DELETE FROM cache WHERE kind <> 'account'"]].concat();
@@ -104,7 +111,12 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.answers().expect("answers").items, [answer]);
     assert_eq!(store.drafts().expect("drafts").items, [draft]);
     assert_eq!(store.last_looks().expect("last looks").items, [look]);
-    assert_eq!(store.hints().expect("hints").items, [saved_hints()]);
+    assert_eq!(
+        store.said::<ReviewHints>().expect("hints").items,
+        [saved_hints()]
+    );
+    let replies = store.said::<Replies>().expect("answers");
+    assert_eq!(replies.items, [saved_replies()]);
     assert_eq!(store.works().expect("works").items, [work]);
     assert_eq!(store.work_steps(id).expect("steps").items, lines);
     let findings = store.notes(NoteKind::Finding, id).expect("notes");
@@ -115,6 +127,8 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.noticed().expect("noticed").items, noticed());
     let gaps = store.noticed_gaps().expect("gaps").items;
     assert_eq!(gaps, noticed_gaps()[..1]);
+    let comments = store.kept_comments("a1", &samples::pr_id().repo);
+    assert_eq!(comments.expect("comments").items.len(), 3);
 }
 
 #[test]

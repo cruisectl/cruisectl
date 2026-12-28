@@ -264,7 +264,7 @@ fn a_step_that_was_stopped_for_a_question_of_the_team_is_looked_at() {
 
 #[test]
 fn a_work_that_waited_for_a_slot_asks_if_its_limit_is_used_up_by_now() {
-    let work = until(queued(), Step::Folder);
+    let work = until(queued(), Step::Prepare);
     let waiting = send(&work, &well(&work)).work;
     assert!(waiting.waits_for_agent());
     let used = Work {

@@ -90,7 +90,7 @@ fn decides(note: &RefusedNote, leave: Option<&str>) -> WorkRequest {
         work: id(1),
         seen: ago(9),
         what: UserWish::Decide {
-            point: note.point(),
+            point: Box::new(note.point()),
             leave: leave.map(str::to_owned),
         },
     }

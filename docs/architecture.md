@@ -69,7 +69,7 @@ From the top to the bottom:
 | Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
 | Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
 | Screens of programs | `src/terminal` | `src/clean.rs` |
-| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/paths.rs` | Each other |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs` | Each other |
 
 `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
 
@@ -88,7 +88,7 @@ The code uses short, plain words, and many types have the same name in different
 
 | Word | Meaning | Where |
 |---|---|---|
-| Story | An issue of Jira. The code to read issues of GitHub as stories is in `src/github/issues`, but nothing uses it yet | `src/domain/story.rs` |
+| Story | An issue of Jira or, if the settings say so, of GitHub. Both come through the port `Jira`: from `src/jira` or from `src/github/issues` | `src/domain/story.rs` |
 | Action | A change of the board, such as a move. It can be undone | `src/domain/action.rs` |
 | Deed | Something done on GitHub in the user's name. It can't be undone | `src/domain/deed.rs` |
 | Errand | A deed, and perhaps one that follows it, with one question for both | `src/domain/deed/errand.rs` |

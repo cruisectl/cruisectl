@@ -14,6 +14,8 @@ use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
 const ID: &str = "tests";
+/// The same for the setup of the work folder.
+const SETUP: &str = "setup";
 const VERSION: u32 = 1;
 /// In bytes, of what the user sees of it.
 const MOST_OUTPUT: usize = 64 * 1024;
@@ -61,6 +63,43 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         version: VERSION,
         json: json!(keep(tested.tree.clone(), tested.run.clone(), at)),
     }
+}
+
+/// Of the setup in the work folder, before the first agent.
+pub(super) fn setup_note(run: TestRun, at: Timestamp) -> Note {
+    Note {
+        id: SETUP.into(),
+        version: VERSION,
+        json: json!(keep(nowhere(), Some(run), at)),
+    }
+}
+
+/// It is about no files in particular.
+fn nowhere() -> Tree {
+    Tree(String::new())
+}
+
+/// For the question to the user, who sees the output below it. `left` is what else is wrong
+/// in the folder since then, and `to_know` is in whole sentences.
+pub(super) fn why_not_set_up(
+    run: &TestRun,
+    left: Option<String>,
+    to_know: Option<String>,
+) -> String {
+    let why = match (run.end.how, run.end.code) {
+        (TestStop::TimeUp, _) => "your setup took too long. If it needs more time, raise \
+             \"setup_minutes\" in your settings"
+            .into(),
+        (_, Some(code)) => format!("your setup failed with exit code {code}"),
+        (_, None) => "your setup was ended from outside".into(),
+    };
+    with_more(why, left, to_know)
+}
+
+/// Without a full stop, as every reason.
+pub(super) fn with_more(why: String, left: Option<String>, to_know: Option<String>) -> String {
+    let all: Vec<String> = [Some(why), left, to_know].into_iter().flatten().collect();
+    all.join(". ").trim_end_matches('.').into()
 }
 
 fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
@@ -158,7 +197,7 @@ pub(super) enum Named {
 
 /// The tests that the last run on exactly these files has named.
 pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
-    match last(notes) {
+    match last(notes, ID) {
         Err(()) => Named::Unread,
         Ok(Some(kept)) if kept.tree == *files && kept.what == What::Tests => match kept.passed {
             None => Named::NoCommand,
@@ -173,8 +212,8 @@ pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
 }
 
 /// The last run. An error means that nobody can read what it said.
-fn last(notes: &Loaded<Note>) -> Result<Option<Kept>, ()> {
-    let Some(note) = notes.items.iter().find(|note| note.id == ID) else {
+fn last(notes: &Loaded<Note>, id: &str) -> Result<Option<Kept>, ()> {
+    let Some(note) = notes.items.iter().find(|note| note.id == id) else {
         // It can be the one that couldn't be read.
         return if notes.problems.is_empty() {
             Ok(None)
@@ -190,17 +229,17 @@ fn last(notes: &Loaded<Note>) -> Result<Option<Kept>, ()> {
 
 /// The last run, for the user. An error means the same as in [`failure`].
 pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
-    let Some(kept) = last(notes)? else {
-        return Ok(None);
-    };
-    Ok(Some(show(&kept)))
+    Ok(last(notes, ID)?.as_ref().map(show))
+}
+
+/// The last setup of the work folder, in the same way.
+pub(super) fn seen_setup(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
+    Ok(last(notes, SETUP)?.as_ref().map(show))
 }
 
 /// A run that isn't kept, such as that of a setup before an agent in a terminal.
 pub fn seen_now(run: TestRun, at: Timestamp) -> SeenTests {
-    // It is about no files in particular.
-    let nowhere = Tree(String::new());
-    show(&keep(nowhere, Some(run), at))
+    show(&keep(nowhere(), Some(run), at))
 }
 
 fn show(kept: &Kept) -> SeenTests {
@@ -232,7 +271,7 @@ fn end_of(text: &str, most: usize) -> &str {
 /// How the last run failed, for the agent that has to repair it. An error means that
 /// nobody can read what it said.
 pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
-    let failed = last(notes)?.filter(|kept| kept.passed == Some(false));
+    let failed = last(notes, ID)?.filter(|kept| kept.passed == Some(false));
     let Some(kept) = failed else {
         return Ok(None);
     };

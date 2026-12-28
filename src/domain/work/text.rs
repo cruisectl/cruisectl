@@ -18,6 +18,7 @@ impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Folder => "making the work folder",
+            Self::Prepare => "setting up the work folder",
             Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
             Self::Agree => "judging how the story will be checked",

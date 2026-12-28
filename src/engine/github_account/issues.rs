@@ -52,16 +52,9 @@ impl Link {
 }
 
 impl GitHubAccount {
-    pub(in crate::engine) fn can_have_stories(&self) -> bool {
-        self.access.with_issues
-    }
-
     /// Takes the settings of now if they say something else about where the stories are from.
     /// A login that both have in common stays.
     pub(in crate::engine) fn look_for_stories(&self) {
-        if !self.can_have_stories() {
-            return;
-        }
         let settings = self.access.settings(Look::Changed);
         let has_issues = |of: &Settings| of.as_ref().is_ok_and(|x| x.issues.is_some());
         let mut login = self.login();
@@ -72,9 +65,6 @@ impl GitHubAccount {
 
     /// `None` if the stories are from somewhere else.
     pub(in crate::engine) fn stories(&self) -> Option<Arc<dyn Jira>> {
-        if !self.can_have_stories() {
-            return None;
-        }
         let login = self.login_now();
         let settings = login.settings().ok()?;
         let config = settings.issues?;

@@ -6,6 +6,7 @@
 //! unreadable, a migration has to empty the cache, which is only a copy. The
 //! action log is never emptied, so [`LogEntry`] must always read old entries.
 
+mod about_pr;
 mod account;
 mod action;
 pub mod agreed;
@@ -23,6 +24,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod given;
 mod hint;
 mod issue_gap;
 mod last_look;
@@ -42,6 +44,7 @@ pub mod proof;
 pub mod put_aside;
 mod quote;
 mod ready;
+pub mod replies;
 mod repo;
 pub mod repo_check;
 pub mod report;
@@ -78,6 +81,7 @@ pub(crate) mod samples;
 
 pub use cruisectl_weakened as weakened;
 
+pub use about_pr::{AboutPr, KnownHints, KnownReplies};
 pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
@@ -113,9 +117,9 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
-    RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
 };
 pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};

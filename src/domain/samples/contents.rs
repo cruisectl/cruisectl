@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, key, known_hints, place, pr_id, report, settling, sha, spent,
-    to_review, to_team,
+    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, settling, sha,
+    spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -10,7 +10,7 @@ use crate::domain::proof::{
 };
 use crate::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    UnreadAside,
+    PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -38,13 +38,14 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proofs(_)
         | Subject::Proof(..)
         | Subject::Hints(_)
+        | Subject::Replies(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
         | Subject::OnlyAside(AsideId {
-            kind: AsideKind::WorkFolder | AsideKind::AgentGit,
+            kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
         }) => {}
     }
@@ -63,6 +64,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proofs(_)
         | Content::Proof(_)
         | Content::Hints(_)
+        | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Slides(_)
@@ -175,6 +177,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proofs(WorkId(Uuid::from_u128(1))),
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
+        Subject::Replies(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -186,6 +189,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
+        Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
     ]
 }
 
@@ -234,6 +238,7 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
@@ -243,7 +248,7 @@ pub fn contents() -> Vec<Content> {
     .collect()
 }
 
-fn aside_id(kind: AsideKind) -> AsideId {
+pub fn aside_id(kind: AsideKind) -> AsideId {
     AsideId {
         repo: REPO.into(),
         kind,
@@ -257,19 +262,36 @@ fn aside_list() -> AsideList {
         branch: "feat/card".into(),
         story,
         since: at(0),
-        stays_until: at(1),
+        stays_until: (kind != AsideKind::LeftByAgent).then(|| at(1)),
         path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
     };
     AsideList {
         entries: vec![
             entry(AsideKind::WorkFolder, Some(key())),
             entry(AsideKind::AgentGit, None),
+            entry(AsideKind::LeftByAgent, None),
         ],
         unread: vec![UnreadAside {
             path: "/data/trash/shop/old".into(),
             why: "Permission denied.".into(),
         }],
     }
+}
+
+/// One of each kind.
+pub fn put_back() -> [PutBack; 3] {
+    let path = || "/data/works/shop/pay/feat~card".to_string();
+    let only = only_aside(true);
+    [
+        PutBack::WorkFolder(path()),
+        PutBack::AgentGit(path()),
+        PutBack::NewFolder(RescuedWork {
+            path: path(),
+            commits: only.agent,
+            staged: only.staged,
+            repos: only.repos,
+        }),
+    ]
 }
 
 /// Without files, other repos are among them.
@@ -441,6 +463,7 @@ fn work_pages() -> Vec<WorkPage> {
             at: at(1),
             is_old: true,
         }),
+        setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
         notes: seen_notes(),
         earlier_notes: 4,
@@ -535,7 +558,7 @@ fn changes() -> Changes {
     }
 }
 
-fn talk() -> Talk {
+pub fn talk() -> Talk {
     let answers = [
         None,
         Some(Answered::Resolved),
