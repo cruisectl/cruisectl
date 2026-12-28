@@ -215,7 +215,7 @@ copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review ca
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
 public_story = true # tell about the story even if everybody can see the repo; see below
-story_key = false # keep the key of the story out of branches, commits and pull requests; see below
+story_key = true # false keeps the key of the story out of branches, commits and pull requests; see below
 review_column = "In Review" # the status or the column where stories wait for the team; see the guide
 most_lines = 400 # a change with more lines is too big for one pull request; 0 turns this off
 ```
