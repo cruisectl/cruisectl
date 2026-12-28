@@ -8,9 +8,9 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::domain::PrId;
 use crate::domain::samples::deeds;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::github::fake::{API, Data, Fake, Reply};
 use crate::github::tests::{no_gh, node, web};

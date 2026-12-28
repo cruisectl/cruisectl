@@ -1,8 +1,7 @@
 //! What a run cost, and what is known before the next one.
 
 use super::*;
-use crate::agent::PriceBefore;
-use crate::domain::work::Spent;
+use crate::domain::work::{PriceBefore, Spent};
 
 #[test]
 fn a_price_of_a_whole_conversation_is_not_that_of_the_step() {

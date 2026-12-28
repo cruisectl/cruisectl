@@ -10,13 +10,13 @@ use crate::config::JiraConfig;
 use crate::domain::StatusId;
 use crate::engine::account::{Access, Account};
 use crate::engine::github_account::tests::{TOKEN, World};
-use crate::engine::log::Hidden;
 use crate::engine::settings_file::SettingsFile;
 use crate::github::fake::{Reply, Seen};
 use crate::jira::Web;
 use crate::jira::fake::Reply as JiraReply;
 use crate::jira::fake::{Fake as FakeJira, SITE, data::Data as JiraData};
 use crate::ports::{GitHub, GitHubAsk};
+use crate::secrets::Hidden;
 use crate::secrets::jira::entry;
 use crate::secrets::{Secret, SecretStore};
 

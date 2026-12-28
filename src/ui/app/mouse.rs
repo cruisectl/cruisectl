@@ -9,6 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
+use super::possible::cmd_of;
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
@@ -148,6 +149,9 @@ impl App {
         let Some(hit) = self.take_hit(place) else {
             return Vec::new();
         };
+        if self.is_left_over(&hit.target, place, now) {
+            return Vec::new();
+        }
         let (target, is_double) = self.count_click(hit.target, place, now);
         let hit = Hit { target, ..hit };
         if self.prompt.is_some() {
@@ -167,6 +171,20 @@ impl App {
             return Vec::new();
         }
         self.act(hit.target, is_double)
+    }
+
+    /// Whether this is the second click on a key that did its work with the first one, and
+    /// something else came into its place. It wasn't meant for that.
+    fn is_left_over(&mut self, hit: &Target, place: Position, now: Timestamp) -> bool {
+        let is_other = |last: &Click| {
+            let cmd = cmd_of(&last.target);
+            last.is_soon(now) && last.place == place && cmd.is_some() && cmd != cmd_of(hit)
+        };
+        let is_left_over = self.last_click.as_ref().is_some_and(is_other);
+        if is_left_over {
+            self.last_click = None;
+        }
+        is_left_over
     }
 
     /// Whether this is the second click on something whose first one has done
@@ -349,10 +367,6 @@ impl App {
             }
             Target::Typed(text) => self.run_or_fill_in(text),
             Target::Restart if self.can_restart() => self.on_restart_key(),
-            Target::Menu if self.is_same_place() => {
-                self.open_menu();
-                Vec::new()
-            }
             Target::Spot(spot) => {
                 let opens = is_double && !matches!(spot, Spot::Near(_) | Spot::Column(_));
                 if self.select(&spot) && opens {
@@ -364,7 +378,7 @@ impl App {
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
-            Target::ToSprint(name, plan) => self.move_to_sprint(&name, &plan),
+            Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
                 Vec::new()
@@ -377,8 +391,7 @@ impl App {
 
     /// A change needs a screen to be for something.
     fn say_what_help_is_for(&mut self, cmd: Cmd) {
-        let keys = self.keys_for(cmd).filter(|_| !cmd.is_later());
-        if let Some(keys) = keys {
+        if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),

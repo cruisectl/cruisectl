@@ -8,8 +8,8 @@ use super::criteria_group_cases::at_level;
 use super::criteria_scope_cases::{bold, code, line, table};
 use super::criteria_unread_cases::{names, said};
 use super::{doc, node, para, text};
+use crate::adf::read;
 use crate::domain::read_criteria;
-use crate::jira::adf::read;
 
 pub(super) fn remarks(content: &[Value]) -> Vec<String> {
     read_criteria(&read(&doc(content))).remarks

@@ -217,7 +217,7 @@ fn the_list_does_not_call_everything_a_backlog() {
         assert_shows(&ui, &[name, "PAY-155"]);
         assert!(!ui.shows("Select several"), "{}", ui.text());
         ui.size = (160, 45);
-        assert_eq!(ui.shows(" Backlog "), kind == BoardKind::Unclear);
+        assert_eq!(ui.shows("[Backlog]"), kind == BoardKind::Unclear);
     }
 }
 

@@ -2,11 +2,10 @@
 source: tests/ui/unheard.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  cursor=0 filter=<> last=Some(CardRight) stories=14
+
 
 
 
@@ -18,3 +17,12 @@ expression: ui.text()
           │ ! Press y, n or u.                                       │
           │ y Yes   n No   u Skip                                    │
           └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+                                                                synced just now

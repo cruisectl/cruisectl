@@ -9,7 +9,7 @@ use std::io;
 use std::path::Path;
 
 pub use find::{FoundRepo, find_repos, github_remote};
-pub use suggest::{Gap, Installed, Suggested, SuggestedRepo, suggest};
+pub use suggest::{Gap, Suggested, SuggestedRepo, suggest};
 pub use talk::{Lines, Talk, Wait, wait_for};
 
 use super::edit::{Added, EditError, add_repo, has_repo};

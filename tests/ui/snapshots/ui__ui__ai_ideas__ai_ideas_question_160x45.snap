@@ -2,9 +2,7 @@
 source: tests/ui/ai_ideas.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
-
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
    PAY-155    Cache customer lookup    Alex     ready          3 pts
@@ -19,12 +17,13 @@ expression: ui.text()
    PAY-130    Clean up old jobs        Jonas    Released       1 pt
 
  Sprint 43  2 stories, 5 points
-   PAY-163    Export to CSV                     un┌ The AI suggests ─────────────────────────────────────────┐
-   PAY-164    Remove old login page             re│ ▌[x] Pay by invoice                                      │
-                                                  │  [ ] Refund in parts                                     │
- Backlog  2 stories, 11 points                    │  [ ] Show the fee                                        │
-   PAY-160    Refund webhook event              re│                                                          │
-   PAY-161    Invoice PDF is slow               to│ Companies can buy without a card.                        │
+   PAY-163    Export to CSV                     unclear        3 pts
+   PAY-164    Remove old login page             re┌ The AI suggests ─────────────────────────────────────────┐
+                                                  │ ▌[x] Pay by invoice                                      │
+ Backlog  2 stories, 11 points                    │  [ ] Refund in parts                                     │
+   PAY-160    Refund webhook event              re│  [ ] Show the fee                                        │
+   PAY-161    Invoice PDF is slow               to│                                                          │
+                                                  │ Companies can buy without a card.                        │
                                                   │ All ways to pay are for people with a card or a wallet.  │
                                                   │ Closest story: PAY-128                                   │
                                                   │ Open: Which customers?                                   │
@@ -33,3 +32,18 @@ expression: ui.text()
                                                   │                                                          │
                                                   │ Enter Next   Esc Leave open                              │
                                                   └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                synced just now

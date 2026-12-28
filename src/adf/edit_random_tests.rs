@@ -5,10 +5,10 @@ use fastrand::Rng;
 use serde_json::{Map, json};
 
 use super::*;
-use crate::jira::adf::edit::joined;
-use crate::jira::adf::node::kind;
-use crate::jira::adf::placeholder::first_lookalike;
-use crate::jira::adf::sample_tests::each_case;
+use crate::adf::edit::joined;
+use crate::adf::node::kind;
+use crate::adf::placeholder::first_lookalike;
+use crate::adf::sample_tests::each_case;
 
 fn marked(words: &str, mark: &Value) -> Value {
     json!({"type":"text","text":words,"marks":[mark]})

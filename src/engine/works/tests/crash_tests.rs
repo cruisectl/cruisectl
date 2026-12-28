@@ -11,9 +11,17 @@ struct Rest {
     prs: Vec<FakePr>,
     attempts: BTreeMap<u64, u32>,
     deeds: Vec<String>,
+    /// How many rounds the record of the work has.
+    rounds: Option<u32>,
 }
 
-fn rest(stage: &Stage) -> Rest {
+fn rest(stage: &Stage, id: WorkId) -> Rest {
+    let record = stage.record(id).expect("a record");
+    assert!(record.has_all_stops && record.began.is_some());
+    // The question whether Copilot got a request whose answer was lost.
+    let is_about_copilot = |stop: &Stop| stop.kind == StopKind::Unclear;
+    assert!(record.stops.iter().all(is_about_copilot), "{record:?}");
+    assert_eq!(record.spent, Some(stage.work(id).spent));
     let truth = stage.world.truth();
     let folder = &truth.folders["feat/pay-1"];
     Rest {
@@ -23,6 +31,7 @@ fn rest(stage: &Stage) -> Rest {
         prs: truth.prs.clone(),
         attempts: truth.attempts.clone(),
         deeds: truth.deeds.clone(),
+        rounds: record.rounds,
     }
 }
 
@@ -66,7 +75,7 @@ async fn run(plan: Plan, deaths: &[usize]) -> (Rest, usize) {
         };
         if let Some(id) = end {
             assert_whole(&stage, id);
-            return (rest(&stage), stage.world.points());
+            return (rest(&stage, id), stage.world.points());
         }
         next(&stage.world, deaths.next());
         stage.restart().await;

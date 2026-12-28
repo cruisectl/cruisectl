@@ -650,14 +650,14 @@ fn scrolling_ends_where_the_list_does() {
     let mut ui = open(":backlog", long());
     ui.size = SMALL;
     ui.buffer();
-    carry_to(&mut ui, "PAY-155", (10, 22));
+    carry_to(&mut ui, "PAY-155", (10, 21));
     for tenth in 0..80 {
         tick(&mut ui, tenth * 100);
     }
     assert!(ui.shows("PAY-161"), "the end: {}", ui.text());
     assert!(!ui.app.is_scrolling());
     // And back to the top.
-    ui.mouse(DRAG, (10, 3));
+    ui.mouse(DRAG, (10, 1));
     for tenth in 80..160 {
         tick(&mut ui, tenth * 100);
     }
@@ -670,7 +670,7 @@ fn a_story_goes_to_a_place_that_was_out_of_view() {
     let mut ui = open(":backlog", long());
     ui.size = SMALL;
     ui.buffer();
-    carry_to(&mut ui, "PAY-155", (10, 22));
+    carry_to(&mut ui, "PAY-155", (10, 21));
     for tenth in 0..80 {
         tick(&mut ui, tenth * 100);
     }

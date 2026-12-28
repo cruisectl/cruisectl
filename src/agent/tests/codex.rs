@@ -254,9 +254,7 @@ async fn the_key_is_nowhere_but_in_its_file() {
     assert_eq!(stage.0.note("files"), "./auth.json\n");
     // Also once the user has given another one.
     write(&stage.login(), &login("another-key-0123456789"));
-    let runner = &stage.0.runner;
-    let holds = |text: &str| runner.holds_login(Program::Codex, false, &WORK, &[text], &[]);
-    assert!(holds(&format!("The key is {KEY}.")).expect("can be read"));
+    assert!(stage.0.holds(WORK, &format!("The key is {KEY}.")));
 }
 
 /// Its settings are what makes it ask.
