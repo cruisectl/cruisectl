@@ -83,8 +83,9 @@ impl App {
         self.panes.open().is_some_and(Pane::is_typing) && !self.keys_go_elsewhere()
     }
 
-    /// Whether something in front of the panes takes the keys. While typing, only the
-    /// question about a paste does, since the user has just asked for it. The others wait.
+    /// Whether the help, the prompt or the question about a paste takes the keys from a
+    /// program. The user has just asked for these. Other questions wait while a program
+    /// gets the keys, so they don't count here, even if one is open.
     fn keys_go_elsewhere(&self) -> bool {
         self.help.is_some()
             || self.prompt.is_some()
@@ -263,8 +264,8 @@ impl App {
 }
 
 impl Panes {
-    /// `keys_go_elsewhere` is whether something in front of the panes takes the keys. Each
-    /// pane knows by itself whether its program gets them otherwise.
+    /// `keys_go_elsewhere` is the answer of [`App::keys_go_elsewhere`]. Each pane knows by
+    /// itself whether the user is typing in it.
     fn tell_engine(&mut self, keys_go_elsewhere: bool, now: Timestamp) -> Vec<ToEngine> {
         let mut told = Vec::new();
         let in_view = self.in_view();
