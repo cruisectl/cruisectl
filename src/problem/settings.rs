@@ -5,10 +5,11 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound, Sounds,
-    TokenFrom,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
+    Sounds, TokenFrom,
 };
 use crate::domain::Effort;
+use crate::domain::tidy_up::{TidyEvery, TidyTopics};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -66,6 +67,7 @@ fn count(number: usize, one: &'static str, many: &'static str) -> Words {
 fn about(config: &Config) -> Part {
     let Config {
         jira,
+        issues,
         github,
         repos,
         missing_repos,
@@ -82,6 +84,7 @@ fn about(config: &Config) -> Part {
     } = config;
     let mut part = Part::new(TITLE);
     part.say("Jira", about_jira(jira.as_ref()));
+    part.say("Issues of GitHub", about_issues(issues.as_ref()));
     part.say("GitHub", about_github(github));
     part.say("AI for texts", about_ai(ai));
     if !ai.projects.is_empty() {
@@ -91,6 +94,8 @@ fn about(config: &Config) -> Part {
     part.say("Mouse", Words::yes_or_no(*mouse));
     part.say("Notifications", about_notifications(*notifications));
     part.say("Sounds", about_sounds(sounds));
+    let has_quiet = notifications.quiet.is_some();
+    part.say("Quiet hours", Words::yes_or_no(has_quiet));
     part.say(
         "Agents go on after a usage limit",
         Words::yes_or_no(*continue_after_limit),
@@ -137,6 +142,19 @@ fn about_jira(jira: Option<&JiraConfig>) -> Words {
         }) => "set up, without a board",
     }
     .into()
+}
+
+fn about_issues(issues: Option<&IssuesConfig>) -> Words {
+    let Some(IssuesConfig { repos, project }) = issues else {
+        return "not set up".into();
+    };
+    let repos = count(repos.len(), "repo", "repos");
+    let project = if project.is_some() {
+        "with a Project"
+    } else {
+        "without a Project"
+    };
+    Words::list(&[Words::of(&[&"of ", &repos]), project.into()])
 }
 
 fn about_github(github: &GitHubConfig) -> Words {
@@ -247,8 +265,11 @@ fn about_notifications(wanted: Notifications) -> Words {
         reviews,
         comments,
         pipelines,
+        // It has a line of its own.
+        quiet: _,
     } = wanted;
-    if wanted == Notifications::all(needs_me) {
+    let kinds = [needs_me, finished, failed, reviews, comments, pipelines];
+    if kinds.iter().all(|is_wanted| *is_wanted == needs_me) {
         return Words::yes_or_no(needs_me);
     }
     let all = [
@@ -320,6 +341,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -350,6 +372,18 @@ fn about_repo(repo: &RepoConfig) -> Words {
             Effort::Max => "Copilot reviews thoroughly".into(),
         });
     }
+    if let Some(set) = tidy_ups {
+        all.push(match set.every {
+            TidyEvery::Daily => "tidying up every day".into(),
+            TidyEvery::Weekly => "tidying up every week".into(),
+            TidyEvery::Monthly => "tidying up every month".into(),
+        });
+    }
+    // The usual ones are no choice of the user.
+    let own_topics = tidy_ups
+        .as_ref()
+        .filter(|set| set.topics != TidyTopics::default())
+        .map_or(0, |set| set.topics.all().len());
     let counts = [
         (jira_projects.len(), "project in Jira", "projects in Jira"),
         (
@@ -365,6 +399,11 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (hosts.len(), "package server", "package servers"),
         (tools.len(), "folder with tools", "folders with tools"),
         (files.len(), "file to copy", "files to copy"),
+        (
+            own_topics,
+            "own topic for tidying up",
+            "own topics for tidying up",
+        ),
     ];
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));

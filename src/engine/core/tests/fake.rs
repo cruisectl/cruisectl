@@ -15,9 +15,10 @@ use crate::demo;
 use crate::domain::report::Facts;
 use crate::domain::samples::status;
 use crate::domain::{
-    Changed, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed, NewStory,
-    OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents, SprintFacts,
-    SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject,
+    Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
+    NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
+    SprintFacts, SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
+    StoryKey, Subject,
 };
 use crate::engine::call::Call;
 use crate::ports::{
@@ -151,6 +152,10 @@ pub struct Fake {
     pub github_did: Mutex<(Duration, Result<GitHubActivity, PortError>)>,
     /// Told instead of what the demo has.
     github_news: Mutex<Option<GitHubFetched>>,
+    /// The texts of every pull request, if they aren't those of the demo.
+    pr_texts: Mutex<Option<Result<PrTexts, PortError>>>,
+    /// The same for their changes.
+    pr_changes: Mutex<Option<Changes>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -247,6 +252,8 @@ impl Fake {
             sprint_dates: Mutex::new(|_| ()),
             github_did: Mutex::new((Duration::ZERO, Ok(GitHubActivity::default()))),
             github_news: Mutex::default(),
+            pr_texts: Mutex::default(),
+            pr_changes: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -471,6 +478,14 @@ impl Fake {
 
     pub fn tell_github(&self, news: GitHubFetched) {
         *self.github_news.lock().expect("lock") = Some(news);
+    }
+
+    pub fn tell_pr_texts(&self, texts: Result<PrTexts, PortError>) {
+        *self.pr_texts.lock().expect("lock") = Some(texts);
+    }
+
+    pub fn tell_changes(&self, changes: Changes) {
+        *self.pr_changes.lock().expect("lock") = Some(changes);
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -1062,7 +1077,11 @@ impl GitHub for Fake {
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
-        self.world.github.look(at).await
+        let changes = self.pr_changes.lock().expect("lock").clone();
+        match (at, changes) {
+            (Subject::Changes(_), Some(changes)) => Ok(Content::Changes(changes)),
+            _ => self.world.github.look(at).await,
+        }
     }
 
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
@@ -1088,7 +1107,11 @@ impl GitHub for Fake {
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
-        self.world.github.pr_texts(pr).await
+        let texts = self.pr_texts.lock().expect("lock").clone();
+        match texts {
+            Some(texts) => texts,
+            None => self.world.github.pr_texts(pr).await,
+        }
     }
 
     fn quick_environments(&self, _: &str) -> Vec<String> {

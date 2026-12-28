@@ -6,17 +6,21 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::address::has_template;
 use super::open_code::Release;
-use super::{AiError, Environment, Program, services};
+use super::place::Form;
+use super::{AiError, Environment, LONGEST_HERE, Program, services};
 
 const PROGRAM: Program = Program::OpenCode;
 const FILES: [&str; 2] = ["opencode.json", "opencode.jsonc"];
 
 /// Longer than any file of settings.
 const MOST: u64 = 1024 * 1024;
+
+/// In milliseconds. Our own limit began earlier, so it is always over first.
+const UNTIL_FIRST_WORD: u64 = LONGEST_HERE.as_secs() * 1000;
 
 /// Where `OpenCode` looks for the settings of the user.
 fn folder(environment: &Environment) -> PathBuf {
@@ -31,6 +35,46 @@ pub(super) struct Provider {
     pub settings: Map<String, Value>,
     /// What the files hold that the settings name as `{file:../key-1}` and so on.
     pub keys: Vec<String>,
+}
+
+impl Provider {
+    /// `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
+    /// is busy puts that question at the end of its queue, so it might never be answered. With
+    /// more patience, only our own limit counts.
+    ///
+    /// The user's settings keep their form. Beside one of the new form, version 2 forgets the
+    /// models that the old one names. `other` is for a provider that they don't name.
+    pub fn wait_for_first_word(&mut self, provider: &str, other: Form) {
+        let has = |form: &Form| {
+            let place = self.settings.get(form.place());
+            place.is_some_and(|place| place.get(provider).is_some())
+        };
+        let mut forms: Vec<_> = Form::ALL.into_iter().filter(has).collect();
+        if forms.is_empty() {
+            forms.push(other);
+        }
+        for form in forms {
+            let place = self.settings.entry(form.place());
+            let one = child(place.or_insert_with(|| json!({})), provider);
+            let limits = one.and_then(|one| child(one, form.field()));
+            if let Some(limits) = limits.and_then(Value::as_object_mut)
+                && !limits.get("headerTimeout").is_some_and(is_longer)
+            {
+                limits.insert("headerTimeout".into(), UNTIL_FIRST_WORD.into());
+            }
+        }
+    }
+}
+
+/// `false` means no limit at all.
+fn is_longer(own: &Value) -> bool {
+    own == &Value::Bool(false) || own.as_u64().is_some_and(|own| own >= UNTIL_FIRST_WORD)
+}
+
+/// A new one if there is none. `None` if the value can't have any.
+fn child<'a>(value: &'a mut Value, name: &str) -> Option<&'a mut Value> {
+    let fields = value.as_object_mut()?;
+    Some(fields.entry(name).or_insert_with(|| json!({})))
 }
 
 /// The settings of one provider, and of its models only the chosen one.

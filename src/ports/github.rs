@@ -10,7 +10,8 @@ use jiff::Timestamp;
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::report::Facts;
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, StoryKey, Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
+    Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -120,6 +121,7 @@ pub struct ActivePr {
     pub branch: String,
     /// Everything in its texts that looks like the key of a story, as in [`Pr::also`].
     pub names: Vec<StoryKey>,
+    pub issues: PrIssues,
     /// Those of its commits that are in the facts.
     pub commits: Vec<Sha>,
 }

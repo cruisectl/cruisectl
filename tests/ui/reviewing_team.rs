@@ -591,6 +591,7 @@ fn a_story_of_another_account_does_not_move_alone() {
 #[test]
 fn a_guess_never_moves_a_story() {
     let guessed = with(|s| pr_in(s, DRAFT).link = Link::Guess);
+    let numbered = with(|s| pr_in(s, DRAFT).link = Link::Number);
     let key = trip(&guessed, DRAFT).key;
     let gone = with(|s| s.stories.retain(|story| story.key != key));
     let none = with(|s| {
@@ -599,6 +600,7 @@ fn a_guess_never_moves_a_story() {
     });
     let cases = [
         (guessed, "Only the text of the pull request names"),
+        (numbered, "Only the number in the branch fits"),
         (gone, "The board doesn't show"),
         (none, "Send shop/"),
     ];

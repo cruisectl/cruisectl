@@ -93,6 +93,7 @@ fn names(open: &[Open], item: &Mark) -> bool {
 fn new_orders(before: &Work, wish: &Wish, after: &Work) -> Vec<Mark> {
     let count = match (wish, &before.hold) {
         (Wish::SendBack(_) | Wish::Pick(_), _) => 1,
+        (Wish::SendNotes { notes, .. }, _) => 1 + notes.len(),
         (Wish::Undo, Some(Hold::Weakened(ids))) => ids.len(),
         _ => 0,
     };

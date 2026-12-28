@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
+use jiff::{ToSpan, ZonedDateTime};
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 use tokio::time::timeout;
 use uuid::Uuid;
@@ -124,6 +125,42 @@ async fn the_settings_turn_messages_off_and_on() {
     stage.start().await;
     let text = next(&mut messages).await;
     assert_eq!(text.as_deref(), Some("PAY-155: claude has finished"));
+}
+
+#[tokio::test]
+async fn nothing_is_told_in_the_quiet_hours_and_not_afterwards_either() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    // In hours from now.
+    let quiet = |from: i64, to: i64| {
+        let at = |hours: i64| {
+            (ZonedDateTime::now() + hours.hours())
+                .strftime("%H:%M")
+                .to_string()
+        };
+        let (from, to) = (at(from), at(to));
+        let settings = format!("{on}\n[notifications]\nsounds = true\nquiet = \"{from}-{to}\"");
+        *stage.settings.lock().expect("no panic") = settings;
+    };
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 0".into();
+    quiet(-1, 1);
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    assert!(stays_quiet(&mut messages).await);
+
+    quiet(1, 2);
+
+    assert!(stays_quiet(&mut messages).await);
+    assert!(sounds.try_recv().is_err());
+    stage.fake.now().script = "exit 3".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    let text = next(&mut messages).await;
+    assert_eq!(text.as_deref(), Some("PAY-155: claude failed"));
 }
 
 #[tokio::test]

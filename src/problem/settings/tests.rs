@@ -106,6 +106,7 @@ fn nothing_set_is_said_too() {
         "Own keys: 0",
         "Notifications: yes",
         "Sounds: no",
+        "Quiet hours: no",
         "Agents go on after a usage limit: no",
     ] {
         assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
@@ -182,14 +183,19 @@ tools = ["~/secret-tools"]
 setup = "secret install"
 setup_minutes = 7
 copy_files = ["secret.env", "secret/two"]
+tidy = "monthly"
+tidy_topics = ["secret", "secrets"]
 [repos.templates]
 bug = "secret.md"
 [[repos]]
 path = "~/secret-two"
 ai_stories = "create"
+tidy = "daily"
 [[repos]]
 path = "~/secret-gone"
 ai_stories = "draft"
+[notifications]
+quiet = "21:43-06:17"
 [notifications.sounds]
 needs_me = "~/secret.oga"
 failed = false
@@ -199,6 +205,7 @@ failed = false
         lines,
         [
             "Jira: set up, without a board",
+            "Issues of GitHub: not set up",
             "GitHub: another host, without a user, own login",
             "AI for texts: copilot, claude with a model, 1 variable",
             "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
@@ -207,6 +214,7 @@ failed = false
             "Mouse: no",
             "Notifications: yes",
             "Sounds: an own one for what needs the user, the usual one for what finished, none for what failed",
+            "Quiet hours: yes",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
             "Own keys: 0",
@@ -216,12 +224,41 @@ failed = false
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
              a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
              own titles, a template for descriptions, stories may be public, \
-             a status or column for reviews, a size that is too big, a port, Copilot reviews, \
-             2 projects in Jira, 1 quick environment, 1 template for stories, 1 package server, \
-             1 folder with tools, 2 files to copy",
-            "Repo 2: no agent",
+             a status or column for reviews, a size that is too big, a port, Copilot reviews, tidying up every month, 2 projects in Jira, \
+             1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy, 2 own topics for tidying up",
+            "Repo 2: no agent, tidying up every day",
         ]
     );
+}
+
+#[test]
+fn tidying_up_is_shown_without_its_topics() {
+    let of = |rest: &str| {
+        let lines = lines(&format!("[[repos]]\npath = \"~/secret-one\"\n{rest}"));
+        lines.last().expect("a line").clone()
+    };
+    let weekly = "Repo 1: no agent, tidying up every week";
+    assert_eq!(of("tidy = \"weekly\""), weekly);
+    let usual = "tidy_topics = [\"duplicate code\", \"outdated docs\", \"broken rules\"]";
+    assert_eq!(of(&format!("tidy = \"weekly\"\n{usual}")), weekly);
+    let own = of("tidy = \"weekly\"\ntidy_topics = [\"secret\"]");
+    assert_eq!(own, format!("{weekly}, 1 own topic for tidying up"));
+    assert_eq!(of("tidy = \"off\""), "Repo 1: no agent");
+}
+
+#[test]
+fn issues_as_stories_are_only_counted() {
+    let of = |text: &str| {
+        let lines = lines(text);
+        assert_eq!(lines[0], "Jira: not set up");
+        assert!(!lines.concat().contains("secret"), "{lines:?}");
+        lines[1].clone()
+    };
+    assert_eq!(of(""), "Issues of GitHub: not set up");
+    let one = "[issues]\nrepos = [\"secret/one\"]\n";
+    assert_eq!(of(one), "Issues of GitHub: of 1 repo, without a Project");
+    let two = "[issues]\nrepos = [\"secret/one\", \"secret/two\"]\nproject = \"secret/7\"\n";
+    assert_eq!(of(two), "Issues of GitHub: of 2 repos, with a Project");
 }
 
 /// A list of its own would not have the next one.

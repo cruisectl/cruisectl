@@ -99,7 +99,7 @@ impl App {
         })
     }
 
-    /// The header has no room for it.
+    /// The hints have no room for it.
     pub(in crate::ui::app) fn improve_entry(&self) -> Option<(String, Target)> {
         if self.shows_no_item() || self.detail.is_none() && self.subject().is_several() {
             return None;
