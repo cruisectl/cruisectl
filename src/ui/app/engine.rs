@@ -215,7 +215,7 @@ impl App {
         self.lose_deeds();
         self.undo = None;
         self.lose_panes();
-        let details = self.way.iter_mut().chain(&mut self.detail);
+        let details = self.way.stories_mut().chain(&mut self.detail);
         details.for_each(Detail::forget_questions);
         for shelved in self.panes.stories.values_mut() {
             let details = shelved.way.iter_mut().chain([&mut shelved.detail]);

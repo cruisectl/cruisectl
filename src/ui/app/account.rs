@@ -27,7 +27,7 @@ impl App {
         self.forget_reports();
         self.forget_slides();
         self.offers.retain(|offer| !offer.is_about_story());
-        self.way.clear();
+        self.way.forget_stories();
         let detail = self.detail.as_ref();
         if detail.is_some_and(|detail| detail.reading().is_some()) {
             self.close_detail(&self.says(STORY_CLOSED));

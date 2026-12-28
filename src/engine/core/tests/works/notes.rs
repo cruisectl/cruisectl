@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::samples::review_draft;
-use crate::domain::work::{MOST_NOTED, Noted, Open};
+use crate::domain::work::{MOST_NOTED, Need, Noted, Open};
 use crate::domain::{LineRemark, PrId, Sha};
 use crate::protocol::DraftRequest;
 
@@ -69,6 +69,7 @@ async fn left(office: &Office) -> Vec<String> {
 
 fn sends(office: &Office, text: &str, notes: &[LineRemark]) -> UserWish {
     let notes = notes.iter().map(|note| Noted {
+        is_wanted: false,
         note: note.clone(),
         commit: Some(head(office)),
         may_not_fit: false,
@@ -107,6 +108,17 @@ async fn notes_leave_the_list_once_the_agent_has_them() {
     assert_eq!(shown[0].lines.len(), 1);
 
     assert_eq!(office.tell(id, UserWish::Go).await, done(""));
+    // This agent says nothing about them, so the user decides. That needs no reason.
+    let held = office.until_held().await.hold;
+    let Some(Hold::Needs(Need::NotesRefused(points))) = held else {
+        panic!("{held:?}");
+    };
+    assert_eq!(points.len(), 2);
+    for point in points {
+        let leave = Some(String::new());
+        let wish = UserWish::Decide { point, leave };
+        assert_eq!(office.tell(id, wish).await, done(""));
+    }
     office.until_phase(Phase::Clean).await;
     let outcome = office.tell(id, sends(&office, "", &notes[2..])).await;
     assert_eq!(outcome, done("The agent has your note now."));

@@ -286,7 +286,7 @@ fn agent_of(ui: &mut Ui, number: u32) {
     ui.key(ENTER);
     ui.keys("3");
     let hints = ui.hints();
-    let step = " :agents Go to the terminals   ";
+    let step = " ga Go to the terminals   ";
     assert!(hints.starts_with(step), "{}", ui.text());
 }
 
@@ -317,7 +317,7 @@ fn from_a_story_the_agents_open_at_its_own() {
             let mut ui = Ui::showing(two_ask());
             agent_of(&mut ui, number);
             if is_click {
-                ui.click(":agents Go to");
+                ui.click("ga Go to");
             } else {
                 ui.command(":agents");
             }
@@ -497,11 +497,13 @@ fn a_story_whose_agent_is_over_changes_nothing_about_the_agents() {
     session_in(&mut data, 148).state = SessionState::Finished;
     let mut ui = Ui::showing(data);
     ui.command(":agents");
-    let before = ui.text();
+    // Below them, the way back to the story is new.
+    let agents = |ui: &Ui| ui.lines()[..ui.lines().len() - 1].to_vec();
+    let before = agents(&ui);
     ui.command(":board");
     ui.keys("/PAY-148");
     ui.key(ENTER);
     ui.key(ENTER);
     ui.command(":agents");
-    assert_eq!(ui.text(), before);
+    assert_eq!(agents(&ui), before);
 }

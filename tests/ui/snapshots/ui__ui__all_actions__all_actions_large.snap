@@ -40,9 +40,9 @@ expression: ui.text()
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
      Close, engine keeps running                                                                                                                             :q
-     Open My work                                                                                                                                         :work
-     Open the board                                                                                                                                      :board
-     Open the backlog                                                                                                                                  :backlog
+     Open My work                                                                                                                                            gw
+     Open the board                                                                                                                                          gb
+     Open the backlog                                                                                                                                        gl
 
  Up Down Move   Enter Do it   Esc Close
 

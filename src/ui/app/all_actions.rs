@@ -500,7 +500,8 @@ impl App {
         if is_for_no_item(cmd) || is_any_shell || is_mute {
             return match target {
                 Target::Typed(text) => self.run_or_fill_in(text),
-                _ => self.run(cmd),
+                // Says the same as its key.
+                _ => self.run_counted(cmd),
             };
         }
         if is_other || matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {
