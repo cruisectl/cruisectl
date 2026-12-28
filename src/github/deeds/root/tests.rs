@@ -21,6 +21,7 @@ fn repo() -> Value {
         "inRoot": null,
         "agents": null,
         "claude": null,
+        "gemini": null,
     })
 }
 
@@ -124,26 +125,33 @@ async fn a_guide_that_cannot_be_read_is_not_missing() {
     repo["claude"] = json!({"text": "AGENTS.md", "isTruncated": false});
     let guides = root(&repo).await.expect("an answer").guides;
     assert_eq!(guides.texts, ["Run make.", "AGENTS.md"]);
-    assert_eq!(guides.left_out, []);
+    assert_eq!((guides.for_gemini, guides.left_out), (None, Vec::new()));
+    repo["gemini"] = json!({"text": "Run it.", "isTruncated": false});
+    let guides = root(&repo).await.expect("an answer").guides;
+    assert_eq!(guides.for_gemini.as_deref(), Some("Run it."));
+    assert_eq!(guides.texts.len(), 2);
 
     // A part of it could leave out what matters.
     repo["agents"] = json!({"text": "Run", "isTruncated": true});
     repo["claude"] = json!({"text": null, "isTruncated": false});
+    repo["gemini"] = json!({"text": "Run", "isTruncated": true});
     let guides = root(&repo).await.expect("an answer").guides;
     let unread = |name: &str, why: &str| UnreadGuide {
         name: name.into(),
         why: why.into(),
     };
-    assert_eq!(guides.texts, [""; 0]);
+    assert_eq!((guides.texts, guides.for_gemini), (Vec::new(), None));
     let expected = [
         unread("AGENTS.md", "it is too large"),
         unread("CLAUDE.md", "it isn't a text"),
+        unread("GEMINI.md", "it is too large"),
     ];
     assert_eq!(guides.left_out, expected);
 
     // A folder with this name.
     repo["agents"] = json!({});
     repo["claude"] = json!({});
+    repo["gemini"] = json!({});
     let guides = root(&repo).await.expect("an answer").guides;
     assert_eq!(guides, RepoGuides::default());
 }

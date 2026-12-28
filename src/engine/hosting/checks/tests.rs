@@ -126,7 +126,7 @@ impl Lab {
             files: vec!["package-lock.json".into()],
             guides: RepoGuides {
                 texts: vec!["Run `just check` before you finish, and format the code.".into()],
-                left_out: Vec::new(),
+                ..RepoGuides::default()
             },
             head: Some(RepoHead {
                 branch: "trunk".into(),

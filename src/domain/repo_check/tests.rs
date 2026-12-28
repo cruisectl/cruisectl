@@ -35,6 +35,7 @@ fn guides(texts: &[&str]) -> RepoGuides {
     RepoGuides {
         texts: texts.iter().map(|text| (*text).into()).collect(),
         left_out: Vec::new(),
+        ..RepoGuides::default()
     }
 }
 
@@ -312,11 +313,42 @@ fn a_guide_that_cannot_be_read_is_not_missing() {
             facts.guides = Ok(RepoGuides {
                 texts: vec![text.into()],
                 left_out: vec![too_large("AGENTS.md")],
+                ..RepoGuides::default()
             });
         });
         let why = "cruisectl could not read AGENTS.md, since it is too large.";
         assert_eq!(state(&facts, RepoNeed::Guide), NotRead(why.into()));
     }
+}
+
+/// The repo has a guide, but most agents don't know of it.
+#[test]
+fn a_guide_for_gemini_alone_is_a_hint() {
+    let with_gemini = |texts: &[&str], gemini: &str| {
+        let guides = RepoGuides {
+            for_gemini: Some(gemini.into()),
+            ..guides(texts)
+        };
+        with(|facts| facts.guides = Ok(guides))
+    };
+    for texts in [&[][..], &["# Guide"]] {
+        let facts = with_gemini(texts, "Run `npm test`.");
+        assert_eq!(state(&facts, RepoNeed::Guide), Hint, "{texts:?}");
+        assert!(help(&facts, RepoNeed::Guide).contains("`GEMINI.md`"));
+    }
+    for empty in ["", "# GEMINI.md", "@AGENTS.md"] {
+        let facts = with_gemini(&[], empty);
+        assert_eq!(state(&facts, RepoNeed::Guide), Gap, "{empty}");
+    }
+    // The others are sent there, or have one of their own.
+    for text in ["Run `npm test`.", "See @GEMINI.md", "@GEMINI.md"] {
+        let facts = with_gemini(&[text], "Run `npm test`.");
+        assert_eq!(state(&facts, RepoNeed::Guide), Fine, "{text}");
+    }
+    let facts = with_gemini(&["See @GEMINI.md"], "# GEMINI.md");
+    assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
+    let facts = with_gemini(&["See @docs/rules.md"], "Run `npm test`.");
+    assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
 }
 
 /// Claude Code writes the first sentence by itself.
@@ -669,6 +701,7 @@ fn a_text_of_the_repo_cannot_change_the_screen() {
             name: bad.into(),
             why: bad.into(),
         }],
+        ..RepoGuides::default()
     };
     facts.guides = Ok(unread);
     let shown = check(&facts).into_iter().map(|point| {
@@ -692,6 +725,7 @@ fn texts_from_outside_stay_short_and_in_quotes() {
         facts.guides = Ok(RepoGuides {
             texts: Vec::new(),
             left_out: vec![too_large(&"b".repeat(1000)); 2000],
+            ..RepoGuides::default()
         });
     });
     let setup = help(&facts, RepoNeed::Setup);

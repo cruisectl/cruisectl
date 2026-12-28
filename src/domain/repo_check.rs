@@ -23,6 +23,7 @@ use crate::clean::{clean_start, cut_after};
 
 /// Letters of a reason that somebody else has written.
 const LONGEST_REASON: usize = 300;
+const FOR_GEMINI: &str = "GEMINI.md";
 /// Names or reasons in one sentence.
 const MOST_NAMES: usize = 3;
 /// Whoever has only this lock file installs its packages with [`NPM_CI`].
@@ -53,11 +54,13 @@ pub struct RepoCommands {
     pub has_test: bool,
 }
 
-/// The files that tell an agent how to work in a repo: `AGENTS.md` and `CLAUDE.md`.
+/// The files that tell an agent how to work in a repo.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RepoGuides {
-    /// The text of each.
+    /// The text of `AGENTS.md` and `CLAUDE.md`.
     pub texts: Vec<String>,
+    /// That of `GEMINI.md`, which only one agent reads.
+    pub for_gemini: Option<String>,
     /// Those that are there but can't be read.
     pub left_out: Vec<UnreadGuide>,
 }
@@ -276,6 +279,11 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             Says::Nothing => {}
         }
     }
+    let has_other = |text: &String| says(text) != Says::Nothing;
+    let has_for_gemini = guides.for_gemini.as_ref().is_some_and(has_other);
+    if has_for_gemini && other.as_deref() == Some(FOR_GEMINI) {
+        return FINE;
+    }
     if !guides.left_out.is_empty() {
         let sentence = |file: &UnreadGuide| format!("{}, since {}", file.name, file.why);
         let all: Vec<String> = guides.left_out.iter().map(sentence).collect();
@@ -294,6 +302,13 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             in_quotes(&file)
         );
         return (RepoPointState::NotRead(why), None, None);
+    }
+    if has_for_gemini {
+        return hint(
+            "This repo has only a `GEMINI.md`, and no agent but Gemini CLI reads it. If you use \
+                others too, write an `AGENTS.md` that says the same.",
+            Some(RepoWay::NewFile("AGENTS.md".into())),
+        );
     }
     gap(
         "Write a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
@@ -563,6 +578,7 @@ impl fmt::Debug for RepoGuides {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RepoGuides")
             .field("texts", &self.texts.len())
+            .field("for_gemini", &self.for_gemini.is_some())
             .field("left_out", &self.left_out)
             .finish()
     }
