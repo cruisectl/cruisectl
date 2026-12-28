@@ -9,7 +9,7 @@ use super::noted::{BREAK, run_sql};
 use super::*;
 use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, Zone};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
-use crate::domain::work::{Step as LoopStep, WorkId, Yield};
+use crate::domain::work::{Phase, Step as LoopStep, WorkId, Yield};
 use crate::domain::{
     Actor, BoardKind, Content, PrId, PrState, SprintFinish, SprintState, Status, StatusId, Subject,
 };
@@ -323,6 +323,55 @@ async fn an_agent_that_was_ready_before_the_sprint_is_known_too() {
     saved.work.since = days(150);
     t.save_work(&saved, &[]);
     assert!(is_told(&t).await, "the first days of a long sprint");
+}
+
+/// What was thrown away isn't what the slide shows. If somebody merged it all the same, it is.
+#[tokio::test(start_paused = true)]
+async fn a_dropped_work_only_counts_if_it_was_merged() {
+    let t = with_sprint().await;
+    let mut dropped = work(None);
+    dropped.work.phase = Phase::Dropped;
+    t.save_work(&dropped, &steps());
+    let mut on_board = t.now().prs[0].clone();
+    t.engine.change(|state| state.github.data.prs.clear());
+
+    let material = t.material().await;
+    assert!(!of(&material, STORY).by_agent);
+    assert_eq!(of(&material, STORY).prs, []);
+
+    // Whoever merges it can begin with the branch.
+    for number in [pr_of(REPO).number, 99] {
+        merged_on_github(&t, [merged(REPO, number, BRANCH, &[])]);
+        let material = t.material().await;
+        assert!(of(&material, STORY).by_agent, "{number}");
+        let prs = of(&material, STORY).prs.iter();
+        let numbers: Vec<u32> = prs.map(|line| line.pr.number).collect();
+        assert_eq!(numbers, [number]);
+    }
+    merged_on_github(&t, [merged(REPO, 99, "another", &[STORY])]);
+    assert!(!of(&t.material().await, STORY).by_agent);
+
+    // The board knows of it for longer than the sprint.
+    merged_on_github(&t, []);
+    on_board.id = pr_of(REPO);
+    on_board.state = PrState::Merged(Timestamp::now());
+    t.engine
+        .change(|state| state.github.data.prs.push(on_board));
+    assert!(of(&t.material().await, STORY).by_agent);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_that_waits_for_its_turn_has_done_nothing() {
+    let t = with_sprint().await;
+    let mut queued = work(None);
+    queued.work.phase = Phase::Queued;
+    queued.work.pr = None;
+    t.save_work(&queued, &[]);
+    assert!(!of(&t.material().await, STORY).by_agent);
+
+    queued.work.phase = Phase::Doing(LoopStep::Build);
+    t.save_work(&queued, &[]);
+    assert!(of(&t.material().await, STORY).by_agent);
 }
 
 /// GitHub doesn't show all of its repos to everybody.

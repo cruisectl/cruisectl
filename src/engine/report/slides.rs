@@ -9,12 +9,13 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use super::board::Board;
-use super::from_works::Works;
+use super::from_works::{Trace, Works};
 use super::past::Past;
 use super::same_repo::Names;
 use super::{KnownPrs, from_log, from_works, here, is_same_pr};
 use crate::domain::report::{Done, MOST_DAYS, Missing, Period, ReportOf, StoryLine, Unread};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
+use crate::domain::work::Phase;
 use crate::domain::{
     PrId, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory, Story, StoryKey,
     is_done,
@@ -104,15 +105,17 @@ impl Engine {
             unread.push(gap(Missing::PullRequests, why));
             MergedPrs::default()
         });
+        let mut prs = prs_of(&material, &shown, &merged, &mut works, &state.links);
         // A story that has moved to another project has another key there. Only Jira could tell
         // that, and it would have to be asked for every story that an agent ever worked on. So
         // such a story looks as if none had.
-        let agents = works.traces.iter().filter_map(|trace| trace.story.as_ref());
-        let agents: HashSet<StoryKey> = agents
+        let traces = works.traces.iter();
+        let traces = traces.filter(|trace| has_built(trace, &shown, &merged));
+        let agents: HashSet<StoryKey> = traces
+            .filter_map(|trace| trace.story.as_ref())
             .chain(logged.live.iter().map(|live| &live.story))
             .cloned()
             .collect();
-        let mut prs = prs_of(&material, &shown, &merged, &mut works, &state.links);
         for story in &mut material.stories {
             story.by_agent = agents.contains(&story.story.key);
             story.prs = prs.remove(&story.story.key).unwrap_or_default();
@@ -346,6 +349,24 @@ fn on_board(
     })
 }
 
+/// Whether the agent has a part in the story. What was dropped only counts if somebody merged
+/// it. A forgotten work can have been dropped too, but it counts: it is worse to hide an agent
+/// than to name one too many.
+fn has_built(trace: &Trace, shown: &Snapshot, merged: &MergedPrs) -> bool {
+    match trace.phase {
+        Some(Phase::Queued) => false,
+        Some(Phase::Dropped) => {
+            let mut on_board = shown.prs.iter();
+            let is_on_board = on_board.any(|pr| {
+                matches!(pr.state, PrState::Merged(_)) && trace.has_opened(&pr.id, &pr.branch)
+            });
+            let mut merged = merged.prs.iter().map(|merged| &merged.pr);
+            is_on_board || merged.any(|pr| trace.has(pr))
+        }
+        _ => true,
+    }
+}
+
 /// Those that anybody here knows of: on the board, merged in this time, and of agents. One
 /// that was closed without a merge has nothing to show.
 fn prs_of(
@@ -389,6 +410,8 @@ fn prs_of(
     let known = known.0.iter();
     let known = known.filter_map(|pr| Some((pr.story.clone()?, &pr.pr.id, page(&pr.pr.id))));
     let of_agents = works.traces.iter();
+    // If somebody merged one of a dropped work, it is among the others.
+    let of_agents = of_agents.filter(|trace| trace.phase != Some(Phase::Dropped));
     let of_agents = of_agents.filter_map(|trace| {
         let pr = trace.pr.as_ref()?;
         Some((trace.story.clone()?, pr, page(pr)))
