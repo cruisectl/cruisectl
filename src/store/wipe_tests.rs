@@ -813,16 +813,18 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
     assert_eq!(known_comments(&store, "a1"), 3);
     let in_copy = || {
         let copy = Connection::open(copy_of(&path)).expect("open");
-        let sql = "SELECT count(*) FROM review_comments";
-        let count: i64 = copy.query_row(sql, [], |row| row.get(0)).expect("count");
-        count
+        ["review_comments", "commented_prs"].map(|table| {
+            let sql = format!("SELECT count(*) FROM {table}");
+            let count: i64 = copy.query_row(&sql, [], |row| row.get(0)).expect("count");
+            count
+        })
     };
-    assert_eq!(in_copy(), 3);
+    assert_eq!(in_copy(), [3, 1]);
 
     store.forget_github().expect("log out");
 
     assert_eq!(known_comments(&store, "a1"), 0);
-    assert_eq!(in_copy(), 0);
+    assert_eq!(in_copy(), [0, 0]);
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
@@ -872,6 +874,25 @@ fn comments_that_somebody_else_has_read_go_once_the_login_is_known() {
     store.forget_github_of_others(&me).expect("forget");
 
     assert_eq!(known_comments(&store, "b2"), 0);
+}
+
+#[test]
+fn what_is_known_about_pull_requests_without_comments_goes_with_them() {
+    let (_dir, mut store) = temp_store();
+    let without = CommentsOfPr {
+        comments: Vec::new(),
+        ..comments_of("b2")
+    };
+    store.keep_comments(&without).expect("save");
+    let known = |store: &Store| {
+        let known = store.commented_prs("b2", &pr_id().repo).expect("load");
+        known.items.len()
+    };
+    assert_eq!(known(&store), 1);
+
+    store.forget_github_of_others(&alex()).expect("forget");
+
+    assert_eq!(known(&store), 0);
 }
 
 #[test]

@@ -46,14 +46,15 @@ pub(super) trait Inquiry: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
-    /// What says which program may do it, from this computer alone. The user is asked for a yes
-    /// with it before anybody else gets a request. `None` if only [`Self::read`] knows it.
+    /// What can say which program may do it, from this computer alone: the least and the most
+    /// that it can be about. If all lead to the same question, the user is asked it before
+    /// anybody else gets a request. None if only [`Self::read`] knows it.
     fn glance(
         &self,
         _: &Engine,
         _: &Logins,
-    ) -> impl Future<Output = Result<Option<Self::Beside>, String>> + Send {
-        async { Ok(None) }
+    ) -> impl Future<Output = Result<Vec<Self::Beside>, String>> + Send {
+        async { Ok(Vec::new()) }
     }
 
     /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
@@ -204,11 +205,23 @@ impl Engine {
             ai.choose(account, (wish.repo(), I::PURPOSE), &rules, agreed, &none)
                 .await
         };
-        // It can be about more than the question in the end, so a no says nothing yet.
-        if let Some(beside) = unless_stopped(cancel, wish.glance(self, &logins)).await?
-            && let Ok(Chosen::Ask(first)) = unless_stopped(cancel, choose(&beside)).await
-        {
-            return Ok(needs_yes(first));
+        let mut same: Option<StoryAnswer> = None;
+        for beside in unless_stopped(cancel, wish.glance(self, &logins)).await? {
+            // It can be about more than the question in the end, so a no says nothing yet.
+            let first = match unless_stopped(cancel, choose(&beside)).await {
+                Ok(Chosen::Ask(first)) => Some(needs_yes(first)),
+                Ok(Chosen::Go { .. }) | Err(_) => None,
+            };
+            let is_same = same
+                .as_ref()
+                .is_none_or(|same| first.as_ref() == Some(same));
+            same = first.filter(|_| is_same);
+            if same.is_none() {
+                break;
+            }
+        }
+        if let Some(first) = same {
+            return Ok(first);
         }
         let question = match unless_stopped(cancel, read()).await? {
             First::Known(answer) => return Ok(answer),

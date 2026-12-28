@@ -52,7 +52,8 @@ pub(super) struct BesideRules {
 struct KnownComments {
     /// Those that may count, each with the time when it was kept.
     comments: Vec<(KeptComment, Timestamp)>,
-    /// How many others would count, if somebody knew what their pull requests name.
+    /// How many others would count, if somebody knew what their pull requests name. Those of
+    /// a damaged one never will, and are under the problems.
     unnamed: usize,
     /// What each of the pull requests has named so far, by its number, if anybody knows it.
     named: BTreeMap<u32, Vec<StoryKey>>,
@@ -155,12 +156,12 @@ impl ForRepo {
         }
         let known = engine.known_comments(&logins.person, &self.repo).await?;
         if !RuleQuestion::new(&known.told(|_| true), &[], &[]).has_enough() {
-            return Err(self.too_little(0, known.unnamed));
+            return Err(self.too_little(0, &known));
         }
         Ok(known)
     }
 
-    fn too_little(&self, unknown: usize, unnamed: usize) -> String {
+    fn too_little(&self, unknown: usize, known: &KnownComments) -> String {
         let mut text = format!(
             "The review comments that cruisectl knows can't make a rule for {} yet, so nothing \
              was sent. That takes at least {LEAST_COMMENTS} from {LEAST_PRS} pull requests. \
@@ -173,7 +174,7 @@ impl ForRepo {
                 "because GitHub doesn't say whether its people may change the repo",
             ),
             (
-                unnamed,
+                known.unnamed,
                 "because cruisectl doesn't know which issues its pull request names. Look at the \
                  pull request again while it's on your list",
             ),
@@ -182,6 +183,9 @@ impl ForRepo {
             if count > 0 {
                 let _ = write!(text, " {}, {why}.", do_not_count(count));
             }
+        }
+        for problem in &known.problems {
+            let _ = write!(text, " {problem}");
         }
         text
     }
@@ -241,20 +245,18 @@ impl Inquiry for ForRepo {
         )
     }
 
-    /// Some of these comments may not count in the end.
-    async fn glance(
-        &self,
-        engine: &Engine,
-        logins: &Logins,
-    ) -> Result<Option<BesideRules>, String> {
+    /// Some of these comments may not count in the end, such as those of strangers. So one is
+    /// about none of them, and one about all.
+    async fn glance(&self, engine: &Engine, logins: &Logins) -> Result<Vec<BesideRules>, String> {
         let desk = engine.desk().ok_or(NO_AI)?;
         let known = self.known(engine, logins, &desk).await?;
-        let of_use = known.of_use().map(|comment| &comment.from);
-        Ok(Some(BesideRules {
+        let all: Vec<_> = known.of_use().map(|comment| &comment.from).collect();
+        let about = |sources: &[&CommentSource]| BesideRules {
             at: Timestamp::now(),
             gaps: RuleGaps::default(),
-            places: known.places((&logins.person, &self.repo), of_use),
-        }))
+            places: known.places((&logins.person, &self.repo), sources.iter().copied()),
+        };
+        Ok(vec![about(&[]), about(&all)])
     }
 
     async fn read(
@@ -311,16 +313,15 @@ impl Inquiry for ForRepo {
             let asked = Asked::new(job, read).also_about(&about);
             Some((asked, sources, cut, older))
         });
-        let unnamed = known.unnamed;
         let asked = asked.await?;
-        let asked = asked.ok_or_else(|| self.too_little(unknown, unnamed))?;
+        let asked = asked.ok_or_else(|| self.too_little(unknown, &known))?;
         let (asked, sources, cut, older) = asked;
         let places = known.places((&logins.person, &self.repo), sources.iter());
         let gaps = RuleGaps {
             files: guide.left_out.into_iter().chain(cut).collect(),
             older,
             unknown,
-            unnamed,
+            unnamed: known.unnamed,
             unread: known.problems,
         };
         Ok((BesideRules { at, gaps, places }, asked))
@@ -414,16 +415,19 @@ impl Engine {
             }
         }
         drop(state);
+        named.retain(|number, _| !prs.damaged.contains(number));
         let (comments, others): (Vec<_>, Vec<_>) = kept
             .items
             .into_iter()
             .partition(|(comment, _)| named.contains_key(&comment.from.pr.number));
-        let of_use = others.iter().filter(|(comment, _)| !comment.is_rejected);
+        let of_use = others.iter().filter(|(comment, _)| {
+            !comment.is_rejected && !prs.damaged.contains(&comment.from.pr.number)
+        });
         Ok(KnownComments {
             comments,
             unnamed: of_use.count(),
             named,
-            problems: kept.problems,
+            problems: kept.problems.into_iter().chain(prs.problems).collect(),
         })
     }
 }

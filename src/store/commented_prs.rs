@@ -1,12 +1,14 @@
 //! What a pull request says about its stories. Its comments stay after it has left the list of
 //! GitHub, and after cruisectl has forgotten the work on it.
 
+use std::collections::BTreeSet;
+
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::cache::parse;
+use super::cache::{parse, problems};
 use super::rules::CommentsOfPr;
-use super::{Loaded, Store, StoreError};
+use super::{Store, StoreError};
 use crate::domain::rule::CommentedPr;
 use crate::domain::{PrId, StoryKey};
 
@@ -14,16 +16,36 @@ use crate::domain::{PrId, StoryKey};
 pub(super) const COMMENTED_PRS: &str = "commented_prs";
 const NAMES: [&str; 2] = ["pull request with comments", "pull requests with comments"];
 
+/// What is known about the pull requests of a repo.
+#[derive(Debug)]
+pub struct CommentedPrs {
+    pub items: Vec<CommentedPr>,
+    /// The numbers of those that nobody can read any more. A promise can have been in them.
+    pub damaged: BTreeSet<u32>,
+    pub problems: Vec<String>,
+}
+
 impl Store {
     /// Those of this repo that this person has read.
-    pub fn commented_prs(
-        &self,
-        whose: &str,
-        repo: &str,
-    ) -> Result<Loaded<CommentedPr>, StoreError> {
-        let sql = "SELECT json FROM commented_prs WHERE whose = ?1 AND repo = ?2 ORDER BY number";
+    pub fn commented_prs(&self, whose: &str, repo: &str) -> Result<CommentedPrs, StoreError> {
+        let sql = "SELECT json, number FROM commented_prs WHERE whose = ?1 AND repo = ?2
+            ORDER BY number";
         let mut query = self.conn.prepare(sql)?;
-        Loaded::from_rows(query.query([whose, &repo.to_lowercase()])?, NAMES)
+        let mut rows = query.query([whose, &repo.to_lowercase()])?;
+        let (mut items, mut damaged) = (Vec::new(), BTreeSet::new());
+        while let Some(row) = rows.next()? {
+            match parse(row.get_ref(0)?) {
+                Some(known) => items.push(known),
+                None => {
+                    damaged.insert(row.get(1)?);
+                }
+            }
+        }
+        Ok(CommentedPrs {
+            items,
+            problems: problems(damaged.len(), NAMES),
+            damaged,
+        })
     }
 
     /// The user was told that the code of this story goes to no AI service, and its work is

@@ -13,14 +13,14 @@ use super::entries::ACCEPTED;
 use super::findings::Findings;
 use super::outside::{Book, Page};
 use crate::domain::numbers::WorkRecord;
-use crate::domain::rule::{CommentedPr, KeptComment, finding_to_keep};
+use crate::domain::rule::{KeptComment, finding_to_keep};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
 use crate::domain::{LogEntry, Person, ReadyBy, ReadyRecord, StoryKey};
 use crate::secrets::Hidden;
 use crate::store::{
-    CommentsOfPr, Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store,
-    StoreError,
+    CommentedPrs, CommentsOfPr, Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine,
+    Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -159,11 +159,7 @@ impl StoreBook {
     }
 
     /// What is known about the pull requests of these comments.
-    pub async fn commented_prs(
-        &self,
-        whose: &str,
-        repo: &str,
-    ) -> Result<Loaded<CommentedPr>, StoreError> {
+    pub async fn commented_prs(&self, whose: &str, repo: &str) -> Result<CommentedPrs, StoreError> {
         let (whose, repo) = (whose.to_string(), repo.to_string());
         self.call(move |store| store.commented_prs(&whose, &repo))
             .await

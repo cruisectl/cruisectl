@@ -920,6 +920,19 @@ async fn the_next_start_deletes_the_suggestions_that_a_logout_did_not_get_to() {
     assert_eq!(on_disk(&r.a.w.t), []);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_damaged_list_stops_only_its_own_repo() {
+    let r = reviewed(&three()).await;
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = "INSERT INTO repo_rules (whose, repo, json) VALUES (?1, 'shop/other', '{}')";
+    disk.execute(sql, [r.me()]).expect("damage");
+    let r = r.restarted().await;
+    let engine = &r.a.w.t.engine;
+    assert!(engine.has_readable_rules("Shop/Other").is_err());
+
+    assert_eq!(r.asks().await, done(LOOKED));
+}
+
 /// Two people can use the same computer, one after the other.
 #[tokio::test(start_paused = true)]
 async fn only_the_suggestions_of_a_new_login_stay() {

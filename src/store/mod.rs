@@ -48,6 +48,7 @@ use thiserror::Error;
 use crate::files::remove_if_there;
 
 pub use cache::{Cached, Loaded, Meta};
+pub use commented_prs::CommentedPrs;
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use links::PrLink;

@@ -153,12 +153,49 @@ async fn comments_do_not_count_if_nobody_knows_what_their_pull_request_names() {
     assert_eq!((gaps.unnamed, gaps.unknown), (1, 0));
 }
 
+/// Damages what is known about this many pull requests.
+fn damages(r: &Reviewed, which: &str, many: usize) {
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = format!("UPDATE commented_prs SET json = '{{}}' WHERE {which}");
+    assert_eq!(disk.execute(&sql, []).expect("damage"), many);
+}
+
+/// It can have held a promise, also about one that is still on the list.
+#[tokio::test(start_paused = true)]
+async fn comments_do_not_count_if_what_is_known_about_their_pull_request_is_damaged() {
+    let r = reviewed(&with_named()).await;
+    r.a.hands_over("PAY-142", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    let id = open_store(&r.a.w.t.dir).works().expect("works").items[0]
+        .work
+        .id;
+    let book = r.a.w.t.engine.book();
+    book.forget(id, Vec::new()).await.expect("forget");
+    damages(&r, "number = 88", 1);
+
+    let why = failed(r.asks().await);
+
+    let says = "Could not read 1 pull request with comments, so it was skipped.";
+    assert!(why.contains(says), "{why}");
+    assert!(!why.contains("Look at the pull request again"), "{why}");
+    assert!(r.a.sent().is_empty());
+
+    r.keep(&three());
+    assert_eq!(r.asks().await, done(LOOKED));
+    assert_eq!(r.sent_comments().len(), 3);
+    let gaps = r.page().await.rules.answer.expect("an answer").gaps;
+    assert_eq!((gaps.unread, gaps.unnamed), (vec![says.into()], 0));
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_user_hears_why_such_comments_are_too_few() {
     let r = reviewed(&three()).await;
     let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
-    let sql = "UPDATE commented_prs SET json = '{}'";
-    assert_eq!(disk.execute(sql, []).expect("damage"), 3);
+    let sql = "DELETE FROM commented_prs";
+    assert_eq!(disk.execute(sql, []).expect("delete"), 3);
 
     let why = failed(r.asks().await);
 
@@ -210,4 +247,33 @@ async fn a_comment_that_does_not_go_along_promises_nothing() {
     assert_eq!(r.asks().await, done(LOOKED));
 
     assert_eq!(r.sent_comments().len(), 3);
+}
+
+/// In a public repo, everybody can name such a story.
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_does_not_go_along_takes_no_program_away() {
+    let settings = "[ai]\nprograms = [\"claude\", \"opencode: ollama/qwen3:8b\"]\n".to_string()
+        + &repo("/nowhere", "\"claude\", \"opencode: ollama/qwen3:8b\"");
+    for author in ["eve", "anna"] {
+        let mut comments = three();
+        comments.push(comment(88, "Hm.", known(person(author))));
+        let r = reviewed_with(&settings, &comments).await;
+        r.a.w.t.fake.may_write("eve", Ok(false));
+        r.a.hands_over("PAY-142", |saved| {
+            saved.work.repo = "shop/other".into();
+            saved.work.pr = None;
+            saved.beside.only_here = true;
+        });
+        runs_at(&r.a, here());
+        r.a.ai.is(ready(Program::Claude));
+
+        let answer = r.asks().await;
+
+        if author == "eve" {
+            assert_eq!(answer, done(LOOKED), "the user said yes to it before");
+        } else {
+            let (question, _) = consent(answer);
+            assert!(question.contains("handed over PAY-142"), "{question}");
+        }
+    }
 }

@@ -464,7 +464,10 @@ fn rows_of_every_version_can_be_read() {
         });
         assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
         assert_keeps(&store.rules(), sample.known(&[saved_rules()], "repo_rules"));
-        let prs = store.commented_prs("a1", &pr_id().repo);
+        let prs = store.commented_prs("a1", &pr_id().repo).map(|kept| Loaded {
+            items: kept.items,
+            problems: kept.problems,
+        });
         assert_keeps(&prs, sample.known(&[commented_pr()], "commented_pr"));
     }
 }
