@@ -31,18 +31,27 @@ pub fn suggested() -> Ui {
 }
 
 fn suggested_with(creates: bool, remark: Option<&str>) -> Ui {
+    showing(ideas(creates, remark))
+}
+
+/// The box with three suggestions over what is there.
+pub fn show_ideas(ui: &mut Ui) {
+    let (ask, _) = asked(&ui.command(":ai"));
+    answer(ui, ask, StoryAnswer::Ideas(ideas(true, None)));
+}
+
+fn ideas(creates: bool, remark: Option<&str>) -> AiIdeas {
     let ideas = vec![
         idea("Pay by invoice", None, &["Which customers?", "How long?"]),
         idea("Refund in parts", Some("PAY-133 Refund a part"), &[]),
         idea("Show the fee", None, &[]),
     ];
-    let ideas = AiIdeas {
+    AiIdeas {
         epic: Some(epic()),
         ideas,
         creates,
         remark: remark.map(String::from),
-    };
-    showing(ideas)
+    }
 }
 
 fn showing(ideas: AiIdeas) -> Ui {

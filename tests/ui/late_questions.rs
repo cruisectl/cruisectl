@@ -6,6 +6,7 @@ use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
 
+use super::ai_ideas::show_ideas;
 use super::ai_stories::made;
 use super::edit_story::edited_form;
 use super::new_story_care::on_card;
@@ -18,7 +19,7 @@ const WAITS: &str = "Something needs your answer. It comes once you close this."
 const ESC: KeyCode = KeyCode::Esc;
 
 /// Brings the question.
-type Late = Box<dyn FnOnce(&mut Ui)>;
+pub type Late = Box<dyn FnOnce(&mut Ui)>;
 
 fn story(ask: u64, late: StoryAnswer) -> Late {
     Box::new(move |ui| answer(ui, ask, late))
@@ -42,7 +43,7 @@ fn consent() -> StoryAnswer {
     }
 }
 
-fn an_ai_gets_the_note() -> (Ui, Late) {
+pub fn an_ai_gets_the_note() -> (Ui, Late) {
     let mut ui = Ui::demo();
     let (ask, _) = asked(&ui.command(":ai pay by invoice"));
     (ui, story(ask, consent()))
@@ -170,6 +171,21 @@ fn nothing_typed_into_a_form_answers_a_question_that_comes_meanwhile() {
     }
 }
 
+/// An idea can have a question, which the user answers in the box.
+#[test]
+fn nothing_typed_into_the_box_with_ideas_answers_a_question() {
+    let (mut ui, late) = an_ai_gets_the_note();
+    show_ideas(&mut ui);
+    ui.keys("a");
+
+    late(&mut ui);
+
+    let keys: Vec<KeyCode> = "Only yours".chars().map(Char).collect();
+    assert_eq!(type_on(&mut ui, &keys), []);
+    assert!(ui.shows("Only yours"), "{}", ui.text());
+    assert!(!ui.shows("May Claude Code write"), "{}", ui.text());
+}
+
 /// Its letters search.
 #[test]
 fn nothing_typed_into_the_search_for_an_action_answers_a_question() {
@@ -195,6 +211,7 @@ fn a_second_question_waits_for_the_answer_to_the_first() {
 
     assert!(ui.shows("Please confirm (1 more)"), "{}", ui.text());
     assert!(ui.shows("Jira may have this story"), "{}", ui.text());
+    assert_ne!(ui.bottom().trim(), WAITS);
     ui.keys("n");
     assert!(ui.shows("May Claude Code write"), "{}", ui.text());
 }
@@ -260,4 +277,18 @@ fn a_late_question_about_a_paste_waits_for_an_open_form_too() {
     assert_eq!(type_on(&mut split.ui, &keys), []);
     split.ui.key(ESC);
     assert!(split.ui.shows("Paste 2 lines"), "{}", split.ui.text());
+}
+
+/// Nothing else says which key sends, and the question comes in any case.
+#[test]
+fn in_zellij_the_last_row_still_says_how_to_send() {
+    let (mut ui, late) = an_ai_gets_the_note();
+    let app = std::mem::replace(&mut ui.app, Ui::fresh().app);
+    ui.app = app.in_zellij(true);
+    open_form(&mut ui);
+    late(&mut ui);
+    let advice = "If Zellij keeps Ctrl+s for itself, press F2.";
+    assert_eq!(ui.bottom().trim(), advice);
+    ui.key(ESC);
+    assert!(ui.shows("May Claude Code write"), "{}", ui.text());
 }

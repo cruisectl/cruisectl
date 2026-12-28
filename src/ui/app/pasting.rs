@@ -84,8 +84,7 @@ impl App {
             None => return,
         };
         let is_it = |x: &Dialog| x.pasted().is_some_and(|x| x.number == Some(number));
-        let old_place = self.dialogs.iter().position(is_it);
-        if let Some(place) = old_place {
+        if let Some(place) = self.dialogs.iter().position(is_it) {
             let old = self.dialogs.remove(place);
             let old = old.as_ref().and_then(Dialog::pasted);
             texts.sessions = old.map_or(Vec::new(), |old| old.sessions.clone());
@@ -96,8 +95,7 @@ impl App {
         // The user can have opened something since. While they type into a program, all that
         // is open waits anyway.
         let is_busy = self.dialog().is_some();
-        let first = old_place.unwrap_or(usize::from(is_busy));
-        self.ask_to_paste(texts, first);
+        self.ask_to_paste(texts, usize::from(is_busy));
     }
 
     /// Only for those that the question has named, and that are still there.
