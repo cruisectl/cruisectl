@@ -176,6 +176,7 @@ pub fn target(program: Program) -> AiTarget {
         program: program.command().into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     }
 }
 

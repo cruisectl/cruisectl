@@ -91,6 +91,7 @@ impl Engine {
     fn with_pause(ports: Ports, store: Store, demo: bool, min_pause: Duration) -> Self {
         let now = ports.jira.current();
         let mut state = State::load(store, demo, &now.account);
+        state.note_service(&now.account);
         state.keep_repos(now.repos);
         let updates = watch::Sender::new(Arc::new(state.snapshot()));
         Self {

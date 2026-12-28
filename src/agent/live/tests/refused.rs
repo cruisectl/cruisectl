@@ -23,6 +23,7 @@ fn a_model_that_agents_can_not_use_is_refused() {
     assert_eq!(check(None), Err(LiveError::NoModel(Program::OpenCode)));
     assert_eq!(check_model(Program::Claude, None), Ok(()));
     assert_eq!(check_model(Program::Codex, None), Ok(()));
+    assert_eq!(check_model(Program::Gemini, None), Ok(()));
 }
 
 /// Another program could have the name by now, or a model on the internet.
@@ -51,6 +52,7 @@ fn copilot_can_not_start_before_the_rights_of_its_login_are_known() {
         (Program::Claude, CLAUDE),
         (Program::OpenCode, ""),
         (Program::Codex, ""),
+        (Program::Gemini, ""),
     ] {
         assert!(live_start(&job(program), &places(), version, None).is_ok());
     }

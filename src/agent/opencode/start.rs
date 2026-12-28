@@ -335,7 +335,7 @@ impl Runner {
         match session::read(&answer.text, &step.session) {
             // It says that with an error.
             Some(Session::Missing) => Ok(Session::Missing),
-            Some(known) if answer.is_good => Ok(known),
+            Some(known) if answer.is_good() => Ok(known),
             _ => Err(Refusal::Silent),
         }
     }
