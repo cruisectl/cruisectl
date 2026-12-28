@@ -6,7 +6,6 @@
 use std::fmt::Write;
 
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 use crate::agent::Rights;
 
@@ -52,6 +51,15 @@ pub(super) enum Mode {
     Terminal,
     /// Nobody is there, so what isn't allowed is forbidden. With the most turns.
     Step(Rights, u32),
+}
+
+impl Mode {
+    /// Whether nothing in the work folder may give it orders, such as a `GEMINI.md` that the
+    /// agent has changed whose work it reviews. No setting leaves out these files. The others
+    /// need Git, which Gemini CLI then forbids.
+    pub fn is_restricted(self) -> bool {
+        matches!(self, Self::Step(Rights::Read, _))
+    }
 }
 
 /// The tools of a step.
@@ -169,7 +177,9 @@ pub(super) fn ours(mode: Mode) -> Value {
             "auth": {"enforcedType": "gemini-api-key", "selectedType": "gemini-api-key"},
             "disableAlwaysAllow": true,
             "disableYoloMode": true,
-            "folderTrust": {"enabled": true},
+            // Without a user, Gemini CLI ends where it needs trust and `GEMINI_RESTRICTED_MODE`
+            // says that there is none.
+            "folderTrust": {"enabled": !mode.is_restricted()},
         },
         "skills": {"enabled": false},
         "telemetry": {"enabled": false},
@@ -177,9 +187,6 @@ pub(super) fn ours(mode: Mode) -> Value {
     if let Mode::Step(_, turns) = mode {
         // Zero would be no turn at all.
         settings["model"] = json!({"maxSessionTurns": turns.max(1)});
-        // It would take orders from such a file in the work folder. The task has those of the
-        // main branch. No repo can have a file with this name.
-        settings["context"] = json!({"fileName": Uuid::new_v4()});
     }
     settings
 }
@@ -293,7 +300,6 @@ mod tests {
                 ("/security/auth/enforcedType", json!("gemini-api-key")),
                 ("/security/disableAlwaysAllow", json!(true)),
                 ("/security/disableYoloMode", json!(true)),
-                ("/security/folderTrust/enabled", json!(true)),
                 ("/skills/enabled", json!(false)),
                 ("/telemetry/enabled", json!(false)),
             ] {
@@ -302,12 +308,12 @@ mod tests {
         }
     }
 
-    /// An agent before it, or somebody with another branch, could have written them.
+    /// Gemini CLI ends if it asks for trust and may not have it.
     #[test]
-    fn a_step_takes_no_orders_from_a_file_in_the_work_folder() {
-        let name = |rights| ours(Mode::Step(rights, 7))["context"]["fileName"].clone();
-        let (one, other) = (name(Rights::Write), name(Rights::Read));
-        assert!(one.is_string() && one != other, "nobody can know it before");
+    fn a_folder_needs_trust_unless_the_step_is_restricted() {
+        let asks = |mode| ours(mode)["security"]["folderTrust"]["enabled"].clone();
+        assert_eq!(MODES.map(asks), [true, false, true]);
+        assert_eq!(MODES.map(Mode::is_restricted), [false, true, false]);
     }
 
     #[test]

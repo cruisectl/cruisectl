@@ -192,11 +192,15 @@ pub(super) fn command(job: &StepJob, home: &AgentHome) -> Result<Call, Refusal> 
     ];
     // In one argument, so that no name can become an option.
     let model = job.choice.model.as_ref();
+    let mut environment = environment(folder);
+    if Mode::Step(job.rights, job.limits.turns).is_restricted() {
+        environment.push(("GEMINI_RESTRICTED_MODE", "true".into()));
+    }
     arguments.extend(model.map(|model| format!("--model={model}")));
     Ok(Call {
         program: ai::Program::Gemini.command(),
         arguments,
-        environment: environment(folder),
+        environment,
         // It has no option for the form of an answer.
         input: task(job, job.shape.as_ref().map(ask_for).as_deref()),
         hosts: &HOSTS,

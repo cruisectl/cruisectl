@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::start::command;
 use super::step::Gemini;
 use crate::agent::lines::{Lines, MOST_LINE};
-use crate::agent::program::Program as _;
+use crate::agent::program::{Call, Program as _};
 use crate::agent::samples::{CONVERSATION, job};
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
@@ -351,10 +351,16 @@ fn a_step_reaches_only_the_service_of_google() {
     assert_eq!(call.arguments, options);
     // The answer has to fit this, and nothing else tells it.
     assert!(!call.input.contains("JSON Schema"));
+    let is_restricted = |call: &Call| {
+        let mut names = call.environment.iter();
+        names.any(|(name, value)| *name == "GEMINI_RESTRICTED_MODE" && value == "true")
+    };
+    assert!(!is_restricted(&call));
     let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
         .ok()
         .expect("a call");
     assert!(call.input.contains("JSON Schema"));
+    assert!(is_restricted(&call), "no orders from the work folder");
 }
 
 #[test]
