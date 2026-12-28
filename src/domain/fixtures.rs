@@ -140,6 +140,7 @@ pub fn pr(number: u32) -> Pr {
         open_threads: None,
         resolved: Vec::new(),
         repeats: Vec::new(),
+        had_conflict: false,
         updated: at(1),
     }
 }

@@ -30,6 +30,7 @@ async fn a_change_of_the_checks_that_the_work_has_judged_is_no_doubt_in_the_list
                 right: RepoRight::Write,
                 synced_at: None,
                 knows_prs: true,
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             }],
             runs: Vec::new(),
