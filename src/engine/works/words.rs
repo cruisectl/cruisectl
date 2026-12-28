@@ -507,12 +507,12 @@ impl Words {
             _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                briefing.add_order(&fix.text);
+                fix.add_to(&mut briefing, &self.hidden);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
         // That task says it already.
-        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX

@@ -329,7 +329,7 @@ impl Task {
                 let note = kept.and_then(|kept| kept.after(&Answered::NotSent));
                 extra.notes.extend(note.map(|note| (NoteKind::Proof, note)));
                 extra.text = Some(TextNow::NotSent);
-                return Ending::Is(StepEnd::Done(Yield::Nothing));
+                return Ending::Is(StepEnd::Done(Yield::NotDescribed(None)));
             }
             Err(error) => Err(error),
         };
@@ -347,7 +347,10 @@ impl Task {
             extra.text = Some(TextNow::About(asked.criteria));
         }
         match answer {
-            Answered::Theirs(why) => Ending::Is(StepEnd::Done(Yield::Noted(why))),
+            Answered::Theirs(why) => Ending::Is(StepEnd::Done(match record.step {
+                Step::Describe => Yield::NotDescribed(Some(why)),
+                _ => Yield::Noted(why),
+            })),
             Answered::Done(result) => Ending::Is(StepEnd::Done(result)),
             Answered::Failed(failure) => Ending::Is(failed(failure)),
             // Without a trace on GitHub, a look couldn't tell this from a lost answer.
@@ -445,7 +448,8 @@ async fn let_agent(task: &Task) -> Outcome {
             }));
         }
         Err(NoJob::OnlyWords { tree, points }) => {
-            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points }));
+            let says = None;
+            return unspent(StepEnd::Done(Yield::OnlyWords { tree, points, says }));
         }
     };
     let Told {
@@ -532,8 +536,9 @@ impl Task {
         } = assignment;
         // These two are never a matter of words.
         job.conversation = conversation;
+        let is_about_words = matches!(&given, Some(Given::Fix(given)) if given.is_about_words());
         job.rights = match record.step {
-            Step::Build | Step::Fix => Rights::Write,
+            Step::Build | Step::Fix if !is_about_words => Rights::Write,
             _ => Rights::Read,
         };
         let program = job.choice.program;
@@ -597,6 +602,26 @@ impl Task {
         let outside = &self.hub.outside;
         let script = &outside.script;
         match script.read(&self.saved, &self.record, given, end).await {
+            Reading::Reworded(built, words) => match outside.folders.tree_of_agent(place).await {
+                Ok(tree) => {
+                    let result = Yield::Reworded {
+                        tree,
+                        answers: built.answers,
+                        has_words: words.is_some(),
+                    };
+                    let mut notes = about_findings(built.notes);
+                    notes.extend(words.map(|note| (NoteKind::Proof, note)));
+                    Heard {
+                        notes,
+                        ..StepEnd::Done(result).into()
+                    }
+                }
+                Err(failure) => failed(failure).into(),
+            },
+            Reading::NoWords(points, says) => match outside.folders.tree_of_agent(place).await {
+                Ok(tree) => StepEnd::Done(Yield::OnlyWords { tree, points, says }).into(),
+                Err(failure) => failed(failure).into(),
+            },
             Reading::Plan { text, checks } => Heard {
                 about_checks: checks,
                 ..StepEnd::Done(Yield::Plan(text)).into()
