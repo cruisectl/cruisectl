@@ -318,9 +318,9 @@ async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
     let office = Office::open(Plan::default()).await;
     for (reviewer, text) in [
         (
-            "gemini",
-            "gemini can't work on a story by itself yet, only claude, opencode or codex can. Your \
-             settings name it as the \"reviewer\".",
+            "copilot",
+            "copilot can't work on a story by itself yet, only claude, opencode, codex or gemini \
+             can. Your settings name it as the \"reviewer\".",
         ),
         (
             "opencode",

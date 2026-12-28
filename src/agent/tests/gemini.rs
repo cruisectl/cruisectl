@@ -1,5 +1,7 @@
 //! A made-up Gemini CLI in a terminal, where the user watches.
 
+mod steps;
+
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use serde_json::json;

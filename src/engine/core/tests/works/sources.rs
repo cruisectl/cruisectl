@@ -477,8 +477,8 @@ async fn another_program_that_the_settings_allow_does_the_review() {
     assert_eq!(choice.model.as_deref(), Some(model));
 
     // Its own program would be allowed.
-    let unknown = repo + "reviewer = \"gemini\"\n";
-    let unknown = unknown.replace("[\"claude\"", "[\"claude\", \"gemini\"");
+    let unknown = repo + "reviewer = \"copilot\"\n";
+    let unknown = unknown.replace("[\"claude\"", "[\"claude\", \"copilot\"");
     let refused = means_for(Step::Review, &unknown, true, &saved(None)).await;
     let refused = refused.expect_err("nobody else gets the code");
     assert!(refused.why.contains("\"reviewer\"") && !refused.again);

@@ -5,9 +5,7 @@ use std::fs;
 use crate::agent::agents::{Agent, agent_of};
 use crate::agent::home::{Folders, needs, prepare};
 use crate::agent::live::LiveError;
-use crate::agent::{
-    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, step_programs,
-};
+use crate::agent::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
 use crate::ai::Program;
 use crate::domain::Price;
 
@@ -17,8 +15,6 @@ fn only_programs_with_known_rights_are_agents() {
     let able: Vec<_> = agent_programs().collect();
     let (claude, open_code) = (Program::Claude, Program::OpenCode);
     assert_eq!(able, [claude, open_code, Program::Codex, Program::Gemini]);
-    let alone: Vec<_> = step_programs().collect();
-    assert_eq!(alone, [claude, open_code, Program::Codex]);
     for program in Program::ALL {
         assert_eq!(check_program(program).is_ok(), able.contains(&program));
     }

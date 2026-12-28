@@ -256,11 +256,11 @@ async fn by_itself_an_agent_does_not_go_on_on_a_branch_that_can_tell_the_title()
     started(&stage.begin_with(yes_to(&offer)).await);
 
     // Another branch wouldn't help this one.
-    let gemini = of_repo("").replace("claude", "gemini");
-    *stage.settings.lock().expect("no panic") = gemini;
+    let copilot = of_repo("").replace("claude", "copilot");
+    *stage.settings.lock().expect("no panic") = copilot;
     let why = agent(&stage.look().await).by_itself;
     let why = why.expect_err("it can't do that yet");
-    assert!(why.starts_with("gemini can't work"), "{why}");
+    assert!(why.starts_with("copilot can't work"), "{why}");
     stage.stop().await;
 }
 

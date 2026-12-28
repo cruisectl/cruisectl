@@ -7,7 +7,7 @@
 
 use serde_json::{Value, json};
 
-use super::settings::ours;
+use super::settings::{Mode, ours};
 use crate::agent::company::{Company, Stop};
 
 /// A file with rules in the folder `policies` is none of these, so it stops an agent. With
@@ -28,7 +28,7 @@ const FORBIDS: [&str; 3] = ["security.auth.", "tools.core", "tools.exclude"];
 const SERVERS: [&str; 2] = ["mcp.allowed", "mcp.excluded"];
 
 fn stop(key: &str, value: &Value) -> Option<Stop> {
-    let same = [ours(), also_harmless()];
+    let same = [ours(Mode::Terminal), also_harmless()];
     let same: Vec<_> = same.iter().map(|all| all.get(key)).collect();
     let name = first_other(key, value, &same)?;
     Some(if FORBIDS.iter().any(|start| name.starts_with(start)) {

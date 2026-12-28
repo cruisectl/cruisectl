@@ -1,19 +1,24 @@
 //! The home of an agent of Gemini CLI: its key, our settings and nothing of the user's.
 //!
 //! All of them are files that the agent can't change. The rest is new for each start and gone
-//! at the end, so nothing that one agent sets up counts for the next.
+//! at the end, so nothing that one agent sets up counts for the next. Only a step keeps its
+//! conversation, for the next one in it.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
+use uuid::Uuid;
+
 use super::key;
-use super::settings::{self, RULES};
+use super::settings::{self, Mode, RULES};
 use crate::agent::copy::{delete, digest};
-use crate::agent::home::{Folders, HomeError, LOGIN, make_file, prepare};
+use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::{self, Values};
 use crate::agent::{plain, steps};
 use crate::ai::Program;
+use crate::domain::work::{Conversation, WorkId};
 use crate::files;
+use crate::git::delete_folder;
 use crate::paths::create_private_dir;
 use crate::pty::{AgentHome, HomeLock};
 
@@ -26,6 +31,11 @@ const TRUST: &str = "trustedFolders.json";
 const KEY: &str = ".env";
 /// The settings for a question, as they are called in the folder of the step.
 const FOR_QUESTION: &str = "question.json";
+/// Where Gemini CLI keeps its conversations. Each project has a folder in there, with one for
+/// the conversations, whose files end with the start of their ID.
+const KEPT: &str = "tmp";
+const DEPTH: usize = 2;
+const START_OF_ID: usize = 8;
 
 /// The folder of one agent. As long as somebody has its lock, nobody else touches it.
 pub(super) struct StepHome {
@@ -34,6 +44,8 @@ pub(super) struct StepHome {
     _lock: HomeLock,
     /// What tells the key from another one.
     used: String,
+    /// Where the conversation of a step is kept.
+    own: Option<PathBuf>,
 }
 
 impl StepHome {
@@ -45,13 +57,21 @@ impl StepHome {
         let now = login.ok().and_then(|login| key::find(&login));
         now.is_some_and(|key| digest(key.as_bytes()) != self.used)
     }
+
+    /// The next step begins a new conversation then.
+    pub fn forget(&self) {
+        self.own.as_deref().map(delete);
+    }
 }
 
 /// Prepares a home for an agent that works in `folder`. This reads and writes files, and it
-/// can wait a moment for another one. The values are those that no result may hold.
+/// can wait a moment for another one. The values are those that no result may hold. Only a step
+/// has a conversation that is kept.
 pub(super) fn open(
     data_dir: &Path,
     folder: &str,
+    mode: Mode,
+    kept: Option<(WorkId, Conversation)>,
 ) -> Result<(AgentHome, StepHome, Values), HomeError> {
     let folders = prepare(data_dir, Program::Gemini)?;
     let all = folders.lock()?;
@@ -62,6 +82,11 @@ pub(super) fn open(
     let key = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     // One that doesn't look like a key could not be found in a result later.
     let values = leak::one(&key).ok_or(HomeError::NoKey(SERVICE))?;
+    let own = kept.map(|(work, conversation)| {
+        let own = folders.own(&work, conversation.id);
+        begin_or_go_on(&own, conversation).map(|()| own)
+    });
+    let own = own.transpose()?;
     let (of_step, lock) = steps::begin(&folders)?;
     drop(all);
     let step = StepHome {
@@ -69,8 +94,9 @@ pub(super) fn open(
         folder: of_step,
         _lock: lock.clone(),
         used: digest(key.as_bytes()),
+        own,
     };
-    match fill(&step.folder, &key, folder, lock) {
+    match fill(&step, &key, folder, mode, lock) {
         Ok(home) => Ok((home, step, values)),
         Err(error) => {
             step.close();
@@ -79,17 +105,57 @@ pub(super) fn open(
     }
 }
 
-fn fill(step: &Path, key: &str, folder: &str, lock: HomeLock) -> io::Result<AgentHome> {
+/// Gemini CLI would only say that it doesn't know the conversation once it runs.
+fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeError> {
+    if conversation.is_started {
+        return match find(own, conversation.id) {
+            Some(_) => Ok(()),
+            None => Err(HomeError::Lost),
+        };
+    }
+    if own.symlink_metadata().is_ok() {
+        delete_folder(own)?;
+    }
+    create_private_dir(&own.join(KEPT))?;
+    Ok(())
+}
+
+fn find(own: &Path, conversation: Uuid) -> Option<PathBuf> {
+    let id = conversation.to_string();
+    steps::find(
+        &own.join(KEPT),
+        &format!("-{}.jsonl", &id[..START_OF_ID]),
+        DEPTH,
+    )
+}
+
+/// Whether the next step in this conversation begins a new one.
+pub(super) fn has_forgotten(folders: &Folders, work: &WorkId, conversation: Uuid) -> bool {
+    find(&folders.own(work, conversation), conversation).is_none()
+}
+
+fn fill(
+    step: &StepHome,
+    key: &str,
+    folder: &str,
+    mode: Mode,
+    lock: HomeLock,
+) -> io::Result<AgentHome> {
     for (name, text) in [
-        (SETTINGS, settings::ours().to_string()),
-        (FOR_QUESTION, settings::for_question().to_string()),
+        (SETTINGS, settings::ours(mode).to_string()),
+        (FOR_QUESTION, settings::for_question(mode).to_string()),
         (TRUST, settings::trust(folder).to_string()),
-        (RULES, settings::rules()),
+        (RULES, settings::rules(mode)),
         (KEY, key::file_with(key)),
     ] {
-        files::create(&step.join(name), &text)?;
+        files::create(&step.folder.join(name), &text)?;
     }
-    home_in(step, steps::HOME, SETTINGS, lock)
+    let mut home = home_in(&step.folder, steps::HOME, SETTINGS, lock)?;
+    if let Some(own) = &step.own {
+        make_folder(&home.folder.join(KEPT))?;
+        home.own.push((KEPT, own.join(KEPT)));
+    }
+    Ok(home)
 }
 
 /// Another home of the same agent, only for questions before it starts. For some of them,

@@ -8,7 +8,7 @@ use super::settings::RULES;
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
 
 /// All that it can reach.
-const HOSTS: [&str; 1] = ["generativelanguage.googleapis.com"];
+pub(super) const HOSTS: [&str; 1] = ["generativelanguage.googleapis.com"];
 
 pub(super) struct Terminal;
 
