@@ -184,7 +184,7 @@ The engine of the demo also ends on its own, 10 minutes after you close the UI, 
 
 ## Agents that work by themselves
 
-This is new. With real logins, it has only been tried with Claude Code, on two small issues in a test repo: both became a draft pull request with a review and a passed check. Repairs after a failed check or a finding, work that takes hours, and sending the result to the team have only been tested with mock servers and a made-up agent. Try it in a test repo first, with low limits. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
+This is new, and has only been tried on a few small issues: Claude Code on two, and Codex, Gemini CLI and OpenCode with a model of Ollama on one each. All became draft pull requests, the one with Ollama only with help. OpenCode with a service hasn't been tried. Repairs after a failed check or a finding, work that takes hours, and sending the result to the team have only been tested with mock servers and a made-up agent. Try it in a test repo first, with low limits. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
 
 Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` lets you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
 
@@ -357,10 +357,11 @@ For Gemini CLI:
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
 - cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
-With `agents = ["opencode: ollama/qwen3:8b"]`, the agent works with this model of Ollama on your computer:
+With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model of Ollama on your computer:
 
-- You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools.
-- An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. So start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
+- You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. The one in this example needs Ollama 0.30.
+- An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
+- The model in this example has been tried on one very small story. The code and the tests were right, but it took about 20 minutes, needed help twice and committed a file that didn't belong there. So give it only small stories, and stay nearby. It took up to 9.4 GB on a graphics card with 10 GB, and about 10 GB of the computer's memory beside that.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 - If your computer is slow, one answer can take long. An agent with a service counts as stalled after 10 minutes in which nothing moves, one with a model on your computer after 45.
@@ -396,7 +397,24 @@ Write the topics in your own words, each with at most 200 characters. Each run t
 - In the same way before an agent goes on with `r`, if the setup has to run again. If the command or a file is new for that folder, or a file that looked harmless may hold a secret by now, the agent doesn't go on, and you start one with `s` to see them first.
 - In the work folder of a story that you hand over, before an agent works there, also if you take the story over before that and hand it back. The form names the command and the files too, and if one of them has changed since you opened it, nothing begins. After that, the story can wait for others, and your settings and files at the time of the setup count. If a file may hold a secret by then and the form didn't say so, nothing is copied and cruisectl asks you. `a` goes on with it. If the setup fails, cruisectl asks you too. The Agent tab shows what it wrote, and `a` runs it again.
 
-So it has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request. If changes in a file are gone since a setup ran, cruisectl names the file at each start, until an agent has worked there and its notes in `:agents` say it. For a story that you handed over, the steps on the Agent tab say it.
+If your settings have no `setup` for a repo, the form can suggest one. cruisectl asks GitHub for two things on the main branch:
+
+- `postCreateCommand` in `.devcontainer/devcontainer.json` or `.devcontainer.json`
+- a file with exact versions for npm, pnpm, Yarn 1, Bun, uv or Composer, such as `package-lock.json`. If there are such files for several tools, it suggests nothing.
+
+Others with access to the repo can change these files, so **nothing of them runs until you choose it**. In the row "Setup", `→` or a click changes the answer:
+
+- **none**: the agent starts without it, and the next form asks again.
+- **as the file suggests**: the form shows the whole command. When you start the agent, cruisectl writes it as `setup` into your settings, and from then on it runs wherever a `setup` runs, so for all stories of the repo. If the repo suggests another command later, yours stays until you choose the new one.
+- **suggest none for this repo again**: to change your mind, write a `setup` yourself.
+
+A setup can only download packages from the servers that you name as `package_servers`, and by default there are none. The form tells you if they are missing. Name them first, because a setup that fails counts like a failed test, also for stories that an agent works on already.
+
+Your choice is for the command, not for what it calls: if it runs a script of the repo or of a package, that script can change later without a question.
+
+A `setup` that you have written yourself always counts, and nothing is suggested in its place. cruisectl suggests nothing for Cargo, Go, Poetry, Bundler and newer versions of Yarn, because their packages are usually in the home folder, and the one of the sandbox is gone after the setup.
+
+A `setup` has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request. If changes in a file are gone since a setup ran, cruisectl names the file at each start, until an agent has worked there and its notes in `:agents` say it. For a story that you handed over, the steps on the Agent tab say it.
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 

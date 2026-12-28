@@ -48,6 +48,7 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
         body: ChangeBody::Unreadable,
         // This one is the real path. Nobody shows it from here.
         has_odd_path: false,
+        has_odd_old_path: false,
     };
     let now = match &file.now {
         None => "",
@@ -89,6 +90,7 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
                     old: None,
                     new,
                     text: line.value().trim_end_matches(['\n', '\r']).into(),
+                    named: None,
                 });
             }
         }
@@ -98,6 +100,10 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
         return change;
     }
     let header = String::new();
-    change.body = ChangeBody::Rows(vec![Hunk { header, lines }]);
+    change.body = ChangeBody::Rows(vec![Hunk {
+        named: None,
+        header,
+        lines,
+    }]);
     change
 }

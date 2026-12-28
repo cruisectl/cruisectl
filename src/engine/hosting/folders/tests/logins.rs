@@ -204,7 +204,10 @@ async fn a_folder_with_the_login_is_not_given_back() {
 
     site.write("src/new.rs", "harmless").await;
     let given = site.folders.given_back(&place(), &base).await;
-    assert_eq!(given, site.folders.tree(&place()).await);
+    assert_eq!(
+        given.map(|back| back.files),
+        site.folders.tree(&place()).await
+    );
 }
 
 /// Cleaning the name for the screen would make the login whole.

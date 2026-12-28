@@ -213,6 +213,7 @@ impl App {
             Some(detail) => detail.take_look(ask, answer),
             None => self.looks.answer(ask, answer),
         };
+        self.follow_hours_in_report();
         if is_new {
             self.last_click = None;
         }

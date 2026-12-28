@@ -29,8 +29,8 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, LoopRules, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step,
-    StepRecord, Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
+    Event, Hold, LoopRules, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step, StepRecord,
+    Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -375,7 +375,7 @@ impl Driver {
     fn look_at_github(&self, work: &Work, event: Option<&Event>, now: Timestamp) -> Option<Order> {
         let is_due = self.looked_at_github.is_none_or(|last| {
             let gap = now.duration_since(last);
-            gap >= FACTS_EVERY || gap.is_negative()
+            gap >= work.time_between_facts(now) || gap.is_negative()
         });
         let is_open = matches!(work.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
         let is_free = work.step.is_none() && work.hold != Some(Hold::TakenOver);

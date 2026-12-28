@@ -4,6 +4,7 @@ use std::os::unix::fs::symlink;
 use tempfile::TempDir;
 
 use super::*;
+use crate::config::edit::SetupSaved;
 
 const STRICT: &str = "[loop]\nagents = 1\nhours = 1\ndollars = 2\n";
 
@@ -58,4 +59,27 @@ fn a_link_that_leads_nowhere_is_no_missing_file() {
     symlink(folder.path().join("disk/work.toml"), &file).expect("link");
     let why = read(&folder)(false).expect_err("it leads nowhere");
     assert!(why.starts_with("Could not read "), "{why}");
+}
+
+#[test]
+fn a_yes_to_a_setup_goes_into_the_file_of_the_profile() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("work.toml");
+    let repo = folder.path().join("pay");
+    fs::create_dir(&repo).expect("create");
+    fs::write(&file, format!("[[repos]]\npath = {repo:?}\n")).expect("write");
+    let new = |instead_of: Option<&str>| NewSetup {
+        folder: repo.clone(),
+        instead_of: instead_of.map(Into::into),
+        command: "npm ci".into(),
+    };
+    let save = saver_of(file.clone());
+
+    assert_eq!(save(&new(Some("make"))), Ok(SetupSaved::Changed));
+    assert_eq!(save(&new(None)), Ok(SetupSaved::Yes));
+
+    let text = fs::read_to_string(&file).expect("read");
+    assert!(text.ends_with("setup = \"npm ci\"\n"), "{text}");
+    fs::write(&file, "repos = 1").expect("write");
+    assert!(save(&new(None)).is_err());
 }

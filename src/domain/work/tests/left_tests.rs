@@ -171,7 +171,7 @@ fn an_order_that_the_user_put_back_is_open_again() {
     assert!(testing.unpushed().is_some());
 
     let taken = wish(&testing, Wish::TakeOver).work;
-    let back = wish(&taken, Wish::HandBack(Tree(committed))).work;
+    let back = wish(&taken, gives_back(Tree(committed))).work;
     let open = [order(1, "add y"), order(2, "rename x")];
     assert_eq!(back.open, open);
     assert_eq!(back.carried_out, []);

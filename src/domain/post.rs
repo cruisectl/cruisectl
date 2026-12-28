@@ -272,6 +272,10 @@ pub enum PostAnswer {
     /// It is on disk. It can have got another ID, and this is why.
     Kept {
         id: Uuid,
+        /// The version with this text. It isn't always the one that the window named:
+        /// without a new word, that of before stays, or that of another window with the
+        /// same text.
+        version: Uuid,
         moved: Option<String>,
     },
     /// Nothing was sent: the user has to agree first.

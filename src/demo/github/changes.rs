@@ -79,6 +79,7 @@ fn without_lines() -> [FileChange; 2] {
     let renamed = FileChange {
         path: "docs/audit.md".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: Some("docs/logging.md".into()),
         kind: ChangeKind::Renamed,
         added: 0,
@@ -88,6 +89,7 @@ fn without_lines() -> [FileChange; 2] {
     let large = FileChange {
         path: "Cargo.lock".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 2617,
@@ -109,6 +111,7 @@ fn file(path: &str, text: &str) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: count(RowKind::Added),

@@ -108,6 +108,8 @@ pub(super) mod tests {
             has_tests: true,
             asks_copilot: false,
             prepare: crate::domain::Preparing::default(),
+            has_servers: true,
+            idea: None,
         };
         AgentOffer {
             story: StoryKey("PAY-1".into()),

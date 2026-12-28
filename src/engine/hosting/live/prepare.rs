@@ -35,6 +35,18 @@ pub(super) enum Refused {
 }
 
 impl Refused {
+    /// Says this too, if there is something.
+    pub fn with(self, more: Option<String>) -> Self {
+        match self {
+            Self::Setup { run, lost, notes } => Self::Setup {
+                run,
+                lost,
+                notes: notes.into_iter().chain(more).collect(),
+            },
+            Self::Else(why) => Self::Else(in_one(None, why, more.into_iter().collect())),
+        }
+    }
+
     /// Only the form has room for what a setup wrote.
     pub fn answer(self, has_form: bool) -> Result<AgentAnswer, String> {
         match self {
@@ -53,7 +65,7 @@ impl Refused {
 }
 
 /// What the user must not miss comes first.
-fn in_one(lost: Option<String>, why: String, notes: Vec<String>) -> String {
+pub(super) fn in_one(lost: Option<String>, why: String, notes: Vec<String>) -> String {
     let all: Vec<String> = lost.into_iter().chain([why]).chain(notes).collect();
     all.join(" ")
 }
