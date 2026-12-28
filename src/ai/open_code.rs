@@ -1,6 +1,7 @@
 //! `OpenCode`, whose versions 1 and 2 have other options and settings.
 
 use std::ffi::OsString;
+use std::ops::Range;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -66,6 +67,9 @@ const NO_SETTINGS_OF_2: (&str, &str, RunFile) =
 /// Before it, there was no `--pure`, which leaves out plugins from outside. It only printed
 /// its help.
 const FIRST_OF_1: Version = Version(1, 3, 4);
+/// These end when the model is done, often before they have printed its answer, and call that
+/// a success. 1.17.0 is the first that waits for its own output.
+const WITHOUT_ANSWER: Range<Version> = Version(1, 14, 42)..Version(1, 17, 0);
 /// Before it, `websearch.use` was not a policy, and so ignored. `tool.use` and
 /// `mcp.use` are older.
 const FIRST_OF_2: Version = Version(2, 2, 6);
@@ -88,9 +92,13 @@ pub(super) fn release(output: &Output) -> Result<Release, AiError> {
         advice,
     };
     match version {
-        Some(version @ Version(1, ..)) if version >= FIRST_OF_1 => Ok(Release::One),
+        Some(version @ Version(1, ..))
+            if version >= FIRST_OF_1 && !WITHOUT_ANSWER.contains(&version) =>
+        {
+            Ok(Release::One)
+        }
         Some(version @ Version(2, ..)) if version >= FIRST_OF_2 => Ok(Release::Two),
-        Some(Version(1, ..)) => Err(refuse("Update it to 1.3.4 or newer and try again.")),
+        Some(Version(1, ..)) => Err(refuse("Update it to 1.17.0 or newer and try again.")),
         Some(Version(2, ..)) => Err(refuse("Update it to 2.2.6 or newer and try again.")),
         _ => Err(refuse("cruisectl knows OpenCode 1 and 2.")),
     }
