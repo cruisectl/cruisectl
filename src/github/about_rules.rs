@@ -179,7 +179,7 @@ async fn held(on: &Reader, [owner, name]: [&str; 2], branch: &str) -> Result<Opt
     let (answer, missing) = found.split();
     if let Some(missing) = missing {
         let denied = match missing {
-            Missing::Denied(denied) => denied.into_iter().next(),
+            Missing::Denied { parts, .. } => parts.into_iter().next(),
             Missing::Items => None,
         };
         return Err(denied.map_or_else(unreadable, |denied| denied.why));

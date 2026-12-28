@@ -68,8 +68,8 @@ pub(super) fn whole<T>(read: GitHubAnswer<T>, is_gone: impl Fn(&T) -> bool) -> R
     match read.split() {
         (answer, None) => Ok(answer),
         (answer, Some(_)) if is_gone(&answer) => Ok(answer),
-        (_, Some(Missing::Denied(denied))) => {
-            let first = denied.into_iter().next().map(|denied| denied.why);
+        (_, Some(Missing::Denied { parts, .. })) => {
+            let first = parts.into_iter().next().map(|denied| denied.why);
             Err(first.unwrap_or_else(unreadable))
         }
         (_, Some(Missing::Items)) => Err(unreadable()),

@@ -206,14 +206,18 @@ async fn what_an_organization_hides_is_missing_here_too() {
         "prs": {"totalCount": 0, "pageInfo": page, "nodes": []},
     });
     let link = "partial-results; organizations=21955855";
-    let answer = Reply::graph(&answer, &[]).header("X-GitHub-SSO", link);
-    let data = alex().answers("MergedPrs", move |_| answer.clone());
+    // What a pull request closes doesn't count here, but the header beside it does.
+    let closes = ("FORBIDDEN", "prs.nodes.0.closingIssuesReferences");
+    for errors in [&[][..], &[closes]] {
+        let answer = Reply::graph(&answer, errors).header("X-GitHub-SSO", link);
+        let data = alex().answers("MergedPrs", move |_| answer.clone());
 
-    let (_fake, all) = read_merged(data, &[SHOP]).await;
+        let (_fake, all) = read_merged(data, &[SHOP]).await;
 
-    let all = all.expect("an answer");
-    assert_eq!(lacks(&all).len(), 1);
-    assert_eq!(lacks(&all)[0].1, SHOP);
+        let all = all.expect("an answer");
+        assert_eq!(lacks(&all).len(), 1);
+        assert_eq!(lacks(&all)[0].1, SHOP);
+    }
 }
 
 /// Only where issues are stories. Without an answer about them, the pull request says so itself.

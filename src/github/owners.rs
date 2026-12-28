@@ -9,7 +9,7 @@ use super::error::Failed;
 use super::line::WHOLE_READ_OF_USER;
 use super::prs::{Account, person};
 use super::reader::Reader;
-use super::workflows::{owner_and_name, whole};
+use super::workflows::{owner_and_name, whole_but_files};
 use crate::domain::code_owners::{CodeOwners, MOST_BYTES, PLACES};
 use crate::domain::{ChangeSize, Changes, HowBig, Most, Owners, PrId, ToTeam};
 use crate::http::aside::aside;
@@ -31,6 +31,13 @@ const OWNERS: &str = "query CodeOwners(
   }
 }
 fragment Text on TreeEntry { mode object { ...on Blob { text isTruncated } } }";
+
+/// Where the answer has each of the files.
+const AT_FILES: [&str; 3] = [
+    "repository.pullRequest.baseRef.target.github",
+    "repository.pullRequest.baseRef.target.root",
+    "repository.pullRequest.baseRef.target.docs",
+];
 
 /// What Git calls a link to another file.
 const LINK: u32 = 0o120_000;
@@ -164,7 +171,7 @@ async fn file_of_owners(on: &Reader, pr: &PrId) -> Result<Option<OwnersFile>, Fa
         "root": root,
         "docs": docs,
     });
-    let answer: Answer = whole(on.ask(OWNERS, variables).await?)?;
+    let answer: Answer = whole_but_files(on.ask(OWNERS, variables).await?, &AT_FILES)?;
     let pull = answer.repository.pull_request.ok_or(Failed::NotFound)?;
     let files = pull.base_ref.and_then(|base| base.target);
     let gone = || Failed::Refused("The branch that it goes into is gone.".into());
