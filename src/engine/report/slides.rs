@@ -18,7 +18,7 @@ use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::Phase;
 use crate::domain::{
     Link, PrId, PrIssues, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory,
-    Story, StoryKey, is_done,
+    Story, StoryKey, StoryService, is_done,
 };
 use crate::engine::Engine;
 use crate::engine::details::LOGIN_CHANGED;
@@ -154,8 +154,8 @@ impl Engine {
         let ask = async move { jira.sprint_stories(id, closed).await };
         let stories = self.read_jira_within(LOOK_LIMIT, login, ask).await;
         let stories = stories.map_err(|why| why.to_string())?;
-        let site = Board::of(&self.lock()).site;
-        Ok(in_sprint(sprint, stories, site.as_deref()))
+        let board = Board::of(&self.lock());
+        Ok(in_sprint(sprint, stories, &board))
     }
 
     /// For boards without sprints. Nobody has a list of what was finished on some days.
@@ -176,9 +176,11 @@ impl Engine {
         let moved = logged.items.into_iter();
         let moved = moved.filter(|item| matches!(item.done, Done::Moved(_)));
         let moved: HashSet<StoryKey> = moved.filter_map(|item| item.story).collect();
-        let mut material = on_board(&shown, period, &moved, board.site.as_deref())?;
+        let mut material = on_board(&shown, period, &moved, &board)?;
         if let Some(at) = failed {
-            material.unread.push(gap(Missing::Stories, old_board(at)));
+            material
+                .unread
+                .push(gap(Missing::Stories, old_board(board.service, at)));
         }
 
         let stories = material.stories.iter();
@@ -193,7 +195,7 @@ impl Engine {
             async move { jira.criteria(&keys).await }
         };
         let (mut found, why) = match self.read_jira_within(LOOK_LIMIT, login, ask).await {
-            Ok(found) => (found, NOT_SHOWN.into()),
+            Ok(found) => (found, board.service.says(NOT_SHOWN)),
             Err(why) => (HashMap::new(), why.to_string()),
         };
         let unread: Vec<&StoryKey> = keys.iter().filter(|key| !found.contains_key(key)).collect();
@@ -210,10 +212,11 @@ impl Engine {
     }
 }
 
-fn old_board(synced_at: Option<Timestamp>) -> String {
+fn old_board(service: StoryService, synced_at: Option<Timestamp>) -> String {
     let at = synced_at.map(|at| at.strftime("%Y-%m-%d %H:%M"));
     let at = at.map_or(String::new(), |at| format!(" It is from {at} UTC."));
-    format!("The last sync with Jira failed, so the board can be old.{at}")
+    let service = service.name();
+    format!("The last sync with {service} failed, so the board can be old.{at}")
 }
 
 fn gap(what: Missing, why: String) -> Unread {
@@ -240,7 +243,7 @@ fn line(key: &StoryKey, title: &str, site: Option<&str>) -> StoryLine {
     StoryLine {
         key: key.clone(),
         title: Some(title.into()),
-        link: site.map(|site| format!("https://{site}/browse/{key}")),
+        link: site.and_then(|site| key.page_on(site)),
     }
 }
 
@@ -257,18 +260,19 @@ impl Doubts {
         StoryState::Unknown
     }
 
-    fn told(self) -> impl Iterator<Item = Unread> {
-        self.0.into_iter().map(|(why, keys)| {
+    fn told(self, service: StoryService) -> impl Iterator<Item = Unread> {
+        self.0.into_iter().map(move |(why, keys)| {
+            let why = service.says(why);
             let keys: Vec<&StoryKey> = keys.iter().collect();
             gap(Missing::Finished, format!("{why} {}.", named(&keys)))
         })
     }
 }
 
-fn in_sprint(sprint: SprintFacts, stories: Vec<SprintStory>, site: Option<&str>) -> DemoMaterial {
+fn in_sprint(sprint: SprintFacts, stories: Vec<SprintStory>, board: &Board) -> DemoMaterial {
     let mut doubts = Doubts::default();
     let stories = stories.into_iter().map(|story| DemoStory {
-        story: line(&story.key, &story.title, site),
+        story: line(&story.key, &story.title, board.site.as_deref()),
         kind: story.kind,
         points: story.points,
         criteria: story.criteria,
@@ -288,7 +292,7 @@ fn in_sprint(sprint: SprintFacts, stories: Vec<SprintStory>, site: Option<&str>)
         title: sprint.name,
         goal: Some(sprint.goal).filter(|goal| !goal.trim().is_empty()),
         stories,
-        unread: doubts.told().collect(),
+        unread: doubts.told(board.service).collect(),
     }
 }
 
@@ -298,7 +302,7 @@ fn on_board(
     shown: &Snapshot,
     period: &Period,
     moved: &HashSet<StoryKey>,
-    site: Option<&str>,
+    board: &Board,
 ) -> Result<DemoMaterial, String> {
     if shown.columns.is_empty() {
         return Err(NO_BOARD.into());
@@ -325,7 +329,7 @@ fn on_board(
     stories.sort_by_key(|story| story.rank);
     let mut doubts = Doubts::default();
     let stories = stories.into_iter().map(|story| DemoStory {
-        story: line(&story.key, &story.title, site),
+        story: line(&story.key, &story.title, board.site.as_deref()),
         kind: story.kind.clone(),
         points: story.points,
         criteria: Vec::new(),
@@ -343,8 +347,8 @@ fn on_board(
         },
     });
     let stories = stories.collect();
-    let mut unread = vec![gap(Missing::Something, NO_DAY.into())];
-    unread.extend(doubts.told());
+    let mut unread = vec![gap(Missing::Something, board.service.says(NO_DAY))];
+    unread.extend(doubts.told(board.service));
     Ok(DemoMaterial {
         title: String::new(),
         goal: None,

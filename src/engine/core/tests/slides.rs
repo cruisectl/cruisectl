@@ -8,6 +8,7 @@ use super::login::Two;
 use super::noted::{BREAK, run_sql};
 use super::*;
 use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, Zone};
+use crate::domain::samples::account_on_github;
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::{Phase, Step as LoopStep, WorkId, Yield};
 use crate::domain::{
@@ -791,4 +792,45 @@ async fn after_another_login_nothing_of_the_old_one_is_told() {
 
     let answer = asked.await.expect("an answer");
     assert_eq!(answer.expect_err("nothing"), "The login changed meanwhile.");
+}
+
+/// Their pages are elsewhere too, and nobody may be sent to Jira for them.
+#[tokio::test(start_paused = true)]
+async fn slides_of_issues_have_their_pages_and_say_what_github_lacks() {
+    let t = Two::of(account_on_github()).await.t;
+    changed(&t, FINISHED, 0);
+    t.fake.hidden.lock().expect("lock").push(key(FINISHED));
+    t.fake.on_change(after(600));
+    let (engine, me) = (t.engine.clone(), t.me);
+    let moving = tokio::spawn(async move { engine.act(me, 0, move_to(STORY, "Done"), true).await });
+    sleep(Duration::from_secs(1)).await;
+    t.fake.on_fetch(failing(PortError::Offline));
+    t.engine.sync().await;
+    let before = t.days().await;
+    let open = names(&before, StoryState::Open)[0];
+    t.engine.change(|state| {
+        let mut stories = state.board.stories.iter_mut();
+        let story = stories.find(|story| story.key == key(open));
+        story.expect("a story").key = key("shop/pay#7");
+    });
+
+    let material = t.days().await;
+
+    let page = "https://github.com/shop/pay/issues/7";
+    let link = &of(&material, "shop/pay#7").story.link;
+    assert_eq!(link.as_deref(), Some(page));
+    let told: Vec<_> = material.unread.iter().map(|x| x.why.as_str()).collect();
+    for part in [
+        "such as those that GitHub hides.",
+        "GitHub hasn't taken the last change yet of PAY-142.",
+        "The last sync with GitHub failed,",
+        "GitHub doesn't show these stories right now.",
+    ] {
+        assert!(
+            told.iter().any(|why| why.contains(part)),
+            "{part}\n{told:?}"
+        );
+    }
+    assert!(!told.join("\n").contains("Jira"), "{told:?}");
+    moving.abort();
 }
