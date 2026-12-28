@@ -179,14 +179,15 @@ async fn lost_changes_are_named_until_the_user_knows() {
 
 #[tokio::test]
 async fn what_a_stopped_setup_undid_is_named() {
-    let more = "setup = \"git checkout --quiet HEAD -- total.rs; sleep 60\"";
+    // Stopped any earlier, Git could still have its lock.
+    let more = "setup = \"git checkout --quiet HEAD -- total.rs; echo > done.log; sleep 60\"";
     let Some(site) = site(more).await else { return };
     let (before, folder) = (site.read("total.rs").await, site.folder().await);
     site.write("total.rs", "of the agent\n").await;
     let stop = CancellationToken::new();
     let place = place();
     let stopping = async {
-        while site.read("total.rs").await != before {
+        while !folder.join("done.log").exists() {
             sleep(Duration::from_millis(20)).await;
         }
         stop.cancel();
@@ -195,6 +196,7 @@ async fn what_a_stopped_setup_undid_is_named() {
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));
+    assert_eq!(site.read("total.rs").await, before);
     assert_eq!(stopped.lost, Some(gone(&folder)));
 
     set(&site, "setup = \"true\"");
