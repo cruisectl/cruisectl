@@ -10,7 +10,7 @@ use super::key;
 use super::settings::{self, RULES};
 use crate::agent::copy::{delete, digest};
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, prepare};
-use crate::agent::leak::{self, Values};
+use crate::agent::leak::{self, LoginValues};
 use crate::agent::{plain, steps};
 use crate::ai::Program;
 use crate::files;
@@ -52,7 +52,7 @@ impl StepHome {
 pub(super) fn open(
     data_dir: &Path,
     folder: &str,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::Gemini)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;

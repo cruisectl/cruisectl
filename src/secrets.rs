@@ -353,6 +353,11 @@ fn hide(text: &str, secrets: &[Secret], is_cut: bool) -> String {
             }
         }
     }
+    starred(text, &hidden)
+}
+
+/// The text with stars for each part whose bytes are `hidden`.
+pub fn starred(text: &str, hidden: &[bool]) -> String {
     let mut clean = String::with_capacity(text.len());
     let mut inside = false;
     for (start, character) in text.char_indices() {
