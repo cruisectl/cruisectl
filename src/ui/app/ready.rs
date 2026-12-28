@@ -122,7 +122,7 @@ impl App {
         stories.find(|story| story.key == *key)
     }
 
-    /// What can be done about the story under the cursor. The header has no room for it.
+    /// What can be done about the story under the cursor. The hints have no room for it.
     pub(super) fn ready_entries(&self) -> Vec<(String, Target)> {
         let several = self.entries_for_several();
         let subject = self.subject();

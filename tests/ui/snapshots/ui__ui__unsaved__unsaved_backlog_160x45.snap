@@ -2,9 +2,7 @@
 source: tests/ui/unsaved.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- v Select several items   / Filter   Enter Open   w New story   e Edit   B Sprints   : Type a command   ? All keys
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 11 stories, 34 points
    PAY-155        Cache customer lookup    Alex     ready          3 pts
@@ -28,3 +26,24 @@ expression: ui.text()
    PAY-161        Invoice PDF is slow               too big        8 pts
    not saved      Pay by card                       refused        3 pts
    PAY-201        Pay by card                       created        3 pts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ v Select several items   / Filter   Enter Open   w New story   e Edit   B Sprints   Space Menu   ? Keys                                        synced just now

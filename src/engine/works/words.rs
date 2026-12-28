@@ -23,7 +23,7 @@ use super::{fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
-use crate::clean::clean_lines;
+use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
@@ -168,9 +168,7 @@ pub(super) fn no_answer(why: &str) -> Reading {
 pub(super) fn cannot(answer: &Value) -> Option<String> {
     let why = clean_lines(answer["cannot"].as_str()?);
     let why = why.trim();
-    let cut: String = why.chars().take(MOST_QUESTION).collect();
-    let end = if cut.len() < why.len() { "…" } else { "" };
-    (!why.is_empty()).then(|| format!("{cut}{end}"))
+    (!why.is_empty()).then(|| cut_after(why, MOST_QUESTION))
 }
 
 /// What the user wants, as far as this version can pass it on.

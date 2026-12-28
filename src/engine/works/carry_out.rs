@@ -15,6 +15,7 @@ use super::shelf::Hub;
 use super::test_run;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
+use crate::domain::numbers::Model;
 use crate::domain::proof::CriterionId;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
@@ -384,6 +385,7 @@ pub(super) fn stopped() -> Failure {
 struct Told {
     story: Option<ToldStory>,
     given: Option<Given>,
+    model: Model,
 }
 
 async fn let_agent(task: &Task) -> Outcome {
@@ -438,7 +440,11 @@ async fn let_agent(task: &Task) -> Outcome {
             return unspent(StepEnd::Done(Yield::OnlyWords { tree, points }));
         }
     };
-    let Told { story, given } = told;
+    let Told {
+        story,
+        given,
+        model,
+    } = told;
     let (told, notes) = task.result(&place, given.as_ref(), &end).await;
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
@@ -451,6 +457,9 @@ async fn let_agent(task: &Task) -> Outcome {
         event,
         price: Some((conversation.id, end.price_after(task.price))),
         run: Some(run_notes(step, &end)),
+        // A reviewer only reads what another one has written, and a program that didn't start
+        // has written nothing.
+        model: (!task.record.step.is_apart() && spent != nothing).then_some(model),
         story: story.filter(|_| has_answered),
         weakened: None,
         checked: None,
@@ -523,20 +532,26 @@ impl Task {
             }
             _ => outside.folders.agent_place(place).await?,
         };
-        let mut end = self.run_job(&agent_place, job).await?;
+        let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
         if let (Step::Review, StepEnd::Failed { why, .. }) = (record.step, &mut end.end) {
             *why = format!("{}: {why}", program.name());
         }
-        Ok((end, Told { story, given }))
+        let told = Told {
+            story,
+            given,
+            model,
+        };
+        Ok((end, told))
     }
 
-    /// Gives the place back. An error means that no agent has seen anything.
+    /// Gives the place back, and says which model it was. An error means that no agent has seen
+    /// anything.
     pub(super) async fn run_job(
         &self,
         place: &AgentPlace,
         job: StepJob,
-    ) -> Result<AgentEnd, NoJob> {
+    ) -> Result<(AgentEnd, Model), NoJob> {
         let outside = &self.hub.outside;
         let work = &self.saved.work;
         // Getting the place ready can take minutes, and the user may change something meanwhile.
@@ -547,8 +562,10 @@ impl Task {
         };
         let end = match job {
             Ok(job) => {
+                let model = job.choice.model.clone();
+                let model = model.map_or(Model::ByProgram, Model::Named);
                 let run = outside.runner.run(&work.id, place, job, self.stop.clone());
-                Ok(run.await)
+                Ok((run.await, model))
             }
             Err(failure) => Err(failure),
         };

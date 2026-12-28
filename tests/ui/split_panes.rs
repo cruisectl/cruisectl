@@ -123,7 +123,7 @@ fn a_pane_moves_to_each_side() {
     split.window("L");
     assert_eq!(split.titles(), ["alpha", "bravo", "coral"]);
     split.window("K");
-    assert_eq!(split.title("coral").1, 3);
+    assert_eq!(split.title("coral").1, 1);
     assert_eq!(split.size_of("coral").0, 160);
     split.window("J");
     assert!(split.title("coral").1 > split.title("alpha").1);
@@ -203,7 +203,7 @@ fn a_small_window_shows_one_pane_and_loses_nothing() {
     split.ui.size = SMALL;
     split.tick();
     assert_eq!(split.titles(), ["coral"]);
-    assert_eq!(split.size_of("coral"), (80, 19));
+    assert_eq!(split.size_of("coral"), (80, 20));
     assert!(split.ui.shows("of 3 panes"), "{}", split.ui.text());
     split.window("h");
     assert_eq!(split.titles(), ["alpha"]);
@@ -312,7 +312,7 @@ fn a_session_that_is_gone_leaves_the_list_in_its_pane() {
 fn after_ctrl_w_the_hints_say_what_can_follow() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.ctrl('w');
-    let hints = split.ui.lines().swap_remove(2);
+    let hints = split.ui.hints();
     assert!(hints.contains("v Split"), "{hints}");
     assert!(hints.contains("q Close"), "{hints}");
     assert!(!hints.contains("Next tab"), "there is only one: {hints}");
@@ -334,10 +334,10 @@ fn hostile_names_stay_in_their_pane() {
          \x1b[1;999Hend\x1b[5;1H日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日",
     );
     let lines = split.ui.lines();
-    assert_eq!(lines[..3], clean[..3]);
+    assert_eq!(lines[..1], clean[..1]);
     assert_eq!(lines.last(), clean.last());
     let (now, x) = (split.ui.buffer(), u16::try_from(border).expect("narrow"));
-    for y in 4..44 {
+    for y in 2..43 {
         assert_eq!(now[(x, y)].symbol(), "│", "{y}");
     }
     assert!(

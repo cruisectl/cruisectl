@@ -429,6 +429,12 @@ impl Ui {
 
     /// The line for messages and the prompt.
     pub fn bottom(&self) -> String {
+        let mut lines = self.lines();
+        lines.swap_remove(lines.len() - 2)
+    }
+
+    /// The last line: the keys that work now, and the age of the data.
+    pub fn hints(&self) -> String {
         self.lines().pop().expect("a last line")
     }
 

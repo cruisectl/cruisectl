@@ -103,7 +103,7 @@ pub enum PriceOf {
 
 impl AgentEnd {
     /// Nothing is known but this, because the program didn't run.
-    pub(super) fn only(end: StepEnd) -> Self {
+    pub(crate) fn only(end: StepEnd) -> Self {
         Self {
             end,
             answer: None,

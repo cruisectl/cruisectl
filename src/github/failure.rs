@@ -7,10 +7,10 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::error::{Failed, read_failed};
 use super::failed_tests::{MOST as MOST_TESTS, failed_tests};
 use super::first_error::{Annotation, Level, first_error, guess_from_end};
-use super::found::Found;
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::{log_lines, tidy};
 use super::pages::Page;
@@ -264,7 +264,7 @@ impl<'a> Asking<'a> {
         [&["repos", self.owner, self.name], below].concat()
     }
 
-    async fn get<T>(&self, below: &[&str]) -> Result<Arc<Found<T>>, Failed>
+    async fn get<T>(&self, below: &[&str]) -> Result<Arc<GitHubAnswer<T>>, Failed>
     where
         T: for<'de> Deserialize<'de> + Send + Sync + 'static,
     {
@@ -284,7 +284,7 @@ impl<'a> Asking<'a> {
     async fn jobs(&self, at: &[&str]) -> Result<(Vec<JobAt>, bool), Failed> {
         let parts = self.parts(at);
         let first = self.on.get::<Page<RawJob>>(&parts, &[PER_PAGE]).await?;
-        if let Found::Whole(Page(jobs)) = &*first.into_inner() {
+        if let GitHubAnswer::Whole(Page(jobs)) = &*first.into_inner() {
             return Ok((jobs.iter().map(JobAt::of).collect(), true));
         }
         let jobs = self.on.pages::<RawJob>(&parts, &[PER_PAGE], MOST_JOBS);
@@ -605,7 +605,7 @@ fn stopping() -> Failed {
     Failed::NoAnswer("cruisectl is stopping.".into())
 }
 
-fn value<T>(found: &Found<T>) -> &T {
-    let (Found::Whole(value) | Found::Part(value, _)) = found;
+fn value<T>(found: &GitHubAnswer<T>) -> &T {
+    let (GitHubAnswer::Whole(value) | GitHubAnswer::Part(value, _)) = found;
     value
 }
