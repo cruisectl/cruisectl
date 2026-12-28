@@ -374,6 +374,20 @@ fn a_key_for_a_choice_that_went_away_chooses_nothing_else() {
     ui.key(KeyCode::Right);
 
     assert!(ui.shows("[No]"), "{}", ui.text());
+    ui.keys("mia");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+}
+
+#[test]
+fn the_other_fields_keep_the_keys_if_the_choice_goes_away() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::Tab);
+    let trip = trip(&snapshot(), DRAFT);
+    tell(&mut ui, now() + SignedDuration::from_secs(21), stays(trip));
+
+    ui.key(KeyCode::Right);
+
+    assert!(ui.shows("[Lite]"), "{}", ui.text());
 }
 
 /// Otherwise the pull request would go alone, and nobody would hear of it.
