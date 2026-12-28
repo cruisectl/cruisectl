@@ -194,7 +194,7 @@ impl OpenCheck {
                 way: SeenWay::Look { .. },
                 ..
             }) => Some(Self::Look),
-            Some(check) if proof.holds() && check.needs_look() => Some(Self::OtherProof),
+            Some(check) if check.needs_look() => Some(Self::OtherProof),
             _ => None,
         }
     }
