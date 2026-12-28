@@ -99,7 +99,7 @@ fn of_kind(kind: &str) -> Value {
     }
 }
 
-fn held(checks: Value, allows_force_pushes: bool, reviews: Option<i64>) -> Value {
+fn held(checks: &Value, allows_force_pushes: bool, reviews: Option<i64>) -> Value {
     json!({
         "requiredStatusCheckContexts": checks,
         "allowsForcePushes": allows_force_pushes,
@@ -134,7 +134,7 @@ async fn a_branch_without_rules_is_not_protected() {
 async fn rulesets_and_old_protection_both_count() {
     let rules = Branch {
         rulesets: json!([checks(&[("build", None)])]),
-        ..Branch::older(&["lint"], held(json!(["test", null]), false, None))
+        ..Branch::older(&["lint"], held(&json!(["test", null]), false, None))
     };
     let rules = rules.read().await;
     assert_eq!(rules.required, ["build", "lint", "test"]);
@@ -147,7 +147,7 @@ async fn required_checks_are_named_once() {
     let same = [("build", Some(15368)), ("test", None), ("build", None)];
     let rules = Branch {
         rulesets: json!([checks(&same)]),
-        ..Branch::older(&["test"], held(json!(["test", "build"]), false, None))
+        ..Branch::older(&["test"], held(&json!(["test", "build"]), false, None))
     };
     assert_eq!(rules.read().await.required, ["build", "test"]);
 }
@@ -225,7 +225,7 @@ async fn an_older_protection_stops_what_it_holds_the_login_to() {
         (json!(["lint"]), true, None, [Some(true), Some(false)]),
     ] {
         let shown = format!("{checks} {allows} {reviews:?}");
-        let rules = Branch::older(&[], held(checks, allows, reviews));
+        let rules = Branch::older(&[], held(&checks, allows, reviews));
         assert_eq!(stops(&rules.read().await), expected, "{shown}");
     }
 }
@@ -233,7 +233,7 @@ async fn an_older_protection_stops_what_it_holds_the_login_to() {
 /// Such as an admin, whom the older protection can leave out.
 #[tokio::test(start_paused = true)]
 async fn a_login_that_is_left_out_does_not_see_an_open_branch() {
-    for held in [Value::Null, held(Value::Null, true, None)] {
+    for held in [Value::Null, held(&Value::Null, true, None)] {
         let rules = Branch::older(&[], held.clone()).read().await;
         assert_eq!(stops(&rules), [None; 2], "{held}");
         assert!(rules.required.is_empty());
@@ -253,7 +253,7 @@ async fn a_protection_that_can_not_be_seen_is_an_error() {
     assert_eq!(refused(hidden.ask().await), NOT_ALL);
 
     // GitHub says nothing about its checks.
-    let mut without_checks = Branch::older(&[], held(Value::Null, false, Some(1)));
+    let mut without_checks = Branch::older(&[], held(&Value::Null, false, Some(1)));
     without_checks.shown["protection"] = json!({"enabled": true});
     assert_eq!(refused(without_checks.ask().await), NOT_ALL);
 }
@@ -271,7 +271,7 @@ async fn a_plan_without_rules_is_not_unprotected() {
     assert!(why.starts_with(start) && why.ends_with(PLAN), "{why}");
 
     // A rule that is there counts whatever the plan says.
-    let older = Branch::older(&["lint"], held(Value::Null, false, Some(1)));
+    let older = Branch::older(&["lint"], held(&Value::Null, false, Some(1)));
     let rules = ask(older).await.expect("rules");
     assert_eq!(rules.required, ["lint"]);
     let hidden = Branch {
@@ -291,7 +291,7 @@ async fn a_branch_that_github_does_not_have_is_no_unprotected_one() {
 
 #[tokio::test(start_paused = true)]
 async fn what_can_not_be_read_is_an_error() {
-    let older = || Branch::older(&["lint"], held(Value::Null, false, Some(1)));
+    let older = || Branch::older(&["lint"], held(&Value::Null, false, Some(1)));
     for path in [RULES, BRANCH] {
         let (fake, cloud) = older().start().await;
         fake.on("GET", API, path, Reply::says(500, "Oops"));
@@ -310,7 +310,7 @@ async fn what_can_not_be_read_is_an_error() {
 async fn a_part_that_github_refuses_is_an_error() {
     for (rule, path) in [
         (
-            held(Value::Null, false, None),
+            held(&Value::Null, false, None),
             "requiredApprovingReviewCount",
         ),
         (Value::Null, "allowsForcePushes"),
@@ -330,7 +330,7 @@ async fn a_part_that_github_refuses_is_an_error() {
 /// It must never change anything on GitHub.
 #[tokio::test(start_paused = true)]
 async fn reading_the_rules_changes_nothing() {
-    let older = Branch::older(&["lint"], held(Value::Null, false, Some(1)));
+    let older = Branch::older(&["lint"], held(&Value::Null, false, Some(1)));
     let (fake, cloud) = older.start().await;
     cloud.branch_rules("shop/pay", "main").await.expect("rules");
     let asked = fake.seen();
