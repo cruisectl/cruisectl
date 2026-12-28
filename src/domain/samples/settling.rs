@@ -103,7 +103,12 @@ fn asked_points() -> Vec<AskedPoint> {
         rejected(Reply::Agrees),
         FindingState::Gone { fixed: Some(sha()) },
     ];
-    let abouts = [About::Code, About::NotDone, About::NotDescribed];
+    let abouts = [
+        About::Code,
+        About::NotDone,
+        About::NotDescribed,
+        About::NotNeeded,
+    ];
     let places = [Found::Yes, Found::NoFile, Found::NoLine, Found::Unread];
     let decisions = [
         None,
@@ -116,7 +121,7 @@ fn asked_points() -> Vec<AskedPoint> {
             point: Open::Finding(id.clone()),
             finding: Some(AiFinding {
                 id,
-                about: abouts[number % 3],
+                about: abouts[number % 4],
                 criterion: Some(CriterionId::of("Yen are fine")),
                 place: Some(Place {
                     path: "src/pay.rs".into(),

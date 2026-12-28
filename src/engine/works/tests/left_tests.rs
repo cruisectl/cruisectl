@@ -101,6 +101,19 @@ async fn a_small_finding_is_still_open() {
     assert_eq!(left.rejected, []);
 }
 
+/// No agent starts for it alone, so the user decides whether the team gets it.
+#[tokio::test(start_paused = true)]
+async fn what_the_story_does_not_need_is_named() {
+    let mut needless = finding("It also renames the log", "high");
+    needless["about"] = "not_needed".into();
+    let (stage, id) = office([review("met", &json!([needless]), &json!([]))]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(jobs(&stage).len(), 3);
+    let left = left(&stage, id).await.expect("a work");
+    let named = [(Some("It also renames the log"), None)];
+    assert_eq!(words(&left.findings), named);
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_can_not_be_read_is_named() {
     let (stage, id) = office([finds_nothing()]).await;

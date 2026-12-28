@@ -833,6 +833,11 @@ fn what_is_special_about_a_point_is_said() {
         not_told.contains("that the pull request doesn't tell"),
         "{not_told}"
     );
+    let not_needed = shown(&|_, finding| finding.about = About::NotNeeded);
+    assert!(
+        not_needed.contains("that the story doesn't need"),
+        "{not_needed}"
+    );
     let unknown = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
     assert!(unknown.contains("doesn't know which one"), "{unknown}");
     let wanted = shown(&|_, finding| finding.decision = Some(Decision::Wants));

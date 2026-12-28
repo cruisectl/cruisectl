@@ -237,7 +237,7 @@ fn fitting(comments: &[(Open, Comment)]) -> usize {
 /// them: the writer of the code can't change them. If a criterion isn't met
 /// because of it, better words alone don't help.
 pub fn needs_code(finding: &AiFinding) -> bool {
-    finding.about == About::Code || finding.criterion.is_some()
+    matches!(finding.about, About::Code | About::NotNeeded) || finding.criterion.is_some()
 }
 
 /// Whether it is open and matters so little that no round begins for it.

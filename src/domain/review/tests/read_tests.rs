@@ -370,6 +370,42 @@ fn a_description_that_differs_is_a_finding() {
     }
 }
 
+/// The change is larger than it has to be, but nothing in it is wrong.
+#[test]
+fn what_the_story_does_not_need_is_never_important() {
+    let mut needless = finding(2, "It also renames the log.");
+    needless["about"] = json!("not_needed");
+
+    let review = Case::new().review(&found(vec![needless.clone()]));
+
+    let [found] = &review.findings[..] else {
+        panic!("{review:?}");
+    };
+    assert_eq!((found.about, found.weight), (About::NotNeeded, Weight::Low));
+    assert!(!found.starts_round());
+    // The description can tell of it.
+    assert_eq!(review.description, Some(Described::Fits));
+
+    // The same words about something else are another finding.
+    let mut wrong = needless.clone();
+    wrong["about"] = json!("code");
+    let both = Case::new().review(&self::found(vec![needless, wrong]));
+    assert_eq!(both.findings.len(), 2);
+}
+
+#[test]
+fn what_keeps_a_criterion_from_being_met_is_more_than_needless() {
+    let mut needless = finding(2, "The new check refuses Visa.");
+    needless["about"] = json!("not_needed");
+    needless["criterion"] = json!(1);
+
+    let review = Case::new().review(&found(vec![needless]));
+
+    let first = &review.findings[0];
+    assert_eq!((first.about, first.weight), (About::Code, Weight::High));
+    assert!(first.criterion.is_some());
+}
+
 #[test]
 fn a_finding_without_words_is_no_review() {
     for words in ["", "  \n", "\u{200b}\u{202e}", "…"] {

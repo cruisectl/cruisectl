@@ -135,6 +135,8 @@ pub enum About {
     NotDone,
     /// The change does something that neither of them tells.
     NotDescribed,
+    /// The change does something that neither the story nor one of its criteria needs.
+    NotNeeded,
 }
 
 /// Where a finding is. The path comes from an agent or from the repo, so clean

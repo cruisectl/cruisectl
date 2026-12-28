@@ -131,7 +131,7 @@ pub fn shape() -> Value {
         "proof": proof,
     }));
     let finding = object(&json!({
-        "about": one_of(&["code", "not_done", "not_described"]),
+        "about": one_of(&["code", "not_done", "not_described", "not_needed"]),
         "criterion": maybe_number,
         "path": maybe_text,
         "line": maybe_number,
@@ -386,9 +386,16 @@ fn finding(
     };
     let path = raw.path.as_deref().unwrap_or_default();
     let place = files.place(path, raw.line.as_ref());
+    let (about, weight) = match (raw.about, criterion) {
+        // What keeps a criterion from being met is more than needless.
+        (About::NotNeeded, Some(_)) => (About::Code, raw.weight),
+        // It makes the pull request larger, not wrong, so no round begins for it alone.
+        (About::NotNeeded, None) => (About::NotNeeded, Weight::Low),
+        (about, _) => (about, raw.weight),
+    };
     let found = AiFinding {
         criterion: criterion.cloned(),
-        ..new_finding(raw.about, place, words, raw.weight, asked)
+        ..new_finding(about, place, words, weight, asked)
     };
     Ok((found, Said::whole(&raw.words)))
 }

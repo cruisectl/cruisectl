@@ -50,6 +50,7 @@ fn sample() -> ReviewAnswer {
         (code, None, rejected(Reply::Agrees)),
         (code, None, gone(Some(commit.clone()))),
         (code, None, gone(None)),
+        (About::NotNeeded, None, FindingState::Open),
     ];
     let findings = findings.into_iter().zip(1..);
     let findings: Vec<_> = findings

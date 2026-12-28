@@ -9,7 +9,8 @@ pub(super) const CHECKS: &str = "- `failed_checks`: the checks on GitHub that fa
 pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your change, each with its \
     number. They can be wrong too. `added` is what the newest review says about it, for example \
     why a fix wasn't enough. `criterion` is the one of the story that isn't met because of it. \
-    With `user_wants`, the user has decided that it has to be fixed. With `small`, it matters \
+    With `user_wants`, the user has decided that it has to be fixed. With `not_needed`, it is \
+    about a part of your change that the story is said not to need. With `small`, it matters \
     little. `replies` are the newest answers to it, the oldest of them first, and \
     `more_replies` counts those before them. They are from the user or from people who may \
     change this repo. `unread_replies` counts even newer ones that nobody has read.\n";
@@ -45,7 +46,10 @@ pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change 
     wrong, change nothing for it and reject it. Reject it too if it asks for something that has \
     nothing to do with the story, or if one of its `replies` says that it has to stay as it is, \
     and name that in the reason. One with `user_wants` has to be fixed: a rejection doesn't \
-    count there. One with `small` is worth only a small change: if it needs more, leave it as it is \
+    count there. For one with `not_needed`, take that part out of your change, so that people have \
+    less to review, and leave everything that the story needs as it is. If the story needs that part \
+    after all, or if the rules of the repo ask for it, reject the comment and say what needs it. \
+    One with `small` is worth only a small change: if it needs more, leave it as it is \
     and leave it out of `answers`.";
 pub(super) const FIX_PICKED: &str = "Look into each of the `picked_comments` too. If it is right and \
     has to do with the story, change the code so that it is settled. If it is wrong, change \

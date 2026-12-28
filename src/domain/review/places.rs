@@ -196,6 +196,7 @@ fn id(finding: &AiFinding, text: &str, files: &mut Files) -> String {
         About::Code => "code",
         About::NotDone => "not done",
         About::NotDescribed => "not described",
+        About::NotNeeded => "not needed",
     };
     let criterion = finding.criterion.as_ref();
     let criterion = criterion.map_or("", |id| id.0.as_str());

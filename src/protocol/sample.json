@@ -12553,7 +12553,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_needed",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f3",
@@ -12593,7 +12593,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_done",
+                            "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": "Wants",
                             "id": "f4",
@@ -12633,7 +12633,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_described",
+                            "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": {
                               "Rejects": "Nobody pays in yen"
@@ -12675,7 +12675,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f6",
@@ -12883,7 +12883,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_needed",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f3",
@@ -12923,7 +12923,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_done",
+                            "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": "Wants",
                             "id": "f4",
@@ -12963,7 +12963,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_described",
+                            "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": {
                               "Rejects": "Nobody pays in yen"
@@ -13005,7 +13005,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f6",
@@ -13213,7 +13213,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_needed",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f3",
@@ -13253,7 +13253,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_done",
+                            "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": "Wants",
                             "id": "f4",
@@ -13293,7 +13293,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_described",
+                            "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": {
                               "Rejects": "Nobody pays in yen"
@@ -13335,7 +13335,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f6",
@@ -13543,7 +13543,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_needed",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f3",
@@ -13583,7 +13583,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_done",
+                            "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": "Wants",
                             "id": "f4",
@@ -13623,7 +13623,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_described",
+                            "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": {
                               "Rejects": "Nobody pays in yen"
@@ -13665,7 +13665,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f6",
@@ -13873,7 +13873,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_needed",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f3",
@@ -13913,7 +13913,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_done",
+                            "about": "code",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": "Wants",
                             "id": "f4",
@@ -13953,7 +13953,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "not_described",
+                            "about": "not_done",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": {
                               "Rejects": "Nobody pays in yen"
@@ -13995,7 +13995,7 @@
                             "stranger": null
                           },
                           "finding": {
-                            "about": "code",
+                            "about": "not_described",
                             "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
                             "decision": null,
                             "id": "f6",

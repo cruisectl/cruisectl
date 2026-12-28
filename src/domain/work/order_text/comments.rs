@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::{AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
+use crate::domain::review::{About, AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
 use crate::domain::work::{FindingId, Noted, Open, Picked};
 use crate::domain::{Remark, RemarkId, Side, TalkAnswers};
 
@@ -25,6 +25,9 @@ pub(super) enum Rank {
     /// Of our own reviewer, which knows the story.
     Finding,
     Remark,
+    /// A part of the change that the story doesn't need. Nobody would start an agent for it
+    /// alone either.
+    Needless,
     /// A finding for which nobody would start an agent.
     Small,
 }
@@ -40,7 +43,8 @@ impl Comment {
         match rank {
             Rank::Wanted => data["user_wants"] = true.into(),
             Rank::Small => data["small"] = true.into(),
-            Rank::Finding | Rank::Remark => {}
+            // Taking it out can be more than a small change.
+            Rank::Finding | Rank::Remark | Rank::Needless => {}
         }
         Self { rank, data }
     }
@@ -90,7 +94,12 @@ pub(super) fn small(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
     let small = (review.findings.iter()).filter(|one| is_small(one) && needs_code(one));
     let told = small.map(|one| {
         let data = of_finding(one, review, known, texts);
-        let comment = Comment::new(Rank::Small, data);
+        let rank = if one.about == About::NotNeeded {
+            Rank::Needless
+        } else {
+            Rank::Small
+        };
+        let comment = Comment::new(rank, data);
         (Open::Finding(one.id.clone()), comment)
     });
     told.collect()
@@ -103,6 +112,9 @@ fn of_finding(
     texts: &Texts,
 ) -> Value {
     let mut data = json!({ "text": texts.line(finding.words.as_str()) });
+    if finding.about == About::NotNeeded {
+        data["not_needed"] = true.into();
+    }
     if let Some(more) = &finding.more {
         data["added"] = texts.line(more.as_str()).into();
     }

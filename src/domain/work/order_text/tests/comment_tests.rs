@@ -120,6 +120,50 @@ fn small_findings_only_go_along_with_other_points() {
     assert_eq!(order.not_told, []);
 }
 
+/// It can be a large part, and is worth taking out all the same.
+#[test]
+fn what_the_story_does_not_need_goes_along_and_is_not_called_small() {
+    let needless = AiFinding {
+        about: About::NotNeeded,
+        ..small("n")
+    };
+    assert!(needs_code(&needless));
+    let case = |told| Case {
+        told,
+        review: Some(review(vec![
+            small("s"),
+            needless.clone(),
+            finding("f", "Leaks."),
+        ])),
+        ..Case::new()
+    };
+    let order = case(vec![finding_point("f")]).order();
+    let points = ["f", "n", "s"].map(finding_point);
+    assert_eq!(order.asked, points);
+    let comments = &order.data["comments"];
+    assert_eq!(comments[0].get("not_needed"), None);
+    assert_eq!(comments[1]["not_needed"], true);
+    assert_eq!(comments[1].get("small"), None);
+    assert_eq!(comments[2].get("not_needed"), None);
+    assert!(order.explains.contains("With `not_needed`"));
+
+    assert!(case(vec![]).order().asked.is_empty());
+
+    let wanted = AiFinding {
+        decision: Some(Decision::Wants),
+        ..needless.clone()
+    };
+    let told = first(&Case {
+        told: vec![finding_point("n")],
+        review: Some(review(vec![wanted])),
+        ..Case::new()
+    });
+    assert_eq!(
+        (&told["user_wants"], &told["not_needed"]),
+        (&json!(true), &json!(true))
+    );
+}
+
 #[test]
 fn only_small_findings_that_are_open_and_about_the_code_go_along() {
     let decided = AiFinding {
