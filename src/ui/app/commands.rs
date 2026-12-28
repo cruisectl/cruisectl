@@ -30,7 +30,8 @@ impl App {
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
                 let help = Target::Typed(":help");
-                self.messages.fail_with(&problem, Some(help));
+                let offer = command::meant(text).map_or(help, Target::Suggested);
+                self.messages.fail_with(&problem, Some(offer));
                 Vec::new()
             }
         }

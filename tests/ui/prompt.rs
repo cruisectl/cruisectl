@@ -132,6 +132,30 @@ fn a_mistyped_command_only_names_the_closest_one() {
 }
 
 #[test]
+fn a_click_on_the_suggestion_writes_the_command_without_running_it() {
+    let mut ui = Ui::demo();
+    ui.command(":shutdwon");
+
+    assert_eq!(ui.click("Did you mean"), []);
+    assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());
+
+    // Who clicked instead of typing the command is asked, as in the help.
+    assert_eq!(ui.key(ENTER), []);
+    assert!(ui.shows("Stop the engine?"), "{}", ui.text());
+}
+
+#[test]
+fn a_click_on_an_unknown_command_opens_the_help() {
+    let mut ui = Ui::demo();
+    let mut keyed = Ui::demo();
+    ui.command(":foo");
+    ui.click("Press ? for help");
+    keyed.keys("?");
+
+    assert_eq!(ui.text(), keyed.text());
+}
+
+#[test]
 fn a_command_that_comes_later_says_so() {
     let mut ui = Ui::demo();
     ui.command(":report");

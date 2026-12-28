@@ -360,9 +360,14 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
         .ok_or_else(|| unknown(&name))
 }
 
-fn unknown(name: &str) -> String {
+/// The command that a mistyped one is close to.
+pub fn meant(input: &str) -> Option<&'static str> {
     let names = COMMANDS.iter().flat_map(|command| command.names).copied();
-    let help = match meant_by(name, names) {
+    meant_by(&name_in(input), names)
+}
+
+fn unknown(name: &str) -> String {
+    let help = match meant(name) {
         Some(meant) => format!("Did you mean \":{meant}\"?"),
         None => "Press ? for help.".to_string(),
     };
@@ -494,6 +499,13 @@ mod tests {
             (":Q", "q"),
             (":logtime", "log-time"),
             (": sprint   satrt", "sprint start"),
+            (":sprintstart", "sprint start"),
+            (":log time", "log-time"),
+            (":emrge", "merge"),
+            (":improev", "improve"),
+            // Two swapped letters are one slip, also at the beginning.
+            (":shlel", "shell"),
+            (":ready eys", "ready yes"),
         ] {
             let name = name_in(typed);
             assert_eq!(
@@ -511,6 +523,48 @@ mod tests {
             let message = parse(typed).expect_err(typed);
             assert!(message.ends_with("Press ? for help."), "{message}");
         }
+    }
+
+    #[test]
+    fn another_word_gets_no_suggestion() {
+        for typed in [
+            ":edit",
+            ":approve",
+            ":send",
+            ":sent",
+            ":sort",
+            ":look",
+            ":lock",
+            ":card",
+            ":purge",
+            ":vi",
+            ":hi",
+            ":at",
+            ":reply",
+            ":retry",
+            ":spent",
+            ":split",
+            ":sprint state",
+            ":shelve",
+            ":reader",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+    }
+
+    /// `:ready no` counts at once, and it's the opposite of what somebody may have meant.
+    #[test]
+    fn no_is_never_suggested_for_another_word() {
+        for typed in [
+            ":ready now",
+            ":ready to",
+            ":ready on",
+            ":ready y",
+            ":ready n",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+        assert_eq!(meant(":erady no"), Some("ready no"));
     }
 
     #[test]
