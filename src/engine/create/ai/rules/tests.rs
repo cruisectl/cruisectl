@@ -188,3 +188,46 @@ async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
     let why = "Your settings allow only models on this computer for Shop/App, so nothing was sent.";
     assert_eq!(known.stays_here.as_deref(), Some(why));
 }
+
+/// Each repo allows the program, so the user would look for the reason in vain.
+#[tokio::test]
+async fn if_only_the_models_differ_the_refusal_names_them() {
+    let dir = TempDir::new().expect("a folder");
+    let refusal = async |settings: &str| {
+        let desk = desk(&dir, "");
+        fs::write(dir.path().join("settings.toml"), settings).expect("write");
+        let rules = desk.rules("PAY").await.expect("rules");
+        assert_eq!(programs(&rules), [], "{settings}");
+        rules.refusal
+    };
+    let of = |path: &str, agents: &str| repo(path, "jira_projects = [\"PAY\"]\n", agents);
+    let haiku = of("/one", "\"claude: haiku\", \"codex\"");
+    let sonnet = of("/two", "\"claude: sonnet\"");
+    let both = format!("{haiku}{sonnet}");
+    let start = "Your settings allow no AI program for PAY, because the models differ: ";
+    let end = "Name the same model in \"programs\" and in each \"agents\".";
+
+    let named = "[ai]\nprograms = [\"copilot\", \"claude: haiku\"]\n";
+    let expected = format!(
+        "{start}\"programs\" under [ai] names \"claude: haiku\", and \"agents\" of its repos name \
+         \"claude: haiku\" and \"claude: sonnet\". {end}"
+    );
+    assert_eq!(refusal(&format!("{named}{both}")).await, Some(expected));
+
+    // One repo is enough, and nobody has to name a program.
+    let expected = format!(
+        "{start}without \"programs\" under [ai], cruisectl uses \"claude\" without a model, and \
+         \"agents\" of its repos name \"claude: sonnet\". {end}"
+    );
+    assert_eq!(refusal(&sonnet).await, Some(expected));
+
+    // Here one repo doesn't allow the program at all.
+    let codex = of("/three", "\"codex\"");
+    for settings in [
+        format!("{named}{both}{codex}"),
+        format!("[ai]\nprograms = []\n{both}"),
+        "[ai]\nprograms = []\n".into(),
+    ] {
+        assert_eq!(refusal(&settings).await, None, "{settings}");
+    }
+}

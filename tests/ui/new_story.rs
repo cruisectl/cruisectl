@@ -92,6 +92,7 @@ fn what_is_typed_is_saved_step_by_step() {
         asked(&first).0,
         StoryAnswer::Kept {
             id: new,
+            version: SAVED,
             remarks,
             moved: None,
         },

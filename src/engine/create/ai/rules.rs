@@ -71,6 +71,15 @@ impl Rules {
         }
     }
 
+    /// For stories of this project alone.
+    fn of_stories(config: &Config, project: &str) -> Self {
+        let mut rules = Self::of(config, project);
+        if rules.programs.is_empty() && rules.refusal.is_none() {
+            rules.refusal = other_models(config, project);
+        }
+        rules
+    }
+
     /// For code of this repo, together with stories of these projects. A program needs a yes
     /// for each folder of the repo, and has to be allowed for each project too.
     fn of_code(config: &Config, repo: &str, named: &NamedProjects) -> Self {
@@ -218,6 +227,50 @@ fn perhaps_only_here(repo: &str) -> String {
     )
 }
 
+/// If each repo allows the same program and only its models differ, the user would look for the
+/// reason in vain.
+fn other_models(config: &Config, project: &str) -> Option<String> {
+    let limits = RepoLimits::of(config, project);
+    let lists = config.ai.agents(project).chain(limits.lists);
+    let lists: Vec<_> = lists.filter(|agents| !agents.is_empty()).collect();
+    if lists.is_empty() {
+        return None;
+    }
+    let of = |agents: &[AgentEntry], name: &str| -> Vec<String> {
+        let agents = agents.iter().filter(|one| one.name == name);
+        let entry = |one: &AgentEntry| match &one.model {
+            Some(model) => format!("\"{name}: {model}\""),
+            None => format!("\"{name}\""),
+        };
+        agents.map(entry).collect()
+    };
+    let in_words = |all: Vec<String>| {
+        let mut once: Vec<String> = Vec::new();
+        for one in all {
+            if !once.contains(&one) {
+                once.push(one);
+            }
+        }
+        once.join(" and ")
+    };
+    let is_in_all = |name: &&str| lists.iter().all(|agents| !of(agents, name).is_empty());
+    let (name, wanted) = if let Some(programs) = &config.ai.programs {
+        let name = programs.iter().map(|one| &*one.name).find(is_in_all)?;
+        let named = in_words(of(programs, name));
+        (name, format!("\"programs\" under [ai] names {named}"))
+    } else {
+        let name = Program::usual().map(Program::command).find(is_in_all)?;
+        let without = "without \"programs\" under [ai], cruisectl uses";
+        (name, format!("{without} \"{name}\" without a model"))
+    };
+    let allowed = in_words(lists.iter().flat_map(|agents| of(agents, name)).collect());
+    Some(format!(
+        "Your settings allow no AI program for {project}, because the models differ: {wanted}, and \
+         \"agents\" of its repos name {allowed}. Name the same model in \"programs\" and in each \
+         \"agents\"."
+    ))
+}
+
 fn how_to_name(repo: &str) -> String {
     format!("Add it under [[repos]], or write github = \"{repo}\" in its entry.")
 }
@@ -251,7 +304,7 @@ impl Desk {
             // Only then its folders matter, and their names can be on the disk.
             let is_repo = is_github_repo(&project);
             let config = if is_repo { with_names(config) } else { config };
-            Rules::of(&config, &project)
+            Rules::of_stories(&config, &project)
         };
         self.read_rules(read).await
     }
