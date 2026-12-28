@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::hints::material::Material;
 use super::hints::{CRITERIA, PATH, ToReviewWithHints, WHAT_IS_WHAT, WORDS, file, line};
 use super::{Field, Job, Shape};
-use crate::domain::{Changes, FileChange, ProposedPart, ProposedSplit, SplitFile, StoryDetails};
+use crate::domain::{Changes, FileChange, ProposedPart, ProposedSplit, SplitFile};
 
 /// All that we say to the AI, with [`WHAT_IS_WHAT`] in between. Nothing from the user, Jira or
 /// GitHub may ever get in here.
@@ -47,11 +47,7 @@ const FILES: usize = 3_000;
 /// What an AI gets to split a change.
 #[derive(Clone, Copy, Debug)]
 pub struct ToSplit<'a> {
-    pub title: &'a str,
-    pub text: &'a str,
-    /// `None` only if it has none. One that couldn't be read is something else.
-    pub story: Option<&'a StoryDetails>,
-    pub changes: &'a Changes,
+    pub change: ToReviewWithHints<'a>,
     /// With more changed lines, a pull request is too big for the user.
     pub most_lines: u32,
 }
@@ -77,35 +73,34 @@ struct SaidPart {
     criteria: Vec<String>,
 }
 
-impl<'a> ToSplit<'a> {
+impl ToSplit<'_> {
     /// The changes without what a program wrote.
     fn by_hand(&self) -> Changes {
-        let files = self.changes.files.iter();
+        let Changes {
+            head,
+            files,
+            is_cut,
+        } = self.change.changes;
+        let by_hand = files.iter().filter(|file| !file.is_generated());
         Changes {
-            head: self.changes.head.clone(),
-            files: files.filter(|file| !file.is_generated()).cloned().collect(),
-            is_cut: self.changes.is_cut,
+            head: head.clone(),
+            files: by_hand.cloned().collect(),
+            is_cut: *is_cut,
         }
     }
+}
 
-    fn material<'b>(&self, by_hand: &'b Changes) -> Material<'b>
-    where
-        'a: 'b,
-    {
-        Material::new(&ToReviewWithHints {
-            title: self.title,
-            text: self.text,
-            story: self.story,
-            perhaps_stories: &[],
-            changes: by_hand,
-        })
-    }
+fn material<'a>(about: &ToSplit<'a>, by_hand: &'a Changes) -> Material<'a> {
+    Material::new(&ToReviewWithHints {
+        changes: by_hand,
+        ..about.change
+    })
 }
 
 /// `None` if there is no line that an AI may get, so that nobody pays for nothing.
 pub fn split_job(about: &ToSplit) -> Option<Job> {
     let by_hand = about.by_hand();
-    let material = about.material(&by_hand);
+    let material = material(about, &by_hand);
     material.has_lines().then(|| {
         let mut data = material.data();
         data["most_lines"] = json!(about.most_lines);
@@ -156,7 +151,7 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
     let said = Said::deserialize(answer).map_err(|_| BadSplit)?;
     let why = line(&said.why, WHY).ok_or(BadSplit)?;
     let by_hand = about.by_hand();
-    let material = about.material(&by_hand);
+    let material = material(about, &by_hand);
     let mut made_up = 0;
     let mut parts = Vec::new();
     for said in &said.parts {
@@ -177,6 +172,7 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
         _ => {}
     }
     let generated = about
+        .change
         .changes
         .files
         .iter()
@@ -185,7 +181,7 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
         path: file.path.clone(),
         lines: file.added.saturating_add(file.removed),
     };
-    let story = about.story;
+    let story = about.change.story;
     Ok(ProposedSplit {
         why,
         parts,

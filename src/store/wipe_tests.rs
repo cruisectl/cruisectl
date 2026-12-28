@@ -5,7 +5,7 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use super::sample_tests::{saved_hints, saved_replies};
+use super::sample_tests::{saved_hints, saved_replies, saved_split};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::replies::Proposed;
@@ -684,6 +684,15 @@ fn prepared_answers_go_with_either_logout() {
         let mut replies = saved_replies();
         replies.told.said.proposals[0].what = Proposed::Reply(TITLE.into());
         replies
+    });
+}
+
+#[test]
+fn a_proposed_split_goes_with_either_logout() {
+    goes_with_either_logout(|| {
+        let mut split = saved_split();
+        split.told.said.why = TITLE.into();
+        split
     });
 }
 

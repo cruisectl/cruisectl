@@ -6,12 +6,12 @@ use std::process::Command;
 use std::time::Duration;
 
 use super::numbers::tests::work_records;
-use super::sample_tests::{saved_hints, saved_replies};
+use super::sample_tests::{saved_hints, saved_replies, saved_split};
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
 use super::*;
 use crate::domain::replies::Replies;
-use crate::domain::{Answered, RemarkId, ReviewHints, samples};
+use crate::domain::{Answered, ProposedSplit, RemarkId, ReviewHints, samples};
 
 /// Another migration, as a later version might add it.
 const NEXT: &str = "CREATE TABLE extra (id INTEGER)";
@@ -90,13 +90,16 @@ fn links_drafts_and_works_survive_the_migration() {
     store.save_queue(&[id]).expect("queue");
     store.save_said(&saved_hints()).expect("hints");
     store.save_said(&saved_replies()).expect("answers");
+    store.save_said(&saved_split()).expect("split");
     // A logout is about Jira. The hints have words of its stories.
     store.forget_board(Copies::Delete).expect("forget");
     store.replace(&[story("PAY-1")]).expect("stories");
     assert_eq!(store.said::<ReviewHints>().expect("hints").items, []);
     assert_eq!(store.said::<Replies>().expect("answers").items, []);
+    assert_eq!(store.said::<ProposedSplit>().expect("split").items, []);
     store.save_said(&saved_hints()).expect("hints");
     store.save_said(&saved_replies()).expect("answers");
+    store.save_said(&saved_split()).expect("split");
     drop(store);
 
     let next = [MIGRATIONS, &["DELETE FROM cache WHERE kind <> 'account'"]].concat();
@@ -113,6 +116,8 @@ fn links_drafts_and_works_survive_the_migration() {
     );
     let replies = store.said::<Replies>().expect("answers");
     assert_eq!(replies.items, [saved_replies()]);
+    let splits = store.said::<ProposedSplit>().expect("split");
+    assert_eq!(splits.items, [saved_split()]);
     assert_eq!(store.works().expect("works").items, [work]);
     assert_eq!(store.work_steps(id).expect("steps").items, lines);
     let findings = store.notes(NoteKind::Finding, id).expect("notes");

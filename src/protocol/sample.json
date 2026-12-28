@@ -646,6 +646,35 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Split": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "head": "a1b2c3",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -1025,6 +1054,17 @@
           "ask": 1,
           "at": {
             "Replies": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Split": {
               "number": 12,
               "repo": "shop/pay"
             }
@@ -15139,6 +15179,91 @@
                       "what": "Nothing"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Split": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Split": {
+                "at": "1970-01-01T00:00:05Z",
+                "by": "Claude Code",
+                "head": "a1b2c3",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "said": {
+                  "criteria": [
+                    "Visa works",
+                    "Cash works"
+                  ],
+                  "files": [
+                    {
+                      "lines": 320,
+                      "path": "src/form.rs"
+                    },
+                    {
+                      "lines": 180,
+                      "path": "src/card.rs"
+                    }
+                  ],
+                  "gaps": [
+                    "Comments"
+                  ],
+                  "generated": [
+                    "Cargo.lock"
+                  ],
+                  "made_up": 1,
+                  "parts": [
+                    {
+                      "criteria": [
+                        0
+                      ],
+                      "files": [
+                        0,
+                        1
+                      ],
+                      "title": "Add the form",
+                      "words": "Can go first, as nothing uses it yet."
+                    },
+                    {
+                      "criteria": [],
+                      "files": [
+                        1
+                      ],
+                      "title": "Send the card",
+                      "words": "Can go first, as nothing uses it yet."
+                    }
+                  ],
+                  "why": "The form can go before what it sends."
                 }
               }
             }
