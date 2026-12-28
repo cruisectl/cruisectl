@@ -212,6 +212,11 @@ async fn what_is_in_the_way_of_a_start_is_named() {
         ),
         (
             "active",
+            on(Place::TagWithout),
+            "\"topic\" doesn't have ci.yml. Choose another branch.",
+        ),
+        (
+            "active",
             on(Place::With("on: [\n")),
             "ci.yml can't be started from here: the workflow file is broken at line 1.",
         ),
@@ -227,6 +232,24 @@ async fn what_is_in_the_way_of_a_start_is_named() {
         ),
     ] {
         assert_eq!(refusal(state, answer).await, expected);
+    }
+}
+
+/// Then it can be there, so another branch wouldn't help.
+#[tokio::test(start_paused = true)]
+async fn a_workflow_file_that_github_keeps_back_is_not_called_missing() {
+    let repo = json!({
+        "defaultBranchRef": {"name": "main", "target": {"file": {"path": PATH}}},
+        "ref": {"target": {"file": null}},
+    });
+    for (kind, path) in [
+        ("FORBIDDEN", "repository.ref.target.file"),
+        ("NOT_FOUND", "repository.ref.target"),
+    ] {
+        let answer = Reply::graph(&json!({"repository": repo}), &[(kind, path)]);
+        let (_fake, found) = inputs_of("active", answer).await;
+        let is_other = matches!(found, Err(Failed::MissingRight { .. } | Failed::NotFound));
+        assert!(is_other, "{kind} {path}: {found:?}");
     }
 }
 

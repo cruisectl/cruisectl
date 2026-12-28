@@ -28,6 +28,8 @@ pub(crate) enum Place<'a> {
     Nowhere,
     /// It has no such file.
     Without,
+    /// Nor has this tag with a text of its own.
+    TagWithout,
     /// A branch, or a tag that is only a name.
     With(&'a str),
     /// A tag with a text of its own.
@@ -40,8 +42,18 @@ impl Place<'_> {
         match self {
             Self::Nowhere => Value::Null,
             Self::Without => json!({"target": {"file": null}}),
+            Self::TagWithout => json!({"target": {"target": {"file": null}}}),
             Self::With(text) => json!({ "target": file(text) }),
             Self::TagWith(text) => json!({"target": {"target": file(text)}}),
+        }
+    }
+
+    /// Where GitHub misses the file. It says so with an error, besides the `null`.
+    fn missing(self) -> Option<&'static str> {
+        match self {
+            Self::Without => Some("repository.ref.target.file"),
+            Self::TagWithout => Some("repository.ref.target.target.file"),
+            Self::Nowhere | Self::With(_) | Self::TagWith(_) => None,
         }
     }
 }
@@ -54,5 +66,8 @@ pub(crate) fn file(is_on_default: bool, there: Place) -> Reply {
         "defaultBranchRef": {"name": "main", "target": {"file": on_default}},
         "ref": there.json(),
     });
-    Reply::graph(&json!({ "repository": repo }), &[])
+    let on_default = (!is_on_default).then_some("repository.defaultBranchRef.target.file");
+    let missing = on_default.into_iter().chain(there.missing());
+    let errors: Vec<_> = missing.map(|path| ("NOT_FOUND", path)).collect();
+    Reply::graph(&json!({ "repository": repo }), &errors)
 }

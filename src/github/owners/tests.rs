@@ -11,6 +11,11 @@ use crate::ports::LOOK_LIMIT;
 
 const PULL: &str = "/repos/shop/pay/pulls/7";
 const FILES: &str = "/repos/shop/pay/pulls/7/files";
+const AT_BASE: [&str; 3] = [
+    "repository.pullRequest.baseRef.target.github",
+    "repository.pullRequest.baseRef.target.root",
+    "repository.pullRequest.baseRef.target.docs",
+];
 
 fn seven() -> PrId {
     PrId {
@@ -23,13 +28,24 @@ fn text(text: &str) -> Value {
     json!({"mode": 33_188, "object": {"text": text, "isTruncated": false}})
 }
 
-/// The files in `.github`, at the root and in `docs`.
+/// The files in `.github`, at the root and in `docs`. GitHub gives an error for each that
+/// isn't there, besides the `null`.
 fn at_base(files: [Value; 3]) -> Reply {
+    let missing = AT_BASE
+        .iter()
+        .zip(&files)
+        .filter(|(_, file)| file.is_null());
+    let errors: Vec<_> = missing.map(|(path, _)| ("NOT_FOUND", *path)).collect();
+    with_errors(files, &errors)
+}
+
+/// The errors are pairs of type and path.
+fn with_errors(files: [Value; 3], errors: &[(&str, &str)]) -> Reply {
     let [github, root, docs] = files;
     let commit = json!({"github": github, "root": root, "docs": docs});
     let pr =
         json!({"author": {"__typename": "User", "login": "alex"}, "baseRef": {"target": commit}});
-    Reply::graph(&json!({"repository": {"pullRequest": pr}}), &[])
+    Reply::graph(&json!({"repository": {"pullRequest": pr}}), errors)
 }
 
 fn file(name: &str) -> Value {
@@ -47,6 +63,11 @@ async fn github(owners: Reply, files: Vec<Value>, count: usize) -> (Fake, Client
     let data = Data::default().person("ghp_made-up-by-alex", 101, "alex");
     let data = data.query("CodeOwners", owners);
     start(data.page(PULL, pull).page(FILES, files.into())).await
+}
+
+/// With one changed file.
+async fn github_with(owners: Reply) -> (Fake, Client) {
+    github(owners, vec![file("a.rs")], 1).await
 }
 
 async fn owners(files: [Value; 3], changed: Vec<Value>) -> Owners {
@@ -94,6 +115,47 @@ async fn only_the_first_file_counts() {
     assert_eq!(owners(files, changed.clone()).await, named(&["@lena"]));
     let files = [text(""), text("* @lena"), Value::Null];
     assert_eq!(owners(files, changed).await, named(&[]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_file_nobody_is_asked() {
+    let none = [Value::Null, Value::Null, Value::Null];
+    assert_eq!(owners(none, vec![file("a.rs")]).await, named(&[]));
+}
+
+/// A file that the user may not see is no missing one, whatever is known of the others.
+#[tokio::test(start_paused = true)]
+async fn a_file_that_github_keeps_back_is_not_taken_for_a_missing_one() {
+    let [github, root, docs] = AT_BASE;
+    let needs = "Something is FORBIDDEN".to_string();
+    let no_right = Failed::MissingRight { needs };
+    let above = "repository.pullRequest.baseRef.target";
+    for (errors, why) in [
+        (vec![("FORBIDDEN", github)], no_right.clone()),
+        (
+            vec![
+                ("NOT_FOUND", github),
+                ("NOT_FOUND", root),
+                ("FORBIDDEN", docs),
+            ],
+            no_right,
+        ),
+        (vec![("NOT_FOUND", above)], Failed::NotFound),
+        (vec![("NOT_FOUND", "repository")], Failed::NotFound),
+    ] {
+        let files = [Value::Null, Value::Null, Value::Null];
+        let (_fake, client) = github_with(with_errors(files, &errors)).await;
+        assert_eq!(look(&client).await, Err(why), "{errors:?}");
+    }
+    // Also if another file is there.
+    let files = [Value::Null, text("* @lena"), Value::Null];
+    let errors = [("FORBIDDEN", github), ("NOT_FOUND", docs)];
+    let (_fake, client) = github_with(with_errors(files, &errors)).await;
+    let found = look(&client).await;
+    assert!(
+        matches!(found, Err(Failed::MissingRight { .. })),
+        "{found:?}"
+    );
 }
 
 /// Then others may be asked too, and the user has to hear that.
