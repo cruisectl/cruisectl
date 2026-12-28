@@ -2,6 +2,8 @@ use jiff::SignedDuration;
 
 use super::*;
 use crate::agent::claude::command::SWITCHED_OFF;
+use crate::agent::claude::events::{KNOWN_PLUGINS, unknown_plugins};
+use crate::http::fake::log_of;
 
 #[test]
 fn a_run_shows_what_the_agent_does() {
@@ -119,6 +121,11 @@ fn an_unknown_server_ends_it() {
     assert_eq!(strange(&job(), BUILD, "mcp_servers", &json!([])), None);
 }
 
+/// A plugin that is part of the program.
+fn own_plugin(name: &str) -> Value {
+    plugin(name, "builtin", &format!("{name}@builtin"))
+}
+
 /// A plugin as the program lists it.
 fn plugin(name: &str, path: &str, source: &str) -> Value {
     json!({"name": name, "path": path, "source": source})
@@ -126,13 +133,8 @@ fn plugin(name: &str, path: &str, source: &str) -> Value {
 
 #[test]
 fn its_own_plugins_are_no_surprise() {
-    // The first one guards the rules of a company, the last one isn't known yet.
-    for name in [
-        "cc-plugin-sec-default",
-        "cc-plugin-privacy",
-        "cc-plugin-later",
-    ] {
-        let plugins = json!([plugin(name, "builtin", &format!("{name}@builtin"))]);
+    for name in KNOWN_PLUGINS {
+        let plugins = json!([own_plugin(name)]);
         assert_eq!(strange(&job(), BUILD, "plugins", &plugins), None, "{name}");
         assert_eq!(strange(&reader(), PLAN, "plugins", &plugins), None);
     }
@@ -171,10 +173,68 @@ fn a_plugin_that_only_looks_built_in_ends_it() {
 fn a_plugin_that_stays_on_ends_it() {
     // It would tell the agent what the repo has in AGENTS.md.
     for name in SWITCHED_OFF {
-        let plugins = json!([plugin(name, "builtin", &format!("{name}@builtin"))]);
+        let plugins = json!([own_plugin(name)]);
         let why = strange(&reader(), PLAN, "plugins", &plugins).expect("strange");
         assert!(why.contains(name), "{why}");
     }
+}
+
+#[test]
+fn a_new_name_does_not_help_a_plugin_that_we_switch_off() {
+    for name in [
+        "agents-md",
+        "cc-plugin-agents-md-2",
+        "CC-plugin-Agents-MD",
+        "telemetry",
+        "plugin-authoring",
+    ] {
+        let plugins = json!([own_plugin(name)]);
+        let why = strange(&reader(), PLAN, "plugins", &plugins).expect("strange");
+        assert!(why.contains(name), "{why}");
+    }
+}
+
+/// The names that belong into the log after a start with these plugins.
+fn noted(plugins: &Value) -> Vec<String> {
+    unknown_plugins(&json!({"plugins": plugins}))
+}
+
+#[test]
+fn a_built_in_plugin_that_we_do_not_know_is_noted() {
+    assert_eq!(noted(&json!([])), [""; 0]);
+    let known = KNOWN_PLUGINS.map(own_plugin);
+    assert_eq!(noted(&json!(known)), [""; 0]);
+
+    let plugins = json!([
+        own_plugin("cc-plugin-privacy"),
+        own_plugin("later\u{1b}[31m, ü"),
+        own_plugin(&"x".repeat(500)),
+    ]);
+    assert_eq!(noted(&plugins), ["later31m", &"x".repeat(40)]);
+
+    // An agent could write such a line itself, and may not fill the log.
+    let many: Vec<_> = (0..500).map(|n| own_plugin(&format!("p{n}"))).collect();
+    assert_eq!(noted(&json!(many)).len(), 10);
+}
+
+#[tokio::test]
+async fn a_plugin_of_a_later_version_passes_and_is_in_the_log_once() {
+    let (first, rest) = BUILD.split_once('\n').expect("lines");
+    let mut init: Value = serde_json::from_str(first).expect("JSON");
+    init["plugins"] = json!([own_plugin("cc-plugin-later")]);
+    let twice = format!("{init}\n{init}\n{rest}");
+
+    let log = log_of(async {
+        // Only here, because another test without a log at the same time could
+        // switch this line off.
+        let (signs, end) = read(&job(), twice.as_bytes(), Some(0));
+        assert!(!signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
+        assert!(matches!(end.end, StepEnd::Done(_)), "{end:?}");
+    });
+
+    let log = log.await;
+    assert_eq!(log.matches("cc-plugin-later").count(), 1, "{log}");
+    assert!(log.contains("2.1.358"), "{log}");
 }
 
 #[test]

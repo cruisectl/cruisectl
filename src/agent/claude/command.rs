@@ -32,8 +32,8 @@ const ALWAYS: [&str; 14] = [
 
 /// Plugins that are part of Claude Code and that no step needs. The first one
 /// tells the agent what the repo has in AGENTS.md. Safe mode keeps that out too,
-/// but only as long as it stays so. Others guard the rules of a company, so they
-/// are left alone.
+/// but only as long as it stays so. The others are left alone: some guard the rules
+/// of a company, and those we tried added nothing to what the agent reads.
 pub(super) const SWITCHED_OFF: [&str; 3] = [
     "cc-plugin-agents-md",
     "cc-plugin-plugin-authoring",
