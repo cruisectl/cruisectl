@@ -1,7 +1,6 @@
 //! Codex names its conversations itself. So this keeps the name beside the conversation,
 //! where no agent can change it.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 

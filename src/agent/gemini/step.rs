@@ -34,6 +34,8 @@ enum State {
     Open,
     /// The last event was the end of all work.
     Complete,
+    /// The same, at the limit for the turns.
+    Limited,
     /// A line that nobody can read came since then.
     Unreadable,
 }
@@ -46,10 +48,8 @@ pub(crate) struct Gemini {
     shape: Option<Value>,
     /// All that it may use.
     tools: Vec<&'static str>,
-    /// The step goes on with a conversation.
-    goes_on: bool,
-    /// It has named the conversation, so it could read it.
-    has_begun: bool,
+    /// It should go on with a conversation, and hasn't named it yet. So maybe it can't read it.
+    is_unread: bool,
     /// Answers of the model.
     turns: u64,
     /// The next word or tool belongs to a new answer.
@@ -59,8 +59,6 @@ pub(crate) struct Gemini {
     state: State,
     /// How it runs in another way than we asked for.
     strange: Option<String>,
-    /// It has reached the limit for the turns.
-    is_over: bool,
     /// What went wrong, unless the agent went on since.
     fault: Option<Fault>,
     refused: Vec<String>,
@@ -81,14 +79,12 @@ impl Gemini {
         Self {
             shape: job.shape.clone(),
             tools: tools(job.rights).collect(),
-            goes_on: job.conversation.is_started,
-            has_begun: false,
+            is_unread: job.conversation.is_started,
             turns: 0,
             is_answered: true,
             begun: HashMap::new(),
             state: State::Open,
             strange: None,
-            is_over: false,
             fault: None,
             refused: Vec::new(),
             pieces: String::new(),
@@ -103,7 +99,7 @@ impl Gemini {
     /// Whether going on with the conversation would fail each time. `code` is there if
     /// Gemini CLI has ended by itself.
     pub fn is_stuck(&self, code: Option<i32>) -> bool {
-        let is_unread = self.goes_on && !self.has_begun && code == Some(NOT_READ);
+        let is_unread = self.is_unread && code == Some(NOT_READ);
         is_unread || self.fault.as_ref().is_some_and(Fault::is_too_long)
     }
 
@@ -189,7 +185,7 @@ impl Gemini {
         if event["status"] == "success" {
             self.fault = None;
         } else if event["error"]["type"] == NO_TURNS_LEFT {
-            self.is_over = true;
+            self.state = State::Limited;
         } else {
             let message = event["error"]["message"].as_str();
             let fault = message.map(Fault::read).or_else(|| self.fault.take());
@@ -208,7 +204,7 @@ impl Gemini {
         if let Some(why) = &self.strange {
             return failed(why.clone(), false);
         }
-        if self.is_over {
+        if self.state == State::Limited {
             return StepEnd::Limit(LimitKind::Turns);
         }
         if let Some(fault) = &self.fault {
@@ -255,7 +251,7 @@ impl Program for Gemini {
             return vec![Sign::Alive];
         };
         match event["type"].as_str().unwrap_or_default() {
-            "init" => self.has_begun = true,
+            "init" => self.is_unread = false,
             // It repeats the task first.
             "message" if event["role"] == "assistant" => {
                 self.hear(event["content"].as_str().unwrap_or_default());
@@ -280,7 +276,7 @@ impl Program for Gemini {
         let end = self.step_end(code, answer.as_ref());
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => advice(why),
-            (None, Some(fault)) if !self.is_over => fault.words.clone(),
+            (None, Some(fault)) if self.state != State::Limited => fault.words.clone(),
             // It was ended in the middle of them.
             _ if !self.pieces.trim().is_empty() => Words::of(&self.pieces).text(),
             _ if self.last_words.is_empty() => self.words.text(),
@@ -305,7 +301,7 @@ impl Program for Gemini {
     /// We look for its file before the start, but only Gemini CLI can tell whether it can read
     /// it. It names the conversation before the agent does anything.
     fn has_lost(&self, _errors: &str) -> bool {
-        self.goes_on && !self.has_begun
+        self.is_unread
     }
 }
 

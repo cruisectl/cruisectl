@@ -98,9 +98,10 @@ impl Runner {
         }
         let mode = Mode::Terminal;
         let has_ours = self.gemini_has_our_rules(&home, &rules, place, mode, &stop);
-        match has_ours.await? {
-            true => Ok(()),
-            false => Err(unusable(ASKS_NOTHING)),
+        if has_ours.await? {
+            Ok(())
+        } else {
+            Err(unusable(ASKS_NOTHING))
         }
     }
 
@@ -114,9 +115,10 @@ impl Runner {
     ) -> Result<(), Refusal> {
         let (home, rules) = home_for_question(home).await?;
         let has_ours = self.gemini_has_our_rules(&home, &rules, place, mode, stop);
-        match has_ours.await? {
-            true => Ok(()),
-            false => Err(unusable(OTHER_RULES)),
+        if has_ours.await? {
+            Ok(())
+        } else {
+            Err(unusable(OTHER_RULES))
         }
     }
 
