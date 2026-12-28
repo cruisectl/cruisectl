@@ -11,6 +11,7 @@ mod environment;
 mod error;
 mod events;
 mod folder;
+mod gemini;
 mod group;
 mod hints;
 mod improve;
@@ -23,6 +24,7 @@ mod place;
 mod process;
 mod programs;
 mod prompt;
+mod rules;
 mod run;
 mod services;
 mod shape;
@@ -53,6 +55,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
+pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
@@ -73,11 +76,12 @@ pub enum Program {
     Copilot,
     OpenCode,
     Codex,
+    Gemini,
 }
 
 /// Outside of `impl`, so that already `cargo check` says if it has another length.
-const ALL: [Program; 4] = {
-    let mut all = [Program::Claude; 4];
+const ALL: [Program; 5] = {
+    let mut all = [Program::Claude; 5];
     let mut last = 0;
     while let Some(next) = all[last].next() {
         last += 1;
@@ -89,7 +93,7 @@ const ALL: [Program; 4] = {
 
 impl Program {
     /// In the order of [`Program::next`], so that none is forgotten.
-    pub const ALL: [Self; 4] = ALL;
+    pub const ALL: [Self; 5] = ALL;
 
     /// The one after it. Only the last one has none.
     const fn next(self) -> Option<Self> {
@@ -97,7 +101,8 @@ impl Program {
             Self::Claude => Some(Self::Copilot),
             Self::Copilot => Some(Self::OpenCode),
             Self::OpenCode => Some(Self::Codex),
-            Self::Codex => None,
+            Self::Codex => Some(Self::Gemini),
+            Self::Gemini => None,
         }
     }
 
@@ -107,6 +112,7 @@ impl Program {
             Self::Copilot => &copilot::ABOUT,
             Self::OpenCode => &open_code::ABOUT,
             Self::Codex => &codex::ABOUT,
+            Self::Gemini => &gemini::ABOUT,
         }
     }
 
@@ -120,6 +126,11 @@ impl Program {
     pub fn usual() -> impl Iterator<Item = Self> {
         let all = Self::ALL.into_iter();
         all.filter(|program| program.about().is_usual)
+    }
+
+    /// Whether it can write and check stories. Others are only there for agents.
+    pub fn writes_stories(self) -> bool {
+        self.about().writer.is_some()
     }
 
     pub fn name(self) -> &'static str {

@@ -61,6 +61,7 @@ impl App {
                 self.say_when_it_syncs();
                 return self.sync();
             }
+            Cmd::Mute => return self.mute(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {

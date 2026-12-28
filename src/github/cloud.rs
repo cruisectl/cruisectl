@@ -19,9 +19,7 @@ use super::{
     repos, talk, texts, workflows, writers,
 };
 use crate::domain::repo_check::BranchRules;
-use crate::domain::{
-    Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject, ToTeam,
-};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
     LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -108,9 +106,8 @@ impl GitHubCloud {
                 waiting.map(Content::Deployments)
             }
             Subject::ToTeam(pr) => {
-                let owners = owners::read(on, pr).await?;
-                let work = None;
-                Ok(Content::ToTeam(Box::new(ToTeam { owners, work })))
+                let team = owners::for_team(on, pr).await?;
+                Ok(Content::ToTeam(Box::new(team)))
             }
             Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))

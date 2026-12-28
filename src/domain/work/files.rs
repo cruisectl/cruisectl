@@ -314,7 +314,9 @@ pub(super) fn see_result(work: Work, result: &Yield) -> (Work, Seen) {
         Yield::Read(tree) | Yield::Prepared { tree, .. } if work.is_before_agents() => {
             files.with(tree)
         }
-        Yield::Files { tree, .. } | Yield::OnlyWords { tree, .. } => {
+        Yield::Files { tree, .. }
+        | Yield::OnlyWords { tree, .. }
+        | Yield::Reworded { tree, .. } => {
             let seen = match compare(&work, tree) {
                 // The user has answered for the files that the agent began with.
                 Seen::MaybeOld if files.has_answer() => Seen::New,

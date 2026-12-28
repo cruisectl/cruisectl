@@ -45,6 +45,7 @@ fn billing(last: &LastRun) -> RepoFacts {
         guides: Ok(RepoGuides {
             texts: vec![GUIDE.into()],
             left_out: Vec::new(),
+            for_gemini: None,
         }),
         commands: Ok(RepoCommands {
             has_setup: true,

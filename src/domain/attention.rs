@@ -31,10 +31,24 @@ pub enum ItemRef {
 pub struct WorkItem {
     pub item: ItemRef,
     pub reason: String,
+    pub kind: WorkReason,
     /// When the reason arose. `Timestamp::MAX` if it has no time of its own,
     /// which is the case for unclear stories, for the to-do list, and for a review
     /// if GitHub doesn't say when it was asked for.
     pub since: Timestamp,
+}
+
+/// What a reason says beyond the group that it is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkReason {
+    /// An agent asks something.
+    Question,
+    Failure,
+    /// The user owes somebody an answer.
+    Answer,
+    /// Nobody knows whether the agent still works.
+    Silence,
+    Other,
 }
 
 /// Each item is in one of the groups at most.
@@ -183,14 +197,14 @@ fn open_comments(s: &Index, pr: &Pr) -> Vec<WorkItem> {
     if let Some(count) = pr.unread_threads() {
         let threads = if count == 1 { "thread" } else { "threads" };
         let reason = format!("{count} open {threads}");
-        return vec![work_item(item_of_pr(s, pr), reason, pr.updated)];
+        return vec![work_item(item_of_pr(s, pr), reason, pr.updated).of(WorkReason::Answer)];
     }
     let remarks = pr.remarks.iter().flatten();
     remarks
         .filter(|c| !c.from_ai && c.open && !s.is_me(&c.author))
         .map(|c| {
             let reason = format!("{} commented", c.author.name);
-            work_item(item_of_pr(s, pr), reason, c.at)
+            work_item(item_of_pr(s, pr), reason, c.at).of(WorkReason::Answer)
         })
         .collect()
 }
@@ -344,6 +358,12 @@ fn story_of<'a>(s: &Index<'a>, item: &ItemRef) -> Option<&'a Story> {
     }
 }
 
+impl WorkItem {
+    fn of(self, kind: WorkReason) -> Self {
+        Self { kind, ..self }
+    }
+}
+
 fn story_item(story: &Story, reason: &str) -> WorkItem {
     let item = ItemRef::Story(story.key.clone());
     work_item(item, reason, Timestamp::MAX)
@@ -353,6 +373,7 @@ fn work_item(item: ItemRef, reason: impl Into<String>, since: Timestamp) -> Work
     WorkItem {
         item,
         reason: reason.into(),
+        kind: WorkReason::Other,
         since,
     }
 }

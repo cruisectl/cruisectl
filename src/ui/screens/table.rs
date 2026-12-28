@@ -21,15 +21,6 @@ use crate::ui::theme::Theme;
 const INDENT: &str = "  ";
 /// Between a sign and the text that it belongs to.
 const AFTER_SIGN: usize = 1;
-/// Titles keep at least this many columns before others are cut too.
-const MIN_TITLE: usize = 20;
-/// What each kind of column keeps before a reason is cut. The number and the key of a pull
-/// request fit into the second one.
-const LEAST_TITLE: usize = 8;
-const LEAST: usize = 12;
-const LEAST_NAME: usize = 16;
-/// Room for the key of a story.
-const LEAST_KEY: usize = 8;
 /// From this width on, the columns stand further apart.
 const ROOMY: u16 = 100;
 
@@ -53,8 +44,10 @@ pub enum Column {
     Right,
     /// On the left, and cut before all others.
     Title,
-    /// On the left, and cut after all others: why the row is there.
+    /// On the left: why the row is there. It is whole as long as the titles keep some room.
     Reason,
+    /// On the left, and left out where there is little room.
+    Extra,
 }
 
 impl Column {
@@ -63,24 +56,6 @@ impl Column {
         match self {
             Column::Sign => AFTER_SIGN,
             _ => usual,
-        }
-    }
-
-    /// How wide it stays as long as something else can be cut.
-    fn least(self) -> usize {
-        match self {
-            Column::Name => LEAST_NAME,
-            Column::Reason => usize::MAX,
-            Column::Title => LEAST_TITLE,
-            Column::Sign | Column::Left | Column::Right => LEAST,
-        }
-    }
-
-    /// The same if that is still too wide. Of a key, only the end tells which one it is.
-    fn least_in_a_small_window(self) -> usize {
-        match self {
-            Column::Name => LEAST_KEY,
-            _ => 1,
         }
     }
 }

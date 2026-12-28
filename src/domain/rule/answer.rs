@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
-use serde_json::{Number, Value, json};
+use serde_json::{Number, Value};
 
 use super::guide::{entry_at, entry_of, in_one_line, says_something, without_empty};
 use super::{
     CommentSource, GuideRemoval, LONGEST_ENTRY, LONGEST_SENTENCE, LONGEST_TASK, LONGEST_WORDS,
     MOST_SUGGESTIONS, RuleQuestion, RuleSuggestion, RuleSuggestions, RuleWay, SuggestedRule,
-    WhyRuleDropped, are_enough,
+    WhyRuleDropped, are_enough, as_sent,
 };
 use crate::domain::review::Said;
 
@@ -18,53 +18,6 @@ use crate::domain::review::Said;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the AI gave no answer in the form that it was asked for")]
 pub struct NoRuleSuggestions;
-
-/// The form of an answer, as a JSON Schema. What the parts mean, the question has to say.
-///
-/// In a rule:
-/// - `way`: who can watch over it, the first of `linter`, `test` and `sentence` that can.
-/// - `words`: the rule, or what the linter or the test should do.
-/// - `why`: why no linter and no test can do it. Only a `sentence` needs it.
-/// - `comments`: the numbers of the comments that it comes from.
-///
-/// In a removal:
-/// - `file`, `first` and `last`: the lines of the guide that can go.
-/// - `text`: these lines word for word, so that a wrong number is noticed.
-/// - `same_as`: the line of the same file that says the same, or `null` if they are outdated.
-/// - `why`: why they can go.
-pub fn shape() -> Value {
-    let object = |parts: Value| {
-        let names: Vec<&String> = parts
-            .as_object()
-            .into_iter()
-            .flat_map(|it| it.keys())
-            .collect();
-        json!({
-            "type": "object",
-            "required": names,
-            "properties": parts,
-            "additionalProperties": false,
-        })
-    };
-    let list = |of: Value| json!({ "type": "array", "items": of });
-    let number = || json!({ "type": "integer" });
-    let text = || json!({ "type": "string" });
-    let rule = object(json!({
-        "way": { "type": "string", "enum": ["linter", "test", "sentence"] },
-        "words": text(),
-        "why": { "type": ["string", "null"] },
-        "comments": list(number()),
-    }));
-    let removal = object(json!({
-        "file": text(),
-        "first": number(),
-        "last": number(),
-        "text": text(),
-        "same_as": { "type": ["integer", "null"] },
-        "why": text(),
-    }));
-    object(json!({ "rules": list(rule), "removals": list(removal) }))
-}
 
 /// What of an answer holds. `asked` has to be what the AI got, since another list has other
 /// numbers.
@@ -112,7 +65,8 @@ pub fn read_suggestions(
 struct RawRule {
     way: RawWay,
     words: String,
-    why: Option<String>,
+    /// Empty if a linter or a test can do it.
+    why: String,
     comments: Vec<RawNumber>,
 }
 
@@ -130,8 +84,10 @@ struct RawRemoval {
     file: String,
     first: RawNumber,
     last: RawNumber,
+    /// The lines word for word, so that a wrong number is noticed.
     text: String,
-    same_as: Option<RawNumber>,
+    /// A line of the entry that says the same, or 0 if they are outdated.
+    same_as: RawNumber,
     why: String,
 }
 
@@ -145,14 +101,14 @@ impl<'de> Deserialize<'de> for RawNumber {
         let number = Number::deserialize(deserializer)?.to_string();
         // For JSON, this is the same number.
         let whole = number.strip_suffix(".0").unwrap_or(&number);
-        Ok(Self(whole.parse().ok().filter(|number| *number > 0)))
+        Ok(Self(whole.parse().ok()))
     }
 }
 
 impl RawNumber {
     /// Its place, from 0.
     fn index(self) -> Result<usize, WhyRuleDropped> {
-        let index = self.0.map(|number| number - 1);
+        let index = self.0.and_then(|number| number.checked_sub(1));
         index.ok_or(WhyRuleDropped::MadeUp)
     }
 }
@@ -186,7 +142,7 @@ impl RawRule {
             RawWay::Linter => RuleWay::Linter,
             RawWay::Test => RuleWay::Test,
             RawWay::Sentence => RuleWay::Sentence {
-                why: said(self.why.as_deref().unwrap_or_default(), LONGEST_WORDS)?,
+                why: said(&self.why, LONGEST_WORDS)?,
             },
         };
         let rule = SuggestedRule {
@@ -233,14 +189,22 @@ impl RawRemoval {
         asked: &RuleQuestion<'_>,
         others: &[GuideRemoval],
     ) -> Result<GuideRemoval, WhyRuleDropped> {
-        let mut files = asked.guide.iter();
-        let file = files.find(|file| file.name == self.file);
-        let guide = file.ok_or(WhyRuleDropped::MadeUp)?.text.as_str();
+        // Without their secrets, two names can be the same.
+        let mut files = asked
+            .guide
+            .iter()
+            .filter(|file| as_sent(&file.name) == self.file);
+        let (Some(file), None) = (files.next(), files.next()) else {
+            return Err(WhyRuleDropped::MadeUp);
+        };
+        let guide = file.text.as_str();
         let all: Vec<&str> = guide.lines().collect();
         let lines = self.first.index()?..self.last.index()? + 1;
         let named = all.get(lines.clone()).ok_or(WhyRuleDropped::MadeUp)?;
         let text = in_one_line(named.iter().copied());
-        if !says_something(&text) || text != in_one_line([self.text.as_str()]) {
+        let sent: Vec<String> = named.iter().map(|line| as_sent(line)).collect();
+        let sent = in_one_line(sent.iter().map(String::as_str));
+        if !says_something(&text) || sent != in_one_line([self.text.as_str()]) {
             return Err(WhyRuleDropped::MadeUp);
         }
         let entry = entry_of(guide, without_empty(guide, lines));
@@ -249,14 +213,14 @@ impl RawRemoval {
             return Err(WhyRuleDropped::Unclear);
         }
         let same_as = match self.same_as {
-            Some(number) => {
+            RawNumber(Some(0)) => None,
+            number => {
                 let same = entry_at(guide, number.index()?);
                 Some(same.ok_or(WhyRuleDropped::MadeUp)?)
             }
-            None => None,
         };
         let removal = GuideRemoval {
-            file: self.file.clone(),
+            file: file.name.clone(),
             entry,
             same_as,
             why: said(&self.why, LONGEST_WORDS)?,

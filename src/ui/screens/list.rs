@@ -3,7 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
-use super::words::{CLEAR_FILTER, CLEAR_SELECTION};
+use super::words::{CLEAR_FILTER, CLEAR_SELECTION, not_connected};
+use crate::domain::Snapshot;
 use crate::ui::Cmd;
 use crate::ui::hits::Spot;
 use crate::ui::text::clean;
@@ -252,6 +253,13 @@ impl<Id: Clone + PartialEq> ListState<Id> {
     /// Whether a filter is on and leaves something.
     pub fn has_match(&self) -> bool {
         self.is_filtered() && self.current().is_some()
+    }
+
+    /// Whether the empty list says that this service is not set up, for a screen that shows
+    /// [`not_connected`] there.
+    pub fn says_not_connected(&self, s: &Snapshot, service: &'static str) -> bool {
+        let is_empty = !self.is_filtered() && self.current().is_none();
+        is_empty && not_connected(s, service).is_some()
     }
 
     /// Spaces alone filter nothing.

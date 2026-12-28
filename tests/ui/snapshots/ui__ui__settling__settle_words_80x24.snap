@@ -6,8 +6,8 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  Wrong title or description in PAY-155
 
- No agent can change the title or the description. Correct them on GitHub and
- go on, or leave this finding for a reason.
+ No agent settles this for you. Correct the title or the description on GitHub
+ and go on, or leave this finding for a reason.
 
  The reviewer (opencode) has found this and calls it important:
  │ It tells of no refunds

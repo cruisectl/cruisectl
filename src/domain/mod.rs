@@ -52,6 +52,7 @@ mod run_index;
 mod running;
 mod session;
 mod setup_idea;
+mod size;
 pub mod slides;
 mod snapshot;
 mod spot;
@@ -84,7 +85,7 @@ pub use ai_story::{
 };
 pub use attention::{
     Call, Caller, CallsNow, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem,
-    WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    WorkList, WorkReason, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
@@ -144,9 +145,10 @@ pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
+pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
-    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
-    Sprint, Stage, list_name,
+    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
+    Snapshot, Sprint, Stage, list_name,
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{
