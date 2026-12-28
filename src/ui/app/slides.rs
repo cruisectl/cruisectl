@@ -252,7 +252,7 @@ impl App {
         let entry = |format: SlidesFormat| {
             let name = format!("{name}.{}", format.ending());
             let path = self.path_of(&name);
-            (labelled(&name, format), Target::SaveSlides(path, None))
+            (labeled(&name, format), Target::SaveSlides(path, None))
         };
         let entries = vec![
             entry(SlidesFormat::Markdown),
@@ -282,7 +282,7 @@ impl App {
         let format = SlidesFormat::Markdown;
         let path = file.path.with_extension(format.ending());
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let label = labelled(&format!("Save {} instead", clean(&name)), format);
+        let label = labeled(&format!("Save {} instead", clean(&name)), format);
         let target = Target::SaveSlides(path, Some(slides.agents));
         self.list_choices(NEEDS_PANDOC, vec![(label, target)]);
     }
@@ -383,7 +383,7 @@ impl App {
 }
 
 /// Such as `demo.md (text)`.
-fn labelled(name: &str, format: SlidesFormat) -> String {
+fn labeled(name: &str, format: SlidesFormat) -> String {
     let what = match format {
         SlidesFormat::Markdown => "text",
         SlidesFormat::PowerPoint => "PowerPoint",
