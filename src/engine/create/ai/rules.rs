@@ -101,11 +101,13 @@ fn not_for_repo(repo: &str) -> String {
 }
 
 fn not_in_both(repo: &str) -> String {
-    let [first, second, third] = Program::USUAL.map(Program::command);
+    let mut usual: Vec<_> = Program::usual().map(Program::command).collect();
+    let last = usual.pop().unwrap_or_default();
+    let others = usual.join(", ");
     format!(
         "No AI program is both under \"agents\" of each folder of {repo} and in \"programs\" \
          under [ai], so nothing was sent. Name one in both, with the same model. Without \
-         \"programs\", only {first}, {second} and {third} count, without a model."
+         \"programs\", only {others} and {last} count, without a model."
     )
 }
 
