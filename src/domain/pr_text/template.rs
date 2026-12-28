@@ -267,7 +267,8 @@ fn without_hints(section: &str, start: usize, hints: &[Range<usize>]) -> String 
     for hint in here {
         rest += &section[done..hint.start - start];
         done = hint.start - start;
-        // Else two paragraphs could become one.
+        // Else two paragraphs could become one. In a list or a quote, something else stands
+        // before a comment, so it stays.
         if rest.trim_matches('\n').is_empty() || rest.ends_with("\n\n") {
             let after = &section[hint.end - start..];
             done = section.len() - after.trim_start_matches('\n').len();
@@ -353,8 +354,7 @@ impl Read {
                         name = (depth == 0).then(String::new);
                         read.starts.extend((depth == 0).then_some(range.start));
                     }
-                    if matches!(tag, Tag::HtmlBlock) && depth == 0 && is_hint(&text[range.clone()])
-                    {
+                    if matches!(tag, Tag::HtmlBlock) && is_hint(&text[range.clone()]) {
                         read.hints.push(range);
                     }
                     depth += 1;
