@@ -164,7 +164,12 @@ impl App {
         let of = |cmd: &Cmd| Some((*cmd, self.name_here(*cmd)?.to_string()));
         names_here.extend(cmds.iter().filter_map(of));
         if self.panes.is_shown {
-            cmds.extend(self.pane_commands().into_iter().flat_map(|(cmds, _)| cmds));
+            cmds.extend(
+                self.panes
+                    .pane_commands()
+                    .into_iter()
+                    .flat_map(|(cmds, _)| cmds),
+            );
         }
         cmds.extend(self.name_of_undo().map(|_| Cmd::Undo));
         cmds.extend(self.leads_to_screen().then_some(Cmd::Back));
@@ -294,7 +299,7 @@ impl App {
             return Some(NO_DATA);
         }
         let is_offered = offers.place(cmd).is_some();
-        if self.awaits_story() && !is_offered && !is_general(cmd) {
+        if self.panes.awaits_story() && !is_offered && !is_general(cmd) {
             return Some("the story isn't here yet");
         }
         if is_offered || self.has_use(cmd, offers) {
@@ -531,7 +536,7 @@ impl App {
             Cmd::Pane(PaneCmd::NextTab | PaneCmd::PreviousTab) => "there is no other tab",
             Cmd::Pane(PaneCmd::Close) => "it is the last pane",
             Cmd::Pane(PaneCmd::TypeTogether) => "choose two panes first",
-            Cmd::Pane(_) if self.is_one_at_a_time() => "the window is too small",
+            Cmd::Pane(_) if self.panes.is_one_at_a_time() => "the window is too small",
             _ => "there is no other pane",
         }
     }

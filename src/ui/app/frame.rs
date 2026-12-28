@@ -171,7 +171,7 @@ impl App {
         // The names of the screens bring their own padding.
         let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
-        let numbers = self.names.numbers();
+        let numbers = self.panes.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
         let view = view.map(|(snapshot, work)| View {
             snapshot,
