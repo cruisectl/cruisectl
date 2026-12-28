@@ -474,7 +474,7 @@ fn a_known_split_has_the_newest_files_and_criteria() {
     now.files.retain(|file| file.path != "c.rs");
     let new = story(&["Takes cards", "Sends a receipt"]);
 
-    renew_split(&mut split, &about(&now, Some(&new)));
+    SplitFacts::of(&about(&now, Some(&new))).renew(&mut split);
 
     let known = |path: &str, lines| SplitFile {
         path: path.into(),
@@ -508,4 +508,25 @@ fn no_words_of_a_split_call_somebody_or_hide_something() {
             assert_leads_nobody_astray(text);
         }
     }
+}
+
+/// The AI got only the second one, so the part can't mean the first one.
+#[test]
+fn of_two_files_with_one_name_a_known_split_keeps_the_right_one() {
+    let mut odd = file("a.rs", 50, "pay();");
+    odd.has_odd_path = true;
+    odd.body = ChangeBody::TooLarge;
+    let mut changes = three();
+    changes.files.insert(0, odd);
+    let said = answer(&[
+        part("One", &["a.rs"], &[]),
+        part("Two", &["b.rs", "c.rs"], &[]),
+    ]);
+    let mut split = read_split(&said, &about(&changes, None)).expect("a split");
+    assert_eq!(files_of(&split), [vec![1], vec![2, 3]]);
+    let before = split.clone();
+
+    SplitFacts::of(&about(&changes, None)).renew(&mut split);
+
+    assert_eq!(split, before);
 }

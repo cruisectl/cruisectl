@@ -61,7 +61,7 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
-pub use split::{BadSplit, ToSplit, read_split, renew_split, split_job};
+pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};

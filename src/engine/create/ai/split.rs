@@ -2,14 +2,13 @@
 //! the user sees or not asked at all.
 
 use std::num::NonZeroU32;
-use std::sync::Arc;
 
 use super::about_pr::{Asked, Logins, Question, Wish};
 use super::consent::Purpose;
 use super::hints::Material;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
-use crate::ai::{BadSplit, ToSplit, read_split, renew_split, split_job};
+use crate::ai::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 use crate::domain::{Most, PrId, ProposedSplit, Sha};
 use crate::engine::review_story::in_time;
 use crate::ports::PortError;
@@ -56,14 +55,13 @@ impl Wish for ForSplit {
         let keys = material.keys.clone();
         let asked = in_background(move || {
             let job = split_job(&to_split(&material, most_lines))?;
-            let material = Arc::new(material);
-            let now = material.clone();
+            let now = SplitFacts::of(&to_split(&material, most_lines));
             let read = move |value: &_| {
                 let about = to_split(&material, most_lines);
                 read_split(value, &about).map_err(|bad| bad.to_string())
             };
             let asked = Asked::new(job, read);
-            Some(asked.renewed_by(move |split| renew_split(split, &to_split(&now, most_lines))))
+            Some(asked.renewed_by(move |split| now.renew(split)))
         });
         Ok(Question {
             keys,
