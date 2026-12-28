@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::rules::LOST_TRIES;
 use super::{
     Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
     RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step, StepRecord, TRIES, Tree,
@@ -187,6 +188,10 @@ pub struct Counts {
     pub is_red: bool,
     /// Merges of the main branch since the user had a say.
     pub merges: u8,
+    /// How often an agent was told what the present merge lacks of the main branch.
+    /// Versions that didn't save this have never told it.
+    #[serde(default)]
+    pub lost: u8,
     /// Reviews since the user had a say.
     pub reviews: u8,
     /// Whether the main branch was merged and the tests weren't green since.
@@ -222,6 +227,7 @@ impl Counts {
             // Tests that pass would push what an agent may have built only by half.
             is_red: false,
             merges: MERGES,
+            lost: LOST_TRIES,
             reviews: REVIEWS,
             is_merged: true,
             is_retitled: true,

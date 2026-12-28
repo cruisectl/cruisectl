@@ -633,7 +633,7 @@ fn the_agent_hears_that_there_are_answers_that_nobody_has_read() {
     assert!(order.explains.contains("`unread_replies`"));
 }
 
-fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
+pub fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
     let mut note = crate::domain::samples::noted();
     note.note.body = format!("Rename it, not {TOKEN}.");
     note.note.from = None;
@@ -715,7 +715,7 @@ fn a_note_alone_is_enough_for_an_order() {
     let order = Case::with_told(vec![noted(1, |_| {})]).order();
     assert!(order.task.contains("`line_comments`"), "{}", order.task);
     assert!(!order.task.contains("`answers` is an empty list"));
-    assert!(!order.task.contains("each comment that you have settled"));
+    assert!(!order.task.contains("each comment or file with a `number`"));
     let every = "Each of the `line_comments` has an entry in `answers`";
     assert!(order.task.contains(every), "{}", order.task);
     assert_eq!(order.data["line_comments"][0]["number"], 1);

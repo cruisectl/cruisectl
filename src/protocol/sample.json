@@ -1051,6 +1051,19 @@
         "Look": {
           "ask": 1,
           "at": {
+            "Slides": {
+              "Days": {
+                "from": "1970-01-01T00:00:00Z",
+                "until": "1970-01-03T00:00:00Z"
+              }
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
             "ToTeam": {
               "number": 12,
               "repo": "shop/pay"
@@ -10339,6 +10352,52 @@
             "has_begun": true,
             "hold": {
               "Needs": {
+                "LinesLost": {
+                  "files": [
+                    {
+                      "file": {
+                        "id": "l1",
+                        "name": "a.rs"
+                      },
+                      "reason": "It is meant so."
+                    }
+                  ],
+                  "main": "a1b2c3"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002d",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
                 "NotesRefused": [
                   {
                     "Noted": {
@@ -10392,7 +10451,7 @@
                 ]
               }
             },
-            "id": "00000000-0000-0000-0000-00000000002d",
+            "id": "00000000-0000-0000-0000-00000000002e",
             "last_run": null,
             "left": null,
             "me": null,
@@ -15741,6 +15800,106 @@
                   "from": "1970-01-01T00:00:00Z",
                   "until": "1970-01-03T00:00:00Z"
                 }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Slides": {
+                "goal": "Pay by card",
+                "stories": [
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Done",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Open",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  },
+                  {
+                    "by_agent": true,
+                    "criteria": [
+                      "The form shows the logo of the card"
+                    ],
+                    "epic": "Payments",
+                    "kind": "Story",
+                    "points": 3.0,
+                    "prs": [
+                      {
+                        "link": "https://github.com/shop/pay/pull/88",
+                        "pr": {
+                          "number": 12,
+                          "repo": "shop/pay"
+                        }
+                      }
+                    ],
+                    "state": "Unknown",
+                    "story": {
+                      "key": "PAY-1",
+                      "link": "https://shop.atlassian.net/browse/PAY-142",
+                      "title": "Add card form"
+                    }
+                  }
+                ],
+                "title": "Sprint 42",
+                "unread": [
+                  {
+                    "place": "PAY-142",
+                    "what": "Criteria",
+                    "why": "Jira didn't answer in time."
+                  }
+                ]
               }
             }
           },

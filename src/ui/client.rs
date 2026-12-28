@@ -13,12 +13,12 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, timeout};
 use uuid::Uuid;
 
+use crate::cli::report_command;
 use crate::engine::LONGEST_STOP;
 use crate::engine::lock::{Holder, LockError, holder};
 use crate::engine::log::Mark;
 use crate::engine::socket::is_mine;
 use crate::paths::{Paths, SocketTooLong};
-use crate::problem::command;
 use crate::protocol::{FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame};
 
 /// How long the engine may take to answer, and a new one to show a first sign.
@@ -412,7 +412,7 @@ fn did_not_start(log: &Mark, paths: &Paths, ended: ExitStatus) -> ClientError {
         Some(end) => format!("It ended with {ended}. {end}"),
         None => format!("It ended with {ended} and logged nothing. Try again."),
     };
-    let command = command(&paths.profile.flags());
+    let command = report_command(&paths.profile.flags());
     // Often the reason says what to do, such as after an update.
     ClientError::DidNotStart(format!("{why}\nIf that doesn't help, report it: {command}"))
 }

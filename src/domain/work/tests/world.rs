@@ -282,6 +282,16 @@ impl World {
                 let is_new = self.head != record.before.head;
                 Yield::Commit(self.head.clone().filter(|_| is_new))
             }
+            Step::Commit if rarely => {
+                let file = |id| LostFile {
+                    id: LostId(format!("{id}")),
+                    name: format!("{id}.rs"),
+                };
+                Yield::Lacks {
+                    files: (0..=random.u8(..2)).map(file).collect(),
+                    main: Sha("main".into()),
+                }
+            }
             Step::Inspect if rarely => {
                 let ids = (0..=random.u8(..2)).map(|id| WeakId(id.to_string()));
                 Yield::Inspected(ids.collect())

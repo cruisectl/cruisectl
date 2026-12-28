@@ -41,6 +41,7 @@ mod refused_undo;
 mod report;
 mod shape;
 mod silence;
+mod slides;
 mod slow_disk;
 mod sprint_guards;
 mod sprints;

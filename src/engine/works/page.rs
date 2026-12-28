@@ -302,6 +302,18 @@ fn what_it_found(what: &Yield) -> HowEnded {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
         }
+        Yield::Lacks { files, .. } => {
+            let mut names: Vec<&str> = Vec::new();
+            for file in files {
+                // One file can have two losses.
+                if !names.contains(&file.name.as_str()) {
+                    names.push(&file.name);
+                }
+            }
+            let names = clean(&names.join(", "));
+            let text = format!("the merge may lack what main has changed in {names}");
+            HowEnded::Found(start_of(&text, MOST_WORDS))
+        }
         Yield::Judged(answer) => match answer.readiness {
             Readiness::Ready => HowEnded::Done,
             Readiness::Unclear(_) => HowEnded::Found("the story isn't clear enough".into()),
