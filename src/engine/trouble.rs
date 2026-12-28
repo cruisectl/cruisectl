@@ -40,6 +40,8 @@ pub enum Source {
     SavedMute,
     /// What an AI said about pull requests.
     SavedHints,
+    /// What reviewers said about code.
+    SavedComments,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

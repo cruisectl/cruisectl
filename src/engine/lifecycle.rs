@@ -144,6 +144,7 @@ async fn serve(
         error => error.into(),
     })?;
     let engine = Engine::new(ports, store, demo);
+    engine.hide_in_comments(hidden.clone());
     let drafts = DraftStore::new(paths);
     if demo {
         drafts.clear().map_err(file_error(&paths.data_dir))?;

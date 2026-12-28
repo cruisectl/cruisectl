@@ -23,7 +23,7 @@ use crate::domain::work::{
     Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
     Tree, WeakId, WorkId, WorkPlace,
 };
-use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -533,6 +533,12 @@ pub trait Answers: Send + Sync {
     /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
     /// is on the disk.
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+
+    /// The number of the login on GitHub that counts now. `None` if the engine is stopping.
+    fn login(&self) -> Option<u64>;
+
+    /// A work has read this with the login of that number.
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk);
 }
 
 /// `None` is no answer.

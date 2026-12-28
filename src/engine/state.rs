@@ -28,6 +28,7 @@ use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
 use super::questions::Question;
 use super::recent::Recent;
+use super::rules::ReviewComments;
 use super::sessions::Own;
 use super::stop::Stop;
 use super::text::NO_DATA;
@@ -100,6 +101,7 @@ pub struct State {
     /// Whether the user wants no notifications.
     pub mute: Mute,
     pub hints: Hints,
+    pub comments: ReviewComments,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -164,6 +166,7 @@ impl State {
             last_looks: LastLooks::default(),
             mute: Mute::default(),
             hints: Hints::default(),
+            comments: ReviewComments::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -245,6 +248,7 @@ impl State {
         self.load_last_looks();
         self.load_muted();
         self.load_hints();
+        self.save_comments();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();

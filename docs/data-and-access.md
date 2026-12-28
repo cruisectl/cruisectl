@@ -25,7 +25,7 @@ An AI that looks at a pull request before your review is almost ready: the engin
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. The record also has what they noticed outside of their issues. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, and a log of every change you made. It also keeps the review comments about code that you or an agent read in a pull request, who wrote or changed them, and what cruisectl's own reviewer found. Rules for your repos can come from them later. cruisectl deletes them about a year after they were written, and when you run `cruisectl logout github`. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. The record also has what they noticed outside of their issues. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them has changed or their repo isn't in your settings any more.
@@ -158,7 +158,7 @@ The login of `gh` stays, and so does a login that Copilot has put into your keyr
 A logout alone deletes less. Each of the two also deletes what an AI said about pull requests:
 
 - `cruisectl logout jira` deletes the Jira token, the saved board and the older copies of the database.
-- `cruisectl logout github` deletes the GitHub token, the saved pull requests and runs, also in older copies of the database, and the read-only copies of files for your editor.
+- `cruisectl logout github` deletes the GitHub token, the saved pull requests, runs and review comments, also in older copies of the database, and the read-only copies of files for your editor.
 
 Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 

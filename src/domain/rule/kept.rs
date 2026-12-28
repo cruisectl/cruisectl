@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{CommentSource, CommentSourceId, CommentSpeaker, RuleComment};
 use crate::clean::clean_draft;
 use crate::domain::pr_text::without_secrets;
-use crate::domain::review::Said;
+use crate::domain::review::{About, AiFinding, Decision, FindingState, PlaceFound, Reply, Said};
 use crate::domain::{Answered, FilePlace, Person, PrId, Remark, Talk, ThreadKind};
 
 /// A comment about code that somebody may make a rule of later.
@@ -76,6 +76,36 @@ pub fn comments_to_keep(
         })
     });
     kept.collect()
+}
+
+/// The same for a finding of our own reviewer in the pull request of its work. It doesn't say
+/// when it was found, so `at` is when that work was last known to go on.
+pub fn finding_to_keep(pr: &PrId, finding: &AiFinding, at: Timestamp) -> Option<KeptComment> {
+    if finding.about != About::Code {
+        return None;
+    }
+    let place = finding.place.as_ref();
+    let place = place.filter(|place| place.found == PlaceFound::Yes);
+    // What the user says counts more.
+    let is_rejected = match (&finding.decision, &finding.state) {
+        (Some(decision), _) => matches!(decision, Decision::Rejects(_)),
+        (None, FindingState::Rejected { reply, .. }) => *reply == Reply::Agrees,
+        (None, _) => false,
+    };
+    Some(KeptComment {
+        from: CommentSource {
+            pr: pr.clone(),
+            id: CommentSourceId::Finding(finding.id.clone()),
+        },
+        words: Said::of(&without_secrets(finding.words.as_str()))?,
+        place: place.map(|place| FilePlace {
+            path: place.path.clone(),
+            line: place.line,
+        }),
+        at,
+        is_rejected,
+        hands: CommentHands::OwnReviewer,
+    })
 }
 
 fn hands_in(remark: &Remark, author: Option<&Person>, talk: &Talk) -> CommentHands {

@@ -61,7 +61,6 @@ impl Store {
                 ],
             )?;
         }
-        tx.execute("DELETE FROM review_comments WHERE at < ?1", [oldest])?;
         let most = i64::try_from(MOST).unwrap_or(i64::MAX);
         tx.execute(
             "DELETE FROM review_comments WHERE rowid IN (
@@ -70,6 +69,14 @@ impl Store {
             params![repo, most],
         )?;
         Ok(tx.commit()?)
+    }
+
+    /// Deletes those of any repo that are too old by now.
+    pub fn forget_old_comments(&mut self, now: Timestamp) -> Result<(), StoreError> {
+        let oldest = (now - KEPT).as_second();
+        let sql = "DELETE FROM review_comments WHERE at < ?1";
+        self.conn.execute(sql, [oldest])?;
+        Ok(())
     }
 
     /// Those of this repo that this person has read, the oldest first, each with when it was
@@ -316,19 +323,17 @@ pub(super) mod tests {
         let (_dir, mut store) = temp_store();
         let [old, new] = [("a", 1), ("b", 3)].map(|(id, second)| remark(&pr_id(), id, second));
         store
-            .keep_comments(&read(&[old, new.clone()]))
+            .keep_comments(&read(&[old.clone(), new.clone()]))
             .expect("save");
-        let later = CommentsOfPr {
-            pr: PrId {
-                repo: "shop/other".into(),
-                ..pr_id()
-            },
+
+        store.forget_old_comments(at(2) + KEPT).expect("forget");
+        assert_eq!(known(&store), slice(&new));
+
+        let late = CommentsOfPr {
             read_at: at(2) + KEPT,
-            ..read(&[])
+            ..read(&[old, new.clone()])
         };
-
-        store.keep_comments(&later).expect("save");
-
+        store.keep_comments(&late).expect("save");
         assert_eq!(known(&store), slice(&new));
     }
 

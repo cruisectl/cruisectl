@@ -69,7 +69,7 @@ async fn an_upgrade_keeps_its_copy_until_the_account_changes() {
         let ports = two.switch.ports();
         let engine = Engine::with_pause(ports, store, false, Duration::ZERO);
         engine.saved().await;
-        let copy = folder.join("data.db.before-v15");
+        let copy = folder.join("data.db.before-v16");
         assert!(copy.exists() && files_hold(folder, &title));
         assert!(engine.subscribe().borrow().stories.is_empty());
 
@@ -119,7 +119,7 @@ async fn upgraded(t: &Setup) -> (Engine, PathBuf) {
     let engine = Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO);
     engine.saved().await;
     tell(t, without);
-    (engine, t.dir.path().join("data.db.before-v15"))
+    (engine, t.dir.path().join("data.db.before-v16"))
 }
 
 #[tokio::test(start_paused = true)]

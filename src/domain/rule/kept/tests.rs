@@ -1,6 +1,8 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
-use crate::domain::{RemarkId, RemarkKind, Thread, ThreadId, ThreadRights};
+use crate::domain::review::{FindingPlace, Weight};
+use crate::domain::work::FindingId;
+use crate::domain::{RemarkId, RemarkKind, Sha, Thread, ThreadId, ThreadRights};
 
 const WORDS: &str = "Don't read the clock here.";
 
@@ -360,4 +362,102 @@ fn a_bot_that_changed_a_comment_is_no_person_with_its_name() {
     let speaker = comment.as_told(at(9), has_say).speaker;
 
     assert_eq!(speaker, CommentSpeaker::Stranger);
+}
+
+fn finding(state: FindingState, decision: Option<Decision>) -> AiFinding {
+    AiFinding {
+        id: FindingId("5ca1ab1e".into()),
+        about: About::Code,
+        criterion: None,
+        place: Some(FindingPlace {
+            path: "src/engine.rs".into(),
+            line: Some(7),
+            found: PlaceFound::Yes,
+        }),
+        words: Said::of(WORDS).expect("words"),
+        weight: Weight::High,
+        state,
+        decision,
+        seen: Sha("a1".into()),
+        more: None,
+    }
+}
+
+#[test]
+fn a_finding_of_our_own_reviewer_is_kept_with_its_pull_request() {
+    let kept = finding_to_keep(&pr_id(1), &finding(FindingState::Open, None), at(5));
+
+    let expected = KeptComment {
+        from: CommentSource {
+            pr: pr_id(1),
+            id: CommentSourceId::Finding(FindingId("5ca1ab1e".into())),
+        },
+        words: Said::of(WORDS).expect("words"),
+        place: Some(FilePlace {
+            path: "src/engine.rs".into(),
+            line: Some(7),
+        }),
+        at: at(5),
+        is_rejected: false,
+        hands: CommentHands::OwnReviewer,
+    };
+    assert_eq!(kept, Some(expected));
+}
+
+#[test]
+fn a_finding_about_the_description_is_not_kept() {
+    for about in [About::NotDone, About::NotDescribed] {
+        let open = finding(FindingState::Open, None);
+        let kept = finding_to_keep(&pr_id(1), &AiFinding { about, ..open }, at(5));
+        assert_eq!(kept, None, "{about:?}");
+    }
+}
+
+#[test]
+fn a_finding_is_rejected_by_the_user_or_if_both_agents_agree() {
+    let reason = || Said::of("It is on purpose").expect("words");
+    let by_writer = |reply| FindingState::Rejected {
+        reason: reason(),
+        reply,
+    };
+    let rejects = || Some(Decision::Rejects(reason()));
+    let cases = [
+        (FindingState::Open, None, false),
+        (by_writer(Reply::NotYet), None, false),
+        (by_writer(Reply::No), None, false),
+        (by_writer(Reply::Agrees), None, true),
+        (by_writer(Reply::Agrees), Some(Decision::Wants), false),
+        (FindingState::Gone { fixed: None }, rejects(), true),
+    ];
+    for (state, decision, expected) in cases {
+        let finding = finding(state, decision);
+        let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+        assert_eq!(kept.is_rejected, expected, "{finding:?}");
+    }
+}
+
+/// An agent can name any path.
+#[test]
+fn a_place_that_is_not_there_is_not_kept() {
+    for found in [PlaceFound::NoFile, PlaceFound::NoLine, PlaceFound::Unread] {
+        let mut finding = finding(FindingState::Open, None);
+        finding.place.as_mut().expect("a place").found = found;
+        let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+        assert_eq!(kept.place, None, "{found:?}");
+    }
+}
+
+#[test]
+fn a_secret_that_a_finding_quotes_is_not_kept() {
+    let secret = format!("ghp_{}", "a1B2".repeat(9));
+    let finding = AiFinding {
+        words: Said::of(&format!("Don't write {secret} here")).expect("words"),
+        ..finding(FindingState::Open, None)
+    };
+    let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+    assert!(
+        !kept.words.as_str().contains(&secret),
+        "{:?}",
+        kept.words.as_str()
+    );
 }

@@ -82,6 +82,7 @@ impl State {
         self.trouble.add(Source::GitHub, problems);
         if let Some(me) = self.github.data.me.clone().filter(was_other) {
             self.keep_only_hints_of(&me);
+            self.keep_only_comments_of(&me);
             self.delete_github_of_others(me);
         } else if self.trouble.is_in(Source::OldGitHub) && !self.store.waits(Source::OldGitHub) {
             // One that waits does more than this, so it keeps its place.
@@ -108,6 +109,7 @@ impl State {
     pub fn empty_github(&mut self) {
         self.github.empty();
         self.empty_hints();
+        self.empty_comments();
         self.trouble.forget(Source::GitHub);
         self.delete_old_github(Store::forget_github);
         // Otherwise a save that still waits would bring it back.

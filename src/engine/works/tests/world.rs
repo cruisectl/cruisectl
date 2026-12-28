@@ -261,6 +261,8 @@ pub struct Truth {
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
+    /// The comments that the works have read, in their order.
+    pub heard: Vec<(PrId, Talk)>,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.
