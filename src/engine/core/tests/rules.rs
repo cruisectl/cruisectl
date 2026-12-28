@@ -328,8 +328,10 @@ async fn what_waits_for_the_disk_does_not_grow_with_each_look() {
         ..newer
     };
     t.engine.keep_comments(login, &pr, &cut);
-    let is_whole: Vec<bool> = waiting().iter().map(|read| read.is_whole).collect();
-    assert_eq!(is_whole, [false, true, false], "it tells what is gone");
+    let is_whole = || -> Vec<bool> { waiting().iter().map(|read| read.is_whole).collect() };
+    assert_eq!(is_whole(), [false, true, false], "it tells what is gone");
+    t.engine.keep_comments(login, &other, &cut);
+    assert_eq!(is_whole().len(), 4, "each can have what the other lacks");
 }
 
 /// Otherwise each save would repeat all that was ever read.

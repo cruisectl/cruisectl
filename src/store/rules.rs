@@ -267,7 +267,10 @@ pub(super) mod tests {
     #[test]
     fn whose_words_a_comment_has_stays_known() {
         let (_dir, mut store) = temp_store();
-        let known_hands = remark(&pr_id(), "a", 1);
+        let mut known_hands = remark(&pr_id(), "a", 1);
+        if let CommentHands::Known { author, .. } = &mut known_hands.hands {
+            author.is_bot = true;
+        }
         let unknown = KeptComment {
             hands: CommentHands::Unknown,
             ..known_hands.clone()

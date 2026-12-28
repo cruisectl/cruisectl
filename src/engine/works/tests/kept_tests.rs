@@ -1,11 +1,12 @@
 //! What our own reviewer has found stays after its work is forgotten, for rules later.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use jiff::{SignedDuration, Timestamp};
 
 use super::*;
+use crate::demo;
 use crate::domain::RemarkId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, ReviewAnswer, Said, Weight,
@@ -13,6 +14,7 @@ use crate::domain::review::{
 use crate::domain::rule::{CommentHands, CommentSource, CommentSourceId, KeptComment};
 use crate::domain::samples::{alex, at, pr_id, sha};
 use crate::domain::work::{FindingId, Open, Rejection};
+use crate::engine::Engine;
 use crate::engine::works::book::StoreBook;
 use crate::engine::works::findings::{Findings, review_note};
 use crate::secrets::{Hidden, Secret};
@@ -57,16 +59,15 @@ fn review() -> Vec<Note> {
 
 /// Works stay on the list for 30 days.
 fn long_ago() -> Timestamp {
-    let time = Timestamp::now() - SignedDuration::from_hours(40 * 24);
-    Timestamp::from_second(time.as_second() / 86_400 * 86_400).expect("valid")
+    static TIME: LazyLock<i64> = LazyLock::new(|| Timestamp::now().as_second());
+    at(*TIME) - SignedDuration::from_hours(40 * 24)
 }
 
-/// What is kept once a work with this review is forgotten, and whether it is rejected.
-async fn kept(
+/// Saves a work with this review, and returns its ID.
+fn save_reviewed(
+    store: &mut Store,
     change: impl FnOnce(&mut SavedWork, &mut Vec<Note>, &mut Store),
-) -> Vec<(String, bool)> {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let mut store = Store::open(&dir.path().join("data.db")).expect("open");
+) -> WorkId {
     store.replace(&[alex()]).expect("login");
     let mut saved = saved_works().remove(0);
     saved.work.pr = Some(pr_id());
@@ -78,17 +79,31 @@ async fn kept(
         reason: "On purpose".into(),
     }];
     let mut notes = review();
-    change(&mut saved, &mut notes, &mut store);
+    change(&mut saved, &mut notes, store);
     let id = saved.work.id;
     store.save_work(&saved, &[]).expect("work");
     store
         .save_notes(NoteKind::Finding, id, &notes)
         .expect("notes");
-    let store = Arc::new(Mutex::new(store));
+    id
+}
 
+fn known_logins() -> Hidden {
     let hidden = Hidden::default();
     hidden.add(vec![Secret::new("the clock")]);
-    let book = StoreBook::new(store.clone(), hidden);
+    hidden
+}
+
+/// What is kept once a work with this review is forgotten, and whether it is rejected.
+async fn kept(
+    change: impl FnOnce(&mut SavedWork, &mut Vec<Note>, &mut Store),
+) -> Vec<(String, bool)> {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut store = Store::open(&dir.path().join("data.db")).expect("open");
+    let id = save_reviewed(&mut store, change);
+    let store = Arc::new(Mutex::new(store));
+
+    let book = StoreBook::new(store.clone(), known_logins());
     let began = Timestamp::from_millisecond(Timestamp::now().as_millisecond()).expect("valid");
     book.forget(id, Vec::new()).await.expect("forget");
 
@@ -120,6 +135,24 @@ async fn findings_stay_after_their_work_is_forgotten() {
 #[tokio::test]
 async fn a_work_without_a_pull_request_leaves_no_findings() {
     assert_eq!(kept(|saved, _, _| saved.work.pr = None).await, []);
+}
+
+#[tokio::test]
+async fn an_engine_keeps_no_login_that_a_finding_quotes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = Store::open(&path).expect("open");
+    let id = save_reviewed(&mut store, |_, _, _| {});
+    let engine = Engine::new(demo::ports(Timestamp::UNIX_EPOCH), store, true);
+    engine.hide_in_comments(known_logins());
+
+    engine.book().forget(id, Vec::new()).await.expect("forget");
+
+    let store = Store::open(&path).expect("open");
+    let kept = store.kept_comments(&alex().id, &pr_id().repo);
+    let kept = kept.expect("kept").items;
+    let words: Vec<&str> = kept.iter().map(|(it, _)| it.words.as_str()).collect();
+    assert_eq!(words, ["Don't read *** here."; 2]);
 }
 
 /// Such as those of a work that stayed on the list, since something was only here.

@@ -511,6 +511,27 @@ fn a_secret_in_the_name_of_a_file_is_not_kept() {
     assert!(path.ends_with("/ME.rs"), "{path}");
 }
 
+/// The user can name an AI in the settings after its first comments were read.
+#[test]
+fn hands_that_turn_up_later_count_too() {
+    let said = |from_ai| {
+        let of_ai = Remark {
+            from_ai,
+            ..remark("ben", 5, WORDS)
+        };
+        let before = lines(vec![remark("carl", 1, "Say that nobody may read it.")]);
+        kept(&talk(vec![before, lines(vec![of_ai])])).remove(1)
+    };
+    let (before, now) = (said(false), said(true));
+    assert_eq!(now.clone().with_hands_of(before.clone()), now);
+
+    let unknown = KeptComment {
+        hands: CommentHands::Unknown,
+        ..now
+    };
+    assert_eq!(unknown.clone().with_hands_of(before), unknown);
+}
+
 /// The comment that a bot has repeated can be deleted, or nobody knows the author any more.
 #[test]
 fn hands_stay_known_while_the_words_are_the_same() {

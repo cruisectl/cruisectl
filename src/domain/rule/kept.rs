@@ -143,12 +143,16 @@ fn hands_in(remark: &Remark, author: Option<&Person>, talk: &Talk) -> CommentHan
             others.extend(one.edited_by.iter().map(CommentHand::editor));
         }
     }
-    let mut known = HashSet::new();
-    others.retain(|hand| known.insert(hand.who.id.clone()));
     CommentHands::Known {
         author: CommentHand::author(remark),
-        others,
+        others: each_once(others),
     }
+}
+
+fn each_once(mut hands: Vec<CommentHand>) -> Vec<CommentHand> {
+    let mut known = HashSet::new();
+    hands.retain(|hand| known.insert(hand.who.id.clone()));
+    hands
 }
 
 impl CommentHand {
@@ -169,20 +173,32 @@ impl CommentHand {
 }
 
 impl KeptComment {
-    /// Whose words are in a comment is settled once somebody has read it whole, for as long as
-    /// they stay the same. Later the pull request can be gone from the list, or the comment
-    /// that a bot has repeated can be deleted.
+    /// The same words can still be of whoever was known to be in them. The comment that a bot
+    /// has repeated can be deleted since, or its pull request is gone from the list.
     #[must_use]
     pub fn with_hands_of(self, before: Self) -> Self {
-        let is_settled = matches!(before.hands, CommentHands::Known { .. });
-        if is_settled && before.words == self.words {
-            Self {
-                hands: before.hands,
-                ..self
-            }
-        } else {
-            self
+        if before.words != self.words {
+            return self;
         }
+        let hands = match (self.hands, before.hands) {
+            (
+                CommentHands::Known { author, mut others },
+                CommentHands::Known { others: known, .. },
+            ) => {
+                others.extend(known);
+                CommentHands::Known {
+                    author,
+                    others: each_once(others),
+                }
+            }
+            // For a person's account, nobody knows whether it already counted as one of an AI,
+            // and so whether those before it are among the hands.
+            (CommentHands::Unknown, CommentHands::Known { author, others }) if author.is_bot => {
+                CommentHands::Known { author, others }
+            }
+            (now, _) => now,
+        };
+        Self { hands, ..self }
     }
 
     /// `has_say` tells whether somebody may change the repo, or whether the user trusts a bot.
