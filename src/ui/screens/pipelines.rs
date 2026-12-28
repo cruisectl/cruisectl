@@ -17,8 +17,8 @@ use super::list::{Entry, ListState};
 use super::looks::failure_of;
 use super::table::{Column, Group, Table, draw_footer};
 use super::words::{
-    TO_THE_LEFT, TO_THE_RIGHT, age, count, link_mark, not_connected, notice, repo_name, run_event,
-    run_mark, run_word, story_key,
+    TO_THE_LEFT, TO_THE_RIGHT, age, count, link_mark, notice, repo_name, run_event, run_mark,
+    run_word, story_key,
 };
 use super::{Screen, View};
 use crate::domain::{Action, ItemRef, Pr, Run, RunIndex, RunState, Snapshot, Subject};
@@ -227,8 +227,7 @@ impl Screen for Pipelines {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && not_connected(snapshot, "GitHub").is_some()
+        self.list.says_not_connected(snapshot, "GitHub")
     }
 
     fn take_notice(&mut self) -> Option<String> {

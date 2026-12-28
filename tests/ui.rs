@@ -64,6 +64,7 @@ mod ui {
     mod looks;
     mod marks;
     mod merging;
+    mod muting;
     mod new_story;
     mod new_story_care;
     mod new_story_support;
