@@ -201,6 +201,19 @@ pub(super) async fn check_changed(
     files: &Files,
     old: &Tree,
 ) -> Result<(), GitError> {
+    let filtered = changed_with_filter(own, files, old).await?;
+    match filtered.into_iter().next() {
+        Some(file) => Err(GitError::NeedsFilter(file)),
+        None => Ok(()),
+    }
+}
+
+/// Those that aren't as in `old` and belong to a filter.
+pub(super) async fn changed_with_filter(
+    own: &StandIn<'_>,
+    files: &Files,
+    old: &Tree,
+) -> Result<Vec<PathBuf>, GitError> {
     let changes = differ(own, old.as_str(), files.tree.as_str(), &[]).await?;
     let changed = changes.into_iter().filter(Change::is_there);
     let changed: Vec<PathBuf> = changed.map(|change| change.path).collect();
@@ -208,10 +221,7 @@ pub(super) async fn check_changed(
     let answer = own
         .ask(&call.input(own.list(&with_ends(&changed))?))
         .await?;
-    match with_filter(&answer).into_iter().next() {
-        Some(file) => Err(GitError::NeedsFilter(file)),
-        None => Ok(()),
-    }
+    Ok(with_filter(&answer))
 }
 
 /// Messages come from an agent or a ticket.
