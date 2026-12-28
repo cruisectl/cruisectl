@@ -1,6 +1,8 @@
 //! How the changes of a pull request could become several ones. It is about the commit that
 //! the user sees or not asked at all.
 
+use std::num::NonZeroU32;
+
 use super::about_pr::{Asked, Logins, Question, Wish};
 use super::consent::Purpose;
 use super::hints::{Material, NOTHING_TO_SEE};
@@ -44,7 +46,7 @@ impl Wish for ForSplit {
         let material = engine.material_of(account, logins, pr, head).await?;
         let (settings, repo) = (engine.ports().github.clone(), pr.repo.clone());
         let most = in_time(move || settings.most_lines(&repo)).await;
-        let most_lines = most.map_or(Most::Unread, Most::of).lines();
+        let most_lines = most.map_or(Most::Unread, Most::of).limit();
         let keys = material.keys.clone();
         let asked = in_background(move || {
             let job = split_job(&to_split(&material, most_lines))?;
@@ -62,7 +64,7 @@ impl Wish for ForSplit {
     }
 }
 
-fn to_split(material: &Material, most_lines: u32) -> ToSplit<'_> {
+fn to_split(material: &Material, most_lines: Option<NonZeroU32>) -> ToSplit<'_> {
     ToSplit {
         change: material.about(),
         most_lines,

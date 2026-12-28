@@ -366,6 +366,7 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
+            Target::Unmute => self.unmute(),
             Target::Suggested(name) => {
                 self.fill_in(name);
                 Vec::new()
@@ -387,6 +388,7 @@ impl App {
                 self.open_made(&item);
                 Vec::new()
             }
+            Target::SaveReport(format) => self.save_report(format),
             Target::Folder(folder) => self.start_shell(folder),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
             _ => Vec::new(),

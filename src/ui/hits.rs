@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::Cmd;
 use super::layout::{Border, PaneId};
+use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::{Action, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
@@ -34,6 +35,8 @@ pub enum Target {
     Suggested(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
+    /// Ends the muting of notifications, also if the key would begin it by now.
+    Unmute,
     /// Restarts a stopped engine, whatever its key is.
     Restart,
     /// The same as this key, in the prompt or in a dialog.
@@ -52,6 +55,8 @@ pub enum Target {
     Link(Link),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Saves the open page of the report as such a file.
+    SaveReport(Format),
     /// Opens a shell in this folder.
     Folder(PathBuf),
     /// The option of a dialog with this ID.
@@ -139,6 +144,8 @@ pub enum Spot {
     Session(Uuid),
     /// A row in the output of a session.
     Output(Uuid, RowId),
+    /// Something that was done, in the report.
+    Done(RowId),
 }
 
 /// A row of a text, described by what it says.

@@ -4,7 +4,10 @@
 use serde_json::json;
 
 use super::consent::consent;
-use super::hints::{done, elsewhere, failed, here, repo, reviewer_with, runs_at};
+use super::hints::{
+    after_an_upgrade, delete_copy, done, elsewhere, failed, here, on_disk, repo, reviewer_with,
+    runs_at,
+};
 use super::*;
 use crate::cli::Service;
 use crate::domain::{
@@ -115,12 +118,36 @@ async fn the_user_gets_a_proposal_about_the_commit_that_they_see() {
 #[tokio::test(start_paused = true)]
 async fn without_a_number_in_the_settings_the_usual_one_counts() {
     let unread = Err(PortError::Refused("The settings have a mistake.".into()));
-    for most in [Ok(None), Ok(Some(0)), unread] {
+    for most in [Ok(None), unread] {
         let a = splitter().await;
         a.has_most_lines(most.clone());
         assert_eq!(a.splits().await, done(LOOKED));
         assert_eq!(a.sent()[0]["most_lines"], 400, "{most:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_to_whom_the_size_does_not_matter_can_ask_too() {
+    let a = splitter().await;
+    a.has_most_lines(Ok(Some(0)));
+    assert_eq!(a.splits().await, done(LOOKED));
+    assert!(a.sent()[0]["most_lines"].is_null());
+}
+
+/// The user said yes to one that they have taken away since.
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_a_program_that_is_not_allowed_any_more_splits_nothing() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    let request = AiRequest::Split {
+        id: RUN,
+        pr: pr(),
+        head: a.commit(),
+        agreed: Some(target(Program::Copilot)),
+    };
+    let words = "Your settings don't let the program that you said yes to see the code of \
+                 shop/billing-api any more, so nothing was sent. Ask again.";
+    assert_eq!(failed(a.ask(request).await), words);
+    assert!(a.sent().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -299,6 +326,54 @@ async fn a_proposal_goes_with_the_login() {
         a.w.t.engine.saved().await;
         assert_eq!(a.saved_splits(), 0, "{service:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upgrade_keeps_a_proposal_only_for_the_same_person() {
+    for is_same in [true, false] {
+        let a = splitter().await;
+        a.splits().await;
+        a.w.t.engine.saved().await;
+        let before = a.proposed().await;
+        assert!(before.is_some());
+        if !is_same {
+            let mut data = of_demo(&a.w.t).await;
+            data.me.as_mut().expect("a person").id = "another".into();
+            tell(&a.w.t, data);
+        }
+
+        let a = after_an_upgrade(a);
+        assert_eq!(
+            a.proposed().await,
+            None,
+            "nobody knows yet who is logged in"
+        );
+        // Else the rows go with the copy, and nothing looks at whose they are.
+        delete_copy(&a);
+        a.w.t.engine.sync().await;
+
+        assert_eq!(a.proposed().await, before.filter(|_| is_same));
+        a.w.t.engine.saved().await;
+        assert_eq!(on_disk::<ProposedSplit>(&a).len(), usize::from(is_same));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_proposal_that_is_saved_is_not_written_again() {
+    let a = splitter().await;
+    a.splits().await;
+    a.w.t.engine.saved().await;
+    let mut store = open_store(&a.w.t.dir);
+    let saved = store.said::<ProposedSplit>().expect("splits").items;
+    let mut other = saved.into_iter().next().expect("a split");
+    store.forget_all_said::<ProposedSplit>().expect("forget");
+    other.told.pr.number = 1;
+
+    a.w.t.engine.change(|state| state.keep_said(other.clone()));
+
+    a.w.t.engine.saved().await;
+    let saved = store.said::<ProposedSplit>().expect("splits").items;
+    assert_eq!(saved, [other]);
 }
 
 #[tokio::test(start_paused = true)]

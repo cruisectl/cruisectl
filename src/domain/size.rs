@@ -1,5 +1,7 @@
 //! How much there is to review before a pull request goes to the team.
 
+use std::num::NonZeroU32;
+
 use std::cmp::Reverse;
 use std::fmt::Display;
 
@@ -93,11 +95,13 @@ impl Most {
         set.map_or(Self::Usual, Self::Set)
     }
 
-    /// With more changed lines, a change is too big. 0 says that the size doesn't matter,
-    /// which is no size for a part of a split.
-    pub fn lines(self) -> u32 {
+    /// With more changed lines, a change is too big. `None` if its size doesn't matter.
+    pub fn limit(self) -> Option<NonZeroU32> {
+        NonZeroU32::new(self.lines())
+    }
+
+    fn lines(self) -> u32 {
         match self {
-            Self::Set(0) => USUAL_MOST,
             Self::Set(most) => most,
             Self::Usual | Self::Unread => USUAL_MOST,
         }

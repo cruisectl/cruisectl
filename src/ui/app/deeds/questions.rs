@@ -28,7 +28,7 @@ impl Question {
     }
 
     pub fn drop_text() -> Self {
-        let text = "Throw your text away? If not, it is there again when you come back.";
+        let text = "Throw your text away? n keeps it for next time.";
         Self::new(vec![text.into()], Answer::DropText)
     }
 

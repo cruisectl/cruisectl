@@ -37,10 +37,11 @@ use super::wish::Wish;
 use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, Person, PrId, ProposedSplit, ReviewHints, Session, Snapshot, Story, StoryKey,
+    BoardKind, JiraAccount, Mute, Person, PrId, ProposedSplit, ReviewHints, Session, Snapshot,
+    Story, StoryKey,
 };
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
-use crate::store::{Loaded, Store, StoreError};
+use crate::store::{Loaded, OldGitHub, Store, StoreError};
 
 /// Without news, only the age of the data changes. If the last one gets lost, the
 /// next start shows an older one, and syncs at once.
@@ -98,6 +99,8 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
+    /// Whether the user wants no notifications.
+    pub mute: Mute,
     pub hints: SaidByAi<ReviewHints>,
     pub replies: SaidByAi<Replies>,
     pub splits: SaidByAi<ProposedSplit>,
@@ -163,6 +166,7 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
+            mute: Mute::default(),
             hints: SaidByAi::default(),
             replies: SaidByAi::default(),
             splits: SaidByAi::default(),
@@ -211,9 +215,17 @@ impl State {
             Ok(account) => self.whose.account = account,
             Err(error) => self.trouble.add(Source::SavedBoard, [error.to_string()]),
         }
-        let has_to_go = self.store.is_marked();
+        // Issues go together with all else that GitHub told.
+        let is_on_github = self
+            .whose
+            .account
+            .as_ref()
+            .is_some_and(JiraAccount::is_on_github);
+        let is_logged_out = is_on_github && self.store.old_github() == Some(OldGitHub::All);
+        let has_to_go = self.store.is_marked() || is_logged_out;
         if has_to_go || self.is_foreign(now) {
-            return self.change_account(now.known(), has_to_go);
+            let for_good = has_to_go || self.has_left_for(now);
+            return self.change_account(now.known(), for_good);
         }
         self.board.sprints = self.loaded(Source::SavedBoard, self.store.load());
         self.board.stories = self.loaded(Source::SavedBoard, self.store.load());
@@ -223,9 +235,8 @@ impl State {
     /// wrong there.
     pub fn empty_board(&mut self) {
         self.board = NO_BOARD;
-        self.fetched = None;
+        self.forget_answer();
         self.unread = Unread::default();
-        self.lacks_answer = true;
         self.synced_at = None;
         self.offline = false;
         for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
@@ -238,6 +249,7 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
+        self.load_muted();
         self.load_said();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
@@ -306,6 +318,7 @@ impl State {
             synced_at: self.synced_at,
             problems: self.trouble.lines(self.offline),
             pauses: self.trouble.pauses(),
+            mute: self.mute,
             is_cut: false,
         }
     }
@@ -331,6 +344,12 @@ impl State {
             .chain(shells)
             .filter(|state| !state.is_over())
             .count()
+    }
+
+    /// "Nothing changed" can't be about what the next fetch asks for.
+    pub fn forget_answer(&mut self) {
+        self.fetched = None;
+        self.lacks_answer = true;
     }
 
     /// What the next fetch has to ask for. Until its answer is taken, it

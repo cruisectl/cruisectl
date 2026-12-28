@@ -8,12 +8,13 @@ use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
 };
-use crate::domain::report::ReportOf;
+use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
     HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, Tried, WorkId,
     WorkPage,
 };
 use crate::domain::*;
+use jiff::tz::TimeZone;
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -36,7 +37,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Replies(_)
         | Subject::Split(_)
         | Subject::ToReview { .. }
-        | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_))
+        | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::ToTeam(_) => {}
     }
     match content {
@@ -171,7 +172,7 @@ pub fn subjects() -> Vec<Subject> {
             story: key(),
             repo: REPO.into(),
         },
-        Subject::Report(ReportOf::Sprint(42)),
+        Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
         Subject::Report(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
     ]
@@ -491,6 +492,7 @@ pub fn talk() -> Talk {
         has_pending_review: true,
         is_cut: true,
         is_refused: true,
+        for_others: vec![(RemarkId("AI_2".into()), "Nobody pays in yen.".into())],
     }
 }
 

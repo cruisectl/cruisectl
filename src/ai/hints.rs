@@ -219,10 +219,14 @@ fn place(files: &[Shown], said: &SaidPlace, words: String) -> Option<RiskyPlace>
     Some(RiskyPlace { at, words })
 }
 
+pub(super) fn path_of(said: &str) -> &str {
+    let path = said.trim();
+    path.strip_prefix("./").unwrap_or(path)
+}
+
 /// The file that the AI names so, and whether it can only be this one.
 pub(super) fn file<'a, 'b>(files: &'a [Shown<'b>], path: &str) -> Option<(&'a Shown<'b>, bool)> {
-    let path = path.trim();
-    let path = path.strip_prefix("./").unwrap_or(path);
+    let path = path_of(path);
     let is_now = |shown: &&Shown| shown.path == path;
     let was_before = |shown: &&Shown| shown.old_path.as_deref() == Some(path);
     let mut found: Vec<_> = files.iter().filter(is_now).collect();
