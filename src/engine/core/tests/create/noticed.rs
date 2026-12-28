@@ -649,8 +649,8 @@ async fn what_is_missing_of_a_story_that_is_found_later_is_told() {
                 is currently disabled.";
     assert_eq!(w.t.now().problems, [text]);
     assert_eq!(w.noticed().await, [id(2), id(3)]);
-    let day = Duration::from_secs(24 * 60 * 60);
-    sleep(day - Duration::from_secs(60)).await;
+    // It goes after a day.
+    sleep(Duration::from_secs((24 * 60 - 1) * 60)).await;
     assert_eq!(w.t.now().problems, [text]);
     sleep(Duration::from_secs(120)).await;
     assert_eq!(w.t.now().problems, Vec::<String>::new());

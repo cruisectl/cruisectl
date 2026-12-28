@@ -14,8 +14,8 @@ use super::plan::{CopyReason, apart};
 use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
+use crate::domain::JiraAccount;
 use crate::domain::noticed::{NoticedPart, NoticedStory};
-use crate::domain::{JiraAccount, StoryKey};
 
 /// Holds what the user typed, letter by letter: clean it before showing.
 ///
