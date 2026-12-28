@@ -112,7 +112,54 @@ async fn what_is_missing_is_named_and_the_rest_stays() {
     assert_eq!(places, ["shop/secret", SHOP, WEB]);
     let why = "Not found, or your login may not see it.";
     assert_eq!(lacks[0].2, why);
+    assert_eq!(
+        [lacks[1].2, lacks[2].2],
+        [
+            "GitHub left out a part of its answer.",
+            "GitHub doesn't let your login do this: Something is FORBIDDEN",
+        ]
+    );
     assert!(lacks.iter().all(|(what, ..)| *what == Lacks::PullRequests));
+}
+
+/// A list can shift while its pages are read.
+#[tokio::test(start_paused = true)]
+async fn one_that_is_on_two_pages_counts_once() {
+    let numbers = (1..=50).chain([50, 51]);
+    let shifted = repo(numbers.map(|number| by_lena(number, NOON)));
+
+    let (fake, all) = read_merged(with_repos(alex(), &[(SHOP, shifted)]), &[SHOP]).await;
+
+    assert_eq!(asked(&fake).len(), 2);
+    assert_eq!(all.expect("pull requests").prs.len(), 51);
+}
+
+/// What came before that is still worth something.
+#[tokio::test(start_paused = true)]
+async fn an_empty_budget_after_an_answer_is_a_gap() {
+    let limit = json!({"errors": [{"type": "RATE_LIMITED", "message": "x"}]});
+    let limit = Reply::json(200, &limit).left("graphql", 0, 1200);
+    let page = json!({"hasNextPage": false, "endCursor": null});
+    let first = json!({"data": {
+        "repository": {"nameWithOwner": SHOP},
+        "prs": {"totalCount": 0, "pageInfo": page, "nodes": []},
+    }});
+    let data = alex().answers("MergedPrs", move |asked| {
+        let is_first = asked["name"] == "pay";
+        if is_first {
+            Reply::json(200, &first)
+        } else {
+            limit.clone()
+        }
+    });
+
+    let (_fake, all) = read_merged(data, &[SHOP, WEB]).await;
+
+    let all = all.expect("an answer");
+    let lacks = lacks(&all);
+    assert_eq!(lacks.len(), 1);
+    assert_eq!(lacks[0].1, WEB);
+    assert!(lacks[0].2.starts_with("GitHub is busy."), "{lacks:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -149,4 +196,22 @@ async fn without_any_answer_there_is_an_error() {
 
     let (_fake, all) = read_merged(alex(), &[]).await;
     assert!(matches!(all, Err(PortError::NotSent(_))), "{all:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_organization_hides_is_missing_here_too() {
+    let page = json!({"hasNextPage": false, "endCursor": null});
+    let answer = json!({
+        "repository": {"nameWithOwner": SHOP},
+        "prs": {"totalCount": 0, "pageInfo": page, "nodes": []},
+    });
+    let link = "partial-results; organizations=21955855";
+    let answer = Reply::graph(&answer, &[]).header("X-GitHub-SSO", link);
+    let data = alex().answers("MergedPrs", move |_| answer.clone());
+
+    let (_fake, all) = read_merged(data, &[SHOP]).await;
+
+    let all = all.expect("an answer");
+    assert_eq!(lacks(&all).len(), 1);
+    assert_eq!(lacks(&all)[0].1, SHOP);
 }

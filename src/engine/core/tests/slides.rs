@@ -13,6 +13,7 @@ use crate::domain::work::{Step as LoopStep, WorkId, Yield};
 use crate::domain::{
     Actor, BoardKind, Content, PrId, PrState, SprintFinish, SprintState, Status, StatusId, Subject,
 };
+use crate::engine::report::slides;
 use crate::engine::report::tests::*;
 use crate::engine::works::farewell;
 use crate::ports::{ActivePr, MergedPr, MergedPrs};
@@ -392,6 +393,8 @@ async fn for_days_an_old_story_counts_as_soon_as_it_is_moved() {
     changed(&t, STORY, 20);
     changed(&t, FINISHED, 20);
     t.act(move_to(STORY, "Done")).await;
+    // This says nothing about when it was finished.
+    t.write_log(&[line(Timestamp::now(), "answer a comment", FINISHED)]);
 
     let material = t.days().await;
 
@@ -478,6 +481,17 @@ async fn a_story_says_whether_an_agent_worked_on_it() {
     // The work knows its pull request, also if GitHub doesn't tell.
     let pr = pr_of(REPO);
     assert!(of(&material, STORY).prs.iter().any(|line| line.pr == pr));
+}
+
+#[test]
+fn a_gap_names_only_a_few_stories() {
+    let keys: Vec<StoryKey> = (1..8).map(|number| key(&format!("PAY-{number}"))).collect();
+    let keys: Vec<&StoryKey> = keys.iter().collect();
+
+    assert_eq!(slides::named(&keys[..1]), "PAY-1");
+    let few = "PAY-1, PAY-2, PAY-3, PAY-4, PAY-5";
+    assert_eq!(slides::named(&keys[..5]), few);
+    assert_eq!(slides::named(&keys), format!("{few} and 2 more"));
 }
 
 #[tokio::test(start_paused = true)]

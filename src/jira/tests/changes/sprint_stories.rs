@@ -151,6 +151,26 @@ async fn a_closed_sprint_has_only_what_was_finished_by_its_end() {
     }
 }
 
+/// Jira doesn't promise an order.
+#[tokio::test(start_paused = true)]
+async fn the_first_change_after_the_end_counts_wherever_it_is_in_the_answer() {
+    let reader = Reader::new(Data::scrum());
+    reader.fake.edit(|data| data.finish(1));
+    let entry = |at: &str, from: &str| {
+        let item = json!({"fieldId": "status", "from": from, "to": "4"});
+        json!({"created": at, "items": [item]})
+    };
+    let entries = [entry(LATER, "2"), entry(AFTER, "4"), entry(BEFORE, "1")];
+    let log = json!({"issueId": "10001", "changeHistories": entries});
+    let page = Reply::json(200, &json!({"issueChangeLogs": [log]}));
+    let changes = "/rest/api/3/changelog/bulkfetch";
+    reader.fake.edit(|data| data.once(changes, page));
+
+    let stories = stories(&reader, Some(CLOSED)).await;
+
+    assert_eq!(stories[0].finish, SprintFinish::Done);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_status_of_then_without_a_column_leaves_it_open_whether_it_was_finished() {
     let mut data = Data::scrum();

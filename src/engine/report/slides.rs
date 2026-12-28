@@ -218,7 +218,7 @@ fn gap(what: Missing, why: String) -> Unread {
 }
 
 /// Such as `PAY-1, PAY-2 and 3 more`.
-fn named(keys: &[&StoryKey]) -> String {
+pub(in crate::engine) fn named(keys: &[&StoryKey]) -> String {
     let more = keys.len().saturating_sub(MOST_NAMED);
     let keys = keys.iter().take(MOST_NAMED);
     let keys: Vec<&str> = keys.map(|key| key.0.as_str()).collect();
