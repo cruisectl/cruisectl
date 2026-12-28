@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use super::rules::LOST_TRIES;
 use super::{
-    Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
-    Why, WorkId,
+    AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES,
+    Open, OrderId, RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree,
+    Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -63,6 +63,9 @@ pub struct Work {
     pub next_order: OrderId,
     /// Comments that the agent rejected. They aren't open any more.
     pub rejected: Vec<Rejection>,
+    /// What the merge in the folder may lack, because the user says so.
+    #[serde(default)]
+    pub agreed_losses: Vec<AgreedLoss>,
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
@@ -239,6 +242,7 @@ impl Work {
             begun: Vec::new(),
             next_order: OrderId(1),
             rejected: Vec::new(),
+            agreed_losses: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),

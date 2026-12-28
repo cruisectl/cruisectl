@@ -202,7 +202,11 @@ impl Task {
                     message = self.hub.outside.script.message(&self.saved) => message?,
                 };
                 let since = self.since()?;
-                match folders.commit(place, since, files, &message).await? {
+                let agreed = &self.saved.work.agreed_losses;
+                match folders
+                    .commit(place, since, files, &message, agreed)
+                    .await?
+                {
                     LoopCommit::Made(commit) => Yield::Commit(commit),
                     LoopCommit::Lacks(files) => Yield::Lacks(files),
                 }

@@ -18,7 +18,7 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{LostWhat, Merged, WorkId, WorkPlace};
+use crate::domain::work::{AgreedLoss, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace};
 use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
@@ -135,7 +135,10 @@ impl Site {
     /// Commits all files as they are now.
     async fn commit(&self, since: &Sha) -> Sha {
         let tree = self.folders.tree(&place()).await.expect("tree");
-        let committed = self.folders.commit(&place(), since, &tree, "Round").await;
+        let committed = self
+            .folders
+            .commit(&place(), since, &tree, "Round", &[])
+            .await;
         made(committed).expect("a commit")
     }
 
@@ -274,7 +277,9 @@ async fn the_files_are_committed_and_pushed() {
     assert_eq!(remote, Ok(Some(commit.clone())));
     assert_eq!(site.on_github(BRANCH), Some(commit.clone()));
     let place = place();
-    let again = site.folders.commit(&place, &commit, &newest.tree, "Round");
+    let again = site
+        .folders
+        .commit(&place, &commit, &newest.tree, "Round", &[]);
     assert_eq!(made(again.await), None);
 }
 
@@ -286,7 +291,10 @@ async fn files_that_changed_after_the_tests_are_not_committed() {
     let tested = site.folders.tree(&place()).await.expect("tree");
     site.write("new.rs", "not tested\n").await;
 
-    let refused = site.folders.commit(&place(), &base, &tested, "Round").await;
+    let refused = site
+        .folders
+        .commit(&place(), &base, &tested, "Round", &[])
+        .await;
 
     let failure = refused.expect_err("a question");
     assert!(failure.why.contains("hand it back"), "{failure:?}");
@@ -385,9 +393,12 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     let (site, head) = solved("ours\n").await;
     let tree = site.folders.tree(&place()).await.expect("tree");
 
-    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+    let committed = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &[])
+        .await;
 
-    let lost = site.folders.lost(&place()).await.expect("a look");
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
     let [lost] = &lost[..] else {
         panic!("{lost:?}");
     };
@@ -397,7 +408,7 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     assert!(lost.places[0].was_in_conflict);
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!(newest.commit, head);
-    let again = site.folders.lost(&place()).await.expect("a look");
+    let again = site.folders.lost(&place(), &[]).await.expect("a look");
     assert_eq!(again[0].file, lost.file, "an answer to it has to fit later");
 }
 
@@ -405,20 +416,96 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
 #[tokio::test]
 async fn an_answer_to_one_missing_line_does_not_fit_another() {
     let (site, _) = solved_against("theirs\nmore\n", "ours\nmore\n").await;
-    let first = site.folders.lost(&place()).await.expect("a look");
+    let first = site.folders.lost(&place(), &[]).await.expect("a look");
     site.write("total.rs", "ours\ntheirs\n").await;
-    let second = site.folders.lost(&place()).await.expect("a look");
+    let second = site.folders.lost(&place(), &[]).await.expect("a look");
     assert_eq!(first[0].file.name, second[0].file.name);
     assert_ne!(first[0].file.id, second[0].file.id);
+}
+
+fn yes_to(lost: &LostChange) -> AgreedLoss {
+    AgreedLoss {
+        file: lost.file.clone(),
+        seal: lost.seal.clone(),
+    }
+}
+
+#[tokio::test]
+async fn a_merge_may_lack_what_the_user_agreed_to() {
+    let (site, head) = solved("ours\n").await;
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&lost[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    assert!(matches!(commit, Ok(LoopCommit::Made(Some(_)))));
+}
+
+/// The user has only seen that one.
+#[tokio::test]
+async fn a_yes_to_one_file_is_none_to_another() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    site.main_moves("b.rs", "one\n");
+    site.main_moves("total.rs", "theirs\n");
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", "ours\n").await;
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
+    site.write("b.rs", "").await;
+    let now = site.folders.lost(&place(), &[]).await.expect("a look");
+    let others = now.iter().filter(|lost| lost.file.name != "total.rs");
+    let others: Vec<LostFile> = others.map(|lost| lost.file.clone()).collect();
+    assert_eq!((others.len(), now.len()), (1, 2), "{now:?}");
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&seen[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    assert_eq!(commit, Ok(LoopCommit::Lacks(others.clone())));
+    // Only so many are named at once, so what is settled must not take their place.
+    let left = site.folders.lost(&place(), &agreed).await.expect("a look");
+    let left: Vec<LostFile> = left.into_iter().map(|lost| lost.file).collect();
+    assert_eq!(left, others);
+}
+
+/// The loss is still the same one, but there is something in the file that nobody has seen.
+#[tokio::test]
+async fn a_yes_is_not_for_what_the_file_has_later() {
+    let (site, head) = solved("ours\n").await;
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
+    site.write("total.rs", "ours\nlast\n").await;
+    let now = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(seen[0].file, now[0].file);
+    assert_ne!(seen[0].seal, now[0].seal);
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&seen[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    let lost = vec![now[0].file.clone()];
+    assert_eq!(commit, Ok(LoopCommit::Lacks(lost)));
 }
 
 #[tokio::test]
 async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
     let (site, head) = solved("ours\n").await;
     site.write("total.rs", "ours\ntheirs\n").await;
-    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
+    assert_eq!(site.folders.lost(&place(), &[]).await, Ok(vec![]));
     site.commit(&head).await;
-    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
+    assert_eq!(site.folders.lost(&place(), &[]).await, Ok(vec![]));
 }
 
 #[tokio::test]

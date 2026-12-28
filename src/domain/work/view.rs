@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
-    WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
+    Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
 
@@ -95,10 +95,10 @@ impl WorkView {
     }
 
     /// Whether the user can judge something so that it goes on: weakened checks, what the
-    /// agents can't settle, or what is wrong in the title or the description.
+    /// agents can't settle, what a merge lacks, or what is wrong in the title or the description.
     pub fn asks_to_settle(&self) -> bool {
         let is_asking = match &self.hold {
-            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_))) => true,
+            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_) | Need::LinesLost(_))) => true,
             Some(_) => !self.wrong_words.is_empty(),
             None => false,
         };
@@ -254,6 +254,12 @@ pub enum UserWish {
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },
+    /// About a file that lacks something of the main branch.
+    DecideLoss {
+        file: LostFile,
+        /// The merge is right with the file as it was shown, or `None` to have it put back.
+        agreed: Option<LostSeal>,
+    },
     Undo,
     /// Has Copilot asked for a review, once more if it was asked before. That can cost money.
     AskCopilot,
@@ -288,6 +294,7 @@ impl UserWish {
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }
+            | Self::DecideLoss { .. }
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)

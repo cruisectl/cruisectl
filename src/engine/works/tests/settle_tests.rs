@@ -2,12 +2,15 @@
 
 use serde_json::json;
 
+use super::folders::lost_line;
 use super::review_tests::*;
 use super::*;
 use crate::ai::Program;
 use crate::domain::review::{Described, FindingState, Reply, Said};
 use crate::domain::weakened::{ChangedLine, ControlFile, Controls, LinePart};
 use crate::engine::works::settle::to_settle;
+
+const EVIL: &str = "a\u{1b}[2J\u{202e}b";
 
 async fn asked(stage: &Stage, id: WorkId) -> Option<ToSettle> {
     stage.works.page(id).await.expect("a page").to_settle
@@ -43,6 +46,10 @@ fn changes(asked: Option<ToSettle>) -> Vec<AskedChange> {
     }
 }
 
+fn asked_now(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSettle> {
+    to_settle(saved, notes, &Ok(Vec::new()))
+}
+
 fn no_notes() -> Loaded<Note> {
     Loaded {
         items: Vec::new(),
@@ -69,11 +76,11 @@ async fn a_page_shows_the_weakened_checks_that_the_work_asks_about() {
 async fn a_work_that_is_over_has_nothing_to_settle() {
     let (stage, id) = weakened().await;
     let mut saved = stage.saved(id);
-    assert!(to_settle(&saved, &no_notes()).is_some());
+    assert!(asked_now(&saved, &no_notes()).is_some());
 
     saved.work.phase = Phase::Dropped;
 
-    assert!(to_settle(&saved, &no_notes()).is_none());
+    assert!(asked_now(&saved, &no_notes()).is_none());
 }
 
 /// Those that are accepted are no question any more.
@@ -95,7 +102,7 @@ async fn a_change_that_nobody_knows_is_named_as_such() {
     saved.beside.weakened.as_mut().expect("checks").clear();
     for lost in [Some(Vec::new()), None] {
         saved.beside.weakened = lost;
-        let [change] = &changes(to_settle(&saved, &no_notes()))[..] else {
+        let [change] = &changes(asked_now(&saved, &no_notes()))[..] else {
             panic!("one change");
         };
         assert_eq!(change.id, WeakId("w1".into()));
@@ -259,7 +266,7 @@ async fn an_answer_that_nobody_can_read_is_named() {
     };
     saved.beside.weakened = None;
 
-    let dispute = dispute(to_settle(&saved, &notes));
+    let dispute = dispute(asked_now(&saved, &notes));
 
     assert!(dispute.points[0].is_answer_lost);
 }
@@ -267,7 +274,6 @@ async fn an_answer_that_nobody_can_read_is_named() {
 /// All of these come from a repo or from an agent.
 #[tokio::test(start_paused = true)]
 async fn what_is_to_settle_is_safe_to_show() {
-    const EVIL: &str = "a\u{1b}[2J\u{202e}b";
     let (stage, id) = weakened().await;
     let mut saved = stage.saved(id);
     let part = || LinePart {
@@ -305,7 +311,7 @@ async fn what_is_to_settle_is_safe_to_show() {
     for change in [controls, check] {
         let agreed = None;
         saved.beside.weakened = Some(vec![SeenChange { change, agreed }]);
-        all.push(to_settle(&saved, &no_notes()));
+        all.push(asked_now(&saved, &no_notes()));
     }
     // A line break in it is one of the file.
     let shown = changes(all[1].clone());
@@ -337,4 +343,41 @@ async fn what_is_to_settle_is_safe_to_show() {
     for hidden in ["\\u001b", "\u{202e}"] {
         assert!(!json.contains(hidden), "{json}");
     }
+}
+
+/// A line above has moved the place since, and nobody may miss it because of that.
+#[tokio::test(start_paused = true)]
+async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let left = LeftWithout {
+        file: LostFile {
+            id: LostId("before".into()),
+            name: "a.rs".into(),
+        },
+        reason: Some(EVIL.into()),
+    };
+    saved.work.hold = Some(Hold::Needs(Need::LinesLost(vec![left])));
+    let mut change = lost_line(EVIL);
+    change.elsewhere = vec![(EVIL.into(), 3)];
+
+    let asked = to_settle(&saved, &no_notes(), &Ok(vec![change])).expect("a question");
+
+    let Unsettled::Lost(losses) = asked.what else {
+        panic!("another question");
+    };
+    let LossNow::Lacks(change) = &losses[0].now else {
+        panic!("it lacks nothing");
+    };
+    let shown = "a<U+001B>[2J<U+202E>b";
+    assert_eq!(change.places[0].missing, [shown]);
+    assert_eq!(change.elsewhere, [(shown.into(), 3)]);
+    assert!(
+        !losses[0]
+            .reason
+            .as_deref()
+            .expect("a reason")
+            .contains('\u{1b}')
+    );
 }

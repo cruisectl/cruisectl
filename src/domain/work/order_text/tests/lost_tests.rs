@@ -1,7 +1,7 @@
 //! What the merge lacks of the main branch.
 
 use super::*;
-use crate::domain::work::{Answer, LostFile, LostId, Settled};
+use crate::domain::work::{Answer, LostFile, LostId, LostSeal, Settled};
 
 fn file(name: &str) -> LostFile {
     LostFile {
@@ -13,6 +13,7 @@ fn file(name: &str) -> LostFile {
 pub fn change(name: &str, what: LostWhat) -> LostChange {
     LostChange {
         file: file(name),
+        seal: LostSeal("as it is".into()),
         what,
         places: vec![LostPlace {
             line: 7,

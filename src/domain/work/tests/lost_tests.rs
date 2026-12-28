@@ -1,9 +1,9 @@
 //! The solution of a conflict lacks something of the main branch.
 
 use super::support::*;
-use crate::domain::RemarkId;
 use crate::domain::work::rules::LOST_TRIES;
 use crate::domain::work::*;
+use crate::domain::{RemarkId, Sha};
 
 const MEANT: &str = "Both rules are in one line now";
 
@@ -222,15 +222,148 @@ fn a_new_merge_forgets_what_the_last_one_lacked() {
     );
 }
 
+fn agree(name: &str) -> Wish {
+    Wish::DecideLoss {
+        file: lost(name),
+        agreed: Some(LostSeal(format!("{name} as shown"))),
+    }
+}
+
+fn put_back(name: &str) -> Wish {
+    Wish::DecideLoss {
+        file: lost(name),
+        agreed: None,
+    }
+}
+
+/// The agent has a reason for each, and the user is asked.
+fn asks(names: &[&str]) -> Work {
+    let fix = goes_back(&solved(), names);
+    let commit = until(insists(&fix, names), Step::Commit);
+    lacks(&commit, names)
+}
+
+#[test]
+fn a_yes_of_the_user_needs_no_agent() {
+    let asked = asks(&["a.rs"]);
+
+    let next = wish(&asked, agree("a.rs")).work;
+
+    assert_eq!((next.phase, &next.hold), (Phase::Doing(Step::Test), &None));
+    assert_eq!(next.open, []);
+    let yes = AgreedLoss {
+        file: lost("a.rs"),
+        seal: LostSeal("a.rs as shown".into()),
+    };
+    let commit = until(next, Step::Commit);
+    assert_eq!(commit.agreed_losses, [yes]);
+    let done = Yield::Commit(Some(Sha("merge".into())));
+    let done = send(&commit, &ends(&commit, StepEnd::Done(done))).work;
+    assert_eq!(done.agreed_losses, [], "it was about this merge");
+}
+
+#[test]
+fn a_yes_counts_for_one_file_only() {
+    let asked = asks(&["a.rs", "b.rs"]);
+
+    let next = wish(&asked, agree("a.rs"));
+
+    assert_eq!(next.order, None);
+    let left = left("b.rs", Some(MEANT));
+    assert_eq!(need(&next.work), &Need::LinesLost(vec![left]));
+    assert_eq!(next.work.open, [point("b.rs")]);
+}
+
+/// Whatever the agent has said about it before.
+#[test]
+fn the_agent_puts_back_only_what_the_user_wants_back() {
+    for wishes in [
+        [agree("a.rs"), put_back("b.rs")],
+        [put_back("b.rs"), agree("a.rs")],
+    ] {
+        let mut work = asks(&["a.rs", "b.rs"]);
+        for wanted in wishes {
+            work = wish(&work, wanted).work;
+        }
+        assert_eq!((work.phase, &work.hold), (Phase::Doing(Step::Fix), &None));
+        let fix = until(work, Step::Fix);
+        assert_eq!(before(&fix), [point("b.rs")]);
+        assert_eq!(fix.agreed_losses.len(), 1);
+
+        // It has nothing new to say about that, so the user hears it.
+        let commit = until(insists(&fix, &["b.rs"]), Step::Commit);
+        let asked = lacks(&commit, &["b.rs"]);
+        let left = left("b.rs", Some(MEANT));
+        assert_eq!(need(&asked), &Need::LinesLost(vec![left]));
+    }
+}
+
+/// The file can lack something else by the time of the commit.
+#[test]
+fn a_file_is_asked_again_if_the_yes_does_not_fit() {
+    let next = wish(&asks(&["a.rs"]), agree("a.rs")).work;
+    let commit = until(next, Step::Commit);
+
+    let asked = lacks(&commit, &["a.rs"]);
+
+    let left = left("a.rs", Some(MEANT));
+    assert_eq!(need(&asked), &Need::LinesLost(vec![left]));
+    let again = Wish::DecideLoss {
+        file: lost("a.rs"),
+        agreed: Some(LostSeal("another".into())),
+    };
+    let next = wish(&asked, again).work;
+    let seals = next.agreed_losses.iter().map(|yes| yes.seal.0.as_str());
+    assert_eq!(seals.collect::<Vec<_>>(), ["another"]);
+}
+
+#[test]
+fn an_answer_about_a_file_that_is_not_asked_changes_nothing() {
+    let asked = asks(&["a.rs"]);
+    let paused = wish(&checking(queued()), Wish::Pause).work;
+    for (work, wanted) in [
+        (&asked, agree("b.rs")),
+        (&asked, put_back("b.rs")),
+        (&paused, agree("a.rs")),
+    ] {
+        let next = wish(work, wanted);
+        assert_eq!((&next.work, next.order), (work, None));
+    }
+}
+
+#[test]
+fn a_new_merge_forgets_what_was_agreed_about_the_last_one() {
+    let agreed_losses = vec![AgreedLoss {
+        file: lost("a.rs"),
+        seal: LostSeal("as shown".into()),
+    }];
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    facts.evidence.conflict = Some(true);
+    let merging = told(&work, facts).work;
+    let merging = Work {
+        agreed_losses,
+        ..merging
+    };
+    let end = Yield::MergedMain(Merged::Conflict {
+        files: vec!["a.rs".into()],
+        tree: Tree("in conflict".into()),
+    });
+
+    let next = send(&merging, &ends(&merging, StepEnd::Done(end))).work;
+
+    assert_eq!(next.agreed_losses, []);
+}
+
 #[test]
 fn the_question_names_the_files_and_the_reason() {
     let one = Need::LinesLost(vec![left("src/a.rs", Some(MEANT))]).to_string();
     assert_eq!(
         one,
         "The merge of the main branch may lack what main has changed in \"src/a.rs\". The agent \
-         left it so and says: \"Both rules are in one line now\". Look at that file in the work \
-         folder. Put back what is missing and go on, or tell the agent what to do. If the merge \
-         is right as it is, drop the work and finish it by hand: the work folder stays."
+         left it so and says: \"Both rules are in one line now\". Look at that file here and \
+         decide whether the merge is right, or have it put back. You can also put it back in the \
+         work folder yourself."
     );
     let names = ["a", "b", "c", "d", "e"];
     let many = names.map(|name| left(name, None)).to_vec();

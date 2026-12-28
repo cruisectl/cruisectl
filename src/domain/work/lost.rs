@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::judge::is_rejected;
 use super::rules::LOST_TRIES;
 use super::turn::Turn;
-use super::{Counts, Need, Next, Open, Phase, Step, Work};
+use super::user::start_afresh;
+use super::{Counts, Hold, Need, Next, Open, Phase, Step, Work};
 
 /// So many files are named at most. Whoever undoes a whole merge lacks every file that the main
 /// branch has changed. The rest is found with the next look.
@@ -20,6 +21,18 @@ pub const LOST_FILES: usize = 200;
 /// places.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct LostId(pub String);
+
+/// Stands for the same, and for all that is in the file now. So a yes of the user counts for
+/// nothing that they haven't seen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LostSeal(pub String);
+
+/// A file that may stay without something of the main branch, because the user says so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgreedLoss {
+    pub file: LostFile,
+    pub seal: LostSeal,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LostFile {
@@ -36,9 +49,10 @@ pub struct LeftWithout {
 }
 
 /// What one file lacks. The lines are code of the repo, so there is no `Debug` with them.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LostChange {
     pub file: LostFile,
+    pub seal: LostSeal,
     pub what: LostWhat,
     /// Never all of a long change.
     pub places: Vec<LostPlace>,
@@ -48,7 +62,7 @@ pub struct LostChange {
     pub elsewhere: Vec<(String, usize)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LostWhat {
     Lines,
     /// The main branch has deleted or renamed it, but it is still there.
@@ -65,7 +79,7 @@ pub enum LostWhat {
     Besides,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LostPlace {
     /// In the file as it is now, from 1.
     pub line: usize,
@@ -118,6 +132,46 @@ impl Turn<'_> {
         let work = self.enter(Work { open, ..work }, Phase::Doing(Step::Test));
         self.ask(work, need)
     }
+
+    /// Nothing begins before the user has answered for each file. Then the agent puts back what
+    /// they want back, or the merge is committed without the rest.
+    pub(super) fn decide_loss(
+        self,
+        mut work: Work,
+        file: &LostFile,
+        agreed: Option<&LostSeal>,
+    ) -> Next {
+        let Some(Hold::Needs(Need::LinesLost(asked))) = &work.hold else {
+            return Next::rest(work);
+        };
+        let left = asked.iter().filter(|one| one.file != *file);
+        let left: Vec<LeftWithout> = left.cloned().collect();
+        if left.len() == asked.len() {
+            return Next::rest(work);
+        }
+        let point = Open::Lost(file.clone());
+        if let Some(seal) = agreed {
+            work.open.retain(|open| *open != point);
+            work.agreed_losses.retain(|yes| yes.file != *file);
+            work.agreed_losses.push(AgreedLoss {
+                file: file.clone(),
+                seal: seal.clone(),
+            });
+        } else {
+            work.rejected.retain(|old| old.point != point);
+        }
+        if !left.is_empty() {
+            work.hold = Some(Hold::Needs(Need::LinesLost(left)));
+            return Next::rest(work);
+        }
+        let is_wanted_back = work.open.iter().any(|open| matches!(open, Open::Lost(_)));
+        let work = start_afresh(work);
+        if is_wanted_back {
+            self.repair(work)
+        } else {
+            self.resume(work)
+        }
+    }
 }
 
 /// What the agent has said last about this file. A line above can have moved the place since.
@@ -133,6 +187,7 @@ pub(super) fn without_lost(mut work: Work) -> Work {
     let is_lost = |point: &Open| matches!(point, Open::Lost(_));
     work.open.retain(|point| !is_lost(point));
     work.rejected.retain(|old| !is_lost(&old.point));
+    work.agreed_losses.clear();
     work.counts.lost = 0;
     work
 }

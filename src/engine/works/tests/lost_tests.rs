@@ -94,6 +94,94 @@ async fn what_the_user_has_put_back_is_committed() {
     assert!(remote.ends_with("+main+tax"), "{remote}");
 }
 
+/// The files that the page asks about.
+async fn asked(stage: &Stage, id: WorkId) -> Vec<AskedLoss> {
+    let page = stage.works.page(id).await.expect("a page");
+    match page.to_settle.expect("a question").what {
+        Unsettled::Lost(losses) => losses,
+        _ => panic!("another question"),
+    }
+}
+
+/// It counts for the file as the page shows it.
+async fn yes(stage: &Stage, id: WorkId) -> Wish {
+    let asked = asked(stage, id).await.remove(0);
+    let LossNow::Lacks(change) = asked.now else {
+        panic!("it lacks nothing");
+    };
+    Wish::DecideLoss {
+        file: asked.file,
+        agreed: Some(change.seal),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_user_agrees_to_is_committed_without_it() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT), finds_nothing()];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let shown = asked(&stage, id).await.remove(0);
+    let LossNow::Lacks(change) = &shown.now else {
+        panic!("it lacks nothing");
+    };
+    assert_eq!(
+        (&shown.file, &shown.reason),
+        (&lost_line(TAX).file, &Some(MEANT.into()))
+    );
+    assert_eq!(change.places[0].missing, [TAX]);
+
+    let yes = yes(&stage, id).await;
+    stage.wish(id, yes).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(jobs(&stage).len(), 6, "only the review came after that");
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(
+        remote.contains("+main") && !remote.contains(TAX),
+        "{remote}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_is_not_for_what_the_file_has_later() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let change = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+more");
+    };
+    change(&mut stage.world.truth());
+
+    stage.wish(id, yes).await;
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(needs_lines(&hold)[0].file, lost_line(TAX).file);
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("main"), "{remote}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_says_what_is_back_and_what_nobody_can_read() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    stage.world.truth().plan.is_lost_unread = true;
+    let unread = asked(&stage, id).await.remove(0);
+    let why = "Git can't compare the files";
+    assert!(matches!(unread.now, LossNow::Unread(text) if text == why));
+
+    let put_back = |truth: &mut Truth| {
+        truth.plan.is_lost_unread = false;
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str(TAX);
+    };
+    put_back(&mut stage.world.truth());
+    let back = asked(&stage, id).await.remove(0);
+    assert!(matches!(back.now, LossNow::Nothing));
+}
+
 /// Nobody may take that for nothing.
 #[tokio::test(start_paused = true)]
 async fn a_look_that_fails_is_no_order_without_lines() {

@@ -14,7 +14,7 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{LostChange, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, LostChange, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
@@ -217,16 +217,24 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure> {
         let (work, since, files) = (work.clone(), since.clone(), files.clone());
-        let message = message.to_string();
-        self.run(|inner| async move { inner.commit(&work, &since, &files, &message).await })
-            .await
+        let (message, agreed) = (message.to_string(), agreed.to_vec());
+        self.run(|inner| async move {
+            let commit = inner.commit(&work, &since, &files, &message, &agreed);
+            commit.await
+        })
+        .await
     }
 
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.lost(&work).await })
+    async fn lost(
+        &self,
+        work: &WorkPlace,
+        agreed: &[AgreedLoss],
+    ) -> Result<Vec<LostChange>, Failure> {
+        let (work, agreed) = (work.clone(), agreed.to_vec());
+        self.run(|inner| async move { inner.lost(&work, &agreed).await })
             .await
     }
 

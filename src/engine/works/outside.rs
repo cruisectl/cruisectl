@@ -17,8 +17,8 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, LostChange, LostFile, Merged, Open, Step, StepRecord,
-    Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, LoopLimits, LoopRules, LostChange, LostFile, Merged, Open, Step,
+    StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -310,17 +310,24 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay.
+    /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
+    /// `agreed`.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure>;
 
-    /// What the merge that waits lacks of the main branch. Nothing if none waits.
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure>;
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(
+        &self,
+        work: &WorkPlace,
+        agreed: &[AgreedLoss],
+    ) -> Result<Vec<LostChange>, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.

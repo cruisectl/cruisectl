@@ -3,11 +3,25 @@
 use sha2::{Digest, Sha256};
 
 use crate::clean::clean;
-use crate::domain::work::{LOST_FILES, LostChange, LostFile, LostId, LostPlace, LostWhat};
+use crate::domain::work::{
+    AgreedLoss, LOST_FILES, LostChange, LostFile, LostId, LostPlace, LostSeal, LostWhat,
+};
 use crate::git::{Missing, MissingChange, MissingLines};
 
 pub(super) fn files(missing: &[MissingChange]) -> Vec<LostFile> {
     missing.iter().take(LOST_FILES).map(file).collect()
+}
+
+/// What the user has agreed to, and what nobody has asked them about as it is now.
+pub(super) fn by_yes(
+    missing: Vec<MissingChange>,
+    agreed: &[AgreedLoss],
+) -> (Vec<MissingChange>, Vec<MissingChange>) {
+    let is_agreed = |change: &MissingChange| {
+        let seal = seal(change);
+        agreed.iter().any(|yes| yes.seal == seal)
+    };
+    missing.into_iter().partition(is_agreed)
 }
 
 pub(super) fn changes(missing: &[MissingChange]) -> Vec<LostChange> {
@@ -27,6 +41,7 @@ fn change(missing: &MissingChange) -> LostChange {
     let elsewhere = missing.moved_to.iter();
     LostChange {
         file: file(missing),
+        seal: seal(missing),
         what,
         places: places.iter().map(place).collect(),
         more,
@@ -52,10 +67,22 @@ fn file(missing: &MissingChange) -> LostFile {
     }
 }
 
+/// With all that makes the change what it is, or a yes to it would count for something else too.
+fn seal(missing: &MissingChange) -> LostSeal {
+    let LostId(id) = id(missing);
+    let now = missing.id.as_deref().unwrap_or("not there");
+    let mut parts = vec![id.into_bytes(), now.into()];
+    for spot in &missing.moved_to {
+        parts.push(spot.path.as_os_str().as_encoded_bytes().to_vec());
+        parts.push(spot.line.to_string().into_bytes());
+    }
+    LostSeal(digest(&parts))
+}
+
 /// Without the content of the file now: an agent can change something else there, and what it
 /// has said about the missing lines still holds.
 fn id(missing: &MissingChange) -> LostId {
-    let (what, digest) = match &missing.what {
+    let (what, lines) = match &missing.what {
         Missing::Lines { digest, .. } => ("lines", digest.as_str()),
         Missing::Besides { digest, .. } => ("besides", digest.as_str()),
         Missing::Deletion => ("deletion", ""),
@@ -67,12 +94,17 @@ fn id(missing: &MissingChange) -> LostId {
     let main = missing.main.as_ref();
     let main = main.map(|main| format!("{} {}", main.kind, main.id));
     let main = main.unwrap_or_default();
-    let mut all = Sha256::new();
     let path = missing.path.as_os_str().as_encoded_bytes();
-    for part in [path, what.as_bytes(), digest.as_bytes(), main.as_bytes()] {
+    let parts = [path, what.as_bytes(), lines.as_bytes(), main.as_bytes()];
+    LostId(digest(&parts))
+}
+
+fn digest(parts: &[impl AsRef<[u8]>]) -> String {
+    let mut all = Sha256::new();
+    for part in parts.iter().map(AsRef::as_ref) {
         all.update(part.len().to_le_bytes());
         all.update(part);
     }
     let bytes = all.finalize();
-    LostId(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

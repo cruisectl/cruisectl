@@ -369,9 +369,12 @@ impl Folders for World {
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure> {
-        if let Some(line) = self.lost_now(work).await {
-            return Ok(LoopCommit::Lacks(vec![lost_line(&line).file]));
+        let lost = self.lost_now(work).await;
+        let is_agreed = |lost: &LostChange| agreed.iter().any(|yes| yes.seal == lost.seal);
+        if let Some(lost) = lost.filter(|lost| !is_agreed(lost)) {
+            return Ok(LoopCommit::Lacks(vec![lost.file]));
         }
         let expected = self.truth().plan.message.clone();
         assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
@@ -402,7 +405,11 @@ impl Folders for World {
         Ok(LoopCommit::Made(commit))
     }
 
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
+    async fn lost(
+        &self,
+        work: &WorkPlace,
+        agreed: &[AgreedLoss],
+    ) -> Result<Vec<LostChange>, Failure> {
         if self.truth().plan.is_lost_unread {
             return Err(Failure {
                 why: "Git can't compare the files".into(),
@@ -410,7 +417,8 @@ impl Folders for World {
             });
         }
         let lost = self.lost_now(work).await;
-        Ok(lost.map(|line| lost_line(&line)).into_iter().collect())
+        let is_new = |lost: &LostChange| agreed.iter().all(|yes| yes.seal != lost.seal);
+        Ok(lost.filter(is_new).into_iter().collect())
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
@@ -525,13 +533,15 @@ impl Folders for World {
 
 impl World {
     /// The line that main has and the half merge in the folder lacks.
-    async fn lost_now(&self, work: &WorkPlace) -> Option<String> {
+    async fn lost_now(&self, work: &WorkPlace) -> Option<LostChange> {
         let look = |truth: &mut Truth| {
             let wanted = truth.plan.main_wants.clone();
             let folder = truth.folder(work);
             let waits = folder.half_merge.is_some();
             let is_lost = |wanted: &String| waits && !folder.files.contains(wanted);
-            wanted.filter(is_lost)
+            let lost = lost_line(&wanted.filter(is_lost)?);
+            let seal = LostSeal(folder.files.clone());
+            Some(LostChange { seal, ..lost })
         };
         self.in_folder(work, look).await
     }
@@ -544,6 +554,7 @@ pub fn lost_line(line: &str) -> LostChange {
             id: LostId(line.into()),
             name: "a.rs".into(),
         },
+        seal: LostSeal("as it is".into()),
         what: LostWhat::Lines,
         places: vec![LostPlace {
             line: 1,

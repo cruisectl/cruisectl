@@ -1,18 +1,24 @@
 //! What the user has to read before they settle what a work can't go on without.
 
 use super::findings::Findings;
+use super::outside::Failure;
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Echo, Hold, Need, Open, PersonsAnswer, PersonsAnswers,
-    ToSettle, Unsettled, WeakId,
+    AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
+    Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
 /// `None` if a yes to go on is all that it needs, or if it asks nothing. `notes` are what
 /// reviews have found.
-pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSettle> {
+/// `lost` is what the merge in the folder lacks now.
+pub(super) fn to_settle(
+    saved: &SavedWork,
+    notes: &Loaded<Note>,
+    lost: &Result<Vec<LostChange>, Failure>,
+) -> Option<ToSettle> {
     let work = &saved.work;
     if work.phase.is_over() {
         return None;
@@ -26,6 +32,9 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
             Unsettled::Weakened(asked.collect())
         }
         Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
+        Some(Hold::Needs(Need::LinesLost(files))) => {
+            Unsettled::Lost(files.iter().map(|left| asked_loss(left, lost)).collect())
+        }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
     };
@@ -33,6 +42,37 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
         since: work.since,
         what,
     })
+}
+
+/// A line above can have moved the place since. Then it is still the same file that is asked.
+fn asked_loss(left: &LeftWithout, lost: &Result<Vec<LostChange>, Failure>) -> AskedLoss {
+    let file = &left.file;
+    let now = match lost {
+        Err(failure) => LossNow::Unread(clean(&failure.why)),
+        Ok(all) => {
+            let same = all.iter().find(|change| change.file.id == file.id);
+            let same = same.or_else(|| all.iter().find(|change| change.file.name == file.name));
+            same.map_or(LossNow::Nothing, |change| LossNow::Lacks(safe_loss(change)))
+        }
+    };
+    AskedLoss {
+        file: file.clone(),
+        now,
+        reason: left.reason.as_deref().map(clean),
+    }
+}
+
+fn safe_loss(change: &LostChange) -> LostChange {
+    let mut change = change.clone();
+    for place in &mut change.places {
+        for line in place.missing.iter_mut().chain(&mut place.still_there) {
+            *line = clean_code(line);
+        }
+    }
+    for (path, _) in &mut change.elsewhere {
+        *path = clean_code(path);
+    }
+    change
 }
 
 fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {

@@ -243,9 +243,8 @@ fn lines_lost(files: &[LeftWithout]) -> String {
     };
     format!(
         "The merge of the main branch may lack what main has changed in {named}. {says} Look at \
-         {look} in the work folder. Put back what is missing and go on, or tell the agent what to \
-         do. If the merge is right as it is, drop the work and finish it by hand: the work \
-         folder stays."
+         {look} here and decide whether the merge is right, or have it put back. You can also \
+         put it back in the work folder yourself."
     )
 }
 

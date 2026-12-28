@@ -279,6 +279,7 @@ impl Host {
                 };
                 return self.works.decide(work, point, decision).await;
             }
+            UserWish::DecideLoss { file, agreed } => Wish::DecideLoss { file, agreed },
             UserWish::Undo => Wish::Undo,
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,

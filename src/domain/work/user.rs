@@ -28,6 +28,7 @@ impl Turn<'_> {
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
             Wish::Decide { point, is_wanted } => self.decide(work, point, *is_wanted),
+            Wish::DecideLoss { file, agreed } => self.decide_loss(work, file, agreed.as_ref()),
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
@@ -432,7 +433,7 @@ fn is_about_files(hold: &Hold) -> bool {
 
 /// Free of its hold and of the tries before it. Whoever goes on after a question
 /// has read it.
-fn start_afresh(work: Work) -> Work {
+pub(super) fn start_afresh(work: Work) -> Work {
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
     } else {
