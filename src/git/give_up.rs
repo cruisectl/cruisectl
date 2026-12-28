@@ -1,8 +1,7 @@
 //! Deletes for good what was put aside, once the user has seen what is gone with it.
 
-use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
@@ -47,81 +46,35 @@ impl WorkFolders {
     async fn loss(&self, trashed: &Trashed) -> Result<Loss, GitError> {
         let path = trashed.path.clone();
         // What changes while this looks has to change the mark, so the times come first.
-        let files = on_disk(move || {
-            let files = Place::open(&path).and_then(Files::of);
-            files.map_err(|error| GitError::file(&path, &error))
+        let changes = on_disk(move || {
+            let changes = Place::open(&path).and_then(changes);
+            changes.map_err(|error| GitError::file(&path, &error))
         });
-        let files = files.await;
+        let changes = changes.await;
         let only = self.only_there(trashed).await?;
-        let mark = mark(&trashed.path, &files?, &only);
+        let mark = mark(&trashed.path, &changes?, &only);
         Ok(Loss { only, mark })
     }
 }
 
-/// All files of an entry, however deep they are.
-#[derive(Default)]
-struct Files {
-    count: u64,
-    /// In bytes.
-    size: u64,
-    /// The time of the last change of any kind.
-    newest: Option<i128>,
-}
-
-impl Files {
-    fn of(place: Place) -> std::io::Result<Self> {
-        let mut all = Self::default();
-        place.has_any(&mut |entry: &Entry| {
-            let changed = entry.changed.map(jiff::Timestamp::as_nanosecond);
-            all.count += 1;
-            all.size = all.size.wrapping_add(entry.size);
-            all.newest = all.newest.max(changed);
-            false
-        })?;
-        Ok(all)
-    }
-}
-
-fn mark(path: &Path, files: &Files, only: &OnlyThere) -> String {
+/// The times of the last change of any kind, of all files however deep they are. If they come in
+/// another order, the user is only asked again.
+fn changes(place: Place) -> std::io::Result<Vec<u8>> {
     let mut all = Sha256::new();
-    let mut add = |part: &[u8]| {
+    place.has_any(&mut |entry: &Entry| {
+        let changed = entry.changed.map(jiff::Timestamp::as_nanosecond);
+        all.update(changed.unwrap_or_default().to_le_bytes());
+        false
+    })?;
+    Ok(all.finalize().to_vec())
+}
+
+fn mark(path: &Path, changes: &[u8], only: &OnlyThere) -> String {
+    let mut all = Sha256::new();
+    let only = format!("{only:?}");
+    for part in [path.as_os_str().as_bytes(), changes, only.as_bytes()] {
         all.update(part.len().to_le_bytes());
         all.update(part);
-    };
-    add(path.as_os_str().as_bytes());
-    for number in [files.count, files.size] {
-        add(&number.to_le_bytes());
-    }
-    add(&files.newest.unwrap_or_default().to_le_bytes());
-    let ids = only.own.iter().map(|commit| &commit.id);
-    let ids: Vec<_> = ids
-        .chain(only.agent.ids())
-        .map(ToString::to_string)
-        .collect();
-    let staged: Vec<_> = only
-        .agent
-        .staged
-        .iter()
-        .map(|file| file.path.clone())
-        .collect();
-    let open = only.files.clone().unwrap_or_default();
-    let has_files = [only.files.is_some().into()];
-    add(&has_files);
-    let lists: [&[PathBuf]; 6] = [
-        &staged,
-        &open.changed,
-        &open.new,
-        &open.ignored,
-        &only.repos,
-        &only.too_deep,
-    ];
-    let ids: Vec<&OsStr> = ids.iter().map(OsStr::new).collect();
-    let names = lists.map(|list| list.iter().map(|path| path.as_os_str()).collect());
-    for list in std::iter::once(ids).chain(names) {
-        add(&list.len().to_le_bytes());
-        for name in list {
-            add(name.as_bytes());
-        }
     }
     let bytes = all.finalize();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

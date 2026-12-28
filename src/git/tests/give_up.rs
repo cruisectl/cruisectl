@@ -57,7 +57,9 @@ async fn a_yes_is_only_for_what_the_user_has_seen() {
     };
 
     fs::write(inside("notes.rs"), "hours of work").expect("write");
-    let old = ask_again("a longer file").await;
+    ask_again("a longer file").await;
+    fs::write(inside("notes.rs"), "HOURS of work").expect("write");
+    let old = ask_again("the same length").await;
     fs::write(deep.join("more"), "").expect("write");
     let more = ask_again("a file far below").await;
     assert_eq!(old.only, more.only, "a list of names doesn't show it");
