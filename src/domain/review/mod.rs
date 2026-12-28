@@ -138,18 +138,18 @@ pub enum About {
 }
 
 /// Where a finding is. The path comes from an agent or from the repo, so clean
-/// it before you show it, and never open one that isn't [`FoundPlace::Yes`].
+/// it before you show it, and never open one that isn't [`PlaceFound::Yes`].
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FindingPlace {
     pub path: String,
     /// In the file as the commit has it.
     pub line: Option<u32>,
-    pub found: FoundPlace,
+    pub found: PlaceFound,
 }
 
 /// Whether we could look the place up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FoundPlace {
+pub enum PlaceFound {
     /// The pull request changes this file, and the file has this line. The line
     /// itself may be an old one.
     Yes,

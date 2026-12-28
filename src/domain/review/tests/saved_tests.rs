@@ -35,20 +35,20 @@ fn sample() -> ReviewAnswer {
     let code = About::Code;
     let gone = |fixed| FindingState::Gone { fixed };
     let findings = [
-        (code, place(Some(2), FoundPlace::Yes), FindingState::Open),
+        (code, place(Some(2), PlaceFound::Yes), FindingState::Open),
         (
             About::NotDone,
-            place(None, FoundPlace::NoFile),
+            place(None, PlaceFound::NoFile),
             FindingState::Fixed(commit.clone()),
         ),
         (
             About::NotDescribed,
-            place(Some(9), FoundPlace::NoLine),
+            place(Some(9), PlaceFound::NoLine),
             rejected(Reply::NotYet),
         ),
         (
             code,
-            place(Some(9), FoundPlace::Unread),
+            place(Some(9), PlaceFound::Unread),
             rejected(Reply::No),
         ),
         (code, None, rejected(Reply::Agrees)),

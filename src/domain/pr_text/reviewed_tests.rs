@@ -3,7 +3,7 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::review::{
-    About, Decision, Described, FindingPlace, FindingState, FoundPlace, LeftOut, Weight,
+    About, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Weight,
 };
 use crate::domain::work::FindingId;
 
@@ -19,7 +19,7 @@ fn finding(state: FindingState, decision: Option<Decision>) -> AiFinding {
         place: Some(FindingPlace {
             path: "src/pay.rs".into(),
             line: Some(3),
-            found: FoundPlace::Yes,
+            found: PlaceFound::Yes,
         }),
         words: words("The number gets into the log"),
         weight: Weight::High,
@@ -249,7 +249,7 @@ fn without_words_only_places_and_states_are_told() {
     unseen.place = Some(FindingPlace {
         path: "visa works".into(),
         line: Some(3),
-        found: FoundPlace::NoFile,
+        found: PlaceFound::NoFile,
     });
     let of_user = Decision::Rejects(words("Visa works"));
     let review = answer(vec![
@@ -289,10 +289,10 @@ fn a_review_without_any_words_leaves_none_out() {
 #[test]
 fn a_file_of_the_change_is_named_without_a_line_that_nobody_found() {
     for (found, expected) in [
-        (FoundPlace::Yes, "* `src/pay.rs`, line 3. Open.\n"),
-        (FoundPlace::NoLine, "* `src/pay.rs`. Open.\n"),
-        (FoundPlace::Unread, "* `src/pay.rs`. Open.\n"),
-        (FoundPlace::NoFile, "* No place in the change. Open.\n"),
+        (PlaceFound::Yes, "* `src/pay.rs`, line 3. Open.\n"),
+        (PlaceFound::NoLine, "* `src/pay.rs`. Open.\n"),
+        (PlaceFound::Unread, "* `src/pay.rs`. Open.\n"),
+        (PlaceFound::NoFile, "* No place in the change. Open.\n"),
     ] {
         let mut one = finding(FindingState::Open, None);
         one.place = Some(FindingPlace {

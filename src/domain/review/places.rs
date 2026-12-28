@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::Number;
 use sha2::{Digest, Sha256};
 
-use super::{About, AiFinding, FindingPlace, FoundPlace, Said};
+use super::{About, AiFinding, FindingPlace, PlaceFound, Said};
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::FindingId;
 
@@ -65,14 +65,14 @@ impl<'a> Files<'a> {
             return Some(FindingPlace {
                 path: Said::cut_at(path, LONGEST_PATH)?.0,
                 line: number,
-                found: FoundPlace::NoFile,
+                found: PlaceFound::NoFile,
             });
         };
         let found = match (line, file.unread()) {
-            (None, _) => FoundPlace::Yes,
-            (Some(_), Some(_)) => FoundPlace::Unread,
-            (Some(_), _) if number.is_some_and(|it| file.line(it).is_some()) => FoundPlace::Yes,
-            (Some(_), _) => FoundPlace::NoLine,
+            (None, _) => PlaceFound::Yes,
+            (Some(_), Some(_)) => PlaceFound::Unread,
+            (Some(_), _) if number.is_some_and(|it| file.line(it).is_some()) => PlaceFound::Yes,
+            (Some(_), _) => PlaceFound::NoLine,
         };
         Some(FindingPlace {
             path: path.into(),

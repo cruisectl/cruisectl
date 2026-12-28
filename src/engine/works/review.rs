@@ -24,7 +24,7 @@ use crate::agent::{Rights, StepJob, start_of};
 use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    AiFinding, AskedReview, Decision, FindingPlace, FindingState, FoundPlace, Reply, Said,
+    AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
     read_review, shape,
 };
 use crate::domain::weakened::{FilePair, Text};
@@ -281,7 +281,7 @@ pub(super) fn place_of(thread: &Thread, hidden: &Hidden) -> Option<FindingPlace>
         path: hidden.redact(&clean(&place.path)),
         // The lines have changed since.
         line: place.line.filter(|_| !thread.is_outdated),
-        found: FoundPlace::Unread,
+        found: PlaceFound::Unread,
     })
 }
 

@@ -4,7 +4,7 @@ use super::sha;
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingPlace, FindingState, FoundPlace, LeftOut, Reply,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
     Said, Weight,
 };
 use crate::domain::weakened::{
@@ -106,10 +106,10 @@ fn asked_points() -> Vec<AskedPoint> {
     ];
     let abouts = [About::Code, About::NotDone, About::NotDescribed];
     let places = [
-        FoundPlace::Yes,
-        FoundPlace::NoFile,
-        FoundPlace::NoLine,
-        FoundPlace::Unread,
+        PlaceFound::Yes,
+        PlaceFound::NoFile,
+        PlaceFound::NoLine,
+        PlaceFound::Unread,
     ];
     let decisions = [
         None,

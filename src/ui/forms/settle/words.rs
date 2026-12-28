@@ -5,7 +5,7 @@
 
 use crate::clean::clean_code;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingPlace, FindingState, FoundPlace, Reply, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
 use crate::domain::work::{
@@ -412,10 +412,10 @@ fn of_place(place: &FindingPlace) -> Vec<Text> {
         None => "It names this file:".into(),
     };
     let doubt = match place.found {
-        FoundPlace::Yes => None,
-        FoundPlace::NoFile => Some("The pull request changes no such file."),
-        FoundPlace::NoLine => Some("The file has no such line."),
-        FoundPlace::Unread => Some("cruisectl couldn't look into this file."),
+        PlaceFound::Yes => None,
+        PlaceFound::NoFile => Some("The pull request changes no such file."),
+        PlaceFound::NoLine => Some("The file has no such line."),
+        PlaceFound::Unread => Some("cruisectl couldn't look into this file."),
     };
     let mut texts = vec![ours(start), Text::Code(clean_code(&place.path))];
     texts.extend(doubt.map(ours));

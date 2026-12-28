@@ -5,7 +5,7 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::proof::CriterionId;
 use cruisectl::domain::review::{
-    About, AiFinding, Decision, Described, FindingPlace, FindingState, FoundPlace, LeftOut, Reply,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
     Said, Weight,
 };
 use cruisectl::domain::weakened::{
@@ -283,7 +283,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
             place: Some(FindingPlace {
                 path: "src/pay.rs".into(),
                 line: Some(12),
-                found: FoundPlace::Yes,
+                found: PlaceFound::Yes,
             }),
             words: said(words),
             weight: Weight::High,
@@ -809,11 +809,11 @@ fn what_is_special_about_a_point_is_said() {
             finding.state = FindingState::Rejected { reason, reply };
         }
     };
-    let no_file = shown(&place(FoundPlace::NoFile));
+    let no_file = shown(&place(PlaceFound::NoFile));
     assert!(no_file.contains("changes no such file"), "{no_file}");
-    let no_line = shown(&place(FoundPlace::NoLine));
+    let no_line = shown(&place(PlaceFound::NoLine));
     assert!(no_line.contains("has no such line"), "{no_line}");
-    let unread = shown(&place(FoundPlace::Unread));
+    let unread = shown(&place(PlaceFound::Unread));
     assert!(unread.contains("couldn't look into this file"), "{unread}");
     let not_yet = shown(&reply(Reply::NotYet));
     assert!(
