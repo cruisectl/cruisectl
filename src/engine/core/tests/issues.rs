@@ -480,6 +480,24 @@ async fn an_answer_from_before_the_repo_was_taken_out_does_not_count() {
     assert_eq!(keys(&engine), [""; 0]);
 }
 
+/// Somebody else looked at the settings when the answer was there, but not taken yet.
+#[tokio::test(start_paused = true)]
+async fn an_answer_is_taken_only_for_the_repos_it_was_asked_for() {
+    let two = Two::of(account_on_github()).await;
+    let engine = &two.t.engine;
+    let login = *engine.logins().borrow();
+    let answer = two.t.fake.fetch(&Ask::everything()).await;
+    let asked = engine.lock().whose.repos.clone();
+    engine.change(|state| {
+        state.keep_repos(Some(vec!["WEB".into()]));
+    });
+
+    assert!(!engine.take_fetched(login, asked.as_deref(), answer.clone()));
+    assert_eq!(keys(engine), [""; 0]);
+
+    assert!(engine.take_fetched(login, Some(&["WEB".into()]), answer));
+}
+
 /// Otherwise the last answer comes back, with what was in the repo.
 #[tokio::test(start_paused = true)]
 async fn after_other_repos_nothing_changed_is_no_answer() {

@@ -457,3 +457,23 @@ async fn whoever_stops_waiting_for_the_connection_does_not_end_it() {
     assert_eq!(account.current().account, of("alex"));
     assert_eq!(both.world.logins(), 1);
 }
+
+/// Otherwise they form a line while GitHub hangs, and all of them ask once it answers.
+#[tokio::test]
+async fn rounds_that_give_up_share_one_try_to_connect() {
+    let mut both = Both::new(ISSUES);
+    both.world.connecting = Duration::from_millis(300);
+    both.world.fake.disappear();
+    let (_, account) = both.accounts();
+    for _ in 0..5 {
+        let waiting = timeout(Duration::from_millis(20), account.prepare()).await;
+        assert!(waiting.is_err());
+    }
+
+    account.prepare().await;
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(both.world.logins(), 1);
+    account.prepare().await;
+    assert_eq!(both.world.logins(), 2, "the next round tries again");
+}

@@ -450,7 +450,7 @@ fn with_what_github_told_the_issues_in_a_copy_go() {
 
         store.forget_github().expect("forget");
 
-        assert_eq!(files_hold(dir.path(), TITLE), !goes, "{:?}", board.account);
+        assert_eq!(files_hold(dir.path(), TITLE), !goes);
         let copy = Store::open(&copy_of(&path)).expect("open the copy");
         let stories = copy.load::<Story>().expect("load").items;
         assert_eq!(stories.is_empty(), goes);

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use jiff::Timestamp;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use self::issues::LinkIssues;
 use super::blocking::NoAnswer;
@@ -274,6 +274,9 @@ struct Login {
     reading: StdMutex<Option<Arc<Reading>>>,
     /// The connection, or why GitHub doesn't take this login.
     link: Mutex<Option<Result<Arc<Link>, PortError>>>,
+    /// The try to connect that goes on without those who wait for it. It is over once its
+    /// other end is gone.
+    trying: StdMutex<Option<watch::Receiver<()>>>,
     /// The connection again, for those who can't wait for the lock.
     made: OnceLock<Arc<Link>>,
     /// The connection before this one. It is there for the user until it's clear
@@ -296,6 +299,7 @@ impl Login {
             settings: StdMutex::new(settings),
             reading: StdMutex::default(),
             link: Mutex::default(),
+            trying: StdMutex::default(),
             made: OnceLock::new(),
             old: StdMutex::new(old),
             is_refused: AtomicBool::default(),
@@ -415,6 +419,28 @@ impl Login {
         // If it could stay, it is the new one.
         self.old().take();
         link
+    }
+
+    /// Whoever waits here can give up before it is connected. The pull requests wait for the
+    /// same connection, so it goes on without them. Whoever comes meanwhile waits for the
+    /// same try.
+    async fn try_to_connect(self: &Arc<Self>) {
+        let mut end = {
+            let mut trying = self.trying.lock().unwrap_or_else(PoisonError::into_inner);
+            let current = trying.take().filter(|end| end.has_changed().is_ok());
+            let end = current.unwrap_or_else(|| {
+                let (goes_on, end) = watch::channel(());
+                let login = self.clone();
+                tokio::spawn(async move {
+                    let _ = login.connected().await;
+                    drop(goes_on);
+                });
+                end
+            });
+            trying.insert(end).clone()
+        };
+        // Nothing is ever sent, so this is the end of the try.
+        let _ = end.changed().await;
     }
 
     async fn connect(&self) -> Result<Link, PortError> {

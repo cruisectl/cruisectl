@@ -251,12 +251,8 @@ impl Engine {
             () = self.until_other_login(login) => return Round::Failed,
             answer = self.sources().jira.follow(call) => answer,
         };
-        if self.lock().whose.repos != repos {
-            // It has the stories of a repo that is no longer on the board, or lacks some.
-            return Round::Failed;
-        }
         let round = Round::of(&answer);
-        if self.take_jira(login, answer) {
+        if self.take_fetched(login, repos.as_deref(), answer) {
             if round == Round::Worked {
                 self.seek_again();
                 self.seek_edits();
