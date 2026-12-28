@@ -25,7 +25,7 @@ fn answer() -> Value {
         "text": "## Why\n\nShops ask for it.",
         "questions": ["Which countries?"],
         "questions_title": "Open questions",
-        "unsaid": [],
+        "gaps": [],
     })
 }
 
@@ -36,7 +36,7 @@ fn with(name: &str, value: Value) -> Value {
 }
 
 fn read_story(answer: &Value) -> Result<WrittenStory, BadStory> {
-    super::read_story(answer, &template())
+    super::read_story(answer, "Pay by invoice")
 }
 
 #[test]
@@ -251,41 +251,47 @@ fn an_answer_below_an_empty_note_is_tidied() {
     assert_eq!(clean_draft(&raw).trim_start_matches([' ', '\n']), "anna\n");
 }
 
-#[test]
-fn what_the_note_leaves_open_is_only_a_question() {
-    let template = Template {
-        text: "## Story\n\nAs a\nI want to\nso that\n".into(),
-        ..Template::default()
-    };
-    let mut said = with(
-        "text",
-        json!(
-            "## Story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\
-             so that The benefit is still open."
-        ),
-    );
-    said["unsaid"] = json!(["As a", "so that"]);
-    let story = super::read_story(&said, &template).expect("a story");
-    assert_eq!(story.text, "## Story\n\nI want to pay by invoice.");
-    assert_eq!(story.questions, ["Which countries?"]);
-
-    said["questions"] = json!([]);
-    let story = super::read_story(&said, &template).expect("a story");
-    assert_eq!(story.questions, ["As a …?", "so that …?"]);
+fn with_gaps(text: &str, gaps: &[(&str, &str)]) -> WrittenStory {
+    let gaps = gaps
+        .iter()
+        .map(|(words, question)| json!({"words": words, "question": question}));
+    let mut said = with("text", json!(text));
+    said["gaps"] = gaps.collect();
+    assert_eq!(job("x").shape.check(&said), Ok(()));
+    read_story(&said).expect("a story")
 }
 
-/// What is left on both sides of it must not become a link.
+#[test]
+fn what_the_note_leaves_open_becomes_a_question() {
+    let text = "As a The user is still open.\nI want to Pay by invoice.\nso that It is open.";
+    let user = ("As a The user is still open.", "Who needs it?");
+    let story = with_gaps(text, &[user, ("so that It is open.", "Which countries?")]);
+    assert_eq!(story.text, "I want to pay by invoice.");
+    assert_eq!(story.questions, ["Who needs it?", "Which countries?"]);
+    assert!(!story.is_unfinished);
+
+    let left_out = with_gaps("I want to pay by invoice.", &[("", "Who needs it?")]);
+    assert_eq!(left_out.questions, ["Who needs it?", "Which countries?"]);
+    assert!(!left_out.is_unfinished);
+}
+
+#[test]
+fn an_unclear_gap_leaves_the_text_and_says_so() {
+    let good = "As a shop, I want to pay by invoice.";
+    for (text, gap) in [
+        (good, ("As a shop who is open", "Who needs it?")),
+        // Nobody would hear of it.
+        (good, ("As a shop", " ")),
+        ("As a The user is still open.", ("", "Who needs it?")),
+    ] {
+        let story = with_gaps(text, &[gap]);
+        assert_eq!((&*story.text, story.is_unfinished), (text, true));
+    }
+}
+
+/// What is left on both sides must not become a link.
 #[test]
 fn what_is_taken_out_leaves_nothing_live() {
-    let template = Template {
-        text: "As a\nI want to\nso that\n".into(),
-        ..Template::default()
-    };
-    let mut said = with(
-        "text",
-        json!("As a [shop\nI want to pay\nso that](https://a.example) @anna"),
-    );
-    said["unsaid"] = json!(["I want to"]);
-    let story = super::read_story(&said, &template).expect("a story");
-    assert_has_nothing_live(&story.text);
+    let text = "Pay [it]\nso that ???\n(https://a.example) and ask @anna";
+    assert_has_nothing_live(&with_gaps(text, &[("so that ???", "Why?")]).text);
 }

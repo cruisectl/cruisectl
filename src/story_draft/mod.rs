@@ -32,7 +32,6 @@ mod record;
 mod recover;
 mod remove;
 mod sections;
-mod sentences;
 mod stage;
 mod store;
 mod template;

@@ -199,11 +199,6 @@ async fn a_text_that_doesnt_fit_the_template_stops_at_the_draft() {
             "## User story\n\nText.\n\n## Acceptance criteria\n\n## Notes\n\nText.",
             "The AI left a part of the template empty: Acceptance criteria.",
         ),
-        (
-            "## User story\n\nAs a The user is still open.\nI want to pay.\n\n\
-             ## Acceptance criteria\n\n- [ ] It works\n\n## Notes\n\nText.",
-            "The AI didn't finish the sentence of the template that begins with \"As a\".",
-        ),
     ] {
         let a = author().await;
         a.ai.say(Ok(story(AI_TITLE, text)));
@@ -216,22 +211,35 @@ async fn a_text_that_doesnt_fit_the_template_stops_at_the_draft() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn what_the_note_leaves_open_does_not_break_a_sentence() {
+async fn what_the_note_leaves_open_stands_only_below_the_story() {
+    let text = "## User story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\n\
+                ## Acceptance criteria\n\n- [ ] It works\n\n## Notes\n\nNothing else is known.";
+    let say = |a: &Author, words: &str| {
+        let mut said = story(AI_TITLE, text);
+        if let Answer::Checked(said) = &mut said {
+            said["gaps"] = serde_json::json!([{"words": words, "question": "Who needs it?"}]);
+        }
+        a.ai.say(Ok(said));
+    };
     let a = author_with(DRAFT_FIRST).await;
     a.agree();
-    let text = "## User story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\
-                so that The benefit is still open.\n\n## Acceptance criteria\n\n\
-                - [ ] It works\n\n## Notes\n\nNothing else is known.";
-    let mut said = story(AI_TITLE, text);
-    if let Answer::Checked(said) = &mut said {
-        said["unsaid"] = serde_json::json!(["As a", "so that"]);
-    }
-    a.ai.say(Ok(said));
-
+    say(&a, "As a The user is still open.");
     ended(a.ask(write(NOTE)).await);
-
+    let story = &a.w.texts()[0];
     let sentence = "## User story\n\nI want to pay by invoice.\n\n## Acceptance criteria\n";
-    assert!(a.w.texts()[0].starts_with(sentence), "{:?}", a.w.texts());
+    assert!(story.starts_with(sentence), "{story}");
+    let questions = format!("## Open questions\n\n- Who needs it?\n- {QUESTION}\n");
+    assert!(story.ends_with(&questions), "{story}");
+
+    // With other words than in the text, it isn't clear what may go.
+    let a = author().await;
+    say(&a, "As a user that is open");
+    assert!(!ended(a.ask(write(NOTE)).await).is_ok);
+    assert_eq!(a.w.count("create"), 0);
+    let why = "A sentence of the story stops where something is still open. Finish it or take it \
+               out.";
+    assert_eq!(a.w.stages(), [UnsavedStage::AiStopped(why.into())]);
+    assert!(a.w.texts()[0].contains("As a The user is still open."));
 }
 
 #[tokio::test(start_paused = true)]

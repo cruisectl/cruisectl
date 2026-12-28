@@ -4,6 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::gaps::{Gap, going_on, is_broken, without};
 use super::kept::Kept;
 use super::tidy::{tidy_line, tidy_line_beside, tidy_text, without_empty_lines};
 use super::{Field, Job, Shape};
@@ -20,21 +21,22 @@ number and no name of a person.
 `text`: the whole description as Markdown. `data.template` is the form that this team uses for the \
 work type `data.kind`. Keep all of its headings, in their order, in its words and language, and \
 fill in each part. What stands in `<!-- -->` explains a part to you: follow it and leave it out. \
-Where the template has an empty list, fill it in. Where it begins sentences, such as with `As a` \
-or `I want to`, go on right behind each beginning, in the same sentence, so that all of it reads \
-as one.
+Where the template has an empty list, fill it in. Where it begins a sentence, such as with `As a`, \
+`I want to` or `so that`, finish it as one sentence that reads well. If the note doesn't say how, \
+such as who needs it or why, leave this beginning out.
 Write in the language of the note, whatever language the template has.
 Write short sentences in plain words, as one colleague to another. Acceptance criteria are a list \
 of `- [ ]` lines: each says one thing that somebody can check, three to seven in most cases.
 Only write what the note says or what clearly follows from it. Never invent numbers, names, dates, \
 addresses, other stories or decisions. If the note says nothing for a whole part below a heading, \
 write there in one short sentence what is still open. No part may stay empty.
-`unsaid`: the beginnings of sentences in the template that the note doesn't tell you how to \
-finish, such as who needs it or why, each copied exactly. Leave them out of `text`, never write \
-behind one that something is open, and ask for it in `questions`. An empty list if there is none.
+`gaps`: each beginning of a sentence in the template that the note doesn't tell you how to finish. \
+`question`: ask the team for it, in one sentence and in the language of the story. `words`: what \
+stands in `text` only because of this, copied exactly from there, from the beginning of the \
+sentence to its end, or empty if you left it out. An empty list if there is none.
 `questions`: what only the team can decide and what would change the story, at most 5, the most \
-important first, each in one sentence and in the language of the story. They are put below the \
-text, so don't repeat them in it. An empty list if nothing is open.
+important first, each in one sentence and in the language of the story. Those of `gaps` and \
+these are put below the text, so don't repeat any of them. An empty list if nothing is open.
 A line of the note that ends with `(?)` is a question that nobody has answered: take it over \
 into `questions`.
 `questions_title`: the words “Open questions” in the language of the story.
@@ -50,8 +52,8 @@ pub(super) const TEMPLATE: usize = 20_000;
 const QUESTIONS: usize = 5;
 const LONGEST_QUESTION: usize = 300;
 const LONGEST_HEADING: usize = 60;
-const UNSAID: usize = 20;
-const LONGEST_BEGINNING: usize = 200;
+const GAPS: usize = 5;
+const LONGEST_GAP: usize = 500;
 
 /// Of an answer without a form.
 const LONGEST_RAW: usize = 20_000;
@@ -75,6 +77,9 @@ pub struct WrittenStory {
     pub text: String,
     /// What the user can answer. Each is one line.
     pub questions: Vec<String>,
+    /// Whether a sentence of the text stops where something is open, so that the user has to
+    /// look at it first.
+    pub is_unfinished: bool,
     questions_title: String,
 }
 
@@ -92,7 +97,7 @@ struct Said {
     questions_title: String,
     /// Only a new story has it.
     #[serde(default)]
-    unsaid: Vec<String>,
+    gaps: Vec<Gap>,
 }
 
 pub fn story_job(ask: &StoryAsk) -> Job {
@@ -100,20 +105,28 @@ pub fn story_job(ask: &StoryAsk) -> Job {
     Job {
         instructions: INSTRUCTIONS.into(),
         data: json!({ "note": ask.note, "kind": ask.kind, "template": template }),
-        shape: Shape::Object(fields(TEXT).into_iter().chain([unsaid()]).collect()),
+        shape: Shape::Object(fields(TEXT).into_iter().chain([gaps()]).collect()),
     }
 }
 
-/// As a field of its own, so that we can take them out, whatever the AI wrote behind them.
-fn unsaid() -> Field {
+/// As a field of its own, so that it doesn't only depend on the words of the task.
+fn gaps() -> Field {
+    let text = |name, meaning, most| Field {
+        name,
+        meaning,
+        shape: Shape::Text { most },
+        is_required: true,
+    };
+    let gap = Shape::Object(vec![
+        text("words", "Copied exactly from `text`, or empty", LONGEST_GAP),
+        text("question", "Asks the team for it", 2 * LONGEST_QUESTION),
+    ]);
     Field {
-        name: "unsaid",
-        meaning: "Beginnings of sentences in the template that the note doesn't finish",
+        name: "gaps",
+        meaning: "Sentences of the template that the note doesn't finish",
         shape: Shape::List {
-            item: Box::new(Shape::Text {
-                most: LONGEST_BEGINNING,
-            }),
-            most: UNSAID,
+            item: Box::new(gap),
+            most: GAPS,
         },
         is_required: true,
     }
@@ -150,19 +163,28 @@ fn fields(longest: usize) -> Vec<Field> {
     ]
 }
 
-/// Reads a checked answer about a note with this template.
-pub fn read_story(answer: &Value, template: &Template) -> Result<WrittenStory, BadStory> {
+/// Reads a checked answer about this note.
+pub fn read_story(answer: &Value, note: &str) -> Result<WrittenStory, BadStory> {
     let mut said = said(answer)?;
-    let beginnings = template.beginnings();
-    // Before it is tidied, as what is left can form something new.
-    let (text, gone) = beginnings.without(&clean_draft(&said.text), &said.unsaid);
-    said.text = text;
-    let mut story = read(&said, &Kept::default(), &Kept::default())?;
-    if story.questions.is_empty() {
-        // Else nobody would see that something is missing.
-        let open = gone.iter().map(|one| tidy_line(&format!("{one} …?")));
-        story.questions = open.take(QUESTIONS).collect();
+    let mut text = clean_draft(&said.text);
+    let mut is_unclear = false;
+    let mut questions = Vec::new();
+    for gap in std::mem::take(&mut said.gaps) {
+        // Nothing goes without a word about it.
+        let left = Some(&gap.question).filter(|question| has_words(&tidy_line(question)));
+        match left.and_then(|_| without(&text, &clean_draft(&gap.words))) {
+            Some(left) => text = left,
+            None => is_unclear = true,
+        }
+        questions.push(gap.question);
     }
+    // Before it is tidied, as what is left can form something new.
+    said.text = going_on(&text, note);
+    let mut story = read(&said, &Kept::default(), &Kept::default())?;
+    let asked = tidy_questions(&questions);
+    story.questions.retain(|one| !asked.contains(one));
+    story.questions.splice(..0, asked);
+    story.is_unfinished = is_unclear || is_broken(&story.text);
     Ok(story)
 }
 
@@ -189,21 +211,26 @@ fn read(said: &Said, in_title: &Kept, in_text: &Kept) -> Result<WrittenStory, Ba
     if !has_words(&title) || !has_words(&text) {
         return Err(BadStory);
     }
-    let question = |text: &String| {
-        let start: String = tidy_line(text).chars().take(LONGEST_QUESTION).collect();
-        tidy_line(&start)
-    };
-    let questions = said.questions.iter().map(question);
-    let questions = questions.filter(|text| has_words(text));
     let heading = tidy_line(&said.questions_title);
     let heading = heading.trim_start_matches(['#', ' ']);
     let is_heading = has_words(heading) && heading.chars().count() <= LONGEST_HEADING;
     Ok(WrittenStory {
         title,
         text,
-        questions: questions.take(QUESTIONS).collect(),
+        questions: tidy_questions(&said.questions),
+        is_unfinished: false,
         questions_title: if is_heading { heading } else { OPEN_QUESTIONS }.into(),
     })
+}
+
+fn tidy_questions(questions: &[String]) -> Vec<String> {
+    let question = |text: &String| {
+        let start: String = tidy_line(text).chars().take(LONGEST_QUESTION).collect();
+        tidy_line(&start)
+    };
+    let questions = questions.iter().map(question);
+    let questions = questions.filter(|text| has_words(text));
+    questions.take(QUESTIONS).collect()
 }
 
 impl WrittenStory {

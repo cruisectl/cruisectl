@@ -159,7 +159,7 @@ fn bare(line: &str) -> &str {
     line
 }
 
-pub(super) fn without_mark(line: &str) -> Option<&str> {
+fn without_mark(line: &str) -> Option<&str> {
     if let Some(rest) = line.strip_prefix('>') {
         return Some(rest);
     }

@@ -11,6 +11,7 @@ mod environment;
 mod error;
 mod events;
 mod folder;
+mod gaps;
 mod gemini;
 mod group;
 mod hints;
