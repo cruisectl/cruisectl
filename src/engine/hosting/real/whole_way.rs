@@ -31,6 +31,7 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const QUIET: Duration = Duration::from_secs(1);
 
 /// Answers each step in the words of Claude Code. The shape of the answer tells the step.
+/// Like the real one, it lists the plugins that are part of it, unless they are switched off.
 const AGENT: &str = r#"
 task=$(cat)
 tools='"Read", "Glob", "Grep", "StructuredOutput"'
@@ -83,8 +84,16 @@ case "$*" in
     *) exit 6 ;;
 esac
 answer=$(echo "$answer" | tr '\n' ' ')
+plugins=''
+for plugin in agents-md telemetry plugin-authoring privacy flag-gate flag verbs; do
+    plugin="cc-plugin-$plugin"
+    case "$*" in *"\"$plugin@builtin\":false"*) continue ;; esac
+    plugins="$plugins${plugins:+, }{\"name\": \"$plugin\", \"path\": \"builtin\",
+        \"source\": \"$plugin@builtin\"}"
+done
+plugins=$(echo "$plugins" | tr '\n' ' ')
 cat <<END
-{"type": "system", "subtype": "init", "claude_code_version": "2.1.356", "tools": [$tools], "mcp_servers": [], "model": "made-up", "permissionMode": "dontAsk", "plugins": []}
+{"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "tools": [$tools], "mcp_servers": [], "model": "made-up", "permissionMode": "dontAsk", "plugins": [$plugins]}
 {"type": "assistant", "parent_tool_use_id": null, "message": {"id": "msg_1", "role": "assistant", "model": "made-up", "content": [{"type": "text", "text": "Done."}]}}
 {"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "total_cost_usd": 0.01, "permission_denials": [], "result": "", "structured_output": $answer}
 END
