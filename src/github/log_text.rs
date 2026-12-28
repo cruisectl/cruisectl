@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use jiff::Timestamp;
 
-use crate::clean::{clean, clean_but_tabs, show_hidden, show_misleading, without_codes};
+use crate::clean::{clean, clean_but_tabs, name_hidden, name_misleading};
 use crate::domain::{LineKind, LogLine, Row};
 
 #[cfg(test)]
@@ -18,7 +18,7 @@ const MAX_BYTES: usize = 64 * 1024;
 /// The longest time that is still read.
 const MAX_TIME: usize = 40;
 /// Of a text that keeps its lines.
-const MAX_TEXT_LINES: usize = 100;
+pub(super) const MAX_TEXT_LINES: usize = 100;
 const CUT_MARK: &str = LogLine::CUT;
 const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
@@ -96,15 +96,8 @@ fn kind(text: String) -> (LineKind, String) {
 /// One line, safe to show and not too long. Tabs become four spaces, since
 /// they are the indentation of some languages.
 pub(super) fn tidy(line: &str) -> String {
-    shown(line, |line| {
-        clean(&without_codes(line).replace('\t', "    "))
-    })
-}
-
-/// At most [`MAX_CHARS`] of what `safe` makes of a line, with a mark if there is more.
-fn shown(line: &str, safe: impl Fn(&str) -> String) -> String {
     let part = start_of(line, MAX_BYTES);
-    let text = safe(part);
+    let text = clean(&without_codes(part).replace('\t', "    "));
     let end = text.char_indices().nth(MAX_CHARS).map(|(at, _)| at);
     match end {
         Some(end) => text[..end].to_string() + CUT_MARK,
@@ -116,12 +109,37 @@ fn shown(line: &str, safe: impl Fn(&str) -> String) -> String {
 /// The same for a line of code, which keeps its tabs. It is cut only after
 /// [`Row::MOST`] characters, so that the mark can be told from code.
 pub(crate) fn tidy_code(line: &str) -> String {
-    let mut text = clean_but_tabs(&without_codes(line));
+    cut_code(clean_but_tabs(&without_codes(line)))
+}
+
+/// The same line with a name for each character that [`tidy_code`] takes out, if there are
+/// any.
+pub(super) fn named_code(line: &str) -> Option<String> {
+    // One more shows `cut_code` that the line goes on.
+    name_hidden(line, Row::MOST + 1).map(cut_code)
+}
+
+fn cut_code(mut text: String) -> String {
     if let Some((end, _)) = text.char_indices().nth(Row::MOST) {
         text.truncate(end);
         text.push_str(CUT_MARK);
     }
     text
+}
+
+/// A line of a comment as [`tidy`] gives it, but with a name for each hidden character that
+/// can mislead, if there is any. Where `is_code` says so, each hidden one has a name.
+pub(super) fn named_text(line: &str, is_code: impl Fn(usize) -> bool) -> Option<String> {
+    let part = start_of(line, MAX_BYTES);
+    let mut text = name_misleading(part, is_code)?.replace('\t', "    ");
+    let end = text.char_indices().nth(MAX_CHARS).map(|(at, _)| at);
+    if let Some(end) = end {
+        text.truncate(end);
+    }
+    if end.is_some() || part.len() < line.len() {
+        text.push_str(CUT_MARK);
+    }
+    Some(text)
 }
 
 /// The same as [`tidy`] for a text of several lines, which stay separate.
@@ -137,53 +155,78 @@ pub(super) fn first_lines(text: &str) -> (String, bool) {
     (shown.join("\n"), lines.next().is_some())
 }
 
-/// The same for a comment in Markdown. What could mislead whoever reads it has a name there,
-/// such as `<U+202E>`. In a block of code, that is everything that is hidden: somebody may
-/// take the code over.
-pub(super) fn first_lines_of_comment(text: &str) -> (String, bool) {
-    let mut fence = None;
-    let mut lines = text.split('\n');
-    let safe = |line: &str| {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        let is_code = fence.is_some();
-        fence = fence_after(fence, line);
-        shown(line, |line| {
-            let named = if is_code && fence.is_some() {
-                show_hidden(line).replace('\r', "<U+000D>")
-            } else {
-                show_misleading(line)
-            };
-            named.replace('\t', "    ")
-        })
-    };
-    let shown: Vec<String> = lines.by_ref().take(MAX_TEXT_LINES).map(safe).collect();
-    (shown.join("\n"), lines.next().is_some())
-}
-
-/// The sign and the length of the mark that has begun the block of code around the next line,
-/// if there is one.
-fn fence_after(open: Option<(char, usize)>, line: &str) -> Option<(char, usize)> {
-    // A comment can quote one.
-    let line = line.trim_start_matches([' ', '\t', '>']);
-    let sign = line.chars().next().filter(|sign| matches!(sign, '`' | '~'));
-    let rest = line.trim_start_matches(|c| Some(c) == sign);
-    let mark = sign.map(|sign| (sign, line.len() - rest.len()));
-    let mark = mark.filter(|(_, length)| *length >= 3);
-    match (open, mark) {
-        (Some((sign, length)), Some((other, longer)))
-            if sign == other && longer >= length && rest.trim().is_empty() =>
-        {
-            None
-        }
-        (Some(_), _) => open,
-        (None, Some(('`', _))) if rest.contains('`') => None,
-        (None, mark) => mark,
-    }
-}
-
 /// At most `bytes` of the text, without splitting a character.
 fn start_of(text: &str, bytes: usize) -> &str {
     let end = (0..=bytes.min(text.len())).rev();
     let end = end.into_iter().find(|at| text.is_char_boundary(*at));
     &text[..end.unwrap_or(0)]
+}
+
+/// The text without the codes that color it, move the cursor or set a title.
+/// A code without an end hides nothing: what follows it stays.
+fn without_codes(text: &str) -> String {
+    let is_start = |c: char| {
+        matches!(
+            c,
+            '\u{1b}' | '\u{90}' | '\u{98}' | '\u{9b}' | '\u{9d}'..='\u{9f}'
+        )
+    };
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    // Once an end is missing it stays missing. Looking for it each time would
+    // take forever on a line full of such codes.
+    let mut has_end = true;
+    while let Some(at) = rest.find(is_start) {
+        result.push_str(&rest[..at]);
+        rest = after_code(&rest[at..], &mut has_end);
+    }
+    result + rest
+}
+
+/// What follows the code at the start of the text.
+fn after_code<'a>(code: &'a str, has_end: &mut bool) -> &'a str {
+    let mut chars = code.chars();
+    let start = match chars.next() {
+        Some('\u{1b}') => chars.clone().next().unwrap_or('\u{1b}'),
+        // The same codes as one character.
+        Some('\u{9b}') => return after_params(chars.as_str()),
+        _ => return after_string(chars.as_str(), has_end),
+    };
+    let after_escape = chars.as_str();
+    match start {
+        '[' => after_params(&after_escape[1..]),
+        ']' | 'P' | 'X' | '^' | '_' => after_string(&after_escape[1..], has_end),
+        ' '..='/' => after_final(after_escape.trim_start_matches(|c| matches!(c, ' '..='/'))),
+        _ => after_final(after_escape),
+    }
+}
+
+/// After codes such as `[31m`.
+fn after_params(text: &str) -> &str {
+    after_final(text.trim_start_matches(|c| matches!(c, ' '..='?')))
+}
+
+fn after_final(text: &str) -> &str {
+    text.strip_prefix(|c| matches!(c, '0'..='~'))
+        .unwrap_or(text)
+}
+
+/// After codes that hold a text of their own, such as the title of the window.
+fn after_string<'a>(text: &'a str, has_end: &mut bool) -> &'a str {
+    if !*has_end {
+        return text;
+    }
+    let mut chars = text.char_indices().peekable();
+    let mut end = None;
+    // One look at each character: a search per kind of end would go through the
+    // whole rest again and again for a kind that is missing.
+    while let Some((at, c)) = chars.next() {
+        let is_escape = c == '\u{1b}' && chars.peek().is_some_and(|(_, next)| *next == '\\');
+        if is_escape || matches!(c, '\u{7}' | '\u{9c}') {
+            end = Some(at + c.len_utf8() + usize::from(is_escape));
+            break;
+        }
+    }
+    *has_end = end.is_some();
+    &text[end.unwrap_or(0)..]
 }

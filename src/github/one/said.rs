@@ -9,7 +9,7 @@ use crate::domain::{
     AiRemark, AiReview, Answered, FilePlace, Gap, Person, Remark, RemarkHead, RemarkId, RemarkKind,
     Repeat, Review, Row, RowKind, Sha, Talk, ThreadId, ThreadKind, ThreadRights,
 };
-use crate::github::log_text::first_lines_of_comment;
+use crate::github::comment::CommentText;
 use crate::github::patch::patch;
 use crate::github::prs::{Account, Oid, Part, first_line, is_ai, is_same, person, verdict};
 
@@ -354,7 +354,7 @@ fn texts_of(
         };
         let is_overtaken = is_replaced && kind != RemarkKind::Thread;
         let is_settled = review.state == "DISMISSED" || is_overtaken || is_void;
-        let (text, is_cut) = first_lines_of_comment(&review.body);
+        let said = CommentText::of(&review.body);
         let edited_by = other_editor(review.last_edited_at, review.editor.as_ref(), &author);
         alone(
             Remark {
@@ -368,8 +368,9 @@ fn texts_of(
                 sent: None,
                 edited: review.last_edited_at,
                 edited_by,
-                text,
-                is_cut,
+                text: said.text,
+                named: said.named,
+                is_cut: said.is_cut,
                 answer: is_settled.then_some(Answered::Resolved),
                 open: true,
             },
@@ -388,7 +389,7 @@ fn below(comment: Comment, around: &Around) -> crate::domain::Thread {
 
 fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
     let author = comment.author.as_ref();
-    let (text, is_cut) = first_lines_of_comment(&comment.body);
+    let said = CommentText::of(&comment.body);
     let edited = comment.last_edited_at;
     Remark {
         by_agent: false,
@@ -401,8 +402,9 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
         sent: comment.published_at,
         edited,
         edited_by: other_editor(edited, comment.editor.as_ref(), &person(author)),
-        text,
-        is_cut,
+        text: said.text,
+        named: said.named,
+        is_cut: said.is_cut,
         answer: is_resolved.then_some(Answered::Resolved),
         open: true,
     }

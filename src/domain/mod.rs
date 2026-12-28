@@ -171,7 +171,7 @@ pub use subject::{
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,
     MergeWay, NewCommit, NewPr, NewThere, NoJobs, NoLog, Remark, SeenRemark, Shipped, Since,
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
-    Workflows,
+    Workflows, is_fence, suggestions,
 };
 pub use to_review::{ReviewTrip, ToReview};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
@@ -188,5 +188,5 @@ mod hunk;
 mod input;
 
 pub use finding::{FilePlace, Finding, LineKind, LogLine, Source};
-pub use hunk::{Hunk, Row, RowKind};
+pub use hunk::{Hunk, Row, RowKind, with_names};
 pub use input::{Given, Input, InputKind};

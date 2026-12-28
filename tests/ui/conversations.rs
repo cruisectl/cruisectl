@@ -148,12 +148,14 @@ fn an_outdated_thread_shows_its_old_lines() {
                 old: Some(3),
                 new: Some(11),
                 text: "#[test]".into(),
+                named: None,
             },
             Row {
                 kind: RowKind::Added,
                 old: None,
                 new: Some(12),
                 text: "fn the_name_of_long_ago() {".into(),
+                named: None,
             },
         ];
     });
@@ -162,6 +164,22 @@ fn an_outdated_thread_shows_its_old_lines() {
     let line = position(&ui, "fn the_name_of_long_ago() {");
     assert!(line > head, "{}", ui.text());
     assert!(ui.lines()[line].contains("12 + fn"), "{}", ui.text());
+}
+
+/// Also in what a suggestion would take away.
+#[test]
+fn hidden_characters_in_the_code_of_a_conversation_have_a_name() {
+    let ui = people_with(|all| {
+        for row in &mut jonas(all).lines {
+            row.named = row
+                .text
+                .contains("customer_ref")
+                .then(|| "\"customer<U+200B>_ref\",".into());
+        }
+    });
+
+    let shown = ui.text().matches("customer<U+200B>_ref").count();
+    assert_eq!(shown, 2, "{}", ui.text());
 }
 
 #[test]
@@ -186,9 +204,13 @@ fn a_suggestion_is_shown_as_a_change() {
 /// Markdown must not take the name of a hidden sign for a tag or a link.
 #[test]
 fn hidden_signs_are_named_in_the_text_and_in_a_suggestion() {
-    let text = "Take **this**<U+202E> [one](https://a.example/<U+202E>b), `x<U+0007>`:\n\
-                ```suggestion\nlet a<U+200B> = 1;\n```\n~~~\nb<U+200B>\n~~~";
-    let ui = people_with(|all| jonas(all).remarks[0].text = text.into());
+    let named = "Take **this**<U+202E> [one](https://a.example/<U+202E>b), `x<U+0007>`:\n\
+                 ```suggestion\nlet a<U+200B> = 1;\n```\n~~~\nb<U+200B>\n~~~";
+    let ui = people_with(|all| {
+        let remark = &mut jonas(all).remarks[0];
+        remark.text = "Take **this** [one]".into();
+        remark.named = Some(named.into());
+    });
 
     for shown in [
         "Take **this**<U+202E> [one]",
@@ -199,6 +221,32 @@ fn hidden_signs_are_named_in_the_text_and_in_a_suggestion() {
     ] {
         assert!(ui.shows(shown), "{shown}\n{}", ui.text());
     }
+}
+
+/// Nobody sees the names on GitHub, and an answer there has to name the comment as it is.
+#[test]
+fn an_answer_does_not_get_the_names_of_hidden_signs() {
+    let mut ui = people_with(|all| {
+        let thread = jonas(all);
+        (thread.kind, thread.place) = (ThreadKind::Conversation, None);
+        thread.can.resolve = false;
+        let remark = &mut thread.remarks[0];
+        remark.text = "Take this one".into();
+        remark.named = Some("Take<U+202E> this one".into());
+    });
+    ui.click("Take<U+202E> this one");
+    ui.keys("c");
+    assert!(ui.shows("Jonas: Take<U+202E> this one"), "{}", ui.text());
+    ui.key(ESC);
+
+    ui.click("Take<U+202E> this one");
+    ui.key(ENTER);
+    let row = ui
+        .lines()
+        .into_iter()
+        .find(|row| row.contains("▸ General   Jonas"));
+    let row = row.expect("the folded conversation");
+    assert!(row.contains("Take<U+202E> this one"), "{row}");
 }
 
 #[test]
@@ -759,6 +807,7 @@ fn about_lines(all: &mut [Thread], count: u32, text: &str) {
         old: None,
         new: Some(line),
         text: format!("line {line}"),
+        named: None,
     };
     let thread = jonas(all);
     thread.about = Some((1, count));

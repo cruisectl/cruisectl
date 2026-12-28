@@ -35,6 +35,7 @@ fn remark(id: &str, who: &str, text: &str) -> Remark {
         edited: None,
         edited_by: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         by_agent: false,
@@ -48,6 +49,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 

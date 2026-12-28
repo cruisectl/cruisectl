@@ -11561,6 +11561,7 @@
                             },
                             {
                               "kind": "Added",
+                              "named": "let card<U+200B> = 1;",
                               "new": 3,
                               "old": 2,
                               "text": "let card = 1;"
@@ -11587,6 +11588,7 @@
                         }
                       ]
                     },
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
@@ -11596,6 +11598,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
@@ -11605,6 +11608,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
@@ -11614,6 +11618,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
@@ -11623,6 +11628,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
@@ -11632,6 +11638,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
@@ -11675,6 +11682,7 @@
                               },
                               {
                                 "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
                                 "new": 3,
                                 "old": 2,
                                 "text": "let card = 1;"
@@ -11701,6 +11709,7 @@
                           }
                         ]
                       },
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Modified",
                       "old_path": "src/form.rs",
@@ -11710,6 +11719,7 @@
                     {
                       "added": 1,
                       "body": "OnlyRenamed",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Renamed",
                       "old_path": "src/form.rs",
@@ -11719,6 +11729,7 @@
                     {
                       "added": 1,
                       "body": "TooLarge",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Added",
                       "old_path": "src/form.rs",
@@ -11728,6 +11739,7 @@
                     {
                       "added": 1,
                       "body": "Binary",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Removed",
                       "old_path": "src/form.rs",
@@ -11737,6 +11749,7 @@
                     {
                       "added": 1,
                       "body": "NoPatch",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Copied",
                       "old_path": "src/form.rs",
@@ -11746,6 +11759,7 @@
                     {
                       "added": 1,
                       "body": "Unreadable",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Other",
                       "old_path": "src/form.rs",
@@ -11838,6 +11852,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -11884,6 +11899,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -11905,6 +11921,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -11931,6 +11948,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -11954,6 +11972,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -11975,6 +11994,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12004,6 +12024,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12050,6 +12071,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12071,6 +12093,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12097,6 +12120,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12120,6 +12144,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12141,6 +12166,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12170,6 +12196,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12216,6 +12243,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12237,6 +12265,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12263,6 +12292,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12286,6 +12316,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12307,6 +12338,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }

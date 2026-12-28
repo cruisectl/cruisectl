@@ -19,6 +19,7 @@ mod failure;
 mod plan;
 mod since;
 mod skipped;
+mod suggestion;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
@@ -29,6 +30,7 @@ pub use failure::{
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use since::Since;
 pub use skipped::Skipped;
+pub use suggestion::{is_fence, suggestions};
 pub use talk::{Remark, SeenRemark, Talk, Thread, ThreadId, ThreadKind, ThreadRights};
 
 /// What somebody looks at.

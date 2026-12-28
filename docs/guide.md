@@ -165,6 +165,8 @@ A pull request belongs to the issue that it closes, as GitHub says. Otherwise a 
 
 The Changes tab lists the files and shows their lines. `)` and `(` go to the next and to the previous change, and so do `]c` and `[c`. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
 
+A line can have characters that nobody sees, and some of them make it look different from what it is. They are shown with a name where they stand, such as `<U+202E>` for one that turns the direction of the text. So are blanks that only look like a space, such as `<U+00A0>`, also where French and Japanese texts have them. The end of a line has the name `<U+000D>` if only some of the lines there end like in files from Windows. Below the name of the file you see how many of its lines have some, also while it is folded. If its own name has hidden characters, or its old name after a move, it says so there too, but not where. A copy of the line is without hidden characters, and cruisectl says so. The blanks stay in it. That a file became executable isn't shown, because GitHub's list of files doesn't tell it.
+
 Comments stand below the line that they are about. A resolved conversation takes one row, and a long one shows its first and its last comments. `Enter` on a comment goes to its conversation in the Review tab, where you can answer it. Comments on code that has changed since are only counted at the file.
 
 If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
@@ -190,7 +192,7 @@ They are no review. The AI sees only the changed lines and those around them, so
 
 The Review tab shows all comments of a pull request by conversation: first those where somebody waits, then the answered ones, then the resolved ones. A conversation about a line shows the code that it is about. If that code has changed since, it is marked as outdated and shows the lines as they were. A suggestion is shown as a change. Comments of an AI are marked with "(AI)", yours with "(you)".
 
-A comment can have characters that nobody sees and that make it look different from what it is. Those that turn the direction of the text, codes for the terminal and hidden letters are shown with a name where they stand, such as `<U+202E>`. In a block of code or a suggestion, every hidden character has one.
+A comment can have characters that nobody sees and that make it look different from what it is. Those that turn the direction of the text, codes for the terminal and hidden letters are shown with a name where they stand, as in the Changes tab. In code and in a suggestion, every hidden character has one, and so have blanks that only look like a space. The names are only on your screen: neither an AI nor your answer gets them.
 
 `Enter` folds a conversation or shows all of it. For the comment under the cursor:
 

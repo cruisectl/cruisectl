@@ -351,21 +351,27 @@ async fn when_a_review_was_asked_for_is_known() {
     assert_eq!(pr.reviewers[0].asked, Some(LATE.parse().expect("a time")));
 }
 
-/// Programs put an empty sign into each `@name`, so that nobody gets a message. In a text that
-/// is harmless, but nobody should take over code that isn't what it seems.
+/// Only the user sees the names: an AI would take them for a part of the text.
 #[tokio::test(start_paused = true)]
-async fn hidden_signs_in_comments_have_a_name_if_they_can_mislead() {
-    let body = "Hi @\u{200b}lena\u{202e} \u{1b}[31mred\n~~~`\na\u{200b}\n~~~~\n@\u{200b}b\n\
-                ```suggestion\nlet x\u{200b} = 1;\u{2066}\n```\n@\u{200b}c";
+async fn hidden_signs_in_comments_have_a_name_beside_the_text() {
+    let body = "Hi @\u{200b}lena\u{202e}\r\n```suggestion\r\nlet x\u{200b} = 1;\r\n```";
     let mut said = comment("1", &jonas(), EARLY);
     said["body"] = json!(body);
-    let lists = json!({"threads": [thread(false, &[said])], "comments": [], "reviews": []});
+    let review = review("2", &jonas(), "COMMENTED", EARLY, body);
+    let lists = json!({
+        "threads": [thread(false, &[said])],
+        "comments": [],
+        "reviews": [review],
+    });
 
     let talk = world(with(&lists)).await.talk().await;
 
-    let expected = "Hi @lena<U+202E> <U+001B>[31mred\n~~~`\na<U+200B>\n~~~~\n@b\n\
-                    ```suggestion\nlet x<U+200B> = 1;<U+2066>\n```\n@c";
-    assert_eq!(talk.threads[0].remarks[0].text, expected);
+    assert_eq!(talk.threads.len(), 2);
+    for remark in talk.threads.iter().flat_map(|thread| &thread.remarks) {
+        assert_eq!(remark.text, "Hi @lena \n```suggestion \nlet x = 1; \n```");
+        let named = "Hi @lena<U+202E>\n```suggestion \nlet x<U+200B> = 1;\n```";
+        assert_eq!(remark.named.as_deref(), Some(named));
+    }
 }
 
 /// The lists have no texts, so these are read once somebody opens them.

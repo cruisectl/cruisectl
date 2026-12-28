@@ -5,10 +5,6 @@ use std::ops::ControlFlow;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-mod codes;
-
-pub(crate) use codes::without_codes;
-
 /// The flags of England, Scotland and Wales: a black flag, the region in tag
 /// characters and the end tag. These are all that Unicode recommends. Any other
 /// tags could hide a text.
@@ -25,10 +21,6 @@ const NON_JOINER: char = '\u{200c}';
 const JOINER: char = '\u{200d}';
 /// Makes a key of the digit before it.
 const KEYCAP: char = '\u{20e3}';
-
-/// Around the number of a hidden character in its name.
-const NAME_START: &str = "<U+";
-const NAME_END: char = '>';
 
 /// What to do with a part of a text.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,7 +84,7 @@ pub fn clean_start(text: &str, chars: usize) -> String {
     let mut out = String::new();
     let mut count = 0;
     let mut is_return = false;
-    each_until(text, |part, fate| {
+    each_until(text, stays_away, |part, fate| {
         // Both together are one line break.
         let is_second = is_return && part == "\n";
         is_return = part == "\r";
@@ -147,20 +139,9 @@ pub(crate) fn without_colors(cleaned: &str) -> String {
     plain
 }
 
-/// What `hide` leaves of a cleaned text, also where the name of a hidden character or the rest
-/// of a code for a color parts what it looks for: programs color a part of a word. All such
-/// names or rests are gone then.
+/// What `hide` leaves of a cleaned text, also where the rest of a code for a color parts what
+/// it looks for: programs color a part of a word. All such rests are gone then.
 pub(crate) fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
-    if let Some(text) = without_names(cleaned) {
-        let safe = behind_colors(&text, &hide);
-        if safe != text {
-            return safe;
-        }
-    }
-    behind_colors(cleaned, hide)
-}
-
-fn behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
     let safe = hide(cleaned);
     let plain = without_colors(&safe);
     if plain == safe {
@@ -184,63 +165,99 @@ pub fn clean_draft(text: &str) -> String {
 /// so that a user can judge it. Tabs and line breaks stay.
 pub fn show_hidden(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    each(text, |part, fate| {
+    each_until(text, has_name, |part, fate| {
         if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
             out.push_str(part);
         } else {
-            out.extend(part.chars().map(name_of));
+            push_names(&mut out, part);
         }
+        ControlFlow::Continue(())
     });
     out
 }
 
-/// The text as [`clean`] shows it, but with a name for what could mislead whoever reads it:
-/// codes for the terminal, signs that turn the direction, and letters that nobody sees. Other
-/// hidden signs are in many texts and do no harm there. Tabs stay.
-pub(crate) fn show_misleading(text: &str) -> String {
-    let misleads = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-            || matches!(c, '\u{e0000}'..='\u{e007f}')
-    };
-    let mut out = String::with_capacity(text.len());
-    each(text, |part, fate| match fate {
-        Fate::Stay => out.push_str(part),
-        Fate::Space if part == "\t" => out.push('\t'),
-        Fate::Space => out.push(' '),
-        Fate::Go => out.extend(part.chars().filter(|c| misleads(*c)).map(name_of)),
-    });
-    out
-}
-
-/// How [`show_hidden`] names a character.
-fn name_of(c: char) -> String {
-    format!("{NAME_START}{:04X}{NAME_END}", u32::from(c))
-}
-
-/// The text without the names of hidden characters, and also without all that belongs to a
-/// code for the terminal. `None` if it has no such name. Only for a look at what stands around
-/// them: somebody can also have written such a name.
-pub(crate) fn without_names(shown: &str) -> Option<String> {
-    let mut parts = shown.split(NAME_START);
-    let mut text = parts.next().unwrap_or_default().to_owned();
-    let mut has_any = false;
-    for part in parts {
-        let named = part.split_once(NAME_END).and_then(|(number, rest)| {
-            let is_number = (4..=6).contains(&number.len());
-            let number = u32::from_str_radix(number, 16).ok().filter(|_| is_number);
-            Some((char::from_u32(number?)?, rest))
-        });
-        if let Some((c, rest)) = named {
-            has_any = true;
-            text.push(c);
-            text += rest;
-        } else {
-            text += NAME_START;
-            text += part;
+/// The same for one line of code, where a carriage return is hidden too, and where each blank
+/// has a name that only looks like a space: a command can mean something else with it. `None`
+/// if nothing in the whole line has one. It ends early, but not before it has `chars`
+/// characters.
+pub fn name_hidden(line: &str, chars: usize) -> Option<String> {
+    let mut out = String::new();
+    let (mut count, mut has_hidden) = (0, false);
+    each_until(line, has_name, |part, fate| {
+        let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
+        has_hidden |= !stays;
+        if count < chars {
+            let start = out.len();
+            if stays {
+                out.push_str(part);
+            } else {
+                push_names(&mut out, part);
+            }
+            count += out[start..].chars().count();
+        } else if has_hidden {
+            return ControlFlow::Break(());
         }
+        ControlFlow::Continue(())
+    });
+    has_hidden.then_some(out)
+}
+
+/// The same for a line of a comment, where only what can mislead has a name: many texts have
+/// other hidden characters, which do no harm there. Where `is_code` says so, all have one.
+pub fn name_misleading(line: &str, is_code: impl Fn(usize) -> bool) -> Option<String> {
+    let mut out = String::with_capacity(line.len());
+    let mut has_names = false;
+    let mut start = 0;
+    let instead = |at: usize| has_name(at).filter(|_| is_code(at) || misleads(line, at));
+    each_until(line, instead, |part, fate| {
+        let at = start;
+        start += part.len();
+        let is_hidden = match fate {
+            Fate::Go => instead(at).is_some(),
+            Fate::Stay => is_code(at) && part.contains(is_odd_space),
+            Fate::Space => is_code(at) && part != "\t",
+        };
+        has_names |= is_hidden;
+        match fate {
+            _ if is_hidden => push_names(&mut out, part),
+            Fate::Space if part != "\t" => out.push(' '),
+            Fate::Stay | Fate::Space => out.push_str(part),
+            Fate::Go => {}
+        }
+        ControlFlow::Continue(())
+    });
+    has_names.then_some(out)
+}
+
+/// Whether the hidden character here can make a text look different from what it is, or hide
+/// a text of its own: codes for the terminal, those that turn the direction, letters that
+/// nobody sees, and more than one choice of a look in a row. The marks for the direction of
+/// Hebrew and Arabic texts are left out, since these are full of them.
+fn misleads(line: &str, at: usize) -> bool {
+    let is_look = |c: char| matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}');
+    let mut after = line[at..].chars();
+    match after.next() {
+        Some(c) if is_look(c) => after.next().is_some_and(is_look) || line[..at].ends_with(is_look),
+        Some(c) => {
+            c.is_control()
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                || matches!(c, '\u{e0000}'..='\u{e007f}')
+        }
+        None => false,
     }
-    has_any.then(|| clean_but_tabs(&without_codes(&text)))
+}
+
+/// Whether it looks like a space and is none. Also between the words of French and Japanese
+/// texts, since a change from a usual space to it would read as no change.
+pub fn is_odd_space(c: char) -> bool {
+    /// Braille without any dots.
+    const NO_DOTS: char = '\u{2800}';
+    c != ' ' && (c.is_whitespace() || c == NO_DOTS)
+}
+
+fn push_names(out: &mut String, part: &str) {
+    let name = |c| format!("<U+{:04X}>", u32::from(c));
+    out.extend(part.chars().map(name));
 }
 
 /// The text of a file as it is, for a user who judges it. All that [`clean`] would hide has
@@ -271,14 +288,29 @@ pub fn can_stay(c: char) -> bool {
 }
 
 fn each(text: &str, mut take: impl FnMut(&str, Fate)) {
-    each_until(text, |part, fate| {
+    each_until(text, stays_away, |part, fate| {
         take(part, fate);
         ControlFlow::Continue(())
     });
 }
 
-/// Ends early if `take` breaks.
-fn each_until(text: &str, mut take: impl FnMut(&str, Fate) -> ControlFlow<()>) {
+/// Nothing stands there instead of what goes.
+fn stays_away(_: usize) -> Option<char> {
+    None
+}
+
+/// Its name stands there, which ends like this.
+fn has_name(_: usize) -> Option<char> {
+    Some('>')
+}
+
+/// Ends early if `take` breaks. `instead` is the last character of what `take` puts where
+/// something goes, by its place, since the next one depends on it.
+fn each_until(
+    text: &str,
+    instead: impl Fn(usize) -> Option<char>,
+    mut take: impl FnMut(&str, Fate) -> ControlFlow<()>,
+) {
     let mut rest = text;
     let mut before = None;
     while let Some(c) = rest.chars().next() {
@@ -291,9 +323,10 @@ fn each_until(text: &str, mut take: impl FnMut(&str, Fate) -> ControlFlow<()>) {
         if take(part, fate).is_break() {
             return;
         }
-        if fate != Fate::Go {
-            before = Some(c);
-        }
+        before = match fate {
+            Fate::Go => instead(text.len() - rest.len()).or(before),
+            Fate::Stay | Fate::Space => Some(c),
+        };
         rest = after;
     }
 }

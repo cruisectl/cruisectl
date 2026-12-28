@@ -13,7 +13,7 @@ use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
     Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
-    ThreadId, ThreadKind,
+    ThreadId, ThreadKind, suggestions,
 };
 use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
@@ -24,7 +24,6 @@ const INDENT: usize = 2;
 /// So many lines of code are enough to know the place, if the remark is about fewer.
 const FEW_LINES: usize = 8;
 const MOST_LINES: usize = 30;
-const FENCE: &str = "```";
 const NOT_SENT: &str = "You began a review on GitHub and didn't send it. Until you send or delete \
     it there, you can't answer in a conversation.";
 const LACKS_LINES: &str = "GitHub didn't send the lines that this is about.";
@@ -196,7 +195,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
         let all = count(thread.remarks.len(), "comment", "comments");
         row.push(doc.dim(format!("{GAP}{all}")));
     }
-    let mut lines = first.text.lines().map(clean);
+    let mut lines = first.to_judge().lines().map(clean);
     row.push(match lines.find(|line| !line.trim().is_empty()) {
         Some(line) => Span::raw(format!("{GAP}{}", line.trim())),
         None => doc.dim(format!("{GAP}{NO_TEXT}")),
@@ -302,19 +301,21 @@ fn draw_code(doc: &mut Doc, thread: &Thread) {
 }
 
 fn draw_text(doc: &mut Doc, thread: &Thread, remark: &Remark) {
-    if clean(&remark.text).trim().is_empty() {
+    if clean(remark.to_judge()).trim().is_empty() {
         doc.note(&format!("{}{NO_TEXT}", " ".repeat(INDENT)));
         return;
     }
     let pieces = match thread.kind {
-        ThreadKind::Lines => pieces(&remark.text),
-        _ => vec![Piece::Prose(remark.text.clone())],
+        ThreadKind::Lines => pieces(remark.to_judge()),
+        _ => vec![Piece::Prose(remark.to_judge().into())],
     };
     let mut goes_on = remark.is_cut;
     for piece in pieces {
         match piece {
             Piece::Prose(text) => doc.prose(INDENT, &text),
-            Piece::Suggestion(lines) => goes_on |= draw_suggestion(doc, thread, &lines),
+            Piece::Suggestion(lines) => {
+                goes_on |= draw_suggestion(doc, thread, &lines, remark.named.is_some());
+            }
         }
     }
     if goes_on {
@@ -329,40 +330,22 @@ enum Piece<'a> {
 }
 
 fn pieces(text: &str) -> Vec<Piece<'_>> {
+    let lines: Vec<&str> = text.lines().collect();
     let mut pieces = Vec::new();
-    let mut prose = Vec::new();
-    // Another block of code can show how to write a suggestion.
-    let mut other_fence = None;
-    let mut lines = text.lines();
-    while let Some(line) = lines.next() {
-        let mark = line.trim_start();
-        let ticks = mark.len() - mark.trim_start_matches('`').len();
-        let rest = mark[ticks..].trim();
-        let is_fence = ticks >= FENCE.len();
-        let closes = |open: usize| is_fence && ticks >= open && rest.is_empty();
-        if let Some(open) = other_fence {
-            other_fence = (!closes(open)).then_some(open);
-        } else if is_fence && rest == "suggestion" {
-            pieces.push(Piece::Prose(std::mem::take(&mut prose).join("\n")));
-            let ends = |line: &&str| {
-                let line = line.trim();
-                line.len() >= ticks && line.trim_matches('`').is_empty()
-            };
-            let suggested = lines.by_ref().take_while(|line| !ends(line));
-            pieces.push(Piece::Suggestion(suggested.collect()));
-            continue;
-        } else if is_fence && !rest.contains('`') {
-            other_fence = Some(ticks);
-        }
-        prose.push(line);
+    let mut from = 0;
+    for suggested in suggestions(text) {
+        // Without the lines that begin and end it.
+        pieces.push(Piece::Prose(lines[from..suggested.start - 1].join("\n")));
+        from = (suggested.end + 1).min(lines.len());
+        pieces.push(Piece::Suggestion(lines[suggested].to_vec()));
     }
-    pieces.push(Piece::Prose(prose.join("\n")));
+    pieces.push(Piece::Prose(lines[from..].join("\n")));
     pieces
 }
 
 /// As a change of the lines that the thread is about, if all of them are known.
 /// Returns whether a line is too long to show.
-fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
+fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str], has_names: bool) -> bool {
     let old = suggested_against(thread);
     let title = match (&old, lines.is_empty()) {
         (Some(_), true) => "Suggested change: remove these lines".into(),
@@ -379,6 +362,7 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: row.new,
         new: None,
         text: row.text.clone(),
+        named: row.named.clone(),
     });
     let first = thread.about.map(|(first, _)| first);
     let added = (0..).zip(lines).map(|(at, line): (u32, _)| Row {
@@ -386,12 +370,17 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: None,
         new: first.map(|first| first.saturating_add(at)),
         text: (*line).into(),
+        named: None,
     });
     let is_cut = |row: &Row| row.code().1;
     // The mark of a line that was cut would look like code.
-    let whole = |row: Row| Row {
-        text: row.code().0.into(),
-        ..row
+    let whole = |row: Row| {
+        let text = row.code().0;
+        Row {
+            text: text.into(),
+            named: has_names.then(|| text.into()),
+            ..row
+        }
     };
     let added: Vec<Row> = added.collect();
     let has_cut = added.iter().any(is_cut);
