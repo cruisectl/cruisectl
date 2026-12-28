@@ -9,12 +9,13 @@ use serde_json::json;
 
 use super::prs::Basic;
 use super::repo::{LEFT_OUT, MOST, Named, PER_PAGE, TIME, TOO_MANY, cursor, refusal};
-use super::{NO_REPOS, ends_all, note};
+use super::{Asking, NO_REPOS, ends_all, note};
 use crate::domain::PrId;
 use crate::domain::report::Missing as Lacks;
+use crate::github::answer::{Denied, Missing};
 use crate::github::error::Failed;
-use crate::github::found::Missing;
 use crate::github::line::Whose;
+use crate::github::named_issues::CLOSES;
 use crate::github::one::{Gather, Listing, Next};
 use crate::github::reader::Reader;
 use crate::github::repos::Watched;
@@ -24,6 +25,7 @@ use crate::ports::{MergedPr, MergedPrs};
 const MERGED_PRS: &str = concat!(
     "query MergedPrs(
   $owner: String!, $name: String!, $search: String!, $first: Int!, $after: String
+  $closes: Boolean!
 ) {
   repository(owner: $owner, name: $name) { nameWithOwner }
   prs: search(type: ISSUE_ADVANCED, query: $search, first: $first, after: $after) {
@@ -61,7 +63,12 @@ pub(in crate::github) async fn read(
         return Err(Failed::NotSent(NO_REPOS.into()));
     }
     let end = Whose::User.end();
-    let on = on.for_user().until(end);
+    let asking = Asking {
+        on: on.for_user().until(end),
+        ai_reviewers: &watched.ai_reviewers,
+        issues: watched.issues,
+        time,
+    };
     let mut all = MergedPrs::default();
     let mut stopped: Option<Failed> = None;
     let mut has_answer = false;
@@ -76,19 +83,19 @@ pub(in crate::github) async fn read(
     while let Some(mut repo) = open.pop_front() {
         let asked = match &stopped {
             Some(why) => Err(why.clone()),
-            None => repo.ask(&on, time, &mut all).await,
+            None => repo.ask(&asking, &mut all).await,
         };
         has_answer |= repo.has_answered;
         match asked {
             Ok(true) => open.push_back(repo),
-            Ok(false) => repo.tell(&mut all),
+            Ok(false) => repo.tell(&asking, &mut all),
             Err(why @ Failed::Login(_)) => return Err(why),
             Err(why) => {
                 note(&mut all.unread, Lacks::PullRequests, repo.id, &why);
                 if ends_all(&why, end) {
                     stopped = Some(why);
                 }
-                repo.tell(&mut all);
+                repo.tell(&asking, &mut all);
             }
         }
     }
@@ -100,12 +107,8 @@ pub(in crate::github) async fn read(
 
 impl Repo<'_> {
     /// Reads one page. Returns whether there is more to ask for.
-    async fn ask(
-        &mut self,
-        on: &Reader,
-        time: &Range<Timestamp>,
-        all: &mut MergedPrs,
-    ) -> Result<bool, Failed> {
+    async fn ask(&mut self, asking: &Asking<'_>, all: &mut MergedPrs) -> Result<bool, Failed> {
+        let time = asking.time;
         let (owner, name) = owner_and_name(&self.name)?;
         let (start, end) = (time.start.strftime(TIME), time.end.strftime(TIME));
         let search = format!(
@@ -118,8 +121,10 @@ impl Repo<'_> {
             "search": search,
             "first": PER_PAGE,
             "after": cursor(&self.prs),
+            "closes": asking.issues,
         });
-        let (answer, missing) = on.ask::<Answer>(MERGED_PRS, variables).await?.split();
+        let asked = asking.on.ask::<Answer>(MERGED_PRS, variables).await?;
+        let (answer, missing) = asked.split();
         let Some(repo) = answer.repository else {
             return Err(refusal(missing.as_ref()));
         };
@@ -135,13 +140,18 @@ impl Repo<'_> {
         match missing {
             None => {}
             Some(Missing::Items) => place(&Failed::Sso { link: None }, all),
-            Some(Missing::Denied(denied)) => denied.iter().for_each(|x| place(&x.why, all)),
+            Some(Missing::Denied(denied)) => {
+                // Without them, the pull request itself is still there, and it says so.
+                let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
+                let denied = denied.iter().filter(|denied| !is_issue(denied));
+                denied.for_each(|denied| place(&denied.why, all));
+            }
         }
         self.prs.add(answer.prs);
         Ok(self.prs.next() != Next::End && self.prs.items.len() < MOST)
     }
 
-    fn tell(self, all: &mut MergedPrs) {
+    fn tell(self, asking: &Asking<'_>, all: &mut MergedPrs) {
         let is_explained = all
             .unread
             .iter()
@@ -159,7 +169,7 @@ impl Repo<'_> {
             // A list can shift while its pages are read.
             if all.prs.iter().all(|known| known.pr.id != id) {
                 all.prs.push(MergedPr {
-                    pr: pr.active(id, Vec::new()),
+                    pr: pr.active(asking, id, Vec::new()),
                     url: pr.url,
                 });
             }

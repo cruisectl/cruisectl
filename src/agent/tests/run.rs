@@ -207,6 +207,7 @@ async fn without_a_sandbox_nothing_starts() {
         "{why}"
     );
     assert!(end.words.contains("bubblewrap") || cfg!(not(target_os = "linux")));
+    assert_eq!(stage.copies(), 0);
 
     let stop = CancellationToken::new();
     let place = stage.place();

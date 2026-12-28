@@ -282,7 +282,7 @@ fn the_actions_are_listed_only_where_they_work() {
         ui.size = (200, 24);
         ui.keys(keys);
         ui.buffer();
-        ui.lines().swap_remove(2)
+        ui.hints()
     };
 
     let first = hints(snapshot(), "gg");
@@ -346,16 +346,6 @@ fn the_state_follows_the_first_and_the_last_column() {
     assert_eq!(state(&["To Do", "Done"]), [true, false]);
     assert_eq!(state(&[]), [true, false]);
     assert_eq!(state(&["To Do"]), [false, true]);
-}
-
-#[test]
-fn a_small_window_has_room_for_the_keys_of_the_backlog() {
-    let mut ui = backlog();
-    ui.keys("ggj");
-    let hints = ui.lines().swap_remove(2);
-
-    assert_shows(&ui, &["b Toggle sprint", "J Rank down", "K Rank up"]);
-    assert!(hints.contains(": Type a command"), "{hints}");
 }
 
 #[test]

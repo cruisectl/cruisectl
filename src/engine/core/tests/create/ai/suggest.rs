@@ -277,9 +277,11 @@ async fn a_search_can_be_stopped() {
     let a = author().await;
     a.ai.take(60);
     let task = a.start(look(None)).await;
+    assert!(a.w.t.now().is_at_work);
     assert_eq!(a.ask(AiRequest::Stop { id: LOOK }).await, done(""));
     let stopped = StoryAnswer::Failed("You stopped the AI.".into());
     assert_eq!(task.await.expect("no panic"), stopped);
+    assert!(!a.w.t.now().is_at_work);
 
     let task = a.start(look(None)).await;
     a.w.t.engine.give_up_waiting();

@@ -424,6 +424,8 @@ impl Login {
             ai_reviewers: github.ai_reviewers,
             teams: connected.abilities.teams,
             notifications: connected.abilities.notifications,
+            // All stories are from Jira so far.
+            issues: false,
         };
         let cloud = GitHubCloud::new(connected.client.clone(), watched);
         Ok(Link { cloud, connected })

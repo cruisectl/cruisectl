@@ -296,14 +296,6 @@ pub struct Border {
     pub(super) sides: [Vec<PaneId>; 2],
 }
 
-/// What is at a position.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Hit {
-    Pane(PaneId),
-    Title(PaneId),
-    Border(Border),
-}
-
 impl Tab {
     /// If there isn't room for all panes, only the focused one is shown.
     pub fn place(&self, space: Space) -> Layout {
@@ -320,19 +312,6 @@ impl Tab {
     pub(super) fn place_all(&self, space: Space) -> Layout {
         let space = space.enlarged_for(&self.root);
         space.layout(&self.root, space.area, &[])
-    }
-
-    pub fn hit(&self, space: Space, at: Position) -> Option<Hit> {
-        let layout = self.place(space);
-        if let Some(placed) = pane_at(&layout, at) {
-            let is_title = placed.title.is_some_and(|title| title.contains(at));
-            let hit = if is_title { Hit::Title } else { Hit::Pane };
-            return Some(hit(placed.pane));
-        }
-        let mut borders = layout.borders.into_iter();
-        borders
-            .find(|border| border.area.contains(at))
-            .map(Hit::Border)
     }
 
     /// The pane at a position, and what a drop there does, for

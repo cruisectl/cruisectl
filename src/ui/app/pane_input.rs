@@ -128,12 +128,13 @@ impl App {
             | Answer::Move(_)
             | Answer::Deed(_)
             | Answer::Shutdown(_)
-            | Answer::Restart(_)
+            | Answer::Restart
+            | Answer::Replace
             | Answer::Story(_)
             | Answer::Post(_)
             | Answer::Sprint(_)
             | Answer::Quit
-            | Answer::Replace(_)
+            | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords

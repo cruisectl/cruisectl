@@ -215,3 +215,38 @@ async fn what_an_organization_hides_is_missing_here_too() {
     assert_eq!(lacks(&all).len(), 1);
     assert_eq!(lacks(&all)[0].1, SHOP);
 }
+
+/// Only where issues are stories. Without an answer about them, the pull request says so itself.
+#[tokio::test(start_paused = true)]
+async fn each_one_tells_which_issues_it_closes() {
+    let issue = json!({"number": 3, "repository": {"nameWithOwner": WEB}});
+    let closing = with(
+        by_lena(7, NOON),
+        "closingIssuesReferences",
+        list(vec![issue]),
+    );
+    let refused = vec![("MergedPrs", "prs.nodes.0.closingIssuesReferences")];
+    let closes = PrIssues {
+        named: vec![(StoryKey("shop/web#3".into()), Link::Closes)],
+        knows_closed: true,
+    };
+    for (issues, refused, expected) in [
+        (true, Vec::new(), closes),
+        (true, refused, PrIssues::default()),
+        (false, Vec::new(), PrIssues::default()),
+    ] {
+        let repo = Repo {
+            refused,
+            ..repo([closing.clone()])
+        };
+        let data = with_repos(alex(), &[(SHOP, repo)]);
+        let (fake, cloud) = cloud_for(data, &[SHOP], issues).await;
+
+        let all = cloud.merged_prs(day()).await.expect("pull requests");
+
+        let found: Vec<_> = all.prs.iter().map(|merged| &merged.pr.issues).collect();
+        assert_eq!(found, [&expected]);
+        assert_eq!(all.unread, []);
+        assert_eq!(asked(&fake)[0].json()["variables"]["closes"], issues);
+    }
+}

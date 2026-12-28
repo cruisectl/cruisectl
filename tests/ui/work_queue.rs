@@ -16,7 +16,7 @@ fn opened(s: Snapshot) -> Ui {
 
 fn rows(ui: &Ui) -> Vec<String> {
     let lines = ui.lines();
-    lines[4..lines.len() - 1].to_vec()
+    lines[2..lines.len() - 2].to_vec()
 }
 
 /// The number of the row with this text.
@@ -226,13 +226,13 @@ fn news_keep_the_cursor_on_its_work() {
 #[test]
 fn the_header_leads_to_the_queue_once_there_is_a_work() {
     let mut ui = Ui::showing(queue());
-    ui.click(" Queue ");
+    ui.click(" Queue 6 ");
     assert!(ui.shows("Waits to begin"), "{}", ui.text());
 
     let mut ui = Ui::showing(real_snapshot());
-    assert!(!ui.shows(" Queue "), "{}", ui.text());
+    assert!(!ui.shows("Queue"), "{}", ui.text());
     ui.command(":queue");
-    assert!(ui.shows(" Queue "), "{}", ui.text());
+    assert!(ui.shows("[Queue]"), "{}", ui.text());
 }
 
 #[test]

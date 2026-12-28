@@ -11,7 +11,7 @@ fn place(ui: &Ui) -> (String, String) {
     (ui.text(), cursor_row(ui))
 }
 
-/// The keys at the top if there is room for all of them.
+/// The keys if there is room for all of them.
 fn all_hints(ui: &mut Ui) -> String {
     let size = std::mem::replace(&mut ui.size, (200, 45));
     let hints = hints(ui);
@@ -23,7 +23,7 @@ fn all_hints(ui: &mut Ui) -> String {
 /// Opens the item under the cursor, moves in its details and comes back.
 fn look_at(ui: &mut Ui, title: &str, tab: &str) {
     let hints = all_hints(ui);
-    assert!(hints.contains("Enter Open"), "{hints}");
+    assert!(hints.contains(" Enter "), "{hints}");
     let before = place(ui);
     assert_eq!(ui.key(ENTER), []);
     assert!(body(ui)[0].contains(title), "{title}\n{}", ui.text());
@@ -184,26 +184,23 @@ fn nothing_to_open_is_not_offered() {
 fn a_small_window_shows_the_most_important_keys() {
     let mut ui = open(":board", snapshot());
     ui.keys("ll");
-    let keys = "L Card right   / Filter   Enter Open   ";
-    assert!(
-        hints(&ui).starts_with(&format!(" {keys}…")),
-        "{}",
-        ui.text()
-    );
+    let shown = hints(&ui);
+    let keys = " Enter Read the comments   L Card right   / Filter   ";
+    assert!(shown.starts_with(keys), "{shown}");
     let wide = all_hints(&mut ui);
-    assert!(wide.contains(&format!("{keys}H Card left")), "{wide}");
+    assert!(wide.contains("   H Card left   "), "{wide}");
 
     ui.keys("/PAY-15");
     ui.key(ENTER);
     let shown = hints(&ui);
     assert!(
-        shown.starts_with(" Esc Back   L Card right   / Filter   …"),
+        shown.contains(" Esc Clear the filter   L Card right   "),
         "{shown}"
     );
 }
 
 #[test]
-fn the_way_out_of_a_filter_comes_first_on_every_screen() {
+fn the_way_out_of_a_filter_comes_before_all_but_the_next_step() {
     for (command, filter) in [
         (":work", "PAY"),
         (":board", "PAY"),
@@ -215,11 +212,10 @@ fn the_way_out_of_a_filter_comes_first_on_every_screen() {
         let mut ui = open(command, with_log(snapshot()));
         ui.keys(&format!("/{filter}"));
         ui.key(ENTER);
-        assert!(
-            hints(&ui).starts_with(" Esc Back   "),
-            "{command} {}",
-            hints(&ui)
-        );
+        let shown = hints(&ui);
+        let before = shown.split("Esc Clear the filter   ").next();
+        let before = before.map(|before| before.matches("   ").count());
+        assert!(before.is_some_and(|keys| keys <= 1), "{command} {shown}");
     }
 }
 

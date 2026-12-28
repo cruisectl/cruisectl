@@ -98,6 +98,10 @@ impl Screen for Log {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         let settle = self.doubt(snapshot).map(|_| Cmd::Approve);
         settle.into_iter().chain(self.list.hints()).collect()
