@@ -62,6 +62,33 @@ async fn saving_the_same_text_again_disturbs_no_other_window() {
     assert_eq!(e.on_disk().len(), 1);
 }
 
+/// A window forgets the versions before its last save. So it has to hear which one the
+/// engine has.
+#[tokio::test(start_paused = true)]
+async fn a_window_that_saves_the_same_text_again_can_go_on() {
+    for is_another in [false, true] {
+        let e = editor().await;
+        let start = e.titled("Start").await;
+        e.ask(keep(&start)).await;
+        let (mine, request) = typed(&start, "Mine");
+        e.ask(request).await;
+
+        // Another window that typed the same doesn't know the version of this one.
+        let page = if is_another { start } else { mine };
+        let (mut page, request) = typed(&page, "Mine");
+        let StoryAnswer::Kept { version, moved, .. } = e.ask(request).await else {
+            panic!("kept")
+        };
+        assert_eq!((version, moved), (e.on_disk()[0].version, None));
+
+        page.version = version;
+        let (_, request) = typed(&page, "Mine and more");
+        let answer = e.ask(request).await;
+        assert!(matches!(answer, StoryAnswer::Kept { moved: None, .. }));
+        assert_eq!(e.titles_on_disk(), ["Mine and more"]);
+    }
+}
+
 /// A window that closes an old form saves it only if the disk doesn't have it.
 #[tokio::test(start_paused = true)]
 async fn a_change_is_on_disk_only_with_its_last_words() {

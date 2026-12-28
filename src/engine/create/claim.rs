@@ -35,9 +35,8 @@ impl Typed<'_> {
     /// The draft with this text.
     pub fn in_draft(self, draft: &Draft) -> Draft {
         let mut typed = with_input(draft, self.input);
-        let is_known = self.typing.seen.contains(&draft.version);
         // Without a difference, the other window goes on with it.
-        if is_known || !typed.has_content_of(draft) {
+        if !typed.has_content_of(draft) {
             typed.version = self.typing.now;
         }
         typed

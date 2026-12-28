@@ -141,16 +141,6 @@ impl Asked {
     }
 }
 
-impl Yes {
-    /// Whether it does something with the form that is open.
-    pub fn is_about_form(&self) -> bool {
-        matches!(
-            self,
-            Self::Agree | Self::Confirm | Self::ThrowAway | Self::UseText
-        )
-    }
-}
-
 impl Writing {
     fn new(
         account: Option<JiraAccount>,
@@ -239,7 +229,6 @@ impl App {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        let left = self.leave_form_below();
         let account = self.account();
         let edits = match &request {
             StoryRequest::Edit { key } => Some(key.clone()),
@@ -248,23 +237,7 @@ impl App {
         let effect = self.ask(account.clone(), request, What::Page, name);
         let writing = Writing::new(account, edits, self.last_ask, is_typed);
         self.dialogs.push_front(Dialog::Story(Box::new(writing)));
-        left.into_iter().chain([effect]).collect()
-    }
-
-    /// A question can come over a form, and its answer can open another story. Only
-    /// one form is saved and gets answers, so there is never a second one.
-    fn leave_form_below(&mut self) -> Vec<Effect> {
-        let Some(writing) = self.writing() else {
-            return Vec::new();
-        };
-        let effects = if writing.waits_for.is_some() {
-            self.stop_waiting()
-        } else {
-            self.leave_story()
-        };
-        // They would be about the next form.
-        self.dialogs.retain(|dialog| !dialog.is_about_form());
-        effects
+        vec![effect]
     }
 
     fn ask(
@@ -337,8 +310,20 @@ impl App {
         saved.into_iter().collect()
     }
 
+    /// Says something about the text of a new story, if the engine had all of it.
+    pub(super) fn tell_saved_story(&mut self, text: &str) {
+        let is_saved = |writing: &&mut Writing| {
+            let is_asked = writing.waits_for.is_some() || writing.keeping.is_some();
+            writing.edits.is_none() && writing.is_typed && !writing.is_dirty && !is_asked
+        };
+        let writing = self.writing().filter(is_saved);
+        if let Some(form) = writing.and_then(|writing| writing.form.as_mut()) {
+            form.problem = Some(text.into());
+        }
+    }
+
     /// Where the text of the form is, as far as the window knows.
-    fn rest_of_open_story(&mut self) -> Rest {
+    pub(super) fn rest_of_open_story(&mut self) -> Rest {
         let open = self.writing().and_then(|writing| {
             let form = writing.form.as_ref()?;
             Some((writing.account.clone(), writing.edits.clone(), form.id))

@@ -89,8 +89,12 @@ impl Window {
         }
     }
 
-    /// Takes the ID that the draft has now, as the UI does.
+    /// Takes the ID and the version that the draft has now, as the UI does.
     pub fn hear(&mut self, answer: &StoryAnswer) {
+        if let StoryAnswer::Kept { version, .. } = answer {
+            let last = self.seen.last().copied();
+            self.seen = [Some(*version), last].into_iter().flatten().collect();
+        }
         if let StoryAnswer::Kept { id, .. } | StoryAnswer::NotSent { id, .. } = answer {
             self.page.id = *id;
         }

@@ -350,6 +350,7 @@ fn the_default_branch_need_not_be_main() {
                 right: RepoRight::Read,
                 synced_at: None,
                 knows_prs: false,
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             }],
             runs: vec![Run {

@@ -36,7 +36,9 @@ const JUDGE_FACTS: &str = "Another agent is going to build a story of a software
     the test will be in.\n";
 
 const JUDGE_TASK: &str = "Say for each check whether it shows that its criterion is met. Look at \
-    the code and the tests that are there. Your answer has:\n\
+    the code and the tests that are there. Nothing of the story is built yet, so judge each check as \
+    it will be once the story is built, and don't object that a function, a file or a test isn't \
+    there yet. Your answer has:\n\
     - `checks`: exactly one entry for each one in `checks`, with its `number`. `objection` is \
     `null` if the check is good enough. Otherwise it says in one or two sentences why it isn't: for \
     example, it could pass although the criterion isn't met, it only shows a part of it, there is \

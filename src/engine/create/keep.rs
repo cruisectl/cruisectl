@@ -46,6 +46,7 @@ impl Engine {
                 self.remove_texts(&typed.typing.edited).await;
                 return StoryAnswer::Kept {
                     id,
+                    version: typed.typing.now,
                     remarks: Vec::new(),
                     moved: None,
                 };
@@ -56,6 +57,7 @@ impl Engine {
             self.remove_texts(&typed.typing.edited).await;
             return StoryAnswer::Kept {
                 id: sent.id,
+                version: sent.version,
                 remarks: remarks(&sent),
                 moved: claim.moved,
             };
@@ -66,6 +68,7 @@ impl Engine {
                 self.remove_texts(&typed.typing.edited).await;
                 StoryAnswer::Kept {
                     id: draft.id,
+                    version: draft.version,
                     remarks: remarks(&draft),
                     moved: claim.moved.or(saved.copied.map(|_| STALE.into())),
                 }

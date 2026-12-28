@@ -204,7 +204,7 @@ impl App {
 
     fn ask_about_left(&mut self, text: &str) {
         let question = Question::post(text, PostYes::UseText).after_no(WAITS);
-        self.dialogs.push_front(question.into());
+        self.ask_about_post(question);
     }
 
     pub(super) fn use_left_text(&mut self) {

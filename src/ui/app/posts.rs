@@ -408,7 +408,19 @@ impl App {
         saved.into_iter().collect()
     }
 
-    fn rest_of_open_post(&mut self) -> Rest {
+    /// Says something about the text of the form, if the engine had all of it.
+    pub(super) fn tell_saved_post(&mut self, text: &str) {
+        let is_saved = |posting: &&mut Posting| {
+            let is_asked = posting.waits_for.is_some() || posting.saves.last().is_some();
+            posting.is_typed && !posting.is_dirty && !is_asked
+        };
+        let posting = self.posting().filter(is_saved);
+        if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
+            sheet.problem = Some(text.into());
+        }
+    }
+
+    pub(super) fn rest_of_open_post(&mut self) -> Rest {
         let posting = self.posting();
         let open = posting.and_then(|posting| {
             let sheet = posting.sheet.as_ref()?;

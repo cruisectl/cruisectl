@@ -31,7 +31,7 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING, try_again};
+use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
     JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
@@ -200,7 +200,7 @@ impl Engine {
         sprint: Option<u64>,
     ) -> Result<StoryAnswer, String> {
         let form = self.form(account, None, None).await;
-        let form = form.map_err(|error| error.to_string())?;
+        let form = form.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?;
         let (template, notes) = self.template(&form).await?;
         let mut draft = Draft::new(&form.project, &form.kind, &template);
         draft.sprint = sprint;
@@ -259,6 +259,10 @@ impl Engine {
         }
         if draft.title.trim().is_empty() {
             draft.title = template.title_prefix;
+        }
+        // Another window that knows the version of before hasn't seen this.
+        if !draft.has_content_of(&entry.draft) {
+            draft.version = typed.typing.now;
         }
         entry.draft = draft.clone();
         let notes = claim.moved.into_iter().chain(notes);

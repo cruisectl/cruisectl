@@ -50,6 +50,12 @@ fn values_have_the_form_that_jira_wants_and_can_be_read_again() {
         ),
         (FormKind::Labels, "a  b", json!(["a", "b"]), "a b"),
         (
+            FormKind::Labels,
+            "a, b,c ,",
+            json!(["a", "b", "c"]),
+            "a b c",
+        ),
+        (
             FormKind::Parent,
             "pay-12",
             json!({"key": "PAY-12"}),
@@ -58,9 +64,32 @@ fn values_have_the_form_that_jira_wants_and_can_be_read_again() {
     ];
     for (kind, typed, value, shown) in cases {
         let field = field(kind);
-        assert_eq!(field.value(typed), Ok(Some(value.clone())), "{typed}");
+        assert_eq!(field.value(typed, None), Ok(Some(value.clone())), "{typed}");
         assert_eq!(field.shown(&value), shown, "{typed}");
     }
+}
+
+#[test]
+fn a_label_that_has_a_comma_already_stays_whole() {
+    let labels = field(FormKind::Labels);
+    let before = json!(["a,b", "c", "a,b,x"]);
+    for (typed, expected) in [
+        ("a,b c,d", json!(["a,b", "c", "d"])),
+        ("a,b, web", json!(["a,b", "web"])),
+        ("web,a,b,c", json!(["web", "a,b", "c"])),
+        (",a,b,x,", json!(["a,b,x"])),
+        ("a,bc", json!(["a", "bc"])),
+    ] {
+        let value = labels.value(typed, Some(&before));
+        assert_eq!(value, Ok(Some(expected)), "{typed}");
+    }
+}
+
+/// Two commas alone are no label.
+#[test]
+fn only_commas_are_no_labels() {
+    let labels = field(FormKind::Labels);
+    assert_eq!(labels.value(" , ,", None), Ok(Some(json!([]))));
 }
 
 #[test]
@@ -93,13 +122,13 @@ fn a_wrong_value_is_explained() {
         ),
     ];
     for (kind, typed, text) in cases {
-        assert_eq!(field(kind).value(typed), Err(text.into()));
+        assert_eq!(field(kind).value(typed, None), Err(text.into()));
     }
 }
 
 #[test]
 fn an_empty_text_is_no_value() {
-    assert_eq!(field(FormKind::Number).value("  "), Ok(None));
+    assert_eq!(field(FormKind::Number).value("  ", None), Ok(None));
     for value in [json!(null), json!(" "), json!([])] {
         assert!(is_empty(&value), "{value}");
     }

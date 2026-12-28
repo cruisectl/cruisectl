@@ -74,11 +74,11 @@ impl Engine {
             });
         }
         let limits = config.of_loop;
-        let by_itself = host.closed.is_none().then_some(ByItself {
+        let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
-        });
-        self.offer_in(account, key, repos, by_itself).await
+        };
+        self.offer_in(account, key, repos, Some(by_itself)).await
     }
 
     /// With the story as Jira has it now.
@@ -232,6 +232,8 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
+        has_servers: true,
+        idea: None,
     })
 }
 
@@ -256,6 +258,8 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
+        has_servers: !repo.network.hosts.is_empty(),
+        idea: None,
     }
 }
 
