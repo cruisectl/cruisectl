@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{doc, node, one, para, text};
-use crate::jira::adf::{criteria, from_markdown, read};
+use crate::adf::{criteria, from_markdown, read};
 use crate::story_draft::{Draft, Sources, Template};
 
 pub(super) fn heading(words: &str) -> Value {

@@ -13,7 +13,7 @@ expression: "ui.text().replace(&all, \" of all\")"
    PAY-148  Fix date parsing       Alex   In Progress  2 pts
    PAY-139  Rename export columns  Alex   In Review    2 pts
 ━ Menu for PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- Search co                                                             9 of all
+ Search co                                                            10 of all
 
  ▌   Edit a story or code                                                     e
      Comment on the story                                                     c

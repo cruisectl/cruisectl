@@ -79,7 +79,8 @@ fn only_own_comments_can_be_edited() {
     at(&mut ui, "Does it work offline?");
     assert_eq!(ui.keys("E"), []);
     assert!(
-        ui.bottom().contains("only edit your own"),
+        ui.bottom()
+            .contains("You can only edit your own comments. Answer this one instead."),
         "{}",
         ui.bottom()
     );
