@@ -204,7 +204,7 @@ impl Task {
                 let since = self.since()?;
                 match folders.commit(place, since, files, &message).await? {
                     LoopCommit::Made(commit) => Yield::Commit(commit),
-                    LoopCommit::Lacks(files) => Yield::Lacks(files),
+                    LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
                 }
             }
             Step::Push => {

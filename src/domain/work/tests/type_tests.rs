@@ -70,10 +70,13 @@ fn ends_of_steps_are_kept() {
             passed: false,
         },
         Yield::Commit(None),
-        Yield::Lacks(vec![LostFile {
-            id: LostId("l1".into()),
-            name: "a.rs".into(),
-        }]),
+        Yield::Lacks {
+            files: vec![LostFile {
+                id: LostId("l1".into()),
+                name: "a.rs".into(),
+            }],
+            main: sha(),
+        },
         Yield::Inspected(vec![WeakId("w1".into())]),
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),

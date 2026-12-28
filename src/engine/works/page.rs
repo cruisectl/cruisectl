@@ -292,8 +292,10 @@ fn what_it_found(what: &Yield) -> HowEnded {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
         }
-        Yield::Lacks(files) => {
-            let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        Yield::Lacks { files, .. } => {
+            let mut names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+            // A file can have two losses, one right after the other.
+            names.dedup();
             let names = clean(&names.join(", "));
             let text = format!("the merge may lack what main has changed in {names}");
             HowEnded::Found(start_of(&text, MOST_WORDS))

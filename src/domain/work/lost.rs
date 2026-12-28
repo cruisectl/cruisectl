@@ -11,6 +11,7 @@ use super::judge::is_rejected;
 use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{Counts, Need, Next, Open, Phase, Step, Work};
+use crate::domain::Sha;
 
 /// So many files are named at most. Whoever undoes a whole merge lacks every file that the main
 /// branch has changed. The rest is found with the next look.
@@ -33,6 +34,14 @@ pub struct LostFile {
 pub struct LeftWithout {
     pub file: LostFile,
     pub reason: Option<String>,
+}
+
+/// What the merge in the folder lacks now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LostInMerge {
+    /// The commit of the main branch that is merged. `None` if no merge waits.
+    pub main: Option<Sha>,
+    pub changes: Vec<LostChange>,
 }
 
 /// What one file lacks. The lines are code of the repo, so there is no `Debug` with them.
@@ -90,7 +99,7 @@ impl Turn<'_> {
     /// The solution of a conflict isn't committed, because it lacks these. The agent that has
     /// written it is told first, and what it leaves out is a question to the user. None of that
     /// is a new round: with too many of those, the half merge would be thrown away.
-    pub(super) fn lacks(self, work: Work, files: &[LostFile]) -> Next {
+    pub(super) fn lacks(self, work: Work, files: &[LostFile], main: &Sha) -> Next {
         let points: Vec<Open> = files.iter().cloned().map(Open::Lost).collect();
         let is_other = |open: &&Open| !matches!(open, Open::Lost(_));
         let others: Vec<Open> = work.open.iter().filter(is_other).cloned().collect();
@@ -110,9 +119,12 @@ impl Turn<'_> {
         }
         let left = files.iter().map(|file| LeftWithout {
             file: file.clone(),
-            reason: reason_for(&work, file),
+            reason: reason_for(&work, file, files),
         });
-        let need = Need::LinesLost(left.collect());
+        let need = Need::LinesLost {
+            files: left.collect(),
+            main: main.clone(),
+        };
         let open = [points, others].concat();
         // The user can have put it back when they go on.
         let work = self.enter(Work { open, ..work }, Phase::Doing(Step::Test));
@@ -120,12 +132,18 @@ impl Turn<'_> {
     }
 }
 
-/// What the agent has said last about this file. A line above can have moved the place since.
-fn reason_for(work: &Work, file: &LostFile) -> Option<String> {
-    let mut all = work.rejected.iter().rev();
-    let is_it = |point: &Open| matches!(point, Open::Lost(its) if its.name == file.name);
-    let known = all.find(|old| is_it(&old.point))?;
-    Some(known.reason.clone())
+/// What the agent has said about this loss, or last about one of the file that isn't among
+/// `all` any more: a line above can have moved the place since.
+fn reason_for(work: &Work, file: &LostFile, all: &[LostFile]) -> Option<String> {
+    let known = work.rejected.iter().rev();
+    let known = known.filter_map(|old| match &old.point {
+        Open::Lost(its) if its.name == file.name => Some((its, &old.reason)),
+        _ => None,
+    });
+    let mut same = known.clone().filter(|(its, _)| *its == file);
+    let mut moved = known.filter(|(its, _)| !all.contains(its));
+    let (_, reason) = same.next().or_else(|| moved.next())?;
+    Some(reason.clone())
 }
 
 /// The merge is committed, or another one has begun, so nothing of this counts any more.

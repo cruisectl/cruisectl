@@ -42,10 +42,10 @@ impl Hold {
                 .chain(more)
                 .map(|name| check(name))
                 .collect(),
-            Need::LinesLost(files) => {
-                let names = files.iter().map(|left| &left.file.name);
-                names
-                    .map(|name| format!("\"{}\"", without_quotes(name)))
+            Need::LinesLost { files, .. } => {
+                let files = by_file(files).into_iter();
+                files
+                    .map(|(name, _)| format!("\"{}\"", without_quotes(name)))
                     .collect()
             }
             _ => Vec::new(),
@@ -94,7 +94,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
-        Need::LinesLost(files) => reasons(files),
+        Need::LinesLost { files, .. } => reasons(files),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -121,16 +121,37 @@ fn texts(need: &Need) -> Vec<String> {
 
 /// Why the agent has left these files without something of the main branch. A single one needs
 /// no name, because the question has it.
-fn reasons(files: &[LeftWithout]) -> Vec<String> {
-    let reasons = files.iter().filter_map(|left| {
-        let reason = left.reason.as_ref()?;
-        Some(if files.len() == 1 {
-            reason.clone()
-        } else {
-            format!("{}: {reason}", left.file.name)
-        })
-    });
-    reasons.collect()
+fn reasons(left: &[LeftWithout]) -> Vec<String> {
+    let files = by_file(left);
+    let is_only = files.len() == 1;
+    let named = |(name, reasons): (&str, Vec<&str>)| {
+        let named = reasons.into_iter().map(|reason| {
+            if is_only {
+                reason.to_owned()
+            } else {
+                format!("{name}: {reason}")
+            }
+        });
+        named.collect::<Vec<_>>()
+    };
+    files.into_iter().flat_map(named).collect()
+}
+
+/// Each file once, with all that the agent has said about it. One file can lack lines and have
+/// others that neither side has.
+pub(super) fn by_file(left: &[LeftWithout]) -> Vec<(&str, Vec<&str>)> {
+    let mut files: Vec<(&str, Vec<&str>)> = Vec::new();
+    for one in left {
+        let name = one.file.name.as_str();
+        let known = files.iter().position(|(known, _)| *known == name);
+        let at = known.unwrap_or_else(|| {
+            files.push((name, Vec::new()));
+            files.len() - 1
+        });
+        let reasons = &mut files[at].1;
+        reasons.extend(one.reason.as_deref().filter(|new| !reasons.contains(new)));
+    }
+    files
 }
 
 /// Why the story isn't ready, and then the questions.

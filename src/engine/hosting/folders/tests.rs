@@ -40,7 +40,7 @@ const BRANCH: &str = "feat/PAY-142-round-totals";
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
     match committed.expect("commit") {
         LoopCommit::Made(commit) => commit,
-        LoopCommit::Lacks(files) => panic!("it lacks {files:?}"),
+        LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
     }
 }
 
@@ -387,18 +387,24 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
 
     let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
 
-    let lost = site.folders.lost(&place()).await.expect("a look");
-    let [lost] = &lost[..] else {
-        panic!("{lost:?}");
+    let seen = site.folders.lost(&place()).await.expect("a look");
+    let [lost] = &seen.changes[..] else {
+        panic!("{seen:?}");
     };
-    assert_eq!(committed, Ok(LoopCommit::Lacks(vec![lost.file.clone()])));
+    let main = site.on_github("main").expect("the main branch");
+    assert_eq!(seen.main.as_ref(), Some(&main));
+    let files = vec![lost.file.clone()];
+    assert_eq!(committed, Ok(LoopCommit::Lacks { files, main }));
     assert_eq!((&*lost.file.name, lost.what), ("total.rs", LostWhat::Lines));
     assert_eq!(lost.places[0].missing, ["theirs"]);
     assert!(lost.places[0].was_in_conflict);
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!(newest.commit, head);
     let again = site.folders.lost(&place()).await.expect("a look");
-    assert_eq!(again[0].file, lost.file, "an answer to it has to fit later");
+    assert_eq!(
+        again.changes[0].file, lost.file,
+        "an answer to it has to fit later"
+    );
 }
 
 /// Or a reason for one line would count for the next one too.
@@ -408,17 +414,59 @@ async fn an_answer_to_one_missing_line_does_not_fit_another() {
     let first = site.folders.lost(&place()).await.expect("a look");
     site.write("total.rs", "ours\ntheirs\n").await;
     let second = site.folders.lost(&place()).await.expect("a look");
-    assert_eq!(first[0].file.name, second[0].file.name);
-    assert_ne!(first[0].file.id, second[0].file.id);
+    assert_eq!(first.changes[0].file.name, second.changes[0].file.name);
+    assert_ne!(first.changes[0].file.id, second.changes[0].file.id);
 }
 
 #[tokio::test]
 async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
     let (site, head) = solved("ours\n").await;
     site.write("total.rs", "ours\ntheirs\n").await;
-    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
+    let put_back = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(put_back.changes, []);
     site.commit(&head).await;
-    assert_eq!(site.folders.lost(&place()).await, Ok(vec![]));
+    let over = site.folders.lost(&place()).await;
+    assert_eq!(over, Ok(LostInMerge::default()));
+}
+
+/// The order has them only for reading: without their tabs, and the long ones cut off.
+#[tokio::test]
+async fn the_agent_can_read_the_real_lines_of_main() {
+    let real = format!("\tlet total = \"{}\";\n", "x".repeat(260));
+    let (site, _) = solved_against(&real, "ours\n").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let agent = site.folders.agent_place(&place()).await.expect("a place");
+
+    let git = agent.git.to_str().expect("text");
+    let file = format!("{}:total.rs", lost.main.expect("a commit").0);
+    let shown = site
+        .world
+        .git_in(&agent.folder, &["--git-dir", git, "show", &file]);
+
+    assert_eq!(shown.trim(), real.trim());
+}
+
+/// Git knows of no merge there. The question says how to end it by hand, and that has to work.
+#[tokio::test]
+async fn a_merge_that_is_right_can_be_ended_by_hand() {
+    let (site, head) = solved("both in one line\n").await;
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let main = lost.main.expect("a commit").0;
+    site.main_moves("later.rs", "after the merge\n");
+    let folder = site.folder().await;
+    let git = |words: &[&str]| site.world.git_in(&folder, words);
+
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "Merge"]);
+    git(&["merge", "--quiet", "-s", "ours", "-m", "Merge", &main[..12]]);
+
+    assert_eq!(git(&["show", "HEAD:total.rs"]), "both in one line");
+    let parents = git(&["log", "-1", "--format=%P"]);
+    assert!(parents.ends_with(&main), "{parents}");
+    assert_eq!(git(&["log", "-1", "--format=%P", "HEAD^1"]), head.0);
 }
 
 #[tokio::test]

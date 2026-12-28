@@ -106,7 +106,9 @@ pub use hold::{
     Waited, Waiting, Why,
 };
 pub use judge::{Verdict, judge};
-pub use lost::{LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostPlace, LostWhat};
+pub use lost::{
+    LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostInMerge, LostPlace, LostWhat,
+};
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};
 pub use order_text::{

@@ -41,7 +41,7 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{LostChange, Merged, Tree, WorkPlace};
+use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
@@ -357,26 +357,33 @@ impl Folders for GitFolders {
             ..AgreedFiles::default()
         };
         let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let committed = match half {
+        let committed = match &half {
             Some(half) => {
                 let main = &half.main;
                 folders.finish_merge(&folder, &since, main, &agreed).await
             }
             None => folders.commit_all(&folder, &since, message, &agreed).await,
         };
-        match committed {
-            Ok(committed) => Ok(LoopCommit::Made(committed.commit.as_ref().map(sha))),
-            Err(GitError::Refused(Refused::Dropped(missing))) => {
-                Ok(LoopCommit::Lacks(lost::files(&missing)))
+        match (committed, half) {
+            (Ok(committed), _) => Ok(LoopCommit::Made(committed.commit.as_ref().map(sha))),
+            (Err(GitError::Refused(Refused::Dropped(missing))), Some(half)) => {
+                Ok(LoopCommit::Lacks {
+                    files: lost::files(&missing),
+                    main: sha(&half.main),
+                })
             }
-            Err(error) => Err(failed(error)),
+            (Err(error), _) => Err(failed(error)),
         }
     }
 
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
         let (folders, folder) = self.open(work).await?;
+        let half = folders.half_merge(&folder).await.map_err(failed)?;
         let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
-        Ok(lost::changes(&missing))
+        Ok(LostInMerge {
+            main: half.map(|half| sha(&half.main)),
+            changes: lost::changes(&missing),
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {

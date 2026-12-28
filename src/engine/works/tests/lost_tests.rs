@@ -33,7 +33,7 @@ fn solves() -> Turn {
 
 fn needs_lines(hold: &Hold) -> Vec<LeftWithout> {
     match hold {
-        Hold::Needs(Need::LinesLost(files)) => files.clone(),
+        Hold::Needs(Need::LinesLost { files, .. }) => files.clone(),
         other => panic!("{other:?}"),
     }
 }
@@ -46,7 +46,11 @@ async fn the_agent_puts_back_what_its_merge_lacks() {
 
     let fix = second_fix(&stage);
     let lost = &fix.data["lost_in_merge"];
-    assert_eq!(lost[0]["places"][0]["missing"], json!([TAX]), "{lost}");
+    assert_eq!(
+        lost["files"][0]["places"][0]["missing"],
+        json!([TAX]),
+        "{lost}"
+    );
     assert!(fix.instructions.contains("- `lost_in_merge`: "));
     assert!(is_missing(&fix.data, "conflicts"));
     let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
@@ -137,4 +141,69 @@ async fn an_answer_about_lost_lines_is_no_answer_to_a_comment() {
     });
     let found: Vec<&str> = found.collect();
     assert_eq!(found, ["the merge may lack what main has changed in a.rs"]);
+}
+
+/// Two tries without a word, and then the question. The agent would put it back now.
+async fn asked_without_a_reason() -> (Stage, WorkId) {
+    let nothing = || Turn::answers(json!({ "cannot": null, "answers": [] }));
+    let turns = [
+        finds_nothing(),
+        solves(),
+        nothing(),
+        nothing(),
+        Turn::fixes(TAX),
+        finds_nothing(),
+    ];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    let hold = stage.until_held(id).await;
+    assert_eq!(needs_lines(&hold).len(), 1);
+    (stage, id)
+}
+
+/// The user changes something else there, and leaves the line out on purpose.
+fn change_by_hand(stage: &Stage) -> String {
+    let mut truth = stage.world.truth();
+    let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+    folder.files.push_str("+mine");
+    folder.files.clone()
+}
+
+async fn is_asked_again(stage: &Stage, id: WorkId) {
+    let before = jobs(stage).len();
+    let hold = stage.until_held(id).await;
+    assert_eq!(needs_lines(&hold).len(), 1);
+    assert_eq!(jobs(stage).len(), before, "no agent starts");
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("mine"), "{remote}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_the_user_left_out_is_not_put_back() {
+    let (stage, id) = asked_without_a_reason().await;
+    change_by_hand(&stage);
+
+    stage.wish(id, Wish::Go).await;
+
+    is_asked_again(&stage, id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_the_user_left_out_of_their_own_merge_is_not_put_back() {
+    let (stage, id) = asked_without_a_reason().await;
+    stage.wish(id, Wish::TakeOver).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    let files = change_by_hand(&stage);
+    let mut truth = stage.world.truth();
+    let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+    let newest = folder.commits.last().expect("a commit").sha.clone();
+    folder.commits.push(Commit {
+        sha: Sha("by hand".into()),
+        parents: vec![newest, Sha("main".into())],
+        files,
+    });
+    drop(truth);
+
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+
+    is_asked_again(&stage, id).await;
 }

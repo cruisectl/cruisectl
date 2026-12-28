@@ -28,7 +28,10 @@ pub fn change(name: &str, what: LostWhat) -> LostChange {
 fn case(told: &[&str], lost: Vec<LostChange>) -> Case {
     Case {
         told: told.iter().map(|name| Open::Lost(file(name))).collect(),
-        lost,
+        lost: LostInMerge {
+            main: Some(Sha("e5f6".into())),
+            changes: lost,
+        },
         ..Case::new()
     }
 }
@@ -37,7 +40,7 @@ fn case(told: &[&str], lost: Vec<LostChange>) -> Case {
 fn the_agent_gets_the_lines_with_their_place() {
     let order = case(&["src/a.rs"], vec![change("src/a.rs", LostWhat::Lines)]).order();
 
-    let expected = json!([{
+    let expected = json!({ "main_commit": "e5f6", "files": [{
         "number": 1,
         "file": "src/a.rs",
         "what": "lines of the main branch are missing, or lines that it has deleted are still there",
@@ -49,11 +52,17 @@ fn the_agent_gets_the_lines_with_their_place() {
         }],
         "more_lines": 3,
         "elsewhere": ["src/b.rs:9"],
-    }]);
+    }] });
     assert_eq!(order.data["lost_in_merge"], expected);
     assert_eq!(order.asked, [Open::Lost(file("src/a.rs"))]);
     assert_eq!(order.not_told, []);
-    for part in ["- `lost_in_merge`: ", "`more_lines`"] {
+    // Copied from here, a line of a Makefile would have lost its tab.
+    for part in [
+        "- `lost_in_merge`: ",
+        "`more_lines`",
+        "`git show <main_commit>:<file>`",
+        "a tab is one space",
+    ] {
         assert!(order.explains.contains(part), "{}", order.explains);
     }
     assert!(
@@ -76,7 +85,7 @@ fn the_numbers_go_on_after_those_of_the_comments() {
     let order = case.order();
 
     assert_eq!(order.data["comments"][0]["number"], 1);
-    assert_eq!(order.data["lost_in_merge"][0]["number"], 2);
+    assert_eq!(order.data["lost_in_merge"]["files"][0]["number"], 2);
     assert_eq!(order.asked, [finding_point("f"), Open::Lost(file("a"))]);
 }
 
@@ -148,4 +157,67 @@ fn the_agent_can_say_why_something_is_missing() {
     let how = Settled::Rejected("Both rules are in one line now".into());
     let point = asked[0].clone();
     assert_eq!(read.answers, [Answer { point, how }]);
+}
+
+/// Another line above is enough for that, and so is one of two lines that is back.
+#[test]
+fn a_loss_whose_place_has_moved_is_told_all_the_same() {
+    let mut now = change("a", LostWhat::Lines);
+    now.file.id = LostId("the same lines, one line below".into());
+
+    let order = case(&["a"], vec![now.clone()]).order();
+
+    assert_eq!(order.asked, [Open::Lost(now.file.clone())]);
+    assert_eq!(order.not_told, []);
+
+    let mut two = case(&["a"], vec![change("a", LostWhat::Lines), now.clone()]);
+    let order = two.order();
+    assert_eq!(
+        order.asked,
+        [Open::Lost(file("a"))],
+        "the other has a reason"
+    );
+
+    let gone = LostFile {
+        id: LostId("put back".into()),
+        ..file("a")
+    };
+    two.told.push(Open::Lost(gone.clone()));
+    two.told.insert(
+        0,
+        Open::Lost(LostFile {
+            id: LostId("too".into()),
+            ..gone.clone()
+        }),
+    );
+    let order = two.order();
+    assert_eq!(
+        order.asked,
+        [Open::Lost(now.file), Open::Lost(file("a"))],
+        "each once"
+    );
+    assert_eq!(order.not_told, [(Open::Lost(gone), NotTold::Settled)]);
+}
+
+/// The agent has written them itself.
+#[test]
+fn lines_that_neither_side_has_are_not_called_deleted() {
+    let order = case(&["a"], vec![change("a", LostWhat::Besides)]).order();
+
+    let place = &order.data["lost_in_merge"]["files"][0]["places"][0];
+    assert_eq!(place["only_here"], json!(["  tax(1)"]));
+    assert_eq!(place["replaced"], json!(["  tax(2)"]));
+    assert!(place.get("still_there").is_none(), "{place}");
+    assert!(
+        order
+            .explains
+            .contains("`only_here` are lines that neither side has"),
+        "{}",
+        order.explains
+    );
+    assert!(
+        order.task.contains("don't delete them only"),
+        "{}",
+        order.task
+    );
 }

@@ -17,7 +17,7 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, LostChange, LostFile, Merged, Open, Step, StepRecord,
+    Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
     Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
@@ -68,7 +68,7 @@ pub enum LoopCommit {
     Made(Option<Sha>),
     /// Nothing was committed: the merge that waits lacks something of the main branch in these
     /// files. See [`Folders::lost`].
-    Lacks(Vec<LostFile>),
+    Lacks { files: Vec<LostFile>, main: Sha },
 }
 
 /// How a step ended that a stop can cut short.
@@ -320,7 +320,7 @@ pub trait Folders: Send + Sync {
     ) -> Result<LoopCommit, Failure>;
 
     /// What the merge that waits lacks of the main branch. Nothing if none waits.
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure>;
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.

@@ -352,7 +352,7 @@ fn without_lost_lines() -> SavedWork {
 }
 
 fn is_about_lost(hold: &Hold) -> bool {
-    matches!(hold, Hold::Needs(Need::LinesLost(_)))
+    matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
 fn is_about_story(hold: &Hold) -> bool {
@@ -617,7 +617,10 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let lacks = Yield::Lacks(vec![lost_file()]);
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
     let later = later.chain([told_fix(), (Step::Commit, lacks)]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps

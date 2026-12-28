@@ -371,7 +371,10 @@ impl Folders for World {
         message: &str,
     ) -> Result<LoopCommit, Failure> {
         if let Some(line) = self.lost_now(work).await {
-            return Ok(LoopCommit::Lacks(vec![lost_line(&line).file]));
+            return Ok(LoopCommit::Lacks {
+                files: vec![lost_line(&line).file],
+                main: main_branch(),
+            });
         }
         let expected = self.truth().plan.message.clone();
         assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
@@ -379,9 +382,7 @@ impl Folders for World {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");
             let is_merge = folder.half_merge.is_some();
-            if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
-                return Some(newest(folder).sha.clone());
-            }
+            let is_over = is_merge && newest(folder).parents.contains(&main_branch());
             // The user can have made some since.
             let is_known = folder.commits.iter().any(|one| one.sha == *since);
             assert!(is_known, "the branch was rewritten");
@@ -389,7 +390,7 @@ impl Folders for World {
                 let tip = newest(folder).sha.clone();
                 return Some(tip).filter(|tip| tip != since);
             }
-            let merged = is_merge.then(main_branch);
+            let merged = (is_merge && !is_over).then(main_branch);
             let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
             let commit = commit(parents.collect(), &folder.files);
             folder.commits.push(commit.clone());
@@ -402,7 +403,7 @@ impl Folders for World {
         Ok(LoopCommit::Made(commit))
     }
 
-    async fn lost(&self, work: &WorkPlace) -> Result<Vec<LostChange>, Failure> {
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
         if self.truth().plan.is_lost_unread {
             return Err(Failure {
                 why: "Git can't compare the files".into(),
@@ -410,7 +411,13 @@ impl Folders for World {
             });
         }
         let lost = self.lost_now(work).await;
-        Ok(lost.map(|line| lost_line(&line)).into_iter().collect())
+        let changes = lost.map(|line| lost_line(&line)).into_iter().collect();
+        let look = |truth: &mut Truth| truth.folder(work).half_merge.is_some();
+        let waits = self.in_folder(work, look).await;
+        Ok(LostInMerge {
+            main: waits.then(main_branch),
+            changes,
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {

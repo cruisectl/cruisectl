@@ -5,6 +5,7 @@ use super::files::see_theirs;
 use super::finishing::needs_a_word;
 use super::next::after_that;
 use super::readiness;
+use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{
     Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
@@ -198,7 +199,7 @@ impl Turn<'_> {
             is_finishing,
             round: 0,
             past: Vec::new(),
-            ..start_afresh(work)
+            ..with_new_tries(start_afresh(work))
         };
         match work.step.clone() {
             // First it has to be clear what this step did.
@@ -432,6 +433,9 @@ fn is_about_files(hold: &Hold) -> bool {
 
 /// Free of its hold and of the tries before it. Whoever goes on after a question
 /// has read it.
+///
+/// What a merge still lacks then, the user has seen and may have left out on purpose. So an
+/// agent only hears of it after an order of the user, see [`with_new_tries`].
 fn start_afresh(work: Work) -> Work {
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
@@ -443,7 +447,7 @@ fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
-        lost: 0,
+        lost: LOST_TRIES,
         ..work.counts
     };
     Work {
@@ -455,6 +459,15 @@ fn start_afresh(work: Work) -> Work {
         counts,
         ..work
     }
+}
+
+/// The user has told the agent what to do, so it may look once more at what the merge lacks.
+fn with_new_tries(work: Work) -> Work {
+    let counts = Counts {
+        lost: 0,
+        ..work.counts
+    };
+    Work { counts, ..work }
 }
 
 /// As many rounds as at the start. The last one stays known, so that a fix that

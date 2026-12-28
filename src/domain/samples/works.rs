@@ -171,10 +171,13 @@ pub fn holds() -> Vec<Hold> {
             page: Some("https://sonar.example/pay/1".into()),
             more: vec!["vercel".into()],
         },
-        Need::LinesLost(vec![LeftWithout {
-            file: lost_file(),
-            reason: Some("It is meant so.".into()),
-        }]),
+        Need::LinesLost {
+            files: vec![LeftWithout {
+                file: lost_file(),
+                reason: Some("It is meant so.".into()),
+            }],
+            main: sha(),
+        },
     ];
     let others = [
         Hold::Paused,

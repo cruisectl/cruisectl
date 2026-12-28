@@ -286,7 +286,10 @@ impl World {
                     id: LostId(format!("{id}")),
                     name: format!("{id}.rs"),
                 };
-                Yield::Lacks((0..=random.u8(..2)).map(file).collect())
+                Yield::Lacks {
+                    files: (0..=random.u8(..2)).map(file).collect(),
+                    main: Sha("main".into()),
+                }
             }
             Step::Inspect if rarely => {
                 let ids = (0..=random.u8(..2)).map(|id| WeakId(id.to_string()));

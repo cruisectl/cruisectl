@@ -1,9 +1,9 @@
 //! The solution of a conflict lacks something of the main branch.
 
 use super::support::*;
-use crate::domain::RemarkId;
 use crate::domain::work::rules::LOST_TRIES;
 use crate::domain::work::*;
+use crate::domain::{RemarkId, Sha};
 
 const MEANT: &str = "Both rules are in one line now";
 
@@ -12,6 +12,15 @@ fn lost(name: &str) -> LostFile {
         id: LostId(format!("what {name} lacks")),
         name: name.into(),
     }
+}
+
+fn main() -> Sha {
+    Sha("0123456789abcdef0123456789abcdef01234567".into())
+}
+
+fn question(files: Vec<LeftWithout>) -> Need {
+    let main = main();
+    Need::LinesLost { files, main }
 }
 
 fn point(name: &str) -> Open {
@@ -35,7 +44,17 @@ fn solved() -> Work {
 /// Git refuses the commit.
 fn lacks(work: &Work, names: &[&str]) -> Work {
     let files = names.iter().map(|name| lost(name)).collect();
-    send(work, &ends(work, StepEnd::Done(Yield::Lacks(files)))).work
+    send(
+        work,
+        &ends(
+            work,
+            StepEnd::Done(Yield::Lacks {
+                files,
+                main: main(),
+            }),
+        ),
+    )
+    .work
 }
 
 /// Then the agent hears it.
@@ -101,7 +120,7 @@ fn what_the_agent_leaves_out_on_purpose_is_a_question_with_its_reason() {
 
     let asked = lacks(&commit, &["a.rs"]);
 
-    let expected = Need::LinesLost(vec![left("a.rs", Some(MEANT))]);
+    let expected = question(vec![left("a.rs", Some(MEANT))]);
     assert_eq!(need(&asked), &expected);
     // They may have changed the files.
     let on = wish(&asked, Wish::Go);
@@ -128,7 +147,7 @@ fn an_agent_that_says_nothing_about_it_is_told_only_so_often() {
 
     let asked = lacks(&work, &["a.rs"]);
 
-    assert_eq!(need(&asked), &Need::LinesLost(vec![left("a.rs", None)]));
+    assert_eq!(need(&asked), &question(vec![left("a.rs", None)]));
 }
 
 /// A line above the place can have moved it.
@@ -141,7 +160,10 @@ fn the_question_has_the_last_reason_for_a_file() {
         ..lost("a.rs")
     };
     let lacks = |work: &Work| {
-        let end = Yield::Lacks(vec![moved.clone()]);
+        let end = Yield::Lacks {
+            files: vec![moved.clone()],
+            main: main(),
+        };
         send(work, &ends(work, StepEnd::Done(end))).work
     };
     for _ in 1..LOST_TRIES {
@@ -154,7 +176,7 @@ fn the_question_has_the_last_reason_for_a_file() {
         file: moved.clone(),
         reason: Some(MEANT.into()),
     };
-    assert_eq!(need(&asked), &Need::LinesLost(vec![expected]));
+    assert_eq!(need(&asked), &question(vec![expected]));
 }
 
 /// Their word is a new beginning, as for the other limits.
@@ -224,17 +246,18 @@ fn a_new_merge_forgets_what_the_last_one_lacked() {
 
 #[test]
 fn the_question_names_the_files_and_the_reason() {
-    let one = Need::LinesLost(vec![left("src/a.rs", Some(MEANT))]).to_string();
+    let one = question(vec![left("src/a.rs", Some(MEANT))]).to_string();
     assert_eq!(
         one,
         "The merge of the main branch may lack what main has changed in \"src/a.rs\". The agent \
          left it so and says: \"Both rules are in one line now\". Look at that file in the work \
          folder. Put back what is missing and go on, or tell the agent what to do. If the merge \
-         is right as it is, drop the work and finish it by hand: the work folder stays."
+         is right as it is, drop the work and finish it by hand in the work folder, which stays: \
+         commit all files, then run git merge -s ours 0123456789ab"
     );
     let names = ["a", "b", "c", "d", "e"];
     let many = names.map(|name| left(name, None)).to_vec();
-    let hold = Hold::Needs(Need::LinesLost(many));
+    let hold = Hold::Needs(question(many));
     let text = hold.to_string();
     assert!(
         text.contains("in \"a\", \"b\", \"c\" and 2 more files."),
@@ -249,7 +272,7 @@ fn the_question_names_the_files_and_the_reason() {
 
 #[test]
 fn all_reasons_stand_beside_the_question() {
-    let hold = Hold::Needs(Need::LinesLost(vec![
+    let hold = Hold::Needs(question(vec![
         left("a.rs", Some("One")),
         left("b.rs", Some("Two")),
         left("c.rs", None),
@@ -262,4 +285,129 @@ fn all_reasons_stand_beside_the_question() {
         "{text}"
     );
     assert_eq!(hold.unsaid(), ["a.rs: One", "b.rs: Two"]);
+}
+
+fn loss(name: &str, id: &str) -> LostFile {
+    LostFile {
+        id: LostId(id.into()),
+        name: name.into(),
+    }
+}
+
+fn lacks_these(work: &Work, files: &[LostFile]) -> Work {
+    let end = Yield::Lacks {
+        files: files.to_vec(),
+        main: main(),
+    };
+    send(work, &ends(work, StepEnd::Done(end))).work
+}
+
+fn rejects_these(work: &Work, all: &[(&LostFile, &str)]) -> Work {
+    let answers = all.iter().map(|(file, why)| Answer {
+        point: Open::Lost((*file).clone()),
+        how: Settled::Rejected((*why).into()),
+    });
+    let end = Yield::Files {
+        tree: last_files(work),
+        answers: answers.collect(),
+        not_told: Vec::new(),
+        to_know: None,
+    };
+    send(work, &ends(work, StepEnd::Done(end))).work
+}
+
+/// A line that was moved is missing at one place and new at another.
+#[test]
+fn each_loss_of_a_file_has_its_own_reason() {
+    let (lines, ends) = (loss("a.rs", "lines"), loss("a.rs", "ends"));
+    let both = [lines.clone(), ends.clone()];
+    let fix = until(lacks_these(&solved(), &both), Step::Fix);
+    let says = [(&lines, "No tax any more"), (&ends, "Git changes them")];
+    let commit = until(rejects_these(&fix, &says), Step::Commit);
+
+    let asked = lacks_these(&commit, &both);
+
+    let Need::LinesLost { files, .. } = need(&asked) else {
+        panic!("{:?}", asked.hold);
+    };
+    let reasons: Vec<_> = files.iter().map(|left| left.reason.as_deref()).collect();
+    assert_eq!(reasons, [Some("No tax any more"), Some("Git changes them")]);
+    let hold = asked.hold.expect("a question");
+    let text = hold.to_string();
+    assert!(
+        text.contains("has changed in \"a.rs\". The agent"),
+        "{text}"
+    );
+    assert!(text.contains("for more than one reason."), "{text}");
+    assert_eq!(hold.unsaid(), ["No tax any more", "Git changes them"]);
+    assert_eq!(
+        hold.details(),
+        Vec::<String>::new(),
+        "the question names it"
+    );
+}
+
+/// Otherwise it would seem to say something about lines that it hasn't explained.
+#[test]
+fn a_reason_for_one_loss_is_none_for_another_of_the_same_file() {
+    let (lines, ends) = (loss("a.rs", "lines"), loss("a.rs", "ends"));
+    let both = [lines.clone(), ends];
+    let fix = until(lacks_these(&solved(), &both), Step::Fix);
+    let says = [(&lines, "No tax any more")];
+    let mut work = until(rejects_these(&fix, &says), Step::Commit);
+    for _ in 1..LOST_TRIES {
+        work = until(until(lacks_these(&work, &both), Step::Fix), Step::Commit);
+    }
+
+    let asked = lacks_these(&work, &both);
+
+    let Need::LinesLost { files, .. } = need(&asked) else {
+        panic!("{:?}", asked.hold);
+    };
+    let reasons: Vec<_> = files.iter().map(|left| left.reason.as_deref()).collect();
+    assert_eq!(reasons, [Some("No tax any more"), None]);
+    let text = asked.hold.expect("a question").to_string();
+    assert!(text.contains("gave a reason for a part of it."), "{text}");
+}
+
+/// The comparison comes after the order, and the place can have moved by then.
+#[test]
+fn a_reason_counts_for_the_loss_as_the_agent_was_told() {
+    let fix = until(lacks_these(&solved(), &[loss("a.rs", "one")]), Step::Fix);
+    let moved = loss("a.rs", "two");
+    let foreign = loss("b.rs", "three");
+    let says = [(&moved, MEANT), (&foreign, "Nobody has asked")];
+
+    let next = rejects_these(&fix, &says);
+
+    let points: Vec<&Open> = next.rejected.iter().map(|old| &old.point).collect();
+    assert_eq!(points, [&Open::Lost(moved)]);
+}
+
+/// They may have left it out on purpose, and nobody asks before a push.
+#[test]
+fn after_a_go_on_what_is_still_missing_is_a_question_at_once() {
+    let fix = goes_back(&solved(), &["a.rs"]);
+    let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
+    let asked = lacks(&commit, &["a.rs"]);
+    let on = looked(wish(&asked, Wish::Go)).work;
+    let commit = until(on, Step::Commit);
+
+    let next = lacks_these(&commit, &[loss("a.rs", "moved by the user")]);
+
+    assert!(matches!(need(&next), Need::LinesLost { .. }));
+    assert_eq!(next.phase, Phase::Doing(Step::Test));
+}
+
+#[test]
+fn after_a_hand_back_what_is_missing_is_a_question_at_once() {
+    let work = solved();
+    let taken = wish(&work, Wish::TakeOver).work;
+    let taken = send(&taken, &ends(&taken, StepEnd::Stopped)).work;
+    let taken = send(&taken, &finds(&taken, Found::NotDone)).work;
+    let commit = until(looked(hand_back(&taken)).work, Step::Commit);
+
+    let next = lacks(&commit, &["a.rs"]);
+
+    assert_eq!(need(&next), &question(vec![left("a.rs", None)]));
 }

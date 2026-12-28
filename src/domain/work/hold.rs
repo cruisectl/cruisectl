@@ -135,7 +135,12 @@ pub enum Need {
     ForeignCommit,
     PrClosed(PrId),
     /// The merge of the main branch lacks something of it, and the agent has had its say.
-    LinesLost(Vec<LeftWithout>),
+    LinesLost {
+        files: Vec<LeftWithout>,
+        /// The commit of the main branch. Whoever ends the merge by hand needs exactly this one,
+        /// or all that has come to the main branch since would be lost.
+        main: Sha,
+    },
     /// GitHub sees a conflict, Git sees nothing to merge.
     ConflictUnclear,
     /// A check that no agent can help with.

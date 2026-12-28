@@ -10126,15 +10126,18 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "LinesLost": [
-                  {
-                    "file": {
-                      "id": "l1",
-                      "name": "a.rs"
-                    },
-                    "reason": "It is meant so."
-                  }
-                ]
+                "LinesLost": {
+                  "files": [
+                    {
+                      "file": {
+                        "id": "l1",
+                        "name": "a.rs"
+                      },
+                      "reason": "It is meant so."
+                    }
+                  ],
+                  "main": "a1b2c3"
+                }
               }
             },
             "id": "00000000-0000-0000-0000-00000000002b",

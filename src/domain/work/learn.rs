@@ -146,7 +146,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })
         | (Step::ReadFolder, Yield::Read(_))
-        | (Step::Commit, Yield::Lacks(_))
+        | (Step::Commit, Yield::Lacks { .. })
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
         | (Step::Describe | Step::Retitle, Yield::Nothing | Yield::Noted(_)) => work,
@@ -160,6 +160,13 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
 /// rejected any more.
 fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejection> {
     let told = &record.before.told;
+    let is_told = |point: &Open| match point {
+        // The place can have moved between the look of this step and the one before it.
+        Open::Lost(file) => told
+            .iter()
+            .any(|told| matches!(told, Open::Lost(its) if its.name == file.name)),
+        _ => told.contains(point),
+    };
     let new = answers.iter().filter_map(|answer| match &answer.how {
         Settled::Rejected(reason) if !clean(reason).trim().is_empty() => Some(Rejection {
             point: answer.point.clone(),
@@ -168,12 +175,12 @@ fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejecti
         _ => None,
     });
     let new: Vec<Rejection> = new
-        .filter(|new| new.point.can_be_rejected() && told.contains(&new.point))
+        .filter(|new| new.point.can_be_rejected() && is_told(&new.point))
         .collect();
     let is_fixed = |point: &Open| {
         let mut answers = answers.iter();
         let fixed = answers.any(|one| one.point == *point && one.how == Settled::Fixed);
-        fixed && told.contains(point)
+        fixed && is_told(point)
     };
     let is_kept =
         |old: &&Rejection| !is_fixed(&old.point) && !new.iter().any(|new| new.point == old.point);
