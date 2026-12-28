@@ -48,6 +48,8 @@ mod ui {
     mod frame;
     mod giving_comments;
     mod going_on;
+    mod guide;
+    mod guide_support;
     mod handing_over;
     mod held_keys;
     mod help;

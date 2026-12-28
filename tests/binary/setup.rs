@@ -1,0 +1,116 @@
+//! The questions of the setup, in a real terminal. No token is typed here: it could reach
+//! the real keyring.
+
+use rustix::process::Signal;
+
+use super::home::Home;
+use super::ui::Ui;
+
+const ESC: &str = "\x1b";
+const OTHER_SCREEN: &str = "\x1b[?1049h";
+
+/// The settings of the terminal, its modes and its text.
+#[test]
+fn the_terminal_is_as_before_afterwards() {
+    let home = Home::new();
+    let mut ui = home.open(&["setup"]);
+    ui.wait_for(&["First start", "Your Jira site"]);
+    assert!(ui.has_mouse());
+    ui.press("a.exa");
+    ui.wait_for(&["a.exa"]);
+    ui.press(ESC);
+    ui.wait_for(&["Folder to search", "skipped"]);
+    ui.click("Skip this step");
+
+    assert_eq!(ui.ended(), 0);
+    ui.assert_normal_terminal();
+    let end = "Jira isn't connected yet. To connect it, run: cruisectl setup";
+    ui.wait_for(&["You can add [[repos]] to the file later.", end]);
+    assert!(!ui.shows("Folder to search"), "{}", ui.text());
+}
+
+#[test]
+fn a_stop_gives_the_terminal_back() {
+    let home = Home::new();
+    let mut ui = home.open(&["setup"]);
+    ui.wait_for(&["Your Jira site"]);
+    ui.press("\x03");
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["Setup was cancelled. Nothing was written."]);
+
+    for signal in [Signal::INT, Signal::TERM, Signal::HUP] {
+        let mut ui = home.open(&["setup"]);
+        ui.wait_for(&["Your Jira site"]);
+        ui.signal(signal);
+        assert_ne!(ui.ended(), 0, "{signal:?}");
+        ui.assert_normal_terminal();
+    }
+}
+
+/// One after the other, in the same program.
+#[test]
+fn the_ui_opens_after_the_offer() {
+    let home = Home::new();
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["Jira isn't connected yet. Connect it now?"]);
+    ui.press("n\r");
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.press(" ");
+    ui.wait_for(&["Search"]);
+    ui.press(ESC);
+    ui.wait_until("the end of the menu", |screen| !screen.contains("Search"));
+    ui.quit();
+
+    // It isn't asked again, and a signal still ends the UI in its own way.
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.signal(Signal::TERM);
+    ui.ended();
+    ui.assert_normal_terminal();
+}
+
+/// Nobody is locked out.
+#[test]
+fn a_simple_or_tiny_terminal_gets_lines_of_text() {
+    let home = Home::new();
+    let env = |term: &str| {
+        let mut env = home.env();
+        env.retain(|(name, _)| *name != "TERM");
+        env.push(("TERM", term.to_string()));
+        env
+    };
+    for (term, columns, rows) in [
+        ("dumb", 80, 24),
+        ("", 80, 24),
+        ("xterm", 30, 24),
+        ("xterm", 80, 8),
+    ] {
+        let mut ui = Ui::start(home.program(), &["setup"], &env(term), columns, rows);
+        ui.wait_until("the question", |screen| {
+            screen.replace('\n', "").contains("example.atlassian.net:")
+        });
+        assert!(
+            !ui.written().contains(OTHER_SCREEN),
+            "{term} {columns}x{rows}"
+        );
+        ui.press("\x04");
+        assert_eq!(ui.ended(), 1);
+        ui.assert_normal_terminal();
+    }
+}
+
+/// Without colors and with the signs that every terminal has.
+#[test]
+fn the_console_of_linux_can_show_it() {
+    let home = Home::new();
+    let mut env = home.env();
+    env.retain(|(name, _)| *name != "TERM");
+    env.extend([("TERM", "linux".to_string()), ("NO_COLOR", "1".to_string())]);
+    let mut ui = Ui::start(home.program(), &["setup"], &env, 80, 24);
+    ui.wait_for(&["Your Jira site", "? Jira", "o Board", "> "]);
+    assert!(ui.text().is_ascii(), "{}", ui.text());
+    ui.press("\x03");
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+}

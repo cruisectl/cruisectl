@@ -3,9 +3,16 @@
 use tokio::runtime::Runtime;
 
 use super::Context;
-use crate::config::setup::{SetupError, Talk, Wait, wait_for};
+use crate::config::setup::{AboutQuestion, SetupError, Talk, Wait, wait_for};
 use crate::jira::{BoardChoice, Client, boards, rights};
 use crate::ports::PortError;
+
+/// The names are for the user.
+pub(super) struct PickedBoard {
+    pub id: u64,
+    pub project: String,
+    pub name: String,
+}
 
 /// Why there is no board yet.
 pub(super) enum NoBoard {
@@ -24,13 +31,19 @@ pub(super) fn pick_board(
     context: &mut Context,
     runtime: &Runtime,
     client: &Client,
-) -> Result<u64, NoBoard> {
+) -> Result<PickedBoard, NoBoard> {
     context.talk(|talk| pick(talk, runtime, client))
 }
 
-fn pick(talk: &mut dyn Talk, runtime: &Runtime, client: &Client) -> Result<u64, NoBoard> {
+fn pick(talk: &mut dyn Talk, runtime: &Runtime, client: &Client) -> Result<PickedBoard, NoBoard> {
+    let mut typed = String::new();
     loop {
         let question = "Key of your Jira project, such as PAY";
+        talk.explain(AboutQuestion {
+            meaning: "It stands before the number of each story, such as PAY-142.".into(),
+            typed: typed.clone(),
+            ..AboutQuestion::default()
+        });
         let project = talk.ask(question, None)?.to_uppercase();
         let choices = if project.is_empty() {
             Err("Please type a project.".to_string())
@@ -39,9 +52,17 @@ fn pick(talk: &mut dyn Talk, runtime: &Runtime, client: &Client) -> Result<u64, 
             found.map_err(NoBoard::Jira)?
         };
         match choices {
-            Ok(choices) => return Ok(choose(talk, &choices)?),
+            Ok(choices) => {
+                let board = choose(talk, &choices)?;
+                return Ok(PickedBoard {
+                    id: board.id,
+                    name: board.name.clone(),
+                    project,
+                });
+            }
             Err(why) => talk.say(&why)?,
         }
+        typed = project;
     }
 }
 
@@ -66,17 +87,20 @@ async fn find(
     Ok(Ok(found))
 }
 
-fn choose(talk: &mut dyn Talk, boards: &[BoardChoice]) -> Result<u64, SetupError> {
+fn choose<'a>(
+    talk: &mut dyn Talk,
+    boards: &'a [BoardChoice],
+) -> Result<&'a BoardChoice, SetupError> {
     if let [board] = boards {
         talk.say(&format!("Using the board \"{}\".", board.name))?;
-        return Ok(board.id);
+        return Ok(board);
     }
     let options: Vec<_> = boards.iter().map(shown).collect();
+    talk.explain(AboutQuestion::meaning(
+        "cruisectl shows the stories of this one.",
+    ));
     let at = talk.choose("your board", &options)?;
-    boards
-        .get(at)
-        .map(|board| board.id)
-        .ok_or(SetupError::Cancelled)
+    boards.get(at).ok_or(SetupError::Cancelled)
 }
 
 fn shown(board: &BoardChoice) -> String {

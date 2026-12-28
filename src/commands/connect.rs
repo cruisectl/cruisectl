@@ -14,7 +14,9 @@ use super::{Context, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
 use crate::config::issues::NOT_YET;
-use crate::config::setup::{SetupError, Target, Wait, add_repos, ask_account, wait_for};
+use crate::config::setup::{
+    AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, wait_for,
+};
 use crate::config::{Config, JiraConfig, TokenFrom, explain};
 use crate::domain::Person;
 use crate::files;
@@ -24,7 +26,7 @@ use crate::paths::{Paths, create_private_dir};
 use crate::ports::{LoginProblem, PortError};
 use crate::secrets::jira::{JiraToken, entry};
 use crate::secrets::{Secret, SecretError, or_variable, variable};
-use board::{NoBoard, pick_board};
+use board::{NoBoard, PickedBoard, pick_board};
 use token::{Source, Token};
 
 /// Too many wrong logins block an account.
@@ -37,6 +39,10 @@ const ISSUES_UNCHECKED: &str = "Setup doesn't check yet whether GitHub has what 
     so look at the spelling yourself.";
 const NOT_CONNECTED: &str = "Jira isn't connected";
 
+/// What stands above the steps.
+const FIRST_START: &str = "First start";
+const SET_UP: &str = "Set up";
+
 /// This file beside the data says that the user doesn't want to be asked.
 const NOT_NOW: &str = "jira-not-now";
 
@@ -44,6 +50,7 @@ const NOT_NOW: &str = "jira-not-now";
 struct Accepted {
     jira: JiraConfig,
     client: Client,
+    me: Person,
     token: Token,
 }
 
@@ -96,6 +103,37 @@ impl Now {
             .as_ref()
             .is_some_and(|jira| jira.board.is_some())
     }
+
+    fn title(&self) -> &'static str {
+        if self.is_new { FIRST_START } else { SET_UP }
+    }
+
+    /// Those that lead to the board, and that for the repos if it follows.
+    fn steps(&self, wants_repos: bool) -> Vec<SetupStep> {
+        let steps = [
+            (true, SetupStep::Jira),
+            (!self.has_board(), SetupStep::Board),
+            (wants_repos, SetupStep::Repos),
+        ];
+        let wanted = steps.into_iter().filter(|(is_wanted, _)| *is_wanted);
+        wanted.map(|(_, step)| step).collect()
+    }
+}
+
+/// Without Jira, or if that is done already.
+const REPO_STEPS: [SetupStep; 2] = [SetupStep::Repos, SetupStep::GitHub];
+
+fn begin(context: &mut Context, step: SetupStep) {
+    context.talk(|talk| talk.begin(step));
+}
+
+fn end(context: &mut Context, step: SetupStep, end: StepEnd) {
+    context.talk(|talk| talk.end(step, end));
+}
+
+fn count_of(count: usize, what: &str) -> String {
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {what}{s}")
 }
 
 /// Whether the engine will find the token.
@@ -177,6 +215,8 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
             Ok(none) => found = Some(Ok(none)),
         }
     }
+    let steps = [&*now.steps(true), &[SetupStep::GitHub]].concat();
+    context.talk(|talk| talk.plan(now.title(), &steps));
     let reached = add_jira(context, &runtime, &now, found, true)?;
     github::set_up(context, &reached)?;
     say(context, &reached.text(&context.flags))
@@ -184,6 +224,7 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
 
 /// The rest of the setup for stories that are issues of GitHub.
 fn without_jira(context: &mut Context) -> Result<(), String> {
+    context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
     say(context, NOT_YET)?;
     say(context, ISSUES_UNCHECKED)?;
     say(context, &no_jira(&context.flags))?;
@@ -209,6 +250,7 @@ fn no_jira(flags: &str) -> String {
 
 /// There can always be more repos, but nothing has to be asked.
 fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<(), String> {
+    context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
     let flags = &context.flags;
     let text = "Your settings have a Jira board already. For a new token, run:";
     say(context, &format!("{text} cruisectl login jira{flags}"))?;
@@ -243,9 +285,13 @@ fn add_jira(
     if now.is_new {
         say(context, INTRO)?;
     }
+    begin(context, SetupStep::Jira);
     let accepted = match connect(context, runtime, known, found) {
         Ok(accepted) => accepted,
         Err(Stop::Skipped) => {
+            end(context, SetupStep::Jira, StepEnd::skipped());
+            let needs = StepEnd::LeftOut("needs Jira".into());
+            end(context, SetupStep::Board, needs);
             let token = TokenIs::Skipped;
             let has_saved = wants_repos && ask_repos(context, known, token)?;
             return Ok(Reached {
@@ -257,13 +303,21 @@ fn add_jira(
         Err(Stop::Failed(why)) => return Err(why),
     };
     let token = save_account(context, &accepted, known.is_some())?;
+    let who = format!("connected as {}", accepted.me.name);
+    let reached = match token {
+        TokenIs::Lost => StepEnd::Partly(format!("{who}, but the token isn't saved")),
+        _ => StepEnd::Done(who),
+    };
+    end(context, SetupStep::Jira, reached);
     let mut jira = accepted.jira;
     if jira.board.is_none() {
-        jira.board = match pick_board(context, runtime, &accepted.client) {
-            Ok(board) => Some(board),
+        begin(context, SetupStep::Board);
+        let picked = match pick_board(context, runtime, &accepted.client) {
+            Ok(picked) => Some(picked),
             Err(NoBoard::Setup(SetupError::Skipped)) => None,
             Err(error) => return Err(without_board(context, error, &jira, token)),
         };
+        jira.board = picked.as_ref().map(|board| board.id);
         if jira.board.is_some() {
             save_settings(context, &jira).map_err(|error| {
                 let saved = saved_so_far(context, Some(&jira), token);
@@ -271,6 +325,11 @@ fn add_jira(
             })?;
             say(context, "Saved your board.")?;
         }
+        let name = |PickedBoard { project, name, .. }| format!("{project}, {name}");
+        let reached = picked
+            .map(name)
+            .map_or_else(StepEnd::skipped, StepEnd::Done);
+        end(context, SetupStep::Board, reached);
     }
     let told = tell_of_login(context, Service::Jira)?;
     if accepted.token.source == Source::Variable && matches!(told, Told::Engine(_)) {
@@ -412,13 +471,23 @@ fn ask_repos(
         file: &context.paths.config_file,
         home: context.home,
     };
+    begin(context, SetupStep::Repos);
     let asked = context.talk(|talk| add_repos(&target, &settings, talk));
     // Some may be saved although it was stopped.
-    if current(context).is_ok_and(|now| now.repos.len() > settings.repos.len()) {
+    let now = current(context).map_or(0, |now| now.repos.len());
+    let added = now.saturating_sub(settings.repos.len());
+    if added > 0 {
         tell_of_repos(context)?;
     }
     let error = match asked {
-        Ok(has_saved) => return Ok(has_saved),
+        Ok(has_saved) => {
+            let reached = match added {
+                0 => StepEnd::LeftOut("none added".into()),
+                count => StepEnd::Done(format!("{} added", count_of(count, "repo"))),
+            };
+            end(context, SetupStep::Repos, reached);
+            return Ok(has_saved);
+        }
         Err(error) => error,
     };
     let (saved, flags) = (saved_so_far(context, jira, token), &context.flags);
@@ -491,6 +560,7 @@ fn connect(
                 return Ok(Accepted {
                     jira,
                     client,
+                    me,
                     token: Token { secret, source },
                 });
             }
@@ -603,7 +673,27 @@ pub(super) fn offer(context: &mut Context, config: &Config) -> Result<(), String
     if context.paths.data_dir.join(NOT_NOW).exists() {
         return Ok(());
     }
-    let is_yes = match context.talk(|talk| talk.agree(question)) {
+    let is_new = is_missing(&context.paths.config_file);
+    let now = Now {
+        is_new,
+        account: config.jira.clone(),
+        has_repos: !config.repos.is_empty(),
+        has_issues: false,
+    };
+    let steps = now.steps(!now.has_repos);
+    let meaning = format!(
+        "After a no, this isn't asked again. To do it later, run: cruisectl setup{}",
+        context.flags
+    );
+    let asked = context.talk(|talk| {
+        talk.plan(now.title(), &steps);
+        talk.explain(AboutQuestion {
+            skip: Some("Not now"),
+            ..AboutQuestion::meaning(meaning)
+        });
+        talk.agree(question)
+    });
+    let is_yes = match asked {
         Ok(is_yes) => is_yes,
         // Unlike a no, it isn't remembered.
         Err(SetupError::Skipped) => return Ok(()),
