@@ -5,6 +5,8 @@ use super::*;
 const UNKNOWN: &str = "This story isn't known here any more. It may be in Jira already, so look at \
                        the board first. Your text is a draft now.";
 const ALREADY: &str = "PAY-201 was created from this story already.";
+const SENT: &str =
+    "This story was sent to Jira meanwhile. What you typed is a draft of its own now.";
 const STALE: &str = "Another window changed this story meanwhile. Its text stays as it is, and \
                      yours is a draft of its own now.";
 
@@ -188,6 +190,71 @@ async fn the_later_window_never_writes_over_the_text_of_the_other_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn two_windows_with_the_same_words_both_know_them() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    for window in [&mut one, &mut two] {
+        window.page.input.text = "The same".into();
+        let answer = w.ask(window.keep()).await;
+        window.hear(&answer);
+    }
+
+    two.page.input.text = "The same and more".into();
+    let answer = w.ask(two.keep()).await;
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+
+    one.page.input.text = "Something else".into();
+    let answer = w.ask(one.keep()).await;
+    let StoryAnswer::Kept { moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(STALE));
+}
+
+/// As after a letter that was typed and deleted before anything was saved.
+#[tokio::test(start_paused = true)]
+async fn saving_the_same_story_again_disturbs_no_other_window() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    let before = w.on_disk()[0].version;
+    let answer = w.ask(two.keep()).await;
+    two.hear(&answer);
+    assert_eq!(w.on_disk()[0].version, before);
+
+    one.page.input.text = "More".into();
+    let answer = w.ask(one.keep()).await;
+
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+    assert_eq!(w.texts(), ["More"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_hears_that_the_other_one_has_sent_its_story() {
+    let w = writer().await;
+    w.t.fake.on_create(lost(0));
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    w.ask(one.send(true, true)).await;
+    assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+    // Its text is still the one that was sent.
+    let answer = w.ask(two.keep()).await;
+    two.hear(&answer);
+
+    two.page.input.text = "More".into();
+    let answer = w.ask(two.keep()).await;
+
+    let StoryAnswer::Kept { moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(SENT));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_old_text_isnt_sent() {
     let w = writer().await;
     let [mut one, mut two] = w.in_two_windows(None).await;
@@ -293,4 +360,46 @@ async fn another_work_type_never_changes_the_story_of_the_other_window() {
     assert_eq!((&*page.input.kind, &page.notes[0][..]), ("Bug", STALE));
     assert_ne!(page.id, one.page.id);
     assert_eq!(w.texts(), ["Customers ask for it.", "Mine"]);
+}
+
+/// Nobody typed a word in the first window, so only the work type is new.
+#[tokio::test(start_paused = true)]
+async fn the_other_window_never_writes_over_another_work_type() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    let kind = StoryRequest::Kind {
+        typing: one.typing(),
+        id: one.page.id,
+        input: one.page.input.clone(),
+        kind: "Bug".into(),
+    };
+    let StoryAnswer::Page(page) = w.ask(kind).await else {
+        panic!("a page")
+    };
+    assert_eq!((page.id, &*page.input.kind), (one.page.id, "Bug"));
+
+    two.page.input.text = "Yours".into();
+    let answer = w.ask(two.keep()).await;
+
+    let StoryAnswer::Kept { id, moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(STALE));
+    assert_ne!(*id, one.page.id);
+    // The first one goes on with its own.
+    let mut one = Window::of(&page);
+    one.page.input.text = "Mine".into();
+    let answer = w.ask(one.keep()).await;
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+    let on_disk = w.on_disk().into_iter();
+    let mut on_disk: Vec<_> = on_disk.map(|draft| (draft.kind, draft.text)).collect();
+    on_disk.sort();
+    let expected = [("Bug", "Mine"), ("Story", "Yours")];
+    assert_eq!(
+        on_disk,
+        expected.map(|(kind, text)| (kind.into(), text.into()))
+    );
 }

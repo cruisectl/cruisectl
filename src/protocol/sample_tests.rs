@@ -514,6 +514,7 @@ fn story_answers() -> [StoryAnswer; 17] {
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
             id,
+            version: Uuid::from_u128(2),
             remarks: texts(),
             moved: Some("Why.".into()),
         },
