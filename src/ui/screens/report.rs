@@ -517,7 +517,7 @@ impl Screen for ReportScreen {
 }
 
 /// When it was read, or that it comes anew.
-fn when(looks: &Looks, at: &Subject, view: &View) -> String {
+pub(super) fn when(looks: &Looks, at: &Subject, view: &View) -> String {
     if looks.awaited() == Some(at) {
         return "reading it again...".into();
     }

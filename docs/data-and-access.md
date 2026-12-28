@@ -89,13 +89,15 @@ These are the services that agents reach:
 
 `:report` asks Jira and GitHub what you did on some days when you open it or press `R`. While it is open, it asks again by itself if somebody else logs in, or if the connection to the engine broke before the answer came. For that, Jira gets the ID of your account and the dates. cruisectl looks through the stories of your board's projects that changed since then, with their history, comments and logged time, also those of other people, and shows only what is yours. On GitHub it does the same with the pull requests, commits and deployments of the repos in your settings. The report isn't stored and goes to nobody, unless you copy it or save it in a file.
 
+`:demo` asks at the same moments. From Jira it reads the stories of the sprint with their descriptions, and after the end of the sprint also when their status changed. For days instead of a sprint, it reads the descriptions of finished stories on your board. From GitHub it reads which pull requests anybody merged in that time in the repos in your settings. Which stories agents worked on comes from your computer. The slides aren't stored and go to nobody either, unless you copy them or save them in a file.
+
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
 
 `cruisectl bug-report` shows you a [report about a problem](reference.md#report-a-problem) and sends nothing by itself. If you open the form with it, GitHub gets the report as part of the address, even if you don't submit the form. It only becomes public when you submit it.
 
 ## What each login can do
 
-- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, and for `:report` the history and the logged time of issues in its projects. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
+- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, for `:report` the history and the logged time of issues in its projects, and for `:demo` the stories of a sprint with changes of their status. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
 - **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode, Codex and Gemini CLI an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
@@ -106,13 +108,15 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 In your [settings](reference.md#what-agents-and-tests-can-reach):
 
-- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code and Codex also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
+- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code, Codex and Gemini CLI also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also to where their tests run. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues and look at pull requests.
 - `notifications = false` at the top turns off notifications.
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If Ollama doesn't say where a model runs, cruisectl asks each time. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+
+cruisectl also looks in these texts for tokens, keys and logins in forms that it knows. In what `:ready` sends, and `:ai` without a note, it puts `(hidden)` in their place. Before `:improve`, and before `:ai` with a note, it asks you instead and says where the secret seems to be, because the issue would lack what is hidden. If you say yes, the text goes out as it is. A password in an ordinary sentence isn't found.
 
 Before an AI program looks at a pull request, cruisectl asks you as well:
 

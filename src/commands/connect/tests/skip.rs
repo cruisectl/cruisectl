@@ -304,7 +304,8 @@ fn a_skipped_offer_comes_again() {
         });
 
         assert_eq!(outcome.result, Ok(()));
-        assert_eq!(script.steps, ["Jira isn't connected yet. Connect it now?"]);
+        assert_eq!(script.steps.len(), 1);
+        assert!(script.steps[0].starts_with("your first step: "));
         assert_eq!(world.settings(), "");
     }
 }

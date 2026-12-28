@@ -19,16 +19,16 @@ use crate::secrets::SecretStore;
 use crate::ui::guide::{Guide, GuideWindow};
 use crate::ui::theme::Theme;
 
-const ENTER: &str = "\r";
-const ESC: &str = "\x1b";
-const DOWN: &str = "\t";
-const UP: &str = "\x0b";
+pub(super) const ENTER: &str = "\r";
+pub(super) const ESC: &str = "\x1b";
+pub(super) const DOWN: &str = "\t";
+pub(super) const UP: &str = "\x0b";
 /// Ctrl+C at a question.
-const STOP_THERE: &str = "\x04";
+pub(super) const STOP_THERE: &str = "\x04";
 /// These two are pressed while the setup is at work.
-const STOP: &str = "\x03";
-const LEAVE: &str = "\x18";
-const LOGIN: [&str; 6] = [
+pub(super) const STOP: &str = "\x03";
+pub(super) const LEAVE: &str = "\x18";
+pub(super) const LOGIN: [&str; 6] = [
     "example.atlassian.net",
     ENTER,
     "alex@example.com",
@@ -38,6 +38,8 @@ const LOGIN: [&str; 6] = [
 ];
 
 /// So large that nothing is cut or wrapped.
+const LARGE: (u16, u16) = (250, 60);
+
 struct Screen {
     terminal: Terminal<TestBackend>,
     keys: VecDeque<char>,
@@ -85,24 +87,34 @@ impl GuideWindow for Screen {
     }
 }
 
-struct Shown {
-    outcome: Outcome,
-    frames: Vec<String>,
+pub(super) struct Shown {
+    pub outcome: Outcome,
+    pub frames: Vec<String>,
 }
 
 impl Shown {
     /// The last frame with this text.
-    fn frame(&self, text: &str) -> &str {
+    pub fn frame(&self, text: &str) -> &str {
         let found = self.frames.iter().rfind(|frame| frame.contains(text));
         found.unwrap_or_else(|| panic!("never {text:?}: {:#?}", self.frames))
     }
 
-    fn has(&self, text: &str) -> bool {
+    pub fn has(&self, text: &str) -> bool {
         self.outcome.output.contains(text) || self.frames.iter().any(|frame| frame.contains(text))
     }
 }
 
-fn on_screen(
+pub(super) fn on_screen(
+    world: &World,
+    keys: &[&str],
+    work: impl FnOnce(&mut Context) -> Result<(), String>,
+) -> Shown {
+    on_screen_of(LARGE, world, keys, work)
+}
+
+/// The same in a window with so many columns and rows.
+pub(super) fn on_screen_of(
+    (columns, rows): (u16, u16),
     world: &World,
     keys: &[&str],
     work: impl FnOnce(&mut Context) -> Result<(), String>,
@@ -111,7 +123,7 @@ fn on_screen(
     let (all, keys) = (frames.clone(), keys.concat());
     let mut guide = Guide::new(move || {
         let screen = Screen {
-            terminal: Terminal::new(TestBackend::new(250, 60)).expect("a terminal"),
+            terminal: Terminal::new(TestBackend::new(columns, rows)).expect("a terminal"),
             keys: keys.chars().collect(),
             frames: all.clone(),
         };
@@ -131,7 +143,7 @@ fn on_screen(
 }
 
 /// With two boards and two repos to choose from.
-fn new_user() -> World {
+pub(super) fn new_user() -> World {
     let mut world = known();
     world.gh = Some("typed-token");
     offer_boards(&world, &["Payments", "Web"]);
@@ -149,12 +161,17 @@ fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
 
     let other = new_user();
     let rest = [
-        "pay", ENTER, DOWN, ENTER, "~/work", ENTER, ENTER, "API", ENTER, "PAY, OPS", ENTER,
+        "pay", ENTER, DOWN, ENTER, " ", DOWN, " ", ENTER, "API", ENTER, "PAY, OPS", ENTER,
+        // The login of gh, and no look at the board.
+        ENTER, ESC,
     ];
     let shown = on_screen(&other, &[&LOGIN[..], &rest].concat(), set_up);
 
     assert_eq!(shown.outcome.result, Ok(()));
-    assert_eq!(other.settings(), world.settings());
+    let settings = other.settings();
+    let without = settings.replacen("\n[github]\nlogin = \"gh\"\n", "", 1);
+    assert_ne!(settings, without, "{settings}");
+    assert_eq!(without, world.settings());
     assert_eq!(other.token(Service::Jira), world.token(Service::Jira));
     let folder = world.temp.path().display().to_string();
     let other_folder = other.temp.path().display().to_string();
@@ -177,7 +194,10 @@ fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
             let said = said
                 .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')
                 .trim();
-            if is_question || said.is_empty() {
+            // The screen asks for the agents instead.
+            let is_about_agents =
+                said == "No agent may see their code yet. List agents for a repo to allow them.";
+            if is_question || is_about_agents || said.is_empty() {
                 continue;
             }
             compared += 1;
@@ -195,36 +215,42 @@ fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
 fn the_steps_say_what_came_out_of_them() {
     let world = new_user();
     let rest = [
-        "pay", ENTER, ENTER, "~/work", ENTER, " ", ENTER, "PAY", ENTER,
+        "pay", ENTER, ENTER, DOWN, " ", ENTER, "PAY", ENTER, ENTER, ESC,
     ];
 
     let shown = on_screen(&world, &[&LOGIN[..], &rest].concat(), set_up);
 
     let first = shown.frame("Your Jira site");
     assert!(first.contains("First start"), "{first}");
-    assert!(first.contains("step 1 of 4"), "{first}");
+    assert!(first.contains("step 1 of 6"), "{first}");
     let last = shown.frame("Asking GitHub...");
     for part in [
-        "✓ Jira     connected as Alex",
-        "✓ Board    PAY, Payments",
-        "✓ Repos    1 repo added",
+        "✓ Jira        connected as Alex",
+        "✓ Board       PAY, Payments",
+        "✓ Repos       1 repo added",
         "● GitHub",
     ] {
         assert!(last.contains(part), "{part}:\n{last}");
     }
     assert!(shown.frame("Which repos").contains("shop/api"));
-    // Nobody saw these, so they stand in the terminal afterwards.
     for part in [
         "~/work/pay is saved.",
         "GitHub is connected as alex, with the login of gh.",
-        "Jira is connected. To see your board, run: cruisectl\n",
     ] {
-        assert!(
-            shown.outcome.output.contains(part),
-            "{}",
-            shown.outcome.output
-        );
+        assert!(shown.has(part), "{part}: {}", shown.outcome.output);
     }
+    // Nobody saw this one, so it stands in the terminal afterwards.
+    let github = shown.frame("How should cruisectl log in to GitHub?");
+    assert!(
+        !github.contains("No agent may"),
+        "agents come later: {github}"
+    );
+    let end = "Jira is connected. To see your board, run: cruisectl\n";
+    assert!(
+        shown.outcome.output.ends_with(end),
+        "{}",
+        shown.outcome.output
+    );
     assert!(
         !shown.outcome.output.contains("Logged in"),
         "{}",
@@ -305,20 +331,20 @@ fn the_token_is_nowhere_after_a_setup() {
 #[test]
 fn another_folder_is_searched_too() {
     let world = new_user();
-    let git = world.temp.path().join("code/notes/.git");
+    let git = world.temp.path().join("elsewhere/notes/.git");
     std::fs::create_dir_all(&git).expect("create");
     let config = "[remote \"origin\"]\n\turl = git@github.com:alex/notes.git\n";
     std::fs::write(git.join("config"), config).expect("write");
     let to_other = [DOWN, DOWN, DOWN, ENTER];
     let keys = [
-        &[ESC, "~/work", ENTER, " "][..],
+        &[ESC, DOWN, " "][..],
         &to_other,
-        &["~/cod", ENTER],
+        &["~/elsewher", ENTER],
         // It stays there to be corrected.
         &["e", ENTER],
         // That adds one more row.
         &["\t\t\t\t", ENTER, "~/work", ENTER],
-        &[ENTER, "PAY", ENTER, ENTER],
+        &[ENTER, "PAY", ENTER, ENTER, ENTER],
     ]
     .concat();
 
@@ -326,12 +352,12 @@ fn another_folder_is_searched_too() {
 
     assert_eq!(shown.outcome.result, Ok(()));
     let wrong = shown.frame("That is not a folder. Try another one.");
-    assert!(wrong.contains("Another folder  ~/cod"), "{wrong}");
+    assert!(wrong.contains("Another folder  ~/elsewher"), "{wrong}");
     assert!(shown.has("No other GitHub repos found there."));
     let last = shown.frame("Which repos");
     assert!(last.contains("[ ] ~/work/api "), "{last}");
     assert!(last.contains("[x] ~/work/pay "), "{last}");
-    assert!(last.contains("[x] ~/code/notes "), "{last}");
+    assert!(last.contains("[x] ~/elsewhere/notes "), "{last}");
     let settings = world.settings();
     assert_eq!(settings.matches("[[repos]]").count(), 2, "{settings}");
     assert!(!settings.contains("work/api"), "{settings}");
@@ -363,6 +389,7 @@ fn wrong_answers_can_be_corrected() {
         "~/wor",
         ENTER,
         ESC,
+        ESC,
     ];
 
     let shown = on_screen(&world, &keys, set_up);
@@ -379,7 +406,7 @@ fn wrong_answers_can_be_corrected() {
     let again = frames.find(|frame| frame.contains("Please type your email"));
     assert!(!again.expect("asked again").contains("typed"));
     let folder = shown.frame("Folder to search");
-    assert!(folder.contains("✓ Board    PAY, Payments"), "{folder}");
+    assert!(folder.contains("✓ Board       PAY, Payments"), "{folder}");
     assert!(shown.frame("Folder to search").contains("▌ ~/wor\n"));
 }
 
@@ -388,7 +415,7 @@ fn the_steps_say_what_was_left_out() {
     let world = World::new();
     let shown = on_screen(&world, &[ESC, ESC], set_up);
     let frame = shown.frame("Folder to search");
-    for part in ["– Jira     skipped", "– Board    needs Jira"] {
+    for part in ["– Jira        skipped", "– Board       needs Jira"] {
         assert!(frame.contains(part), "{part}:\n{frame}");
     }
 
@@ -396,11 +423,11 @@ fn the_steps_say_what_was_left_out() {
     world.store = Arc::new(MemoryStore::broken());
     let shown = on_screen(&world, &[&LOGIN[..], &[ESC, ESC]].concat(), set_up);
     let frame = shown.frame("Key of your Jira project");
-    let reached = "! Jira     connected as Alex, but the token isn't saved";
+    let reached = "! Jira        connected as Alex, but the token isn't saved";
     assert!(frame.contains(reached), "{frame}");
 
     let world = with_a_repo();
-    let shown = on_screen(&world, &[ESC], set_up);
+    let shown = on_screen(&world, &[ESC, ENTER], set_up);
     let frame = shown.frame("Asking GitHub...");
     assert!(frame.contains("– Repos    none added"), "{frame}");
 }
@@ -420,7 +447,7 @@ fn with_a_repo() -> World {
 #[test]
 fn a_repo_that_is_there_already_is_not_offered() {
     let world = with_a_repo();
-    let keys = ["~/work", ENTER, DOWN, ENTER, "~/work", ENTER, ESC];
+    let keys = [DOWN, ENTER, "~/work", ENTER, ESC, ENTER];
 
     let shown = on_screen(&world, &keys, set_up);
 
@@ -440,43 +467,6 @@ fn what_is_written_afterwards_is_cleaned() {
     assert_eq!(shown.outcome.output, "a[2Jb\n");
 }
 
-/// What the first start offers, before the UI opens.
-#[test]
-fn an_offer_can_be_taken_refused_or_left() {
-    let refused = |world: &World| world.paths().data_dir.join(super::super::NOT_NOW).exists();
-    for (key, is_refused) in [("n", true), (ESC, false)] {
-        let world = new_user();
-        let keys = if key == ESC {
-            vec![ESC]
-        } else {
-            vec![key, ENTER]
-        };
-        let shown = on_screen(&world, &keys, |context| offer(context, &Config::default()));
-        assert_eq!(shown.outcome.result, Ok(()));
-        assert_eq!(refused(&world), is_refused);
-        assert_eq!(world.settings(), "");
-        let frame = shown.frame("Connect it now?");
-        for part in [
-            "First start",
-            "○ Jira",
-            "Not now",
-            "After a no, this isn't asked again.",
-        ] {
-            assert!(frame.contains(part), "{part}:\n{frame}");
-        }
-        assert!(
-            !frame.contains("GitHub"),
-            "it isn't asked for here:\n{frame}"
-        );
-    }
-
-    let world = known();
-    let keys = [&[ENTER], &LOGIN[..], &["pay", ENTER, ESC]].concat();
-    let shown = on_screen(&world, &keys, |context| offer(context, &Config::default()));
-    assert_eq!(shown.outcome.result, Ok(()));
-    assert_eq!(world.settings(), format!("{JIRA}board = 7\n"));
-}
-
 /// Nothing is asked again for what is there.
 #[test]
 fn only_the_steps_that_are_missing_are_shown() {
@@ -493,7 +483,7 @@ fn only_the_steps_that_are_missing_are_shown() {
         let shown = on_screen(&world, &[ESC, ESC], set_up);
         let first = shown.frames.first().expect("a frame");
         assert!(first.contains("cruisectl  Set up"), "{first}");
-        let rows: Vec<_> = first.lines().skip(3).take(4).collect();
+        let rows: Vec<_> = first.lines().skip(3).take(6).collect();
         let rows = rows.join("\n");
         for step in steps {
             assert!(rows.contains(step), "{step}:\n{first}");
@@ -513,7 +503,7 @@ fn a_stop_says_what_is_saved() {
 }
 
 /// A folder on a disk that doesn't answer.
-fn hang(world: &World, folder: &str) {
+pub(super) fn hang(world: &World, folder: &str) {
     let git = world.temp.path().join(folder).join("repo/.git");
     std::fs::create_dir_all(&git).expect("create");
     // Nobody ever writes into it, so whoever opens it waits.
@@ -524,7 +514,7 @@ fn hang(world: &World, folder: &str) {
 fn a_search_that_hangs_can_be_stopped() {
     let world = with_a_repo();
     hang(&world, "slow");
-    let shown = on_screen(&world, &["~/slow", ENTER, STOP], set_up);
+    let shown = on_screen(&world, &[DOWN, ENTER, "~/slow", ENTER, STOP], set_up);
     let waiting = shown.frame("Looking for repos...");
     assert!(waiting.contains("Ctrl+c Stop"), "{waiting}");
     let error = failure(shown.outcome);
@@ -535,8 +525,9 @@ fn a_search_that_hangs_can_be_stopped() {
 #[test]
 fn a_search_that_hangs_can_be_left() {
     let world = with_a_repo();
+    std::fs::remove_dir_all(world.temp.path().join("work/api")).expect("remove");
     hang(&world, "slow");
-    let shown = on_screen(&world, &["~/slow", ENTER, LEAVE], set_up);
+    let shown = on_screen(&world, &["~/slow", ENTER, LEAVE, ENTER], set_up);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(shown.has("You can add [[repos]] to the file later."));
     let waiting = shown.frame("Looking for repos...");
@@ -546,7 +537,7 @@ fn a_search_that_hangs_can_be_left() {
     let world = new_user();
     hang(&world, "slow");
     let keys = [
-        ESC, "~/work", ENTER, DOWN, DOWN, ENTER, "~/slow", ENTER, LEAVE, ESC, UP, ENTER, ENTER,
+        ESC, " ", DOWN, " ", DOWN, ENTER, "~/slow", ENTER, LEAVE, ESC, UP, ENTER, ENTER, ENTER,
         ENTER,
     ];
     let shown = on_screen(&world, &keys, set_up);
@@ -591,7 +582,7 @@ fn a_keyring_that_hangs_can_be_stopped() {
 #[test]
 fn a_stop_after_the_last_answer_counts() {
     let world = new_user();
-    let shown = on_screen(&world, &["n", ENTER, STOP], |context| {
+    let shown = on_screen(&world, &[DOWN, DOWN, ENTER, STOP], |context| {
         offer(context, &Config::default())
     });
     assert_eq!(failure(shown.outcome), "Setup was cancelled.");
@@ -607,13 +598,16 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
     offer_boards(&world, &["Payments"]);
     make_repo(&world, "api");
     make_repo(&world, "pay");
+    // Where nobody looks for them by themselves.
+    let home = world.temp.path();
+    std::fs::rename(home.join("work"), home.join("mine")).expect("rename");
     let keys = [
         &LOGIN[..],
         &[token, ENTER, "MADEUPTOKENOFATEST", ENTER],
         // What stays would stand before the next text.
         &["no-key", ENTER, "pay", ENTER],
-        &[token, ENTER, "~/work", ENTER, DOWN, DOWN, ENTER],
-        &[token, ENTER, DOWN, DOWN, ENTER, "~/work", ENTER, ESC],
+        &[token, ENTER, "~/mine", ENTER, DOWN, DOWN, ENTER],
+        &[token, ENTER, DOWN, DOWN, ENTER, "~/mine", ENTER, ESC, ESC],
     ]
     .concat();
     let shown = on_screen(&world, &keys, set_up);

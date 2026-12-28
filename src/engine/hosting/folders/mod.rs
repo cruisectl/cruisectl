@@ -10,7 +10,9 @@ mod inspect;
 mod linked;
 mod live;
 mod logins;
+mod lost;
 mod prepare;
+mod put_aside;
 mod quiet;
 mod review;
 mod temp;
@@ -32,6 +34,7 @@ use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
 use self::prepare::{ended, place, variables};
+pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, LoginValues, Runner};
@@ -41,10 +44,10 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{Merged, Tree, WorkPlace};
+use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, Readied, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
     Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
@@ -356,7 +359,7 @@ impl Folders for GitFolders {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
         self.check_message(work, message).await?;
         let (folders, folder) = self.open(work).await?;
         // Only the files that were searched may get into the commit.
@@ -370,15 +373,33 @@ impl Folders for GitFolders {
             ..AgreedFiles::default()
         };
         let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let committed = match half {
+        let committed = match &half {
             Some(half) => {
                 let main = &half.main;
                 folders.finish_merge(&folder, &since, main, &agreed).await
             }
             None => folders.commit_all(&folder, &since, message, &agreed).await,
         };
-        let committed = committed.map_err(failed)?;
-        Ok(committed.commit.as_ref().map(sha))
+        match (committed, half) {
+            (Ok(committed), _) => Ok(LoopCommit::Made(committed.commit.as_ref().map(sha))),
+            (Err(GitError::Refused(Refused::Dropped(missing))), Some(half)) => {
+                Ok(LoopCommit::Lacks {
+                    files: lost::files(&missing),
+                    main: sha(&half.main),
+                })
+            }
+            (Err(error), _) => Err(failed(error)),
+        }
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let half = folders.half_merge(&folder).await.map_err(failed)?;
+        let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
+        Ok(LostInMerge {
+            main: half.map(|half| sha(&half.main)),
+            changes: lost::changes(&missing),
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {

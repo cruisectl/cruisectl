@@ -32,6 +32,14 @@ impl Engine {
                 let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
             }
+            Subject::PutAside => {
+                let list = self.put_aside().await?;
+                return Ok(Box::new(Content::PutAside(list)));
+            }
+            Subject::OnlyAside(id) => {
+                let only = self.only_aside(id).await?;
+                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {
@@ -45,6 +53,10 @@ impl Engine {
         if let Subject::Report(of) = at {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
+        }
+        if let Subject::Slides(of) = at {
+            let material = self.demo_material(of).await?;
+            return Ok(Box::new(Content::Slides(Box::new(material))));
         }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();

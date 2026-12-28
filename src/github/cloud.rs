@@ -22,7 +22,7 @@ use crate::domain::repo_check::BranchRules;
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
-    LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
+    LOOK_LIMIT, LoginProblem, MergedPrs, PortError, PrTexts, Sent, other_login,
 };
 
 /// The engine waits longer than all that a deed or a look can take here.
@@ -114,7 +114,10 @@ impl GitHubCloud {
             }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
             Subject::Hints(_) => Err(Failed::NotSent("GitHub doesn't know hints.".into())),
-            Subject::Report(_) => Err(Failed::NotSent(
+            Subject::PutAside | Subject::OnlyAside(_) => Err(Failed::NotSent(
+                "GitHub doesn't know what was put aside.".into(),
+            )),
+            Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
             )),
         }
@@ -162,6 +165,11 @@ impl GitHub for GitHubCloud {
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
         let watched = self.lists.watched();
         Ok(activity::read(&self.reader(), &watched, &time).await?)
+    }
+
+    async fn merged_prs(&self, time: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        let watched = self.lists.watched();
+        Ok(activity::merged::read(&self.reader(), &watched, &time).await?)
     }
 
     async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {

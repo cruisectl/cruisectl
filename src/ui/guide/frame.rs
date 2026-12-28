@@ -279,12 +279,12 @@ impl GuideView<'_> {
         }
         let first = self.first(first, answers, rows);
         let count = format!("{} to {} of {answers}", first + 1, first + rows);
-        if let Some(row) = question.first_mut() {
-            let gap = columns.saturating_sub(row.line.width() + width(&count) + 1);
-            if gap >= GAP {
-                row.line.push_span(Span::raw(" ".repeat(gap)));
-                row.line.push_span(Span::styled(count, self.theme.dim()));
-            }
+        let gap = |row: &GuideRow| columns.saturating_sub(row.line.width() + width(&count) + 1);
+        // A long question can have room only in its last row.
+        if let Some(row) = question.iter_mut().find(|row| gap(row) >= GAP) {
+            let gap = gap(row);
+            row.line.push_span(Span::raw(" ".repeat(gap)));
+            row.line.push_span(Span::styled(count, self.theme.dim()));
         }
     }
 

@@ -24,13 +24,13 @@ use crate::domain::repo_check::BranchRules;
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
-    AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, PortError,
-    PrTexts, Sent,
+    AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, MergedPrs,
+    PortError, PrTexts, Sent,
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
 
-const FOREIGN: &str = "The token in your keyring is for another host.";
+pub const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -588,6 +588,13 @@ impl GitHub for GitHubAccount {
         let login = self.login_now();
         login
             .read(async |cloud| cloud.activity(time.clone()).await)
+            .await
+    }
+
+    async fn merged_prs(&self, time: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        let login = self.login_now();
+        login
+            .read(async |cloud| cloud.merged_prs(time.clone()).await)
             .await
     }
 

@@ -4,13 +4,14 @@ use super::hints::Hint;
 use super::why::NoWhy;
 use super::{App, Engine, undoing};
 use crate::domain::{PrId, Snapshot};
-use crate::ui::command::{PaneCmd, ReadyCmd, ReportCmd, SprintCmd};
+use crate::ui::command::{PaneCmd, ReadyCmd, ReportCmd, SlidesCmd, SprintCmd};
 use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
 use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Tab;
 use crate::ui::screens::report::ReportScreen;
+use crate::ui::screens::slides::SlidesScreen;
 use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
@@ -84,6 +85,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::OpenNews
             | Cmd::NextNeed
             | Cmd::Report(_)
+            | Cmd::Slides(_)
     )
 }
 
@@ -242,10 +244,16 @@ impl App {
     /// `None` if it is possible, or else what is missing. It is only a word for the user:
     /// whether something may be done is decided once they do it.
     pub(super) fn why_not(&self, cmd: Cmd, offers: &Offers) -> Option<&'static str> {
+        if let Some(gap) = self.gap(cmd) {
+            return Some(gap.in_short());
+        }
         match cmd {
             Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
+            // A slide is only here until it is in a file.
+            Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
+                if self.is_on(ScreenId::Slides) => {}
             _ if needs_engine(cmd) && self.engine != Engine::Connected => {
                 return self.no_engine();
             }
@@ -269,7 +277,8 @@ impl App {
             | Cmd::NewStory
             | Cmd::AskAi
             | Cmd::Shell
-            | Cmd::Report(ReportCmd::Open) => return None,
+            | Cmd::Report(ReportCmd::Open)
+            | Cmd::Slides(SlidesCmd::Open) => return None,
             _ => {}
         }
         if self.snapshot.is_none() {
@@ -297,6 +306,8 @@ impl App {
         match cmd {
             Cmd::Report(ReportCmd::Save) => self.has_report(),
             Cmd::Report(_) => self.is_on(ScreenId::Report),
+            Cmd::Slides(_) => self.open_slides().is_some_and(SlidesScreen::has_slides),
+            Cmd::Edit if self.is_on(ScreenId::Slides) => false,
             Cmd::MoveRight if self.is_on(ScreenId::Report) => {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
@@ -356,6 +367,9 @@ impl App {
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
         if let Some(why) = self.not_in_report(cmd) {
+            return why;
+        }
+        if let Some(why) = self.not_in_slides(cmd) {
             return why;
         }
         match cmd {
@@ -455,6 +469,26 @@ impl App {
         })
     }
 
+    /// The same for the slides of a demo.
+    fn not_in_slides(&self, cmd: Cmd) -> Option<&'static str> {
+        let screen = self.open_slides();
+        let Some(screen) = screen else {
+            return matches!(cmd, Cmd::Slides(_)).then_some("open the slides first");
+        };
+        Some(match cmd {
+            Cmd::Slides(_) | Cmd::Copy | Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
+                if !screen.is_here() =>
+            {
+                "the slides aren't here yet"
+            }
+            Cmd::Slides(_) | Cmd::Copy => "no story has a slide",
+            Cmd::Select => "only for a finished story",
+            Cmd::RankDown | Cmd::RankUp | Cmd::Edit => "go to a slide first",
+            Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
+    }
+
     /// Why a command for the work of an agent isn't possible.
     fn no_work_for(&self, cmd: Cmd) -> &'static str {
         let Some((work, _)) = self.work_at_cursor() else {
@@ -485,7 +519,7 @@ impl App {
         }
     }
 
-    fn is_on(&self, id: ScreenId) -> bool {
+    pub(super) fn is_on(&self, id: ScreenId) -> bool {
         let page = self.pages.get(self.open).filter(|_| self.detail.is_none());
         page.is_some_and(|page| page.id == id)
     }

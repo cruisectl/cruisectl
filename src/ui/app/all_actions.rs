@@ -465,7 +465,7 @@ impl App {
         let words = words.chain(other_words(entry.cmd).iter().copied());
         Some(Row {
             cmd: entry.cmd,
-            text: name_here.clone().unwrap_or_else(|| text.into()),
+            text: name_here.clone().unwrap_or_else(|| self.says(text)),
             name_here,
             words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),

@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{Secret, redact};
+use crate::clean::hidden_behind_colors;
 
 /// What is blacked out, such as in the log. Clones share the same list, so that a token
 /// which turns up later can be added before anyone uses it.
@@ -21,7 +22,8 @@ impl Hidden {
     }
 
     pub fn redact(&self, text: &str) -> String {
-        redact(text, &self.list())
+        let secrets = self.list();
+        hidden_behind_colors(text, |text| redact(text, &secrets))
     }
 
     fn list(&self) -> MutexGuard<'_, Vec<Secret>> {
@@ -44,5 +46,16 @@ mod tests {
 
         assert_eq!(hidden.list().len(), 2);
         assert_eq!(hidden.redact("abc123, new-one"), "***, ***");
+    }
+
+    #[test]
+    fn a_color_inside_of_a_secret_hides_nothing() {
+        let hidden = Hidden::default();
+        hidden.add(vec![Secret::new("abc123")]);
+
+        assert_eq!(hidden.redact("[1mIt is abc[31m123.[0m"), "It is ***.");
+        for harmless in ["abc[main]123", "abc[31m-123"] {
+            assert_eq!(hidden.redact(harmless), harmless);
+        }
     }
 }

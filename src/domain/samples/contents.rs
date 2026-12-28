@@ -1,11 +1,16 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, key, known_hints, place, pr_id, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, key, known_hints, place, pr_id, report, settling, sha, spent,
+    to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
+};
+use crate::domain::put_aside::{
+    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
+    UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -35,7 +40,13 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
-        | Subject::ToTeam(_) => {}
+        | Subject::Slides(_)
+        | Subject::ToTeam(_)
+        | Subject::PutAside
+        | Subject::OnlyAside(AsideId {
+            kind: AsideKind::WorkFolder | AsideKind::AgentGit,
+            ..
+        }) => {}
     }
     match content {
         Content::Changes(_)
@@ -54,7 +65,10 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Hints(_)
         | Content::ToReview(_)
         | Content::Report(_)
-        | Content::ToTeam(_) => {}
+        | Content::Slides(_)
+        | Content::ToTeam(_)
+        | Content::PutAside(_)
+        | Content::OnlyAside(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -167,7 +181,11 @@ pub fn subjects() -> Vec<Subject> {
         },
         Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
         Subject::Report(ReportOf::Days(report().period)),
+        Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::PutAside,
+        Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
+        Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
     ]
 }
 
@@ -218,8 +236,69 @@ pub fn contents() -> Vec<Content> {
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
+    .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::PutAside(aside_list())])
+    .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .collect()
+}
+
+fn aside_id(kind: AsideKind) -> AsideId {
+    AsideId {
+        repo: REPO.into(),
+        kind,
+        folder: "1767225600000~feat~card".into(),
+    }
+}
+
+fn aside_list() -> AsideList {
+    let entry = |kind, story| AsideEntry {
+        id: aside_id(kind),
+        branch: "feat/card".into(),
+        story,
+        since: at(0),
+        stays_until: at(1),
+        path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
+    };
+    AsideList {
+        entries: vec![
+            entry(AsideKind::WorkFolder, Some(key())),
+            entry(AsideKind::AgentGit, None),
+        ],
+        unread: vec![UnreadAside {
+            path: "/data/trash/shop/old".into(),
+            why: "Permission denied.".into(),
+        }],
+    }
+}
+
+/// Without files, other repos are among them.
+fn only_aside(has_files: bool) -> OnlyAside {
+    let names = |name: &str| FirstOf {
+        first: vec![name.into()],
+        total: 1,
+    };
+    let commits = |is_amended: bool| FirstOf {
+        first: vec![AsideCommit {
+            id: sha(),
+            title: "Add card form".into(),
+            date: is_amended.then(|| at(0)),
+            is_amended,
+        }],
+        total: 201,
+    };
+    OnlyAside {
+        own: commits(true),
+        agent: commits(false),
+        staged: names("staged.rs"),
+        files: has_files.then(|| AsideFiles {
+            changed: names("changed.rs"),
+            new: names("new.rs"),
+            ignored: names("build"),
+        }),
+        repos: names("vendor/other"),
+        too_deep: names("a/b/c"),
+    }
 }
 
 /// Every state of a proof, with every target.

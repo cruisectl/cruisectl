@@ -100,6 +100,10 @@ impl Subject {
                 | Target::Folder(_)
                 | Target::Sprint(_)
                 | Target::Link(_)
+                | Target::SaveReport(_)
+                | Target::SaveSlides(..)
+                | Target::CopySlides(_)
+                | Target::OpenSlides(_)
         ) {
             return true;
         }

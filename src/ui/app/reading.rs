@@ -6,8 +6,7 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Content, StoryDetails, StoryKey, Unread};
-use crate::ports::no_connection;
+use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
 use crate::ui::browser;
 use crate::ui::hits::Target;
@@ -362,7 +361,7 @@ impl App {
         let text = if self.demo {
             "The stories of the demo have no page.".into()
         } else {
-            no_connection("Jira")
+            no_connection(self.service().name())
         };
         self.messages.inform(&text);
     }

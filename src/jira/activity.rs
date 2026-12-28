@@ -118,7 +118,7 @@ impl Known {
 
 /// The documentation promises a text, but the changes of many stories come with
 /// milliseconds.
-fn moment(value: &Value) -> Option<Timestamp> {
+pub(super) fn moment(value: &Value) -> Option<Timestamp> {
     match value.as_i64() {
         Some(milliseconds) => Timestamp::from_millisecond(milliseconds).ok(),
         None => wire::time(value),
