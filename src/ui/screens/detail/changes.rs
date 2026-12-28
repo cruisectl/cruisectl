@@ -306,13 +306,14 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             .as_ref()
             .map(|talk| Said::about(file, talk, beside.is_new));
         let said = said.unwrap_or_default();
-        if is_folded(file, beside.folds) {
-            draw_name(doc, file, Some(&Inside::of(file, &said, beside)));
-            doc.about(About::File(index));
+        let is_folded = is_folded(file, beside.folds);
+        let hidden = is_folded.then(|| Inside::of(file, &said, beside));
+        draw_name(doc, file, hidden.as_ref());
+        doc.about(About::File(index));
+        draw_odd(doc, index, file);
+        if is_folded {
             continue;
         }
-        draw_name(doc, file, None);
-        doc.about(About::File(index));
         if let Some(old) = &file.old_path {
             doc.note(&format!("Before: {}", clean(old)));
         }
@@ -397,6 +398,27 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
         after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
     doc.line_with(vec![mark], Long::path(path), after);
+}
+
+/// What of the file isn't shown as it is, below its name. Never in the same row: whoever wants
+/// to hide something chooses a name that leaves no room there.
+fn draw_odd(doc: &mut Doc, index: usize, file: &FileChange) {
+    // A line can be folded, or longer than the window is wide.
+    let odd_lines = match file.lines_with_hidden() {
+        0 => None,
+        many => {
+            let lines = count(many, "line", "lines");
+            Some(format!("{lines} with hidden characters or odd spaces"))
+        }
+    };
+    let new = file.has_odd_path.then(|| "Odd signs in the name".into());
+    let old = file.has_odd_old_path;
+    let old = old.then(|| "Odd signs in the old name".into());
+    let warning = doc.theme.warning();
+    for text in [new, old, odd_lines].into_iter().flatten() {
+        doc.wrapped(Span::raw(INDENT), &text, warning);
+        doc.about(About::File(index));
+    }
 }
 
 /// Every file with its sizes, which start in the same column.

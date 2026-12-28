@@ -190,5 +190,5 @@ mod hunk;
 mod input;
 
 pub use finding::{FilePlace, Finding, LineKind, LogLine, Source};
-pub use hunk::{Hunk, Row, RowKind};
+pub use hunk::{Hunk, Row, RowKind, with_names};
 pub use input::{Given, Input, InputKind};
