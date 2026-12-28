@@ -366,10 +366,20 @@ async fn a_page_that_asks_again_and_again_does_not_reach_github_each_time() {
     }
     assert_eq!(*lab.stage.fake.asked.lock().expect("no panic"), [REPO]);
 
+    // After a while, it can have changed.
+    {
+        let host = lab.stage.engine.host().expect("a host");
+        let mut now = host.checks.as_ref().expect("checks").lock();
+        let told = now.told.values_mut().next().expect("an answer");
+        told.at = told.at.checked_sub(FRESH).expect("a time");
+    }
+    lab.page().await;
+    assert_eq!(lab.stage.fake.asked.lock().expect("no panic").len(), 2);
+
     // Another person may not see the repo.
     lab.stage.engine.login_changed(Service::Github);
     lab.page().await;
-    assert_eq!(lab.stage.fake.asked.lock().expect("no panic").len(), 2);
+    assert_eq!(lab.stage.fake.asked.lock().expect("no panic").len(), 3);
 }
 
 #[tokio::test]

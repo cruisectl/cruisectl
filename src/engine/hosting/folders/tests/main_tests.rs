@@ -1,6 +1,5 @@
 //! The tests of the main branch before any agent, with real commands in the sandbox.
 
-use super::leftovers::names_in;
 use super::*;
 
 /// With this in the settings, or `None` without a sandbox.
@@ -75,18 +74,18 @@ async fn nothing_of_it_stays() {
         return;
     };
     site.make().await;
-    let of_works = || names_in(&site.world.path("works/work/shop/pay"));
-    let refs = || {
-        let all = ["repo", "remote"].map(|repo| site.world.git_in(repo, &["for-each-ref"]));
-        (all, of_works())
-    };
-    let before = refs();
+    let folders = site.folders.linked.folders("shop/pay").await;
+    let folders = folders.expect("the folders");
+    let refs = || ["repo", "remote"].map(|repo| site.world.git_in(repo, &["for-each-ref"]));
+    let (before, works) = (refs(), folders.list().await.expect("a list"));
+    assert_eq!(works.len(), 1);
     let tree = site.folders.tree(&place()).await;
 
     let ran = run(&site).await;
 
     assert!(ran.tests.as_ref().expect("a run").0.has_passed());
     assert_eq!(refs(), before);
+    assert_eq!(folders.list().await, Ok(works));
     assert_eq!(site.folders.tree(&place()).await, tree);
     assert_eq!(site.temps(), 0, "nothing is left");
 }
@@ -148,16 +147,19 @@ async fn a_stopped_run_leaves_nothing() {
     assert_eq!(site.temps(), 0, "nothing is left");
 }
 
+/// The way to the remote and the copy can take minutes, so it doesn't begin with them.
 #[tokio::test]
-async fn without_a_command_nothing_is_copied() {
-    let site = Site::new().await;
-    let why = run_with(&site.folders)
-        .await
-        .map(drop)
-        .expect_err("none")
-        .why;
-    assert_eq!(why, super::super::main_tests::NO_COMMAND);
-    assert_eq!(site.temps(), 0);
+async fn what_the_settings_lack_is_said_before_anything_else() {
+    let no_folder = "test = \"true\"\ntools = [\"/there/is/no/such/tool\"]";
+    let no_command = super::super::main_tests::NO_COMMAND;
+    for (more, expected) in [("", no_command), (no_folder, "/there/is/no/such/tool")] {
+        let site = Site::with(more).await;
+        std::fs::remove_dir_all(site.world.path("remote")).expect("delete");
+        let why = run_with(&site.folders).await.map(drop);
+        let why = why.expect_err("refused").why;
+        assert!(why.contains(expected), "{why}");
+        assert_eq!(site.temps(), 0);
+    }
 }
 
 /// Without it, the tests would run with all rights of the user.
