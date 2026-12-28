@@ -416,10 +416,9 @@ async fn after_a_crash_a_new_criterion_gets_a_check_until_something_is_built() {
         let (mut stage, team, id) = office_with([], turns).await;
         stage.until_soon(id, |_| team.jobs().len() == 2).await;
         stage.kill();
-        let mut truth = stage.world.truth();
-        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
-        folder.files += half;
-        drop(truth);
+        let add = |folder: &mut world::Folder| folder.files += half;
+        let there = stage.world.truth().folders.get_mut("feat/pay-1").map(add);
+        there.expect("a folder");
         team.change_story(|story| story.criteria = texts(&[VISA, AMEX, YEN]));
         stage.start().await;
         until_built(&stage, id).await;
