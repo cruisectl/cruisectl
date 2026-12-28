@@ -1,18 +1,23 @@
 //! The works as the user sees them.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::{sleep, timeout};
 
+use super::AsideFolders;
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
 use crate::domain::work::{Wish, WorkId, WorkPage, WorkView};
 use crate::domain::{AboutWork, Answered, PrId, Remark, Snapshot, Talk};
 use crate::engine::Engine;
-use crate::engine::works::{Around, WorkState};
+use crate::engine::linking::{LinkStories, story_of_branch};
+use crate::engine::works::{Around, Failure, WorkState};
 
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
 const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
+const NOTHING_ASIDE: &str = "The demo puts nothing aside.";
 const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
@@ -20,6 +25,30 @@ impl Engine {
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.page(work).await
+    }
+
+    /// What was put aside in all repos, with the stories that the branches name.
+    pub(in crate::engine) async fn put_aside(&self) -> Result<AsideList, String> {
+        let mut list = self.aside()?.put_aside().await.map_err(|why| whole(&why))?;
+        let stories = self.lock().shown_stories();
+        let stories: LinkStories = stories.into_iter().map(|story| story.key).collect();
+        for entry in &mut list.entries {
+            entry.story = story_of_branch(&entry.branch, &stories);
+        }
+        Ok(list)
+    }
+
+    pub(in crate::engine) async fn only_aside(&self, id: &AsideId) -> Result<OnlyAside, String> {
+        self.aside()?
+            .only_aside(id)
+            .await
+            .map_err(|why| whole(&why))
+    }
+
+    fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
+        let host = self.host();
+        let aside = host.and_then(|host| host.aside.clone());
+        aside.ok_or_else(|| NOTHING_ASIDE.into())
     }
 
     /// With what others may read of the reasons for which an agent has rejected remarks.
@@ -97,6 +126,11 @@ impl Engine {
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.proof_file(work, criterion).await
     }
+}
+
+/// A failure as a text of its own.
+fn whole(failure: &Failure) -> String {
+    format!("{}.", failure.why)
 }
 
 /// What is known about a work without asking anybody.

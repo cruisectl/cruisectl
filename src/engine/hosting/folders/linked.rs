@@ -42,6 +42,10 @@ impl Linked {
         }
     }
 
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     #[cfg(test)]
     pub fn with_git(self, git: Git) -> Self {
         Self {

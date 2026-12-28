@@ -106,6 +106,14 @@ pub fn link(
     (link, story, also)
 }
 
+/// The story whose key is in the name of a branch that has no pull request here.
+pub fn story_of_branch(branch: &str, stories: &LinkStories) -> Option<StoryKey> {
+    let named = mentions(branch, "", "").into_iter();
+    named
+        .map(|named| named.key)
+        .find_map(|key| stories.find(&key).cloned())
+}
+
 fn reason(place: Place) -> Link {
     match place {
         Place::Branch => Link::Branch,

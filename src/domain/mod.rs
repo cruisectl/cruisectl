@@ -38,6 +38,7 @@ mod pr_issues;
 pub mod pr_text;
 mod private_key;
 pub mod proof;
+pub mod put_aside;
 mod quote;
 mod ready;
 mod repo;
