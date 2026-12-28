@@ -135,13 +135,16 @@ impl SlidesScreen {
         });
     }
 
-    /// Notices which sprints have ended.
+    /// Notices which sprints have ended. One can also be opened again.
     pub fn follow_sprints(&mut self, snapshot: &Snapshot) {
+        // They were too much to send, so this says nothing about them.
+        if snapshot.is_cut && snapshot.sprints.is_empty() {
+            return;
+        }
         for usual in &mut self.usual {
-            if let ReportOf::Sprint(id, _) = usual.of
-                && !is_active(id, snapshot)
-            {
-                usual.ended = usual.ended.or(snapshot.synced_at);
+            if let ReportOf::Sprint(id, _) = usual.of {
+                let ended = usual.ended.or(snapshot.synced_at);
+                usual.ended = ended.filter(|_| !is_active(id, snapshot));
             }
         }
     }

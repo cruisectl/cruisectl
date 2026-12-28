@@ -229,3 +229,60 @@ fn what_was_read_before_the_end_can_lack_finished_stories() {
     receive(&mut ui, over);
     assert!(!ui.shows("has ended"), "{}", ui.text());
 }
+
+const HAS_ENDED: &str = "The sprint has ended since this was read.";
+
+fn minutes_later(minutes: i64, data: Snapshot) -> Snapshot {
+    Snapshot {
+        synced_at: Some(now() + SignedDuration::from_mins(minutes)),
+        ..data
+    }
+}
+
+/// A board that is too large to send comes without its sprints.
+#[test]
+fn a_sprint_that_was_only_left_out_has_not_ended() {
+    let mut ui = showing(material());
+    let without = Snapshot {
+        sprints: Vec::new(),
+        columns: Vec::new(),
+        stories: Vec::new(),
+        is_cut: true,
+        ..real_snapshot()
+    };
+    receive(&mut ui, minutes_later(1, without));
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+    receive(&mut ui, minutes_later(2, real_snapshot()));
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+}
+
+/// The words of an agent are often what is too long. The sprints are all there then.
+#[test]
+fn the_end_is_noticed_although_something_else_was_left_out() {
+    let mut ui = showing(material());
+    let over = Snapshot {
+        is_cut: true,
+        ..after_the_end(Some(43))
+    };
+    receive(&mut ui, over);
+    assert_shows(&ui, &[HAS_ENDED]);
+}
+
+/// Jira can open a sprint again. When it ends then, more can be finished than was read.
+#[test]
+fn a_sprint_that_runs_again_can_end_once_more() {
+    let mut ui = showing(material());
+    receive(&mut ui, minutes_later(1, after_the_end(Some(43))));
+    assert_shows(&ui, &[HAS_ENDED]);
+    receive(&mut ui, minutes_later(2, real_snapshot()));
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+
+    ui.keys("R");
+    let read_at = now() + SignedDuration::from_mins(3);
+    let (ask, at) = ui.looks_for(read_at).expect("a question");
+    let answer = Ok(Box::new(Content::Slides(Box::new(material()))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+    receive(&mut ui, minutes_later(9, after_the_end(Some(43))));
+    assert_shows(&ui, &[HAS_ENDED]);
+}
