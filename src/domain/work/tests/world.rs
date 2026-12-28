@@ -206,6 +206,8 @@ impl World {
                 self.is_new_round = true;
             }
             (_, Yield::Commit(None)) => self.is_new_round = true,
+            // The agent puts back what the merge lacks, still in the same round.
+            (_, Yield::Lacks { .. }) => self.is_new_round = false,
             (_, Yield::MergedMain(merged)) => {
                 self.is_new_round = true;
                 if let Merged::Done { commit, .. } = merged {
