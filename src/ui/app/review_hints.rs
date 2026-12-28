@@ -14,7 +14,7 @@ const STOP: &str = "Stop getting hints (:hints)";
 
 /// Why there is nothing that an AI could look at.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum NoHints {
+enum NoHints {
     NoPr,
     OtherTab,
     Closed,
@@ -30,8 +30,7 @@ impl NoHints {
         }
     }
 
-    /// For the menu with all actions.
-    pub fn short(self) -> &'static str {
+    fn short(self) -> &'static str {
         match self {
             Self::NoPr => "open a pull request first",
             Self::OtherTab => "only in the Changes tab",
@@ -65,9 +64,14 @@ impl App {
         self.send_to_ai(account, request)
     }
 
+    /// Why there is nothing to look at, for the menu with all actions.
+    pub(super) fn no_hints(&self) -> Option<&'static str> {
+        self.pr_for_hints().err().map(NoHints::short)
+    }
+
     /// The pull request whose changes are in front, and their commit. The hints have to be
     /// about what the user sees.
-    pub(super) fn pr_for_hints(&self) -> Result<(PrId, Sha), NoHints> {
+    fn pr_for_hints(&self) -> Result<(PrId, Sha), NoHints> {
         let (detail, pr) = self.pr_in_changes()?;
         if !pr.is_open() {
             return Err(NoHints::Closed);

@@ -405,10 +405,7 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
-            Cmd::Hints => match self.pr_for_hints() {
-                Err(why) => why.short(),
-                Ok(_) => NOT_THIS,
-            },
+            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
