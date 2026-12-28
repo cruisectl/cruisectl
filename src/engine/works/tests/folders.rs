@@ -94,6 +94,25 @@ pub fn readied(how: Cut<Prepared>) -> Readied {
     }
 }
 
+fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPlace {
+    // Agents know a folder by the name of its branch.
+    let name = format!("{COPY}{}", work.branch);
+    let mut copy = Folder::default();
+    copy.files = files;
+    truth.folders.insert(name.clone(), copy);
+    truth.take_place(&name);
+    AgentPlace {
+        folder: name.into(),
+        git: "git".into(),
+        covered: Vec::new(),
+        reads: Vec::new(),
+        tools: Vec::new(),
+        temp: "temp".into(),
+        network: Network::default(),
+        variables: Vec::new(),
+    }
+}
+
 #[async_trait]
 impl Folders for World {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
@@ -204,30 +223,22 @@ impl Folders for World {
         })
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        let copy = |truth: &mut Truth| {
+            let files = truth.folder(work).files.clone();
+            place_of_copy(truth, work, files)
+        };
+        Ok(self.in_folder(work, copy).await)
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let copy = |truth: &mut Truth| {
             let commits = truth.folder(work).commits.iter();
             let its = commits.rev().find(|one| one.sha == *commit).cloned();
             let its = its.ok_or_else(missing)?;
-            // Agents know a folder by the name of its branch.
-            let name = format!("{COPY}{}", work.branch);
-            let mut copy = Folder::default();
-            copy.files = its.files;
-            truth.folders.insert(name.clone(), copy);
-            truth.take_place(&name);
-            Ok(name)
+            Ok(place_of_copy(truth, work, its.files))
         };
-        let name = self.in_folder(work, copy).await?;
-        Ok(AgentPlace {
-            folder: name.into(),
-            git: "git".into(),
-            covered: Vec::new(),
-            reads: Vec::new(),
-            tools: Vec::new(),
-            temp: "temp".into(),
-            network: Network::default(),
-            variables: Vec::new(),
-        })
+        self.in_folder(work, copy).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {

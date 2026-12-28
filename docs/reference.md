@@ -356,7 +356,7 @@ If you drop a story and hand it over again, its old work folder goes to the tras
 - a file that Git doesn't ignore on the main branch or in the work folder
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
 
-**Agents can read these files.** They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
+**Agents can read these files**, apart from the second one, which reads the plan and reviews the change. They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
 
 cruisectl never commits or pushes one of these files, and you can't allow it by mistake. With Git, outside of cruisectl, you still can. cruisectl knows them by their path and their content, so there are copies that it can't recognize:
 

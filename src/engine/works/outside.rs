@@ -250,6 +250,11 @@ pub trait Folders: Send + Sync {
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;

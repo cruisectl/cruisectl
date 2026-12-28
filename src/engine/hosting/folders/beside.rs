@@ -122,6 +122,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.reading_place(&work).await })
+            .await
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.review_place(&work, &commit).await })

@@ -232,8 +232,12 @@ impl Folders for GitFolders {
         })
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        self.copy_for_reader(work, None).await
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
-        self.copy_for_review(work, commit).await
+        self.copy_for_reader(work, Some(commit)).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {

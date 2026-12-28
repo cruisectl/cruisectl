@@ -593,6 +593,7 @@ impl Task {
                 let commit = commit.ok_or_else(|| unknown("commit"))?;
                 outside.folders.review_place(place, commit).await?
             }
+            Step::Agree => outside.folders.reading_place(place).await?,
             _ => outside.folders.agent_place(place).await?,
         };
         let (mut end, model) = self.run_job(&agent_place, job).await?;
