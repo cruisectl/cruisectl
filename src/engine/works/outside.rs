@@ -20,10 +20,10 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
-    Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
+    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
-use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -69,6 +69,8 @@ pub struct Failure {
 pub enum LoopCommit {
     /// `None` if there is nothing new.
     Made(Option<Sha>),
+    /// The merge is committed without this, because the user has agreed to that.
+    MadeWithout { commit: Sha, left_out: Vec<LeftOut> },
     /// Nothing was committed: the merge that waits lacks something of the main branch in these
     /// files. See [`Folders::lost`].
     Lacks { files: Vec<LostFile>, main: Sha },
@@ -97,6 +99,21 @@ pub struct Start {
     pub base: Sha,
     /// The files of that commit.
     pub tree: Tree,
+}
+
+/// The folder for a part of a finished change as it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartStart {
+    pub start: Start,
+    /// Files that the main branch has changed too, in a way that somebody has to sort out.
+    pub conflicts: Vec<String>,
+    /// Files of the part that every commit of ours would leave out without a word, such as
+    /// ignored ones.
+    pub missing: Vec<String>,
+    /// Files that would make a commit of ours fail as they are now, apart from the marks in
+    /// `conflicts`: they belong to a filter such as Git LFS, or the user has to look at them
+    /// first.
+    pub held_up: Vec<String>,
 }
 
 /// The newest commit of a folder.
@@ -160,6 +177,9 @@ pub struct Readied {
     pub lost: Option<String>,
     /// About the copied files, in the same way.
     pub notes: Vec<String>,
+    /// Files that may hold secrets, which the user has to hear first. `how` asks them, and
+    /// nothing was copied.
+    pub new_secrets: Vec<String>,
 }
 
 /// Without what the command wrote.
@@ -231,6 +251,25 @@ pub trait Folders: Send + Sync {
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
 
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
+    /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
+    /// for another part, or if somebody has changed something in it.
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure>;
+
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;
 
@@ -257,6 +296,11 @@ pub trait Folders: Send + Sync {
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
@@ -294,8 +338,17 @@ pub trait Folders: Send + Sync {
 
     /// Before an agent starts in the folder: copies the files that the settings name, and
     /// runs their setup unless it has worked there already. What it changes may only be
-    /// what Git ignores, the rest is a question.
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
+    /// what Git ignores, the rest is a question. So is a file that may hold secrets and isn't
+    /// one of `known_secrets`.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure>;
+
+    /// The user knows now which changes are gone, see [`Readied::lost`].
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
 
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
@@ -322,18 +375,20 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. Fails if a login of the agents
-    /// would get into it.
+    /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
+    /// `agreed`. Fails if a login of the agents would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure>;
 
-    /// What the merge that waits lacks of the main branch. Nothing if none waits.
-    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure>;
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.
@@ -533,6 +588,12 @@ pub trait Answers: Send + Sync {
     /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
     /// is on the disk.
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+
+    /// The number of the login on GitHub that counts now. `None` if the engine is stopping.
+    fn login(&self) -> Option<u64>;
+
+    /// A work has read this with the login of that number.
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk);
 }
 
 /// `None` is no answer.

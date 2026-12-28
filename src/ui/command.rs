@@ -19,6 +19,8 @@ pub enum ScreenId {
     Report,
     /// The slides for the demo of a sprint.
     Slides,
+    /// What agents noticed outside of their stories.
+    Noticed,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -162,6 +164,8 @@ pub enum Cmd {
     AskAi,
     /// Let an AI rewrite a story. The note comes with [`improve`].
     Improve,
+    /// Let an AI say what to look at in the changes of a pull request.
+    Hints,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -169,6 +173,10 @@ pub enum Cmd {
     Mute,
     /// Opens what the last message of the engine is about.
     OpenNews,
+    /// Leads to the setup, also from the demo.
+    Connect,
+    /// The next entry of what needs the user.
+    NextNeed,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -250,8 +258,10 @@ impl Cmd {
                 | Cmd::Sprint(_)
                 | Cmd::Sync
                 | Cmd::OpenNews
+                | Cmd::NextNeed
                 | Cmd::Report(_)
                 | Cmd::Slides(_)
+                | Cmd::Connect
                 | Cmd::Quit
         )
     }
@@ -287,6 +297,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
@@ -305,6 +316,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
+    command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -315,6 +327,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
+    command(Cmd::Connect, &["connect"], "Connect your accounts"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
     command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
@@ -465,6 +478,7 @@ mod tests {
             (":pipelines", Cmd::Show(ScreenId::Pipelines)),
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
+            (":noticed", Cmd::Show(ScreenId::Noticed)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
@@ -660,8 +674,10 @@ mod tests {
                 "ai",
                 "backlog",
                 "board",
+                "connect",
                 "demo",
                 "help",
+                "hints",
                 "improve",
                 "link",
                 "log",
@@ -670,6 +686,7 @@ mod tests {
                 "merge",
                 "mute",
                 "new",
+                "noticed",
                 "pipelines",
                 "pr",
                 "q",

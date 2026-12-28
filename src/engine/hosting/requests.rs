@@ -8,6 +8,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
+use super::live::preparing;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
@@ -16,7 +17,9 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::work::{
+    HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
+};
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
@@ -28,10 +31,12 @@ use crate::store::Beside;
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
-const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 const GIVEN: &str = "The agent gets this comment.";
 const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
     to see them as they are now.";
+const DECIDED: &str =
+    "This file isn't asked about any more, so nothing was changed. Look at the work again.";
 const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
     everything still fits.";
 const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
@@ -48,7 +53,8 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
-            WorkRequest::Start(order) => self.hand_over(&host, order).await,
+            WorkRequest::PutAway(away) => self.put_noticed_away(away).await.map(nothing_to_say),
+            WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
             }
@@ -145,13 +151,16 @@ impl Engine {
         let start = up_to_key(&repo.branch);
         // A branch that is there already needs no setting, so a mistake in that stops nothing.
         let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
-        let is_as_seen = branch == order.branch
+        let is_as_seen = order.prepare.tells(&preparing(live, repo).await)
+            && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
             && copilot_effort(&config, &name).is_some() == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let files = order.prepare.files.into_iter();
+        let known_secrets = files.filter(|file| file.may_be_secret);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -164,6 +173,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here,
+                known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },
         };
@@ -264,6 +274,18 @@ impl Host {
         })
     }
 
+    /// Whether the user hasn't decided yet about what this file lacks. The time of the question
+    /// stays the same while they answer for one file after the other.
+    fn asks_about(&self, work: WorkId, file: &LostFile) -> bool {
+        let mut states = self.works.states().into_iter();
+        let state = states.find(|state| state.saved.work.id == work);
+        let hold = state.and_then(|state| state.saved.work.hold);
+        let Some(Hold::Needs(Need::LinesLost { files, .. })) = hold else {
+            return false;
+        };
+        files.iter().any(|left| left.file == *file)
+    }
+
     async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
@@ -281,20 +303,23 @@ impl Host {
                 return self.works.accept(work, checks, reason).await;
             }
             // It is only between the user and the agent, so it needs no reason.
-            UserWish::Decide {
-                point: point @ Open::Noted { .. },
-                leave,
-            } => Wish::Decide {
-                point,
-                is_wanted: leave.is_none(),
-            },
+            UserWish::Decide { point, leave } if matches!(*point, Open::Noted { .. }) => {
+                Wish::Decide {
+                    point: *point,
+                    is_wanted: leave.is_none(),
+                }
+            }
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,
                     Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NO_REASON)?),
                 };
-                return self.works.decide(work, point, decision).await;
+                return self.works.decide(work, *point, decision).await;
             }
+            UserWish::DecideLoss { file, .. } if !self.asks_about(work, &file) => {
+                return Err(DECIDED.into());
+            }
+            UserWish::DecideLoss { file, agreed } => Wish::DecideLoss { file, agreed },
             UserWish::Undo => Wish::Undo,
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,

@@ -13,7 +13,7 @@ expression: "person.frame_with(\"Jira API token\")"
  Jira API token
  It goes into the keyring of your system.
 
- ▌ •••••••••••
+ ❯ •••••••••••
 
    Go on                                                                  Enter
    Skip this step                                                           Esc

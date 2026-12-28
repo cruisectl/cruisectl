@@ -1,8 +1,8 @@
 //! What the works of the automatic loop say. None of another site counts here.
 
 use super::index::Index;
-use super::{WorkItem, item_of_pr, work_item};
-use crate::domain::work::{Phase, WorkView};
+use super::{WorkItem, WorkReason, item_of_pr, work_item};
+use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{ItemRef, Snapshot};
 
 /// The works of the site that is shown and that aren't over.
@@ -43,7 +43,12 @@ pub(super) fn works_waiting(s: &Index) -> Vec<WorkItem> {
 fn items(s: &Index, reason: impl Fn(&WorkView) -> Option<String>) -> Vec<WorkItem> {
     let works = open_works(s).filter_map(|work| {
         let reason = reason(work)?;
-        Some(work_item(item_of_work(s, work), reason, work.since))
+        let hold = work.hold.as_ref().filter(|_| work.trouble.is_none());
+        let kind = match hold {
+            Some(Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_)) => WorkReason::Question,
+            Some(Hold::Paused | Hold::TakenOver) | None => WorkReason::Other,
+        };
+        Some(work_item(item_of_work(s, work), reason, work.since).of(kind))
     });
     works.collect()
 }

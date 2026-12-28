@@ -8,6 +8,7 @@ use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::{Refused, listed};
 use super::repo::Commit;
+use super::walk::Mounted;
 use super::work_folder::WorkFolder;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -176,12 +177,20 @@ pub enum GitError {
     SetupNote { path: PathBuf, why: String },
     #[error("Could not use {}: {why}.", path.display())]
     File { path: PathBuf, why: String },
+    /// Its files belong somewhere else, so they are neither read nor deleted.
+    #[error("Something else is mounted at {}. Unmount it, then try again.", .0.display())]
+    Mounted(PathBuf),
 }
 
 impl GitError {
     pub(super) fn file(path: impl Into<PathBuf>, error: &std::io::Error) -> Self {
+        let path = path.into();
+        let inner = error.get_ref().and_then(|inner| inner.downcast_ref());
+        if let Some(Mounted(below)) = inner {
+            return Self::Mounted(path.join(below));
+        }
         Self::File {
-            path: path.into(),
+            path,
             why: error.kind().to_string(),
         }
     }

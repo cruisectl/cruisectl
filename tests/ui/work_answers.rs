@@ -388,7 +388,7 @@ fn a_question_does_not_promise_that_all_is_deleted() {
     for part in [
         "takes it off its lists and forgets how far it was",
         "Its steps, with the plan and the words of the agent, stay in the database on this computer.",
-        "So do the name of the agent, the price and why it stopped.",
+        "So do the name of the agent, the price and why it stopped. Its branch",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }
@@ -396,6 +396,20 @@ fn a_question_does_not_promise_that_all_is_deleted() {
     for part in ["may be only here", "Nothing here tells you"] {
         assert!(!text.contains(part), "{part}\n{text}");
     }
+}
+
+#[test]
+fn a_question_says_that_the_findings_in_a_pull_request_stay() {
+    let mut ui = opened(one(|x| {
+        x.phase = Phase::Dropped;
+        x.since = ago(9);
+        x.pr = Some(pr_id(88));
+    }));
+    ui.keys("x");
+    let part = "why it stopped. What the reviewer has found in its code stays there too, for \
+        about a year.";
+    let text = question(&ui);
+    assert!(text.contains(part), "{text}");
 }
 
 #[test]

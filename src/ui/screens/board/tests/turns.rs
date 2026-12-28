@@ -350,10 +350,10 @@ fn waiting_for(names: &[&str]) -> Snapshot {
 fn the_time_that_i_let_others_wait_is_told_once() {
     let card = alone(waiting_for(&["me"]), "PAY-129", 160);
     assert!(card.contains("your review, 5d"), "{card}");
-    assert!(!card.contains("waits too long"), "{card}");
+    assert!(!card.contains("late"), "{card}");
 
     let card = alone(waiting_for(&["Priya"]), "PAY-129", 160);
-    assert!(card.contains("waits too long: 5d"), "{card}");
+    assert!(card.contains("late: 5d"), "{card}");
 }
 
 /// Nothing else says it, so the card rather grows.
@@ -380,7 +380,7 @@ fn the_sign_and_the_brackets_have_their_colors() {
         assert_eq!(shown, look(theme.sign(tone)), "{text}");
     }
     assert_eq!(look_of(&ui, "[", "To Do"), look(theme.here()));
-    let late = look_of(&ui, "w", "aits too long");
+    let late = look_of(&ui, "l", "ate: 5d");
     assert_eq!(late, look(Style::new()), "it is no failure");
 }
 

@@ -18,7 +18,9 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{LostWhat, Merged, WorkId, WorkPlace};
+use crate::domain::work::{
+    AgreedLoss, LeftOut, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace,
+};
 use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
@@ -31,6 +33,7 @@ mod failures;
 mod leftovers;
 mod live;
 mod logins;
+mod part;
 mod prepare;
 mod put_aside;
 mod reviews;
@@ -42,6 +45,7 @@ const BRANCH: &str = "feat/PAY-142-round-totals";
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
     match committed.expect("commit") {
         LoopCommit::Made(commit) => commit,
+        LoopCommit::MadeWithout { left_out, .. } => panic!("it was made without {left_out:?}"),
         LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
     }
 }
@@ -137,7 +141,10 @@ impl Site {
     /// Commits all files as they are now.
     async fn commit(&self, since: &Sha) -> Sha {
         let tree = self.folders.tree(&place()).await.expect("tree");
-        let committed = self.folders.commit(&place(), since, &tree, "Round").await;
+        let committed = self
+            .folders
+            .commit(&place(), since, &tree, "Round", &[])
+            .await;
         made(committed).expect("a commit")
     }
 
@@ -276,7 +283,9 @@ async fn the_files_are_committed_and_pushed() {
     assert_eq!(remote, Ok(Some(commit.clone())));
     assert_eq!(site.on_github(BRANCH), Some(commit.clone()));
     let place = place();
-    let again = site.folders.commit(&place, &commit, &newest.tree, "Round");
+    let again = site
+        .folders
+        .commit(&place, &commit, &newest.tree, "Round", &[]);
     assert_eq!(made(again.await), None);
 }
 
@@ -288,7 +297,10 @@ async fn files_that_changed_after_the_tests_are_not_committed() {
     let tested = site.folders.tree(&place()).await.expect("tree");
     site.write("new.rs", "not tested\n").await;
 
-    let refused = site.folders.commit(&place(), &base, &tested, "Round").await;
+    let refused = site
+        .folders
+        .commit(&place(), &base, &tested, "Round", &[])
+        .await;
 
     let failure = refused.expect_err("a question");
     assert!(failure.why.contains("hand it back"), "{failure:?}");
@@ -387,9 +399,12 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     let (site, head) = solved("ours\n").await;
     let tree = site.folders.tree(&place()).await.expect("tree");
 
-    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+    let committed = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &[])
+        .await;
 
-    let seen = site.folders.lost(&place()).await.expect("a look");
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
     let [lost] = &seen.changes[..] else {
         panic!("{seen:?}");
     };
@@ -402,32 +417,244 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     assert!(lost.places[0].was_in_conflict);
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!(newest.commit, head);
-    let again = site.folders.lost(&place()).await.expect("a look");
+    let again = site.folders.lost(&place(), &[]).await.expect("a look");
     assert_eq!(
         again.changes[0].file, lost.file,
         "an answer to it has to fit later"
     );
 }
 
+#[tokio::test]
+async fn a_look_that_took_too_long_is_not_kept() {
+    let (site, _) = solved("ours\n").await;
+    site.folders.lost(&place(), &[]).await.expect("a look");
+    let make_slow = || {
+        let mut known = site.folders.lost_lock();
+        known.as_mut().expect("a look").missing[0].what = Missing::TooLong;
+    };
+    let looks_like = async || {
+        let look = site.folders.lost(&place(), &[]).await.expect("a look");
+        look.changes[0].what
+    };
+    make_slow();
+    assert_eq!(looks_like().await, LostWhat::TooLong);
+    // It says nothing about the files. The commit compares them itself, so the user could agree
+    // to this one again and again.
+    assert_eq!(looks_like().await, LostWhat::Lines);
+}
+
+/// A big merge takes many seconds, and an open page looks at it again and again.
+#[tokio::test]
+async fn a_merge_is_compared_again_only_after_a_change() {
+    let (site, head) = solved("ours\n").await;
+    let first = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(first.changes.len(), 1);
+    let forget = || {
+        let mut known = site.folders.lost_lock();
+        known.as_mut().expect("a look").missing.clear();
+    };
+
+    forget();
+    let again = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(again.changes, [], "the last look still holds");
+    site.write("total.rs", "ours\nmore\n").await;
+    let changed = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(changed.changes.len(), 1);
+
+    // The same files can be the solution of another merge.
+    site.write("total.rs", "ours\n").await;
+    site.folders.lost(&place(), &[]).await.expect("a look");
+    forget();
+    let left = site.folders.leave_merge(&place(), Some(&head)).await;
+    assert_eq!(left, Ok(()));
+    let later = site.main_moves("total.rs", "later\n");
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", "ours\n").await;
+    let other = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!((other.main, other.changes.len()), (Some(later), 1));
+}
+
+#[tokio::test]
+async fn a_look_says_which_files_the_user_has_agreed_to() {
+    let (site, _) = solved("ours\n").await;
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let agreed = [yes_to(&lost.changes[0])];
+
+    let look = site.folders.lost(&place(), &agreed).await.expect("a look");
+
+    assert_eq!(look.changes, []);
+    assert_eq!(look.agreed, [lost.changes[0].file.clone()]);
+}
+
+/// A yes to it deletes a file of the main branch.
+#[tokio::test]
+async fn a_look_says_whether_the_merge_has_the_file_at_all() {
+    let site = Site::new().await;
+    site.main_moves("old.txt", "old\n");
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    for (name, text) in [
+        ("new.rs", "one\n"),
+        ("pic.bin", "a\0b"),
+        ("total.rs", "theirs\n"),
+    ] {
+        site.main_moves(name, text);
+    }
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    let folder = site.folder().await;
+    for name in ["new.rs", "pic.bin", "old.txt"] {
+        fs::remove_file(folder.join(name)).expect("remove");
+    }
+    site.write("total.rs", "ours\n").await;
+
+    let look = site.folders.lost(&place(), &[]).await.expect("a look");
+
+    let seen = look.changes.iter();
+    let seen = seen.map(|one| (one.file.name.as_str(), one.what, one.is_gone));
+    let expected = [
+        ("new.rs", LostWhat::Lines, true),
+        ("old.txt", LostWhat::Besides, true),
+        ("pic.bin", LostWhat::Content, true),
+        ("total.rs", LostWhat::Lines, false),
+    ];
+    assert_eq!(seen.collect::<Vec<_>>(), expected);
+}
+
+/// The user finds a line in the file that looks the same.
+#[tokio::test]
+async fn a_missing_line_keeps_the_signs_that_nobody_sees() {
+    let looks_the_same = "ours\ntheirs\n";
+    for (main, solution) in [
+        ("the\u{200b}irs", looks_the_same),
+        ("\ttheirs", looks_the_same),
+        ("theirs  ", "ours\n"),
+    ] {
+        let (site, _) = solved_against(&format!("{main}\n"), solution).await;
+        let look = site.folders.lost(&place(), &[]).await.expect("a look");
+        assert_eq!(look.changes[0].places[0].missing, [main]);
+    }
+}
+
 /// Or a reason for one line would count for the next one too.
 #[tokio::test]
 async fn an_answer_to_one_missing_line_does_not_fit_another() {
     let (site, _) = solved_against("theirs\nmore\n", "ours\nmore\n").await;
-    let first = site.folders.lost(&place()).await.expect("a look");
+    let first = site.folders.lost(&place(), &[]).await.expect("a look");
     site.write("total.rs", "ours\ntheirs\n").await;
-    let second = site.folders.lost(&place()).await.expect("a look");
+    let second = site.folders.lost(&place(), &[]).await.expect("a look");
     assert_eq!(first.changes[0].file.name, second.changes[0].file.name);
     assert_ne!(first.changes[0].file.id, second.changes[0].file.id);
+}
+
+fn yes_to(lost: &LostChange) -> AgreedLoss {
+    AgreedLoss {
+        file: lost.file.clone(),
+        seal: lost.seal.clone(),
+    }
+}
+
+#[tokio::test]
+async fn a_merge_may_lack_what_the_user_agreed_to() {
+    let (site, head) = solved("ours\n").await;
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&lost.changes[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    let Ok(LoopCommit::MadeWithout { left_out, .. }) = commit else {
+        panic!("{commit:?}");
+    };
+    let expected = LeftOut {
+        name: "total.rs".into(),
+        lines: Some(1),
+    };
+    assert_eq!(left_out, [expected]);
+}
+
+/// The user has only seen that one.
+#[tokio::test]
+async fn a_yes_to_one_file_is_none_to_another() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    site.main_moves("b.rs", "one\n");
+    site.main_moves("total.rs", "theirs\n");
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", "ours\n").await;
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
+    site.write("b.rs", "").await;
+    let now = site.folders.lost(&place(), &[]).await.expect("a look");
+    let others = now
+        .changes
+        .iter()
+        .filter(|lost| lost.file.name != "total.rs");
+    let others: Vec<LostFile> = others.map(|lost| lost.file.clone()).collect();
+    assert_eq!((others.len(), now.changes.len()), (1, 2), "{now:?}");
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&seen.changes[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    assert_eq!(
+        commit,
+        Ok(LoopCommit::Lacks {
+            files: others.clone(),
+            main: now.main.expect("a commit"),
+        })
+    );
+    // Only so many are named at once, so what is settled must not take their place.
+    let left = site.folders.lost(&place(), &agreed).await.expect("a look");
+    let left: Vec<LostFile> = left.changes.into_iter().map(|lost| lost.file).collect();
+    assert_eq!(left, others);
+}
+
+/// The loss is still the same one, but there is something in the file that nobody has seen.
+#[tokio::test]
+async fn a_yes_is_not_for_what_the_file_has_later() {
+    let (site, head) = solved("ours\n").await;
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
+    site.write("total.rs", "ours\nlast\n").await;
+    let now = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(seen.changes[0].file, now.changes[0].file);
+    assert_ne!(seen.changes[0].seal, now.changes[0].seal);
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let agreed = [yes_to(&seen.changes[0])];
+
+    let commit = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &agreed)
+        .await;
+
+    let lost = vec![now.changes[0].file.clone()];
+    assert_eq!(
+        commit,
+        Ok(LoopCommit::Lacks {
+            files: lost,
+            main: now.main.expect("a commit"),
+        })
+    );
 }
 
 #[tokio::test]
 async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
     let (site, head) = solved("ours\n").await;
     site.write("total.rs", "ours\ntheirs\n").await;
-    let put_back = site.folders.lost(&place()).await.expect("a look");
+    let put_back = site.folders.lost(&place(), &[]).await.expect("a look");
     assert_eq!(put_back.changes, []);
     site.commit(&head).await;
-    let over = site.folders.lost(&place()).await;
+    let over = site.folders.lost(&place(), &[]).await;
     assert_eq!(over, Ok(LostInMerge::default()));
 }
 
@@ -439,7 +666,7 @@ async fn the_agent_can_read_the_real_lines_of_main() {
     if !has_sandbox(&site.world.git) {
         return;
     }
-    let lost = site.folders.lost(&place()).await.expect("a look");
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
     let agent = site.folders.agent_place(&place()).await.expect("a place");
 
     let git = agent.git.to_str().expect("text");
@@ -455,7 +682,7 @@ async fn the_agent_can_read_the_real_lines_of_main() {
 #[tokio::test]
 async fn a_merge_that_is_right_can_be_ended_by_hand() {
     let (site, head) = solved("both in one line\n").await;
-    let lost = site.folders.lost(&place()).await.expect("a look");
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
     let main = lost.main.expect("a commit").0;
     site.main_moves("later.rs", "after the merge\n");
     let folder = site.folder().await;

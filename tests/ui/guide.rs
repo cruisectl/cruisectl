@@ -481,7 +481,7 @@ fn the_hidden_cursor_follows_the_choice() {
             frame
                 .lines()
                 .nth(row.expect("there"))
-                .is_some_and(|line| line.contains('▌'))
+                .is_some_and(|line| line.contains('❯'))
         );
     }
 }
@@ -509,7 +509,7 @@ fn a_small_window_still_shows_the_question() {
             };
             let row = text
                 .lines()
-                .find(|line| line.contains('▌'))
+                .find(|line| line.contains('❯'))
                 .unwrap_or_default();
             assert!(
                 format!("{row} ").contains(&chosen),
@@ -565,7 +565,7 @@ fn in_a_tiny_window_the_answer_can_be_seen() {
             ..ticks(&options)
         };
         guide.tick_or_name(&asked).expect("answered");
-        let frame = person.frame_with("▌ [x] ~/work/web-shop");
+        let frame = person.frame_with("❯ [x] ~/work/web-shop");
         assert!(frame.contains("Which of all these"), "{frame}");
     }
 

@@ -116,6 +116,7 @@ async fn notes_leave_the_list_once_the_agent_has_them() {
     assert_eq!(points.len(), 2);
     for point in points {
         let leave = Some(String::new());
+        let point = Box::new(point);
         let wish = UserWish::Decide { point, leave };
         assert_eq!(office.tell(id, wish).await, done(""));
     }

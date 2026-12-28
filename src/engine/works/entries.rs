@@ -8,7 +8,7 @@ use super::carry_out::TextNow;
 use super::drive::{Mail, Outcome, Said};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{
-    CheckWord, Event, Found, Hold, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
+    CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
 };
 use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
 
@@ -43,6 +43,23 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
             word: None,
             ..check
         });
+    }
+    beside
+}
+
+/// With the secrets that the user is asked about now. They are saved with the question, so
+/// whoever goes on after it has said yes to them. If something else came first, such as a
+/// takeover, nobody was asked.
+pub(super) fn with_secrets(beside: Beside, outcome: Option<&Outcome>, after: &Work) -> Beside {
+    let is_asked = matches!(&after.hold, Some(Hold::Needs(Need::StepFailed { .. })));
+    let Some(outcome) = outcome.filter(|_| is_asked) else {
+        return beside;
+    };
+    let mut beside = beside;
+    for file in &outcome.new_secrets {
+        if !beside.known_secrets.contains(file) {
+            beside.known_secrets.push(file.clone());
+        }
     }
     beside
 }

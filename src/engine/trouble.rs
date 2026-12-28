@@ -42,6 +42,8 @@ pub enum Source {
     SavedHints,
     SavedReplies,
     SavedSplits,
+    /// What reviewers said about code.
+    SavedComments,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

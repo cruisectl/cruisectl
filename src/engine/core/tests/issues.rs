@@ -1,8 +1,12 @@
 //! A board of issues, which comes with the login of GitHub.
 
+use std::sync::Mutex;
+
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
+use serde_json::{Value, json};
 
+use super::create::ai::support::{FakeAi, NOTE, ended, write_all};
 use super::create::drafts;
 use super::fake::{Reply as FakeReply, after, failing};
 use super::login::Two;
@@ -10,8 +14,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryAnswer, StoryDetails,
-    StoryRequest, StoryService, Subject,
+    AiRequest, BoardId, Content, IssueGap, LogEntry, PostAnswer, PostKind, PostRequest, StatusId,
+    StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -425,7 +429,7 @@ async fn a_repo_with_a_new_name_keeps_its_issues_while_the_settings_stay() {
 }
 
 /// To this engine, what is before the number of a key is a repo. The fake can change its
-/// stories, which issues can't do yet.
+/// stories in more ways than issues can.
 #[tokio::test(start_paused = true)]
 async fn what_the_user_does_goes_on_if_another_repo_is_taken_out() {
     let two = Two::of(account_on_github()).await;
@@ -538,6 +542,129 @@ async fn after_other_repos_nothing_changed_is_no_answer() {
     engine.sync().await;
 
     assert!(two.t.fake.asked().last().is_some_and(|ask| ask.whole));
+}
+
+/// One issue, which GitHub closes and opens again.
+fn that_moves(profile: &Profile) -> Arc<Mutex<bool>> {
+    let is_open = Arc::new(Mutex::new(true));
+    let state = |is_open: bool| if is_open { "OPEN" } else { "CLOSED" };
+    let (listed, seen) = (is_open.clone(), is_open.clone());
+    let set = |to: bool| {
+        let is_open = is_open.clone();
+        move |_: &Value| {
+            *is_open.lock().expect("lock") = to;
+            let issue = json!({"state": state(to), "stateReason": null});
+            Reply::json(200, &json!({"data": {"made": {"issue": issue}}}))
+        }
+    };
+    let (close, reopen) = (set(false), set(true));
+    profile.both.world.fake.edit(|data| {
+        *data = std::mem::take(data)
+            .answers("Issues", move |asked| {
+                let is_open = *listed.lock().expect("lock");
+                let mut open = asked.clone();
+                open["states"][0] = "OPEN".into();
+                let is_asked = asked["states"][0] == state(is_open);
+                list(&open).changed(|body: &mut Value| {
+                    let nodes = &mut body["data"]["repository"]["issues"]["nodes"];
+                    nodes[0]["state"] = state(is_open).into();
+                    if !is_open {
+                        nodes[0]["closedAt"] = Timestamp::now().to_string().into();
+                    }
+                    if !is_asked {
+                        *nodes = json!([]);
+                    }
+                })
+            })
+            .answers("WhereIs", move |_| {
+                let issue = json!({
+                    "number": 1,
+                    "state": state(*seen.lock().expect("lock")),
+                    "stateReason": null,
+                    "repository": {
+                        "nameWithOwner": "shop/pay",
+                        "planningStatuses": {"nodes": []},
+                    },
+                    "status": null,
+                });
+                Reply::graph(&json!({"node": issue}), &[])
+            })
+            .answers("Close", close)
+            .answers("Reopen", reopen);
+    });
+    is_open
+}
+
+fn column_of(engine: &Engine) -> String {
+    let now = engine.subscribe().borrow().clone();
+    let story = &now.stories[0];
+    let mut columns = now.columns.iter();
+    let column = columns.find(|column| column.statuses.contains(&story.status.id));
+    column.expect("a column").name.clone()
+}
+
+#[tokio::test]
+async fn an_issue_goes_to_another_column_and_back() {
+    let profile = Profile::new(ISSUES);
+    let is_open = that_moves(&profile);
+    let engine = profile.synced().await;
+    assert_eq!(column_of(&engine), "Backlog");
+    let me = Uuid::new_v4();
+    let (key, to) = (StoryKey("shop/pay#1".into()), StatusId("closed".into()));
+
+    let moved = engine.act(me, 0, Action::move_story(key, to), true).await;
+
+    assert_eq!(moved, done("Moved shop/pay#1 to Done."));
+    assert!(!*is_open.lock().expect("lock"));
+    engine.sync().await;
+    assert_eq!(column_of(&engine), "Done");
+
+    let offer = engine.undo_offer(me).expect("an undo");
+    let undone = engine.act(me, 1, Action::undo(offer.change), true).await;
+
+    assert!(matches!(undone, Done(_)), "{undone:?}");
+    assert!(*is_open.lock().expect("lock"));
+    engine.sync().await;
+    assert_eq!(column_of(&engine), "Backlog");
+}
+
+#[tokio::test]
+async fn a_move_of_an_issue_that_got_lost_names_github() {
+    let profile = Profile::new(ISSUES);
+    that_moves(&profile);
+    let engine = profile.synced().await;
+    let key = || StoryKey("shop/pay#1".into());
+    let gone = Action::move_story(StoryKey("shop/pay#9".into()), StatusId("closed".into()));
+    let ActionOutcome::Failed(why) = engine.act(Uuid::new_v4(), 0, gone, true).await else {
+        panic!("it isn't there");
+    };
+    assert!(why.contains("Look for it on GitHub."), "{why}");
+
+    profile.both.world.fake.edit(|data| {
+        data.change("Close", |body| *body = json!({"data": {"made": {}}}));
+        data.change("Issues", |body| *body = Value::Null);
+    });
+    let to = Action::move_story(key(), StatusId("closed".into()));
+    let moved = engine.act(Uuid::new_v4(), 1, to, true).await;
+
+    let ActionOutcome::Failed(why) = moved else {
+        panic!("nobody knows: {moved:?}");
+    };
+    assert!(why.contains("GitHub") && !why.contains("Jira"), "{why}");
+    assert!(why.contains("unclear"), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_action_for_the_issues_of_another_account_is_not_sent_to_github() {
+    let t = synced_engine().await;
+    let for_issues = Some(account_on_github());
+    let action = move_to("PAY-155", "In Progress");
+    let acted = t.engine.act_for(for_issues.as_ref(), t.me, 0, action, true);
+    let ActionOutcome::Failed(why) = acted.await else {
+        panic!("it was sent");
+    };
+    let start = "This wasn't sent to GitHub, because the account changed.";
+    assert!(why.starts_with(start), "{why}");
 }
 
 /// It never finds out whose login it is.
@@ -739,6 +866,41 @@ async fn a_report_has_the_pages_of_issues_and_says_what_it_lacks() {
     let answers = "Answered comments in issues: Not yet.";
     assert!(lines.contains(&answers.into()), "{lines:?}");
     assert!(!lines.join("\n").contains("Jira"), "{lines:?}");
+}
+
+/// A draft from before GitHub has said who the user is would belong to nobody after that.
+#[tokio::test]
+async fn a_note_for_the_ai_stays_in_the_window() {
+    for is_connected in [false, true] {
+        let profile = Profile::new(ISSUES);
+        if !is_connected {
+            profile.both.world.fake.disappear();
+        }
+        let engine = profile.synced().await;
+        let account = engine.lock().whose.account.clone();
+        assert_eq!(account.is_some(), is_connected);
+        let (ai, file) = (FakeAi::new(), |name| Some(profile.dir.path().join(name)));
+        let desk = Desk::new(drafts(&profile.dir), file("settings.toml"));
+        let desk = desk.with_ai(ai.clone(), file("consents.json").expect("a path"));
+        engine.keep_drafts(desk).await;
+        let request = write_all(&[NOTE]);
+        let AiRequest::Write { notes, .. } = &request else {
+            panic!("something else");
+        };
+        let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
+
+        let answer = engine.new_story(account, StoryRequest::Ai(request)).await;
+
+        let result = ended(answer);
+        assert_eq!(
+            (&*result.text, result.is_ok),
+            (IssueGap::Create.why(), false)
+        );
+        assert_eq!(result.unsaved, ids);
+        assert!(ai.runs().is_empty());
+        let on_disk = drafts(&profile.dir).all().expect("drafts");
+        assert!(on_disk.drafts.is_empty());
+    }
 }
 
 /// Nobody is connected, so only the settings say where the stories are.

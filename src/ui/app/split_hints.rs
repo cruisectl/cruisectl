@@ -2,6 +2,7 @@
 
 use super::App;
 use super::hints::Hint;
+use super::panes::Panes;
 use super::possible::is_for_no_item;
 use crate::ui::hits::Target;
 use crate::ui::key::{Key, display};
@@ -43,7 +44,7 @@ impl App {
         if !self.panes.is_shown {
             return Vec::new();
         }
-        let hints = self.pane_commands().into_iter();
+        let hints = self.panes.pane_commands().into_iter();
         let hints = hints.filter(|(cmds, ..)| cmds.len() == 1);
         let hints = hints.filter_map(|(cmds, what)| {
             let cmd = cmds[0];
@@ -58,7 +59,7 @@ impl App {
             return None;
         }
         let for_panes = if self.panes.is_shown {
-            self.pane_commands()
+            self.panes.pane_commands()
         } else {
             Vec::new()
         };
@@ -103,7 +104,9 @@ impl App {
         let news = news.then(|| (vec![Cmd::OpenNews], "News"));
         let top = (vec![Cmd::Top], "Top");
         // All screens have to fit into 80 columns.
-        screens.chain(story).chain(news).chain([top]).collect()
+        let need = (vec![Cmd::NextNeed], "Next");
+        let all = [need].into_iter().chain(screens);
+        all.chain(story).chain(news).chain([top]).collect()
     }
 
     /// The keys that are left of a sequence that has begun.
@@ -114,16 +117,18 @@ impl App {
         let rest = rests.find_map(|keys: &Vec<Key>| keys.strip_prefix(&self.pending[..]))?;
         (!rest.is_empty()).then(|| display(rest))
     }
+}
 
+impl Panes {
     /// Those that have an effect now, the most useful first. Those with several
     /// commands are for `following_hints` only.
     pub(super) fn pane_commands(&self) -> Vec<(Vec<Cmd>, &'static str)> {
-        let has_others = self.panes.count() > 1;
-        let has_tabs = self.panes.tabs.list().len() > 1;
-        let has_program = self.panes.open().is_some_and(|x| !x.has_ended());
-        let is_chosen = self.panes.open().and_then(Pane::session);
-        let is_chosen = is_chosen.is_some_and(|id| self.panes.together.has(id));
-        let is_on = self.panes.together.is_on();
+        let has_others = self.count() > 1;
+        let has_tabs = self.tabs.list().len() > 1;
+        let has_program = self.open().is_some_and(|x| !x.has_ended());
+        let is_chosen = self.open().and_then(Pane::session);
+        let is_chosen = is_chosen.is_some_and(|id| self.together.has(id));
+        let is_on = self.together.is_on();
         let has_sizes = has_others && !self.is_one_at_a_time();
         let choose = if is_chosen { "Don't choose" } else { "Choose" };
         let together = if is_on {
@@ -134,7 +139,7 @@ impl App {
         let all = [
             (one(PaneCmd::Split(Flow::Row)), "Split", true),
             (one(PaneCmd::Split(Flow::Column)), "Split below", true),
-            (one(PaneCmd::Close), "Close", !self.panes.is_alone()),
+            (one(PaneCmd::Close), "Close", !self.is_alone()),
             (GO.to_vec(), "Go to", has_others),
             (many(&MOVES), "Move", has_others),
             (many(&SIZES), "Size", has_sizes),
@@ -148,7 +153,7 @@ impl App {
             (
                 one(PaneCmd::TypeTogether),
                 together,
-                is_on || self.panes.together.is_ready(),
+                is_on || self.together.is_ready(),
             ),
             (one(PaneCmd::Swap), "Swap", has_others),
         ];

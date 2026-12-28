@@ -32,7 +32,9 @@ mod muting;
 mod names;
 mod new_story;
 mod news;
+mod next_need;
 mod next_step;
+mod noticed;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -50,6 +52,7 @@ mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod review_hints;
 mod right_click;
 mod shown;
 mod slides;
@@ -62,6 +65,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod telling;
 mod terminals;
 mod together;
 mod typed;
@@ -78,7 +82,7 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -106,7 +110,6 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
-use names::Names;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -117,6 +120,8 @@ pub enum Effect {
     Send(ToEngine),
     /// Close the UI. The engine keeps running.
     Quit,
+    /// Close the UI like [`Effect::Quit`], and then open the setup.
+    SetUp,
     /// Start the engine, after stopping it if it still runs, and connect again.
     /// The end of the old connection is not worth an [`App::on_disconnect`],
     /// but tell [`App::on_failed_restart`] if it does not work, or
@@ -142,6 +147,23 @@ pub enum Effect {
     /// Keep this arrangement of panes for the next time, see
     /// [`App::with_kept_panes`]. Only the last one counts.
     KeepPanes(String),
+}
+
+/// Why the user closes the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    ForGood,
+    /// The setup needs the terminal for itself.
+    ForSetup,
+}
+
+impl Leaving {
+    fn effect(self) -> Effect {
+        match self {
+            Self::ForGood => Effect::Quit,
+            Self::ForSetup => Effect::SetUp,
+        }
+    }
 }
 
 impl Effect {
@@ -204,7 +226,6 @@ pub struct App {
     detail: Option<Detail>,
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
-    names: Names,
     /// Where `Esc` leads.
     way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
@@ -321,7 +342,6 @@ impl App {
             open: 0,
             detail: None,
             panes,
-            names: Names::default(),
             way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
@@ -463,7 +483,7 @@ impl App {
                 }
                 self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
-                self.names.follow(&snapshot);
+                self.panes.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
                 self.settle_report();
                 self.snapshots += 1;
@@ -479,8 +499,8 @@ impl App {
                 self.tell_unsent();
                 self.tell_works();
                 self.offer_when_idle();
-                self.leave_missing_panes();
-                self.follow_notes();
+                self.panes.leave_missing_panes(&mut self.messages);
+                self.panes.follow_notes(self.snapshot.as_ref());
                 self.follow_story_held();
                 self.follow_session_held();
                 self.close_old_stops();
@@ -548,7 +568,10 @@ impl App {
 
     fn close_detail(&mut self, why: &str) {
         self.messages.inform(why);
+        let seen = self.need_round().map(|round| round.seen.clone());
         self.leave_stories();
+        // Only the user ends the way through what needs them.
+        self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
         self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
     }

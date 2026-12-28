@@ -14,7 +14,7 @@ mod same_note;
 mod split;
 mod stops;
 mod suggest;
-mod support;
+pub mod support;
 mod take_back;
 
 use self::support::*;

@@ -7,13 +7,14 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::report::Report;
 use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
-    Run, Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
+    Person, PrId, Run, Since, Subject, Talk,
 };
 use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
@@ -265,6 +266,14 @@ impl Looks {
         }
     }
 
+    /// `None` also if nobody has asked an AI.
+    pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
+        match self.content(&Subject::Hints(pr.clone()))? {
+            Content::Hints(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
     /// The same talk, to see what this user has answered there.
     pub fn posted<'a>(&'a self, pr: &PrId, me: Option<&'a Person>) -> Option<Posted<'a>> {
         let talk = self.talk(pr)?;
@@ -325,6 +334,13 @@ impl Looks {
     pub fn report(&self, at: &Subject) -> Option<&Report> {
         match self.content(at)? {
             Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    pub fn noticed(&self) -> Option<&NoticedPage> {
+        match self.content(&Subject::Noticed)? {
+            Content::Noticed(page) => Some(page),
             _ => None,
         }
     }

@@ -5,20 +5,20 @@ expression: side.text()
  My work 6  Board  Backlog [Pipelines] Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Failed  2                                                         │  CI
-   ✗  CI                 billing-api  #90 PAY-148   4m             │  shop/billing-api   PAY-148-fix-date-parsing   4m ago
-   ✗  Nightly e2e        billing-api  main          6h             │  Run 1, attempt 1   pull request
+ ❯ ✗ CI                 billing-api  #90 PAY-148   4m              │  shop/billing-api   PAY-148-fix-date-parsing   4m ago
+   ✗ Nightly e2e        billing-api  main          6h              │  Run 1, attempt 1   pull request
                                                                    │  #90 PAY-148   Fix date parsing
  Waiting for approval  1                                           │
-   !  Deploy production  billing-api  v2.14.0      25m             │  Jobs  2 of 4 passed
+   ! Deploy production  billing-api  v2.14.0      25m              │  Jobs  2 of 4 passed
                                                                    │    ✓  build        2m 10s
  Running  2                                                        │    ✓  lint         31s
-   ●  Deploy preview     web-shop     trunk         2m             │    ✗  unit tests   3m 2s
-   ●  CI                 billing-api  #85 PAY-139   3m             │    –  integration  cancelled
+   ● Deploy preview     web-shop     trunk         2m              │    ✗  unit tests   3m 2s
+   ● CI                 billing-api  #85 PAY-139   3m              │    –  integration  cancelled
                                                                    │
  Passed today  3                                                   │  Probably why unit tests failed
-   ✓  CI                 billing-api  #88 PAY-142  34m             │    src/date.rs:41
-   ✓  CI                 web-shop     trunk        50m             │    parse_date_utc FAILED
-   ✓  Deploy staging     billing-api  main          2h             │      expected 2026-03-29T01:00
+   ✓ CI                 billing-api  #88 PAY-142  34m              │    src/date.rs:41
+   ✓ CI                 web-shop     trunk        50m              │    parse_date_utc FAILED
+   ✓ Deploy staging     billing-api  main          2h              │      expected 2026-03-29T01:00
                                                                    │      got      2026-03-29T02:00
                                                                    │    The log of unit tests can't be read. GitHub doesn't let your login do this: Must have
                                                                    │    admin rights to Repository.

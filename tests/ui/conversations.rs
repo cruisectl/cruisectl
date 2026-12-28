@@ -517,8 +517,7 @@ fn github_is_asked_again_as_soon_as_something_was_done() {
 fn later(ui: &mut Ui, change: impl Fn(&mut Vec<Thread>)) {
     let later = now() + SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(later).expect("a question");
-    let github = cruisectl::demo::ports(now()).github;
-    let mut content = wait(github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     threads(change)(&mut content);
     let answer = Ok(Box::new(content));
     ui.app.on_message(ToUi::Look { ask, at, answer });
@@ -877,7 +876,7 @@ fn what_an_agent_has_settled_is_told_as_its_word() {
         });
         go_to(&mut ui, "src/date.rs:22");
         ui.key(ENTER);
-        let shown = ui.text().replace(['│', '┃', '▌'], " ");
+        let shown = ui.text().replace(['│', '┃', '❯'], " ");
         let shown: Vec<_> = shown.split_whitespace().collect();
         assert!(shown.join(" ").contains(text), "{}", ui.text());
     }

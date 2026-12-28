@@ -117,6 +117,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -244,6 +245,16 @@ fn from_the_form() -> SavedWork {
     }
 }
 
+fn with_known_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(405),
+        beside: Beside {
+            known_secrets: vec![".env.test".into()],
+            ..Beside::default()
+        },
+    }
+}
+
 /// Everything that a work keeps about its reviews by Copilot.
 fn without_copilot(hold: Hold) -> SavedWork {
     let copilot = json!({
@@ -349,6 +360,30 @@ fn without_lost_lines() -> SavedWork {
                 ..Counts::default()
             },
             ..queued(117)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// The user has agreed to one file and wants the other one back.
+fn with_agreed_loss() -> SavedWork {
+    let agreed = AgreedLoss {
+        file: LostFile {
+            id: LostId("l2".into()),
+            name: "b.rs".into(),
+        },
+        seal: LostSeal("s2".into()),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Fix),
+            open: vec![Open::Lost(lost_file())],
+            agreed_losses: vec![agreed],
+            left_out: vec![LeftOut {
+                name: "c.rs".into(),
+                lines: Some(2),
+            }],
+            ..queued(130)
         },
         beside: Beside::default(),
     }
@@ -464,6 +499,14 @@ fn work_with_rounds() -> SavedWork {
     }
 }
 
+/// One that says that the user never had the folder.
+fn never_taken() -> SavedWork {
+    SavedWork {
+        work: queued(118),
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -556,10 +599,19 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_note(),
         work_with_rounds(),
     ];
+    // These rows are from before a work said whether the user had the folder.
     let works = works.chain(last).chain(works_about_checks());
-    works
+    let works = works
         .chain([without_lost_lines(), with_refused_notes()])
-        .collect()
+        .chain([with_known_secrets()]);
+    let works = works.map(|saved| SavedWork {
+        work: Work {
+            was_taken: true,
+            ..saved.work
+        },
+        ..saved
+    });
+    works.chain([never_taken(), with_agreed_loss()]).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -629,6 +681,36 @@ fn noted_fix() -> (Step, Yield) {
         to_know: None,
     };
     (Step::Fix, files)
+}
+
+/// A setup after which the user has to know something.
+fn told_setup() -> (Step, Yield) {
+    let prepared = Yield::Prepared {
+        tree: Tree("t1".into()),
+        to_know: Some("All changes in a.rs are gone.".into()),
+    };
+    (Step::Prepare, prepared)
+}
+
+/// A commit that would have lost lines of the main branch.
+fn lacks() -> (Step, Yield) {
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
+    (Step::Commit, lacks)
+}
+
+/// A commit without lines that the user has agreed to lose.
+fn without() -> (Step, Yield) {
+    let without = Yield::CommitWithout {
+        commit: sha(),
+        left_out: vec![LeftOut {
+            name: "c.rs".into(),
+            lines: None,
+        }],
+    };
+    (Step::Commit, without)
 }
 
 /// The beginning and the end of each kind of step.
@@ -704,12 +786,8 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let lacks = Yield::Lacks {
-        files: vec![lost_file()],
-        main: sha(),
-    };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
-    let later = later.chain([(Step::Commit, lacks), noted_fix()]);
+    let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -865,7 +943,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
     "me",
     "earlier",
     "account",
@@ -879,6 +957,7 @@ const PARTS: [&str; 13] = [
     "kind",
     "words",
     "only_here",
+    "known_secrets",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -901,6 +980,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then it asks once more.
+        "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -914,6 +995,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     for part in PARTS {

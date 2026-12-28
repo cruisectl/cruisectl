@@ -30,7 +30,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::{LostChange, LostInMerge, Open};
-use crate::clean::{clean, clean_lines, cut_after};
+use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -73,6 +73,10 @@ pub struct PointFacts<'a> {
     pub review: Option<&'a ReviewAnswer>,
     /// The comments of other AIs that the user wants to be fixed.
     pub wanted: &'a [RemarkId],
+    /// Whether the agent hears all that the user has ever asked for, so that it can tell what
+    /// they want. Otherwise it isn't told what the story doesn't need, or it could take out
+    /// what they have ordered.
+    pub is_all_told: bool,
     /// The criteria that the reviewer got.
     pub criteria: &'a [String],
     /// What the merge in the folder lacks of the main branch now.
@@ -279,7 +283,7 @@ fn fitting(comments: &[(Open, Comment)]) -> usize {
 /// them: the writer of the code can't change them. If a criterion isn't met
 /// because of it, better words alone don't help.
 pub fn needs_code(finding: &AiFinding) -> bool {
-    finding.about == About::Code || finding.criterion.is_some()
+    matches!(finding.about, About::Code | About::NotNeeded) || finding.criterion.is_some()
 }
 
 /// Whether it is open and matters so little that no round begins for it.
@@ -359,6 +363,20 @@ impl Texts<'_> {
     fn whole(&self, text: &str) -> String {
         let parts = text.split('\t').map(clean_lines);
         (self.hide)(&parts.collect::<Vec<_>>().join("\t"))
+    }
+
+    /// A line that the agent looks for in a file, with a name for each sign that nobody sees. A
+    /// secret that such a sign splits is still one, so there they go.
+    fn code(&self, line: &str) -> String {
+        let (whole, hidden) = (
+            line.split('\t').map(clean).collect::<Vec<_>>(),
+            self.whole(line),
+        );
+        if hidden == whole.join("\t") {
+            clean_code_line(line)
+        } else {
+            hidden
+        }
     }
 
     fn line(&self, text: &str) -> String {

@@ -90,7 +90,7 @@ fn the_overview_says_who_has_to_act() {
         let lines = body(&ui);
         let row = format!("{who} ");
         let found = lines.iter().any(|line| {
-            let line = line.trim_matches(['▌', ' ']);
+            let line = line.trim_matches(['❯', ' ']);
             line.starts_with(&row) && line.contains(what)
         });
         assert!(found, "PAY-{number} {who}: {what}\n{}", ui.text());

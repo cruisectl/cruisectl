@@ -8,9 +8,9 @@ use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
-use crate::ui::app::{App, Effect};
+use crate::ui::app::{App, Effect, Leaving};
 use crate::ui::editor::Editor;
-use crate::ui::inbox::{Sender, channel};
+use crate::ui::inbox::{Receiver, Sender, channel};
 use crate::ui::keeper::{self, Keeper};
 use crate::ui::keymap::{KeyMap, KeyProblem};
 use crate::ui::link::Link;
@@ -58,6 +58,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         .with_mouse(settings.config.mouse)
         .with_folders(folders, home())
         .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
+        .with_demo_template(settings.config.demo_template)
         .with_way_out(way_out)
         .with_warnings(warnings)
         .with_kept_panes(kept.as_deref());
@@ -70,8 +71,19 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     let result = terminal::run(app, sender, &inputs, &editor, on_effect);
     close(keeper, context.output);
     link.close();
-    result.map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
-    Ok(Next::End)
+    let leaving = result
+        .map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
+    Ok(after(leaving, inputs))
+}
+
+/// What comes once the UI has closed.
+fn after(leaving: Leaving, inputs: Receiver) -> Next {
+    // Nobody else hears of a signal that came while the terminal was given back.
+    let is_told_to_end = terminal::tell_to_end(inputs.close());
+    match leaving {
+        Leaving::ForSetup if !is_told_to_end => Next::SetUp,
+        Leaving::ForSetup | Leaving::ForGood => Next::End,
+    }
 }
 
 /// Offers what the settings lack. Returns those that the UI starts with, or `None` if the
@@ -192,6 +204,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::ui::terminal::Input;
 
     #[test]
     fn the_way_out_can_be_set_and_a_wrong_one_changes_nothing() {
@@ -231,6 +244,28 @@ mod tests {
         assert_eq!(chosen, usual);
         let problem = problem.expect("a warning");
         assert!(problem.ends_with("F12 leads out until then."), "{problem}");
+    }
+
+    /// Nobody reads the signals any more while the UI closes.
+    #[test]
+    fn whoever_is_told_to_end_while_the_ui_closes_opens_no_setup() {
+        for (leaving, is_told, next) in [
+            (Leaving::ForSetup, false, Next::SetUp),
+            (Leaving::ForSetup, true, Next::End),
+            (Leaving::ForGood, false, Next::End),
+            (Leaving::ForGood, true, Next::End),
+        ] {
+            let (sender, inputs) = channel();
+            sender.send(Input::LateEngine).expect("still open");
+            if is_told {
+                sender.send(Input::Ended).expect("still open");
+            }
+            assert_eq!(after(leaving, inputs), next, "{leaving:?} {is_told}");
+            assert!(
+                sender.send(Input::Ended).is_err(),
+                "it has to end by itself"
+            );
+        }
     }
 
     #[test]

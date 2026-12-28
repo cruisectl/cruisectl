@@ -14,8 +14,9 @@ use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    ChecksLeft, HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent,
-    Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
+    ChecksLeft, Hold, HowEnded, LimitKind, LostInMerge, Merged, Need, Open, PastEnd, PastStep,
+    SeenPlan, Settled, Spent, Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield,
+    in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -28,11 +29,14 @@ const MOST_PLAN: usize = 64 * 1024;
 
 /// Somebody waits for the page.
 const LONGEST_LOOK: Duration = Duration::from_secs(5);
+/// The user can't answer before they see it, and a big merge takes a while.
+const LONGEST_COMPARISON: Duration = Duration::from_secs(30);
 
 const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
 const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
     any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
+const NO_SETUP: &str = "What the setup of the work folder said can't be read any more.";
 
 impl Works {
     /// All that is known about a work. An error is for the user.
@@ -53,7 +57,17 @@ impl Works {
         let (seen, earlier) = seen_notes(&saved.work, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
         (page.notes, page.earlier_notes) = (seen, earlier);
-        page.to_settle = to_settle(&saved, &findings);
+        let lost = match &saved.work.hold {
+            Some(Hold::Needs(Need::LinesLost { .. })) => {
+                let look = timeout(
+                    LONGEST_COMPARISON,
+                    folders.lost(&place, &saved.work.agreed_losses),
+                );
+                look.await.unwrap_or_else(|_| Err(slow()))
+            }
+            _ => Ok(LostInMerge::default()),
+        };
+        page.to_settle = to_settle(&saved, &findings, &lost);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
         let has_findings = matches!(
             asked,
@@ -95,6 +109,10 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    let setup = test_run::seen_setup(notes).unwrap_or_else(|()| {
+        unread.push(NO_SETUP.into());
+        None
+    });
     if beside.are_words_lost {
         unread.push(LOST_WORDS.into());
     }
@@ -111,6 +129,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
+        setup,
         tests,
         notes: Vec::new(),
         earlier_notes: 0,
@@ -281,6 +300,10 @@ fn what_it_found(what: &Yield) -> HowEnded {
         Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
         Yield::Files {
+            to_know: Some(words),
+            ..
+        }
+        | Yield::Prepared {
             to_know: Some(words),
             ..
         } => HowEnded::Found(clean_lines(words)),

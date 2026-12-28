@@ -105,13 +105,15 @@ impl World {
 
     /// The same GitHub, but the work has lost a part of what it knew.
     pub fn after_damage(self, work: &Work) -> Self {
+        let world = Self::of(work);
         Self {
+            contents: world.contents.with_names_of(&self.contents),
             runs: self.runs,
             reruns: self.reruns,
             asked: self.asked,
             breaks_off: self.breaks_off,
             pr: self.pr,
-            ..Self::of(work)
+            ..world
         }
     }
 
@@ -206,6 +208,8 @@ impl World {
                 self.is_new_round = true;
             }
             (_, Yield::Commit(None)) => self.is_new_round = true,
+            // The agent puts back what the merge lacks, still in the same round.
+            (_, Yield::Lacks { .. }) => self.is_new_round = false,
             (_, Yield::MergedMain(merged)) => {
                 self.is_new_round = true;
                 if let Merged::Done { commit, .. } = merged {
@@ -276,6 +280,10 @@ impl World {
                 passed: !rarely,
             },
             Step::ReadFolder => Yield::Read(self.folder.clone()),
+            Step::Prepare => Yield::Prepared {
+                tree: self.folder.clone(),
+                to_know: None,
+            },
             Step::Build | Step::Fix => self.agent(work, record, random),
             // What an end that got lost has committed is still there.
             Step::Commit if self.folder == self.files_of(self.head.as_ref()) => {

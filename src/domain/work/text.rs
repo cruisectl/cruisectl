@@ -9,15 +9,15 @@ use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
     RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
 };
-use crate::clean::clean;
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
-use crate::domain::{Readiness, ReadyAnswer, Sha};
+use crate::domain::{Readiness, ReadyAnswer};
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Folder => "making the work folder",
+            Self::Prepare => "setting up the work folder",
             Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
             Self::Agree => "judging how the story will be checked",
@@ -230,13 +230,13 @@ fn question(need: &Need) -> String {
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
-        Need::LinesLost { files, main } => lines_lost(files, main),
+        Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
 }
 
 /// Git only compares lines, so nobody says here that something is lost for sure.
-fn lines_lost(left: &[LeftWithout], main: &Sha) -> String {
+fn lines_lost(left: &[LeftWithout]) -> String {
     let files = by_file(left);
     let named: Vec<String> = files.iter().map(|(name, _)| quoted(name)).collect();
     let more = files.len().saturating_sub(3);
@@ -270,12 +270,10 @@ fn lines_lost(left: &[LeftWithout], main: &Sha) -> String {
     } else {
         "these files"
     };
-    let main: String = clean(&main.0).chars().take(12).collect();
     format!(
         "The merge of the main branch may lack what main has changed in {named}. {says} Look at \
-         {look} in the work folder. Put back what is missing and go on, or tell the agent what to \
-         do. If the merge is right as it is, drop the work and finish it by hand in the work \
-         folder, which stays: commit all files, then run git merge -s ours {main}"
+         {look} here and decide whether the merge is right, or have it put back. You can also \
+         put it back in the work folder yourself."
     )
 }
 

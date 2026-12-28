@@ -291,6 +291,7 @@ impl Turn<'_> {
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
             (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
+            (_, Yield::CommitWithout { .. }) => self.committed(without_lost(work), true),
             (_, Yield::Lacks { files, main }) => self.lacks(work, files, main),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
@@ -298,7 +299,8 @@ impl Turn<'_> {
             }
             (_, Yield::MergedMain(merged)) => self.merged(without_lost(work), merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
-            (Step::Folder, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
+            (Step::Folder, _) => self.go_to(work, Step::Prepare),
+            (Step::Prepare, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
                 Some(need) => self.ask(work, need),
                 None => self.go_to(work, Step::Plan),

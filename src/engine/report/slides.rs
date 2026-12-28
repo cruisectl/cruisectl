@@ -108,7 +108,9 @@ impl Engine {
             unread.push(gap(Missing::PullRequests, why));
             MergedPrs::default()
         });
-        let (mut prs, unlinked) = prs_of(&material, &shown, &merged, &mut works, &state.links);
+        let stories = material.stories.iter().map(|x| x.story.key.clone());
+        let stories = LinkStories::of(board.service, stories);
+        let (mut prs, unlinked) = prs_of(&stories, &shown, &merged, &mut works, &state.links);
         unread.extend(unlinked);
         // A story that has moved to another project has another key there. Only Jira could tell
         // that, and it would have to be asked for every story that an agent ever worked on. So
@@ -379,14 +381,12 @@ fn has_built(trace: &Trace, shown: &Snapshot, merged: &MergedPrs) -> bool {
 /// that was closed without a merge has nothing to show. Also the repos where some can be
 /// missing.
 fn prs_of(
-    material: &DemoMaterial,
+    stories: &LinkStories,
     shown: &Snapshot,
     merged: &MergedPrs,
     works: &mut Works,
     links: &Links,
 ) -> (HashMap<StoryKey, Vec<PrLine>>, Vec<Unread>) {
-    let stories = material.stories.iter();
-    let keys: LinkStories = stories.map(|x| x.story.key.clone()).collect();
     let on_board = shown.prs.iter().map(|pr| ActivePr {
         id: pr.id.clone(),
         title: pr.title.clone(),
@@ -416,7 +416,7 @@ fn prs_of(
         let found = prs.find(|merged| is_same_pr(&merged.pr.id, id));
         found.map(|merged| &merged.url)
     };
-    let known = KnownPrs::new(&did.prs[..count], &works.traces, &keys, links);
+    let known = KnownPrs::new(&did.prs[..count], &works.traces, stories, links);
     let of_merged = known.unread().into_iter().filter_map(|unread| unread.place);
     let mut unlinked: BTreeSet<String> = of_merged.collect();
     let known = known.0.iter();

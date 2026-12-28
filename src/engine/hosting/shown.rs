@@ -34,8 +34,11 @@ impl Engine {
         let mut list = self.aside()?.put_aside().await.map_err(|why| whole(&why))?;
         let works = self.updates().borrow().works.clone();
         let works = works.unwrap_or_default();
-        let stories = self.lock().shown_stories();
-        let stories: LinkStories = stories.into_iter().map(|story| story.key).collect();
+        let stories = {
+            let state = self.lock();
+            let keys = state.shown_stories().into_iter().map(|story| story.key);
+            LinkStories::of(state.service(), keys)
+        };
         for entry in &mut list.entries {
             entry.story = story_of(entry, &works, &stories);
         }
@@ -49,7 +52,7 @@ impl Engine {
             .map_err(|why| whole(&why))
     }
 
-    fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
+    pub(super) fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
         let host = self.host();
         let aside = host.and_then(|host| host.aside.clone());
         aside.ok_or_else(|| NOTHING_ASIDE.into())
@@ -133,7 +136,7 @@ impl Engine {
 }
 
 /// A failure as a text of its own. It can have names in it that others chose.
-fn whole(failure: &Failure) -> String {
+pub(super) fn whole(failure: &Failure) -> String {
     sentence(&failure.why)
 }
 
@@ -168,7 +171,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let (work, beside) = (saved.work, saved.beside);
     let (left, has_begun) = (work.left_over(), work.has_begun());
     let copilot = work.copilot_view(asks_copilot);
-    let wrong_words = work.wrong_words();
+    let (wrong_words, puts_back) = (work.wrong_words(), work.puts_back());
     let may_run = is_busy || work.may_be_in_folder();
     let step = work.step.as_ref().filter(|_| may_run);
     let conflict = work.conflict_for_user();
@@ -194,6 +197,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         last_run: beside.last_run,
         has_begun,
         wrong_words,
+        puts_back,
         left,
         conflict,
     }
@@ -204,6 +208,7 @@ mod tests {
     use jiff::Timestamp;
 
     use super::*;
+    use crate::domain::StoryService;
     use crate::domain::fixtures::{pr, pr_id, snapshot, work};
     use crate::domain::put_aside::AsideKind;
     use crate::domain::work::Phase;
@@ -227,7 +232,7 @@ mod tests {
     fn what_was_put_aside_has_the_story_of_its_work_or_else_of_its_branch() {
         let works = [work("PAY-1", Phase::Clean, 1)];
         let on_board = ["PAY-2", "shop/pay#12"].map(|key| StoryKey(key.into()));
-        let stories = LinkStories::from_iter(on_board);
+        let stories = LinkStories::of(StoryService::GitHub, on_board);
         let story = |repo: &str, branch: &str| {
             let id = AsideId {
                 repo: repo.into(),
@@ -239,7 +244,7 @@ mod tests {
                 branch: branch.into(),
                 story: None,
                 since: Timestamp::UNIX_EPOCH,
-                stays_until: Timestamp::UNIX_EPOCH,
+                stays_until: None,
                 path: String::new(),
             };
             story_of(&entry, &works, &stories).map(|key| key.0)

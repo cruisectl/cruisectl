@@ -12,11 +12,13 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
+use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
+use crate::engine::linking::NamedByPr;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::engine::text::Label;
@@ -68,8 +70,7 @@ pub(super) struct Logins {
 }
 
 pub(super) struct Question<T> {
-    /// All keys that the pull request names, whether they are stories or not.
-    pub keys: Vec<StoryKey>,
+    pub named: NamedByPr,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -150,12 +151,11 @@ impl Engine {
         let read = || self.known_or_question(account, &logins, wish);
         // The questions hide them.
         let none = ShownSecrets::default();
-        let choose = async |keys: &[StoryKey]| {
-            let projects = keys.iter().filter_map(StoryKey::project);
-            let projects = projects.map(String::from).collect();
+        let choose = async |named: &NamedByPr| {
+            let projects = NamedProjects::of(named);
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, pr, keys).await?;
+                rules.stays_here = self.promise(account, pr, &named.keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -165,7 +165,7 @@ impl Engine {
             First::Ask(question) => question,
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.keys)).await? {
+        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.named)).await? {
             return Ok(needs_yes(first));
         }
         drop(question);
@@ -177,7 +177,7 @@ impl Engine {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,
         };
-        let choice = match unless_stopped(cancel, choose(&question.keys)).await? {
+        let choice = match unless_stopped(cancel, choose(&question.named)).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };

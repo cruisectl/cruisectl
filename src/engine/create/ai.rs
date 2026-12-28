@@ -129,6 +129,7 @@ impl Engine {
                 let wanted = ForAuthor { pr };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
+            AiRequest::PutAway(wish) => self.put_away(&wish),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

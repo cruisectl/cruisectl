@@ -9,7 +9,8 @@ use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadHints, ToReviewWithHints, hints_job, read_hints};
 use crate::domain::{
-    Changes, Content, PrId, ReviewHints, Sha, StoryDetails, StoryKey, StoryService, Subject,
+    AboutPr, Changes, Content, PrId, PutAway, ReviewHints, Sha, StoryAnswer, StoryDetails,
+    StoryKey, StoryService, Subject,
 };
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
@@ -17,6 +18,8 @@ use crate::ports::PrTexts;
 
 const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
                               nothing was sent. Look at it yourself.";
+
+const OTHER_HINTS: &str = "These hints have changed meanwhile. Look at them again.";
 
 pub(super) struct ForReviewer {
     pub pr: PrId,
@@ -29,7 +32,7 @@ pub(super) struct Material {
     texts: PrTexts,
     story: Option<StoryDetails>,
     /// What the pull request names, whether they are stories or not.
-    pub keys: Vec<StoryKey>,
+    pub named: NamedByPr,
     pub changes: Changes,
 }
 
@@ -42,7 +45,7 @@ impl Material {
             perhaps_stories: if self.story.is_some() {
                 &[]
             } else {
-                &self.keys
+                &self.named.keys
             },
             changes: &self.changes,
         }
@@ -76,7 +79,7 @@ impl Wish for ForReviewer {
         let material = engine
             .material_of(account, logins, &self.pr, &self.head)
             .await?;
-        let keys = material.keys.clone();
+        let named = material.named.clone();
         let asked = in_background(move || {
             let job = hints_job(&material.about())?;
             let read = move |value: &_| {
@@ -85,7 +88,7 @@ impl Wish for ForReviewer {
             Some(Asked::new(job, read))
         });
         Ok(Question {
-            keys,
+            named,
             head: self.head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
         })
@@ -102,7 +105,8 @@ impl Engine {
         head: &Sha,
     ) -> Result<Material, String> {
         let named = self.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } = named.ok_or_else(|| not_open(pr))?;
+        let named = named.ok_or_else(|| not_open(pr))?;
+        let NamedByPr { story, keys } = named.clone();
         let changes = self.changes_now(logins, pr, head).await?;
         let texts = self.texts_of_pr(logins, pr).await?;
         let story = match story {
@@ -118,9 +122,26 @@ impl Engine {
         Ok(Material {
             texts,
             story,
-            keys,
+            named,
             changes,
         })
+    }
+
+    pub(super) fn put_away(&self, wish: &PutAway) -> Result<StoryAnswer, String> {
+        let change = |hints: &mut AboutPr<ReviewHints>| {
+            let mut places = hints.said.places.iter_mut();
+            let place = places.find(|place| place.is_same(&wish.place));
+            let place = place.filter(|_| hints.head == wish.head);
+            place.is_some_and(|place| {
+                place.is_away = wish.is_away;
+                true
+            })
+        };
+        if self.lock().edit_said(&wish.pr, change) {
+            Ok(StoryAnswer::Done(String::new()))
+        } else {
+            Err(OTHER_HINTS.into())
+        }
     }
 
     pub(super) async fn texts_of_pr(&self, logins: &Logins, pr: &PrId) -> Result<PrTexts, String> {

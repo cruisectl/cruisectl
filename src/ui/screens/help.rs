@@ -217,25 +217,17 @@ impl Column<'_> {
     }
 }
 
-/// The most columns that fit into the width, about equally high.
+/// The columns that fit into the width, as low as possible. Those that are about equally high
+/// can be too wide, because a long name makes all of its column wider.
 fn arrange(groups: &[Group], limit: usize) -> Vec<Column<'_>> {
     let fits = |columns: &Vec<Column>| {
         let widths: usize = columns.iter().map(|column| column.width() + GAP).sum();
-        widths <= limit + GAP
+        columns.len() <= MOST_COLUMNS && widths <= limit + GAP
     };
-    (2..=MOST_COLUMNS)
-        .rev()
-        .map(|count| split(groups, count))
-        .find(fits)
-        .unwrap_or_else(|| vec![Column(groups)])
-}
-
-/// Splits the groups into at most `count` columns, as low as possible.
-fn split(groups: &[Group], count: usize) -> Vec<Column<'_>> {
     let total: usize = groups.iter().map(|group| group.height() + 1).sum();
     (1..=total)
         .map(|height| fill(groups, height))
-        .find(|columns| columns.len() <= count)
+        .find(fits)
         .unwrap_or_else(|| vec![Column(groups)])
 }
 
@@ -274,6 +266,15 @@ mod tests {
         let mut known: Vec<_> = COMMANDS.iter().flat_map(|x| x.names).copied().collect();
         known.sort_unstable();
         assert_eq!(explained, known);
+    }
+
+    /// Its name takes the place of Jira's, also where both were in the text.
+    #[test]
+    fn no_text_names_github_twice() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::GitHub);
+        for row in groups.iter().flat_map(|group| &group.rows) {
+            assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
+        }
     }
 
     #[test]

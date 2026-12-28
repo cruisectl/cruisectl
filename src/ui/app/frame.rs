@@ -171,7 +171,7 @@ impl App {
         // The names of the screens bring their own padding.
         let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
-        let numbers = self.names.numbers();
+        let numbers = self.panes.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
         let view = view.map(|(snapshot, work)| View {
             snapshot,
@@ -229,6 +229,7 @@ impl App {
             let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
+            self.hide_cursor(frame);
             let body = match dialog {
                 Dialog::All(_) | Dialog::Why(_) => {
                     let area = below::area(window, body, bottom);
@@ -254,19 +255,22 @@ impl App {
         self.remember_frame();
     }
 
-    /// Moves what the cursor is on above the `area` that will cover it, and takes the sign
-    /// of the cursor away, because there is another one now. The screen itself doesn't
-    /// scroll, so it is as it was afterwards.
-    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
-        let Some(chosen) = self.hits.chosen() else {
-            return;
-        };
-        let buffer = frame.buffer_mut();
-        if let Some(cell) = buffer.cell_mut(chosen.as_position())
+    /// Takes the sign of the cursor away, because the keys go to something else.
+    pub(super) fn hide_cursor(&self, frame: &mut Frame) {
+        let place = self.hits.chosen().map(Rect::as_position);
+        if let Some(cell) = place.and_then(|place| frame.buffer_mut().cell_mut(place))
             && cell.symbol() == signs::CURSOR
         {
             cell.set_symbol(" ");
         }
+    }
+
+    /// Moves what the cursor is on above the `area` that will cover it. The screen itself
+    /// doesn't scroll, so it is as it was afterwards.
+    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
+        let Some(chosen) = self.hits.chosen() else {
+            return;
+        };
         // The panes beside it would move too.
         if self.has_panes_in_view() && self.panes.count() > 1 {
             return;
@@ -277,6 +281,7 @@ impl App {
         if by == 0 {
             return;
         }
+        let buffer = frame.buffer_mut();
         for y in body.y..area.y {
             for x in across(body).columns().map(|column| column.x) {
                 buffer[(x, y)] = buffer[(x, y + by)].clone();
@@ -421,7 +426,7 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report | ScreenId::Slides => false,
+            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);

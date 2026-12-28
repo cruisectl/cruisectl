@@ -110,7 +110,8 @@ pub use hold::{
 };
 pub use judge::{Verdict, judge};
 pub use lost::{
-    LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostInMerge, LostPlace, LostWhat,
+    AgreedLoss, LOST_FILES, LeftOut, LeftWithout, LostChange, LostFile, LostId, LostInMerge,
+    LostPlace, LostSeal, LostWhat, cut_to_room, loss_of,
 };
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
@@ -134,8 +135,8 @@ pub use rules::{
     TRIES,
 };
 pub use settle::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, PersonsAnswer, PersonsAnswers, ToSettle,
-    Unsettled,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
+    PersonsAnswers, ToSettle, Unsettled,
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
