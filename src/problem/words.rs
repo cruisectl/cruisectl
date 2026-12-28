@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use super::build::Build;
 use crate::ai::Version;
 use crate::crash::Place;
+use crate::pandoc::PandocVersion;
 
 /// Something that gives nothing away, however it looks. Never implement this for a
 /// type that can hold a text from outside.
@@ -21,6 +22,8 @@ impl Harmless for u32 {}
 impl Harmless for u64 {}
 impl Harmless for usize {}
 impl Harmless for Version {}
+/// Only numbers too.
+impl Harmless for PandocVersion {}
 impl Harmless for Build {}
 /// One of the texts of the standard library.
 impl Harmless for io::ErrorKind {}

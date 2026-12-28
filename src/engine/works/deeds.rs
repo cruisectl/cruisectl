@@ -142,6 +142,7 @@ pub(super) fn made(record: &StepRecord, repo: &str, answer: Result<Made, PortErr
         Err(
             error @ (PortError::NotConnected { .. }
             | PortError::Refused(_)
+            | PortError::Never(_)
             | PortError::NoCopilot { .. }
             | PortError::Login { .. }
             | PortError::Choose(_)
@@ -163,6 +164,7 @@ pub(super) fn no_look(error: &PortError) -> Found {
         // Also a full line of requests, or no way to GitHub for a moment.
         PortError::NotSent(_)
         | PortError::Refused(_)
+        | PortError::Never(_)
         | PortError::NoCopilot { .. }
         | PortError::Theirs(_) => true,
         PortError::NotConnected { .. }

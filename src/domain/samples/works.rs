@@ -29,6 +29,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::HandBack
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
+        | UserWish::DecideLoss { .. }
         | UserWish::Undo
         | UserWish::AskCopilot
         | UserWish::WithoutCopilot
@@ -298,6 +299,7 @@ pub fn work_views() -> Vec<WorkView> {
         last_run: Some(run_notes()),
         has_begun: true,
         wrong_words: vec![points()[4].clone()],
+        puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
     };
@@ -347,6 +349,7 @@ pub fn work_views() -> Vec<WorkView> {
         trouble: None,
         last_run: None,
         wrong_words: Vec::new(),
+        puts_back: false,
         left: None,
         conflict: Vec::new(),
         ..first.clone()
@@ -432,6 +435,14 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::SendNotes {
             text: "Also for Visa".into(),
             notes: vec![noted()],
+        },
+        UserWish::DecideLoss {
+            file: lost_file(),
+            agreed: Some(LostSeal("s1".into())),
+        },
+        UserWish::DecideLoss {
+            file: lost_file(),
+            agreed: None,
         },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {

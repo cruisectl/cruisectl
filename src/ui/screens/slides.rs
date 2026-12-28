@@ -43,10 +43,10 @@ const NOTHING_FINISHED: &str = "No story is finished yet, so there is nothing to
 const NOTHING_CHOSEN: &str = "Pick a story first, with {select}.";
 const COLUMNS: [Column; 5] = [
     Column::Right,
-    Column::Left,
+    Column::Name,
     Column::Title,
-    Column::Left,
-    Column::Left,
+    Column::Reason,
+    Column::Extra,
 ];
 
 pub(super) fn screen() -> Box<dyn Screen> {

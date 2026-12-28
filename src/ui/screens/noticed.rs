@@ -26,10 +26,10 @@ use crate::ui::text::{clean, wrap};
 use rows::Row;
 
 const COLUMNS: [Column; 5] = [
-    Column::Left,
+    Column::Sign,
     Column::Title,
     Column::Left,
-    Column::Left,
+    Column::Extra,
     Column::Right,
 ];
 const NOTHING: &str = "Nothing is here. Agents that build a story by themselves note here what \

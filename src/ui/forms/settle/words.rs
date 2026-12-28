@@ -65,16 +65,16 @@ fn named(part: &str, name: Option<&String>) -> String {
     name.map_or(part.into(), |name| format!("{part} ({})", clean(name)))
 }
 
-fn ours(text: impl Into<String>) -> Text {
+pub(super) fn ours(text: impl Into<String>) -> Text {
     Text::Ours(text.into())
 }
 
-fn quoted(text: &str) -> Vec<Text> {
+pub(super) fn quoted(text: &str) -> Vec<Text> {
     let lines = text.lines().skip_while(|line| line.trim().is_empty());
     lines.map(|line| Text::Quoted(clean(line))).collect()
 }
 
-fn code(text: &str) -> Vec<Text> {
+pub(super) fn code(text: &str) -> Vec<Text> {
     let text = clean_code(text);
     text.lines().map(|line| Text::Code(line.into())).collect()
 }
@@ -403,6 +403,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         About::NotDescribed => {
             Some("The change is said to do something that the pull request doesn't tell.")
         }
+        About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
     };
     texts.extend(about.map(ours));
     if let Some(place) = &finding.place {

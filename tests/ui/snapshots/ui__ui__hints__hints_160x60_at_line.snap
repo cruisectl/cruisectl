@@ -35,7 +35,7 @@ expression: ui.text()
         43 +             sleep(self.backoff(attempt)).await;
      Copilot (AI)   resolved   Cap the waiting time.
         44 +         }
-▌       45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
+❯       45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
      Copilot (AI)   resolved   Raise the alert only once.
      AI hint │ Nobody hears when the alert fails.
         46 +         Err(Error::RetriesExhausted)

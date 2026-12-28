@@ -65,6 +65,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod telling;
 mod terminals;
 mod together;
 mod typed;
@@ -81,7 +82,7 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -120,6 +121,8 @@ pub enum Effect {
     Send(ToEngine),
     /// Close the UI. The engine keeps running.
     Quit,
+    /// Close the UI like [`Effect::Quit`], and then open the setup.
+    SetUp,
     /// Start the engine, after stopping it if it still runs, and connect again.
     /// The end of the old connection is not worth an [`App::on_disconnect`],
     /// but tell [`App::on_failed_restart`] if it does not work, or
@@ -145,6 +148,23 @@ pub enum Effect {
     /// Keep this arrangement of panes for the next time, see
     /// [`App::with_kept_panes`]. Only the last one counts.
     KeepPanes(String),
+}
+
+/// Why the user closes the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    ForGood,
+    /// The setup needs the terminal for itself.
+    ForSetup,
+}
+
+impl Leaving {
+    fn effect(self) -> Effect {
+        match self {
+            Self::ForGood => Effect::Quit,
+            Self::ForSetup => Effect::SetUp,
+        }
+    }
 }
 
 impl Effect {

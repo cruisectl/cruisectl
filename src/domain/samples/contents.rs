@@ -9,8 +9,8 @@ use crate::domain::proof::{
     SeenProof, Target, Why,
 };
 use crate::domain::put_aside::{
-    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    PutBack, RescuedWork, UnreadAside,
+    AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
+    FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -46,7 +46,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::ToTeam(_)
         | Subject::PutAside
         | Subject::OnlyAside(AsideId {
-            kind: AsideKind::WorkFolder | AsideKind::AgentGit,
+            kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
         }) => {}
     }
@@ -192,6 +192,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
+        Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
     ]
 }
 
@@ -265,13 +266,14 @@ fn aside_list() -> AsideList {
         branch: "feat/card".into(),
         story,
         since: at(0),
-        stays_until: at(1),
+        stays_until: (kind != AsideKind::LeftByAgent).then(|| at(1)),
         path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
     };
     AsideList {
         entries: vec![
             entry(AsideKind::WorkFolder, Some(key())),
             entry(AsideKind::AgentGit, None),
+            entry(AsideKind::LeftByAgent, None),
         ],
         unread: vec![UnreadAside {
             path: "/data/trash/shop/old".into(),
@@ -294,6 +296,24 @@ pub fn put_back() -> [PutBack; 3] {
             repos: only.repos,
         }),
     ]
+}
+
+/// One of each kind.
+pub fn aside_deletions() -> [AsideDeletion; 3] {
+    let asks = AsideDeletion::Asks {
+        only: Box::new(only_aside(true)),
+        mark: aside_mark(),
+    };
+    let rest = Some("/home/me/.local/share/cruisectl/git/scratch/1/2".into());
+    [
+        AsideDeletion::Deleted { rest: None },
+        AsideDeletion::Deleted { rest },
+        asks,
+    ]
+}
+
+pub fn aside_mark() -> AsideMark {
+    AsideMark("5f70bf18".into())
 }
 
 /// Without files, other repos are among them.

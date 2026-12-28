@@ -386,3 +386,43 @@ async fn forgotten_commits_of_the_agent_are_named_apart() {
     };
     assert!(world.folders.remove(&folder, &agreed, None).await.is_ok());
 }
+
+/// Git passes over such a name when it lists commits, so nobody would hear that it had some.
+#[tokio::test]
+async fn a_branch_that_leads_nowhere_keeps_it() {
+    let world = World::new().await;
+    let mut lost = Vec::new();
+    for damage in [String::new(), "no commit".to_string(), "1".repeat(40)] {
+        let folder = world.create_for(&format!("feat/{}", damage.len())).await;
+        let name = folder.path().join(".git/refs/heads/mine");
+        fs::write(&name, &damage).expect("write");
+
+        let kept = world.remove(&folder).await;
+
+        if !matches!(kept, Err(Kept::Unknown(_))) {
+            lost.push((damage, kept));
+            continue;
+        }
+        fs::remove_file(name).expect("delete");
+        assert!(world.remove(&folder).await.is_ok());
+    }
+    assert!(lost.is_empty(), "{lost:?}");
+}
+
+/// No name leads to them, and Git forgets the file with the next merge.
+#[tokio::test]
+async fn changes_that_git_has_put_away_keep_it() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    fs::write(folder.path().join("total.rs"), "put away").expect("write");
+    let stash = world.git_in(folder.path(), &["stash", "create"]);
+    world.git_in(folder.path(), &["checkout", "--quiet", "total.rs"]);
+    let file = folder.path().join(".git/MERGE_AUTOSTASH");
+    fs::write(&file, stash).expect("write");
+
+    let kept = world.remove(&folder).await;
+
+    assert!(matches!(kept, Err(Kept::Unpushed)), "{kept:?}");
+    fs::remove_file(file).expect("delete");
+    assert!(world.remove(&folder).await.is_ok());
+}

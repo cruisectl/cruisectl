@@ -9,7 +9,7 @@ expression: ui.text()
 
  #88 Retry failed webhooks   draft
 
-▌Hints from Claude Code  2h ago, only you see this
+❯Hints from Claude Code  2h ago, only you see this
  It got only the changed lines and those around them. It can be wrong and miss things.
    │ Failed webhooks are sent again.
 

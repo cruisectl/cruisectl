@@ -141,6 +141,8 @@ fn check_that_the_sample_has_all_drafts() {
         DraftRequest::Read(_)
         | DraftRequest::Note { .. }
         | DraftRequest::Move { .. }
+        | DraftRequest::Give { .. }
+        | DraftRequest::Forget { .. }
         | DraftRequest::KeepText { .. }
         | DraftRequest::DropText(_) => {}
     };
@@ -690,7 +692,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
+fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
     let drafts = [
         DraftRequest::Read(pr_id()),
         DraftRequest::Note {
@@ -719,10 +721,25 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
             deed: Box::new(kept_text().deed),
         },
         DraftRequest::DropText(Uuid::nil().into()),
+        DraftRequest::Give {
+            pr: pr_id(),
+            session: Uuid::nil(),
+            notes: vec![work::Noted {
+                note: review_draft().lost.remove(0),
+                commit: Some(sha()),
+                may_not_fit: true,
+                is_wanted: false,
+            }],
+        },
+        DraftRequest::Forget {
+            pr: pr_id(),
+            note: Uuid::nil(),
+        },
     ];
     let drafts = drafts.map(|request| ToEngine::Draft { ask: 1, request });
     let drafted = [
         Ok(Some(Box::new(review_draft()))),
+        Ok(Some(Box::new(given_draft()))),
         Ok(None),
         Err("The disk is full.".into()),
     ];
@@ -757,6 +774,21 @@ fn found_files() -> [ToUi; 2] {
         copy: Some("This is a copy.".into()),
     };
     [Ok(found), Err("You're offline.".into())].map(|answer| ToUi::File { ask: 1, answer })
+}
+
+fn answers_to_put_back() -> Vec<ToUi> {
+    let back = put_back().map(|back| Ok(Box::new(back)));
+    let back = back.into_iter().chain([Err("It isn't there.".into())]);
+    back.map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect()
+}
+
+fn answers_to_delete_aside() -> Vec<ToUi> {
+    let deletions = aside_deletions().map(|deletion| Ok(Box::new(deletion)));
+    let deletions = deletions.into_iter().chain([Err("It isn't there.".into())]);
+    deletions
+        .map(|answer| ToUi::DeleteAside { ask: 1, answer })
+        .collect()
 }
 
 #[test]
@@ -796,11 +828,6 @@ fn a_changed_format_needs_a_new_sample() {
         answer,
     });
     let seen: Vec<_> = seen.collect();
-    let back = put_back().map(|back| Ok(Box::new(back)));
-    let back = back.into_iter().chain([Err("It isn't there.".into())]);
-    let back: Vec<_> = back
-        .map(|answer| ToUi::PutBack { ask: 1, answer })
-        .collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -819,6 +846,11 @@ fn a_changed_format_needs_a_new_sample() {
                 ask: 1,
                 id: aside_id(AsideKind::WorkFolder),
             }),
+            json!([None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
+                ask: 1,
+                id: aside_id(AsideKind::WorkFolder),
+                agreed,
+            })),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -848,7 +880,8 @@ fn a_changed_format_needs_a_new_sample() {
             json!(news().collect::<Vec<_>>()),
             json!(answers),
             json!(seen),
-            json!(back),
+            json!(answers_to_put_back()),
+            json!(answers_to_delete_aside()),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

@@ -3,7 +3,7 @@
 use jiff::SignedDuration;
 
 use super::*;
-use crate::domain::work::{Change, FindingId, Need, Open, Picked, Step};
+use crate::domain::work::{Change, FindingId, LostFile, LostId, Need, Open, Picked, Step};
 use crate::domain::{Content, RemarkId, Subject};
 use crate::store::{NoteKind, StepPart};
 
@@ -93,6 +93,41 @@ async fn a_decision_about_a_finding_counts_only_for_what_the_user_saw() {
         assert_eq!(old, failed(text));
         assert_ne!(new, failed(text));
     }
+}
+
+/// Somebody else can have answered for the file, and the time of the question stays the same.
+#[tokio::test(start_paused = true)]
+async fn an_answer_about_a_file_counts_only_while_it_is_asked() {
+    let plan = Plan {
+        has_moved_main: true,
+        main_wants: Some("+tax".into()),
+        ..Plan::default()
+    };
+    let office = Office::open(plan).await;
+    let id = office.begin().await;
+    let held = office.until_held().await;
+    let Some(Hold::Needs(Need::LinesLost { files, .. })) = &held.hold else {
+        panic!("{:?}", held.hold);
+    };
+    let file = files[0].file.clone();
+    let answer = |name: &str| UserWish::DecideLoss {
+        file: LostFile {
+            name: name.into(),
+            id: LostId(if name == file.name {
+                file.id.0.clone()
+            } else {
+                name.into()
+            }),
+        },
+        agreed: None,
+    };
+
+    let other = office.tell(id, answer("other.rs")).await;
+    let text = "This file isn't asked about any more, so nothing was changed. Look at the work \
+        again.";
+    assert_eq!(other, failed(text));
+    assert_eq!(office.works()[0].hold, held.hold);
+    assert_eq!(office.tell(id, answer(&file.name)).await, done(""));
 }
 
 #[tokio::test(start_paused = true)]

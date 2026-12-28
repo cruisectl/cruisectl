@@ -10,7 +10,7 @@ expression: ui.text()
 
  Search >
 
- ▌ The failed jobs
+ ❯ The failed jobs
    All jobs
    build            passed
    lint             passed

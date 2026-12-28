@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::world::{BRANCH, World, has_sandbox};
-use crate::git::{Commit, GitError, Imported, Kept, Taken, TrashList, Trashed};
+use crate::git::{Commit, GitError, GivenUp, Imported, Taken, TrashList, Trashed};
 
 /// The commits that the agent has made on the branch and on another one.
 async fn abandoned(world: &World) -> [Commit; 2] {
@@ -86,6 +86,35 @@ async fn commits_are_not_kept_in_a_work_folder_that_is_there() {
         let there = ["cat-file", "-e", commit.as_str()];
         assert!(!world.try_git(folder.path(), &there).status.success());
     }
+}
+
+/// Nobody has put its Git folder aside.
+#[tokio::test]
+async fn commits_that_an_agent_has_just_left_can_be_kept() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let commits = abandoned(&world).await;
+    let left = TrashList::left_by_agents(&world.path("data"), &world.repo.name).entries;
+    let base = world.commit_of("remote", "main");
+    let only = world.folders.only_there(&left[0]).await.expect("a look");
+
+    let rescued = world.folders.rescue(&left[0], &base).await;
+    let rescued = rescued.expect("rescue").expect("commits");
+
+    assert_eq!(
+        (only.agent.commits, only.agent.staged.len()),
+        (rescued.commits, 1)
+    );
+    for commit in commits {
+        let name = format!("refs/agent/kept/{commit}");
+        let folder = rescued.created.folder.path();
+        assert_eq!(world.commit_of(folder, &name), commit);
+    }
+    assert!(!left[0].path.exists());
+    let old = world.folders.old_agents().await.expect("list").entries;
+    assert_eq!(old.len(), 1, "what was only staged is still there");
 }
 
 /// Else the next agent would go on with it in the new work folder.
@@ -183,31 +212,22 @@ async fn an_old_folder_of_an_agent_goes_with_a_word_of_the_user() {
     if !has_sandbox(&world.git) {
         return;
     }
-    let commits = abandoned(&world).await;
-    world.folders.put_agent_aside(BRANCH).await.expect("aside");
-    let old = world
-        .folders
-        .old_agents()
-        .await
-        .expect("list")
-        .entries
-        .remove(0);
-    let delete = async |agreed: &[Commit]| world.folders.delete_old_agent(&old, agreed).await;
-    let modules = old.path.join("modules");
-    let repos = Kept::Repos(vec![modules.join("lib")]);
-    assert_eq!(delete(&commits).await, Err(repos));
-    fs::remove_dir_all(modules).expect("delete");
+    abandoned(&world).await;
+    let old = put_aside(&world).await;
 
-    let Err(Kept::Forgotten(forgotten)) = delete(&commits).await else {
-        panic!("one more is only staged");
+    let answer = world.folders.give_up(&old, None).await.expect("a look");
+
+    let GivenUp::Asks(loss) = answer else {
+        panic!("nobody has agreed");
     };
-
-    let ids: Vec<Commit> = forgotten.ids().cloned().collect();
-    assert_eq!((ids.len(), forgotten.agent.staged.len()), (3, 1));
+    let agent = &loss.only.agent;
+    assert_eq!((agent.commits.len(), agent.staged.len()), (2, 1));
+    assert_eq!(loss.only.repos, [Path::new("modules/lib")]);
     assert!(old.path.exists());
-    assert_eq!(delete(&ids).await, Ok(()));
+    assert_eq!(
+        world.folders.give_up(&old, Some(&loss.mark)).await,
+        Ok(GivenUp::Deleted { rest: None })
+    );
     assert!(!old.path.exists());
     assert_eq!(world.leftovers(), 0);
-    let missing = GitError::Missing(old.path.clone());
-    assert_eq!(delete(&ids).await, Err(Kept::Unknown(missing)));
 }

@@ -105,6 +105,7 @@ mod ui {
     mod report;
     mod reviewing;
     mod reviewing_team;
+    mod rows;
     mod runs;
     mod said_in_code;
     mod sending;
@@ -113,6 +114,7 @@ mod ui {
     mod services;
     mod session_notes;
     mod settling;
+    mod settling_losses;
     mod shell;
     mod signs;
     mod since;
@@ -137,6 +139,7 @@ mod ui {
     mod starting_setup;
     mod sub_tasks;
     mod support;
+    mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
     mod terminal_messages;

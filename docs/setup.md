@@ -24,11 +24,13 @@ The next steps are:
 - **Repos:** it looks for repos that are on GitHub, in the folder where you started it and in `work`, `src`, `code`, `projects`, `dev`, `git` and `repos` in your home folder. It adds those that you tick, and asks for each which Jira projects belong to it. For others, name their folder.
 - **GitHub:** you choose the login of gh or a token of your own, see [below](#connect-github).
 - **Agents:** for each agent that is installed, you tick the repos that it may work on. Only repos that have no agent yet are listed. OpenCode needs a model, so you allow it [in the settings](reference.md#agents-that-work-by-themselves). No agent may see any code before you allow it.
-- **Your work:** you can open cruisectl at once.
+- **Your work:** you can open cruisectl at once, also after a setup that only added something.
 
 `Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
 
 If the window is smaller than 40 columns and 12 rows, or your terminal calls itself `dumb`, the setup asks with lines of text. To get those anywhere, run `TERM=dumb cruisectl setup`. They ask for less: you name the folder of your repos, GitHub is used as your settings say, and you allow agents in the settings.
+
+In cruisectl, also in the demo, `:connect` closes it and opens the setup. Agents and shells go on meanwhile.
 
 Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them.
 
@@ -104,14 +106,16 @@ project = "shop/7" # if you use a Project: its owner and number, as in its addre
 
 `cruisectl setup` then says which of them it can't read. It asks nothing about Jira. The login is the one of [Connect GitHub](#connect-github).
 
-- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right for Projects: for that of gh, run `gh auth refresh -s project`. If it can't read the Project, you see the issues of `repos`.
+- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
 - **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.
+
+To comment on issues and to move them, a fine-grained token needs "Issues: write".
 
 To see the pull requests of your issues too, add their repos under `[[repos]]`, as in [Connect GitHub](#connect-github).
 
 Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
 
-So far, cruisectl shows issues and writes comments. What doesn't work yet is in the [guide](guide.md#issues-on-github).
+So far, cruisectl shows issues, writes comments and moves issues to another column. What doesn't work yet is in the [guide](guide.md#issues-on-github).
 
 ## Proxies
 

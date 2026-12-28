@@ -31,11 +31,11 @@ use crate::ui::text::{clean, fit};
 const WIDE: u16 = 100;
 const LIST_AT_MOST: u16 = 64;
 const COLUMNS: [Column; 6] = [
-    Column::Title,
+    Column::Sign,
+    Column::Name,
     Column::Left,
     Column::Left,
-    Column::Left,
-    Column::Left,
+    Column::Reason,
     Column::Right,
 ];
 
@@ -91,6 +91,10 @@ impl Entry for Row<'_> {
         let pr = self.pr.map(|pr| [&pr.title, &pr.author.name]);
         let all = texts.into_iter().chain(pr.into_iter().flatten());
         all.chain(&self.event).map(String::as_str).collect()
+    }
+
+    fn is_over(&self) -> bool {
+        self.run.state == RunState::Passed
     }
 
     fn matches(&self, wanted: &str) -> bool {

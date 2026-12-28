@@ -20,8 +20,8 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
-    Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
+    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -69,6 +69,8 @@ pub struct Failure {
 pub enum LoopCommit {
     /// `None` if there is nothing new.
     Made(Option<Sha>),
+    /// The merge is committed without this, because the user has agreed to that.
+    MadeWithout { commit: Sha, left_out: Vec<LeftOut> },
     /// Nothing was committed: the merge that waits lacks something of the main branch in these
     /// files. See [`Folders::lost`].
     Lacks { files: Vec<LostFile>, main: Sha },
@@ -373,18 +375,20 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. Fails if a login of the agents
-    /// would get into it.
+    /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
+    /// `agreed`. Fails if a login of the agents would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure>;
 
-    /// What the merge that waits lacks of the main branch. Nothing if none waits.
-    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure>;
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.

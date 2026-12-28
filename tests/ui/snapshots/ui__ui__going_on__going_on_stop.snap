@@ -5,10 +5,10 @@ expression: ui.text()
  My work 5  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  0
-   Nothing waits for you.
+   No agent waits for you.
 
  Running  ┌ Please confirm ──────────────────────────────────────────┐
-   ●  clau│ Stop claude on PAY-151?                                  │
+   ● claud│ Stop claude on PAY-151?                                  │
           │ Everything that it has started ends as well.             │
  Ended  0 │                                                          │
    Nothing│ Not committed: 3 changes.                                │

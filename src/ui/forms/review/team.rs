@@ -9,8 +9,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Content, Deed, Effort, Errand, IssueGap, Link, Pr, PrId, Review, Sha, Snapshot,
-    StoryKey, StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
+    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot, StoryKey,
+    StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND};
@@ -37,6 +37,8 @@ const MOST_NAMES: usize = 8;
 const HOW: &str = "Names of people or teams, such as lena or shop/payments, with commas between \
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
+const NO_ISSUES: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
+    board.";
 const NOBODY: &str = "Name a reviewer first.";
 const WAIT_FOR_NOTES: &str = "Wait until it's clear who gets a message and how big the change is.";
 const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
@@ -70,7 +72,7 @@ impl Its {
             )));
         }
         if s.service == StoryService::GitHub {
-            return Self::Nothing(Some(IssueGap::Move.why().into()));
+            return Self::Nothing(Some(NO_ISSUES.into()));
         }
         if s.stories.iter().all(|story| story.key != *key) {
             let why = format!("The board doesn't show {key}, so the story stays where it is.");
