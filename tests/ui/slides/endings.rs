@@ -98,7 +98,8 @@ fn an_older_sprint_is_only_offered_if_the_user_chose_something_for_it() {
             if looks_back {
                 ui.key(ESC);
                 ui.command(":demo");
-                ui.click(if is_own { "Sprint 42" } else { "Sprint 43" });
+                let name = if is_own { "Sprint 42" } else { "Sprint 43" };
+                ui.click(&format!("{name} (has ended)"));
                 answer(&mut ui, Ok(material()));
             }
             receive(&mut ui, after_the_end(None));
@@ -143,14 +144,14 @@ fn the_list_of_slides_is_safe_and_stays_as_it_is() {
     let mut ui = in_folder(open(":demo", odd(real_snapshot())));
     answer(&mut ui, Ok(material()));
     receive(&mut ui, odd(after_the_end(Some(43))));
-    ui.command(":board");
-    go_to(&mut ui, "PAY-142");
+    ui.command(":backlog");
+    go_to(&mut ui, "PAY-163");
     ui.command(":demo");
     assert_shows(&ui, &["1  Sprint 42 (has ended)", "2  Sprint 43"]);
     assert!(!ui.text().contains('\u{202e}'), "{}", ui.text());
 
     let mut newer = odd(after_the_end(Some(43)));
-    newer.stories.retain(|story| story.key.0 != "PAY-142");
+    newer.stories.retain(|story| story.key.0 != "PAY-163");
     receive(&mut ui, newer);
     ui.keys("1");
     assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
