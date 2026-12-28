@@ -220,6 +220,41 @@ fn a_look_that_failed_is_not_shown_as_fine() {
     assert!(text.contains("Permission denied."), "{text}");
 }
 
+/// Whoever drops a story and hands it over again gets a new work folder.
+#[test]
+fn only_the_newest_work_on_a_branch_has_the_folder() {
+    let newer = |change: fn(&mut WorkView)| {
+        let mut s = one(over);
+        let works = works_in(&mut s);
+        let mut other = works[0].clone();
+        other.id = id(2);
+        change(&mut other);
+        works[0].since = ago(90);
+        works.push(other);
+        s
+    };
+    // How many of the two works have a merge to look at.
+    let looks = |s: Snapshot| {
+        let mut ui = detail(s, story(155));
+        ui.size = (80, 90);
+        ui.keys("3");
+        let mut asked = 0;
+        for _ in 0..4 {
+            let Some((ask, at)) = ui.looks_for(now()) else {
+                break;
+            };
+            asked += usize::from(matches!(at, Subject::HalfMerge(_)));
+            let answer = Err("no".into());
+            ui.app.on_message(ToUi::Look { ask, at, answer });
+        }
+        assert_eq!(ui.text().matches("couldn't see whether").count(), asked);
+        asked
+    };
+    assert_eq!(looks(newer(|_| {})), 1, "both are over");
+    assert_eq!(looks(newer(|work| work.phase = Phase::Checking)), 0);
+    assert_eq!(looks(newer(|work| work.branch = "feat/other".into())), 2);
+}
+
 /// While an agent works, its merge is none of the user's business.
 #[test]
 fn nobody_looks_while_an_agent_works() {

@@ -18,10 +18,18 @@ use crate::ui::signs::LOOK;
 const WAITS: &str = "A merge of the main branch isn't finished here. Enter shows it.";
 const UNREAD: &str = "cruisectl couldn't see whether a merge waits in the work folder.";
 
-/// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has.
-pub(super) fn place(work: &WorkView) -> Option<MergeAt> {
+/// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has. The
+/// demo has no work folders.
+pub(super) fn place(work: &WorkView, s: &Snapshot) -> Option<MergeAt> {
     let is_of_user = work.phase.is_over() || work.hold == Some(Hold::TakenOver);
-    (work.has_begun && is_of_user).then(|| MergeAt {
+    // A story that was dropped and handed over again has the folder of the newer work.
+    let has_folder = |other: &WorkView| {
+        let is_same = other.branch == work.branch && other.repo.eq_ignore_ascii_case(&work.repo);
+        let is_newer = !other.phase.is_over() || other.has_begun && other.since > work.since;
+        other.id != work.id && is_same && is_newer
+    };
+    let is_gone = s.works.iter().flatten().any(has_folder);
+    (work.has_begun && is_of_user && !is_gone && !s.demo).then(|| MergeAt {
         repo: work.repo.clone(),
         branch: work.branch.clone(),
     })
@@ -30,23 +38,28 @@ pub(super) fn place(work: &WorkView) -> Option<MergeAt> {
 /// Why the last look brought nothing. That it is on its way isn't worth a line, because most
 /// folders have no merge.
 pub(super) fn problem(
-    work: &WorkView,
+    at: Option<&MergeAt>,
     looks: &Looks,
     context: &Context,
 ) -> Option<(String, Style)> {
-    let at = domain::Subject::HalfMerge(place(work)?);
+    let at = domain::Subject::HalfMerge(at?.clone());
     let has_failed = looks.has_failed(std::slice::from_ref(&at));
     let state = has_failed.then(|| looks.state(&at, context.now, context.theme));
     state.flatten()
 }
 
-pub(super) fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
-    let problem = problem(work, looks, context);
-    let known = known(work, looks);
+pub(super) fn draw(
+    doc: &mut Doc,
+    (name, at): (&str, Option<&MergeAt>),
+    looks: &Looks,
+    context: &Context,
+) {
+    let problem = problem(at, looks, context);
+    let known = at.and_then(|at| known(at, looks));
     if problem.is_none() && known.is_none() {
         return;
     }
-    doc.part(format!("{} merge", work::part(work.id)));
+    doc.part(format!("{name} merge"));
     doc.gap();
     let warning = doc.theme.warning();
     match known {
@@ -73,8 +86,8 @@ pub(super) fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Cont
 }
 
 /// What there is to show, if there is anything.
-fn known<'a>(work: &WorkView, looks: &'a Looks) -> Option<&'a MergeFolder> {
-    let folder = looks.merge_folder(&place(work)?)?;
+fn known<'a>(at: &MergeAt, looks: &'a Looks) -> Option<&'a MergeFolder> {
+    let folder = looks.merge_folder(at)?;
     (folder.waiting.is_some() || !folder.kept.is_empty()).then_some(folder)
 }
 
@@ -91,9 +104,10 @@ impl Detail {
             rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
         };
         let work = works.iter().find(is_its)?;
+        let at = place(work, s)?;
         Some(SeenMerge {
-            at: place(work)?,
-            folder: known(work, &self.looks)?.clone(),
+            folder: known(&at, &self.looks)?.clone(),
+            at,
             is_over: work.phase.is_over(),
         })
     }

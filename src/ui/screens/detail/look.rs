@@ -51,8 +51,7 @@ impl Detail {
                 let pages = subject.works.iter();
                 let pages = pages.map(|work| domain::Subject::Work(work.id));
                 let merges = subject.works.iter();
-                let merges = merges.filter(|_| !s.demo);
-                let merges = merges.filter_map(|work| half_merge::place(work));
+                let merges = merges.filter_map(|work| half_merge::place(work, s));
                 pages
                     .chain(merges.map(domain::Subject::HalfMerge))
                     .collect()
