@@ -28,12 +28,14 @@ done
 echo '### Normal Mode Policies'
 awk -F ' = ' '
     { gsub(/"/, "", $2) }
-    $1 == "toolName" { tool = $2 }
+    $1 == "toolName" { tool = $2; fits = "" }
+    $1 == "argsPattern" { fits = " (args match: `" $2 "`)" }
     $1 == "decision" { decision = toupper($2) }
-    $1 == "priority" {
+    $1 == "priority" { weight = 5 + $2 / 1000 }
+    $0 == "" {
         name = FILENAME; sub(/.*\//, "", name)
-        printf "%d. **%s** tool: `%s` [Priority: 5.%s] [Source: Admin: %s]\n",
-            ++number, decision, tool, substr($2, 1, 2), name
+        printf "%d. **%s** tool: `%s`%s [Priority: %s] [Source: Admin: %s]\n",
+            ++number, decision, tool, fits, weight, name
     }' "$rules"
 echo '20. **ALLOW** tool: `glob` [Priority: 1.05] [Source: Default: read-only.toml]'
 "#;
@@ -394,6 +396,9 @@ async fn gemini_starts_only_if_it_says_that_our_rules_count() {
         (with("s/ASK_USER/ALLOW/"), false),
         (with("s/5.98/5.96/"), false),
         (with("/web_fetch/d"), false),
+        // Without this one, some commands wouldn't ask.
+        (with("/args match/d"), false),
+        (with("s/args match: `.`/args match: `x`/"), false),
         (with("s/Admin: /User: /"), false),
         (with("s/`.`/`run_shell_command`/"), false),
         (
@@ -525,6 +530,8 @@ async fn the_login_command_of_gemini_takes_a_key_and_does_not_show_it() {
     for typed in [
         &b"\x03"[..],
         b"\r",
+        b"abc\r",
+        b"a-key-of-19-letters\r",
         b"a-key-with-$HOME-01234\r",
         b"\"},{\"a\": 1\r",
     ] {
@@ -545,19 +552,46 @@ async fn the_login_command_of_gemini_takes_a_key_and_does_not_show_it() {
     assert!(!stage.sign_in().exists());
 }
 
-/// Only our command writes there, but somebody could do it by hand.
+/// Somebody could also write there by hand.
 #[tokio::test]
 async fn a_file_that_is_no_key_does_not_take_the_place_of_the_last_one() {
     if !has_sandbox() {
         return;
     }
     let stage = Gemini::in_terminal("cat \"$GEMINI_CLI_HOME/.env\" >\"$TMPDIR/key\"");
-    write(&stage.sign_in(), "{\"GEMINI_API_KEY\": \"half-of");
+    let slips = ["abc", "aaaaaaaaaaaaaaaaaaaaaaaa"].map(login);
+    for slip in slips
+        .iter()
+        .map(String::as_str)
+        .chain(["{\"GEMINI_API_KEY\": \"half-of"])
+    {
+        write(&stage.sign_in(), slip);
+        stage.see().await;
+        assert!(stage.0.note("key").contains(KEY));
+        assert!(stage.sign_in().exists());
+    }
+}
 
-    stage.see().await;
+/// The real one reads this file before it tells its version, and writes where it is wrong. To
+/// install it again wouldn't help.
+#[tokio::test]
+async fn settings_of_the_repo_that_gemini_can_not_read_are_named() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Gemini::new();
+    script(
+        &stage.package(FILE),
+        "#!/bin/sh\necho 'Error in it' >&2\nexit 52\n",
+    );
 
-    assert!(stage.0.note("key").contains(KEY));
-    assert!(stage.sign_in().exists());
+    let why = failed(stage.open(live_job()).await);
+
+    assert!(
+        why.contains("`.gemini/settings.json` in the work folder"),
+        "{why}"
+    );
+    assert!(!why.contains("npm") && stage.is_clean(), "{why}");
 }
 
 /// The login command wouldn't help with it either, so this has to come first.

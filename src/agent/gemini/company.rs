@@ -1,9 +1,8 @@
 //! What a company may say about Gemini CLI.
 //!
-//! It takes these files only from the administrator of the computer. In our sandbox nobody
-//! can see whose they are, so it leaves them out there and only shows a warning. So nothing
-//! in them can allow an agent more, but what they forbid doesn't count either. An agent only
-//! starts if all of it is as in our own settings.
+//! Our sandbox doesn't show these files. So nothing in them can allow an agent more, but what
+//! they forbid doesn't count either. An agent only starts if all of it is as in our own
+//! settings.
 
 use serde_json::{Value, json};
 

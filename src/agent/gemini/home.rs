@@ -14,7 +14,7 @@ use super::settings::{self, Mode, RULES};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, LoginValues};
+use crate::agent::leak::LoginValues;
 use crate::agent::{plain, steps};
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -56,7 +56,7 @@ impl StepHome {
         delete(&self.folder);
         let login = plain::read(&self.folders.login.join(LOGIN));
         let now = login.ok().and_then(|login| key::find(&login));
-        now.is_some_and(|key| digest(key.as_bytes()) != self.used)
+        now.is_some_and(|(key, _)| digest(key.as_bytes()) != self.used)
     }
 
     /// The next step begins a new conversation then.
@@ -80,9 +80,7 @@ pub(super) fn open(
     take_new_login(&folders)?;
     let login = plain::read(&folders.login.join(LOGIN));
     let login = login.map_err(|_| HomeError::NoLogin)?;
-    let key = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
-    // One that doesn't look like a key could not be found in a result later.
-    let values = leak::one(&key).ok_or(HomeError::NoKey(SERVICE))?;
+    let (key, values) = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     let own = match kept {
         Some((work, conversation)) => {
             had::note(&folders, &work, &values)?;
@@ -189,26 +187,25 @@ fn home_in(step: &Path, name: &str, settings: &str, lock: HomeLock) -> io::Resul
     })
 }
 
-/// Moves a new login of the user to its place. The lock has to be held.
+/// Moves a new login of the user to its place. What is no key stays where it is, so that a
+/// slip while typing doesn't cost the last good one. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    if let Some((new, _)) = new_key(folders) {
+    if let Some(new) = new_key(folders) {
         std::fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
 }
 
-/// The file of a key that waits for the next agent, and the key.
-fn new_key(folders: &Folders) -> Option<(PathBuf, String)> {
-    let new = folders.sign_in.join(key::FILE);
-    let key = key::find(&plain::read(&new).ok()?)?;
-    Some((new, key))
+/// The file of a key that waits for the next agent.
+fn new_key(folders: &Folders) -> Option<PathBuf> {
+    Some(folders.sign_in.join(key::FILE)).filter(|new| has_key(new))
+}
+
+fn has_key(file: &Path) -> bool {
+    plain::read(file).is_ok_and(|login| key::find(&login).is_some())
 }
 
 /// Whether the next agent would get a key. Nobody has tried whether it works.
 pub(super) fn finds_key(folders: &Folders) -> bool {
-    let key = new_key(folders).map(|(_, key)| key).or_else(|| {
-        let login = plain::read(&folders.login.join(LOGIN)).ok()?;
-        key::find(&login)
-    });
-    key.is_some_and(|key| leak::one(&key).is_some())
+    new_key(folders).is_some() || has_key(&folders.login.join(LOGIN))
 }

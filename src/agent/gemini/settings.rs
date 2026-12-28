@@ -15,14 +15,16 @@ pub(super) const RULES: &str = "cruisectl.toml";
 const HIGHEST: u32 = 5;
 
 /// These only look at files in the work folder and at what a command has written that the
-/// user has allowed.
-const READS: [&str; 6] = [
+/// user has allowed. The last one keeps the list of what the agent wants to do, which is in no
+/// file: who has to agree to harmless things all the time soon agrees to everything.
+const HARMLESS: [&str; 7] = [
     "glob",
     "grep_search",
     "list_background_processes",
     "list_directory",
     "read_background_output",
     "read_file",
+    "write_todos",
 ];
 /// They would send something to other places, or start agents and texts of the repo. Google
 /// does the search on the web, so our sandbox can't stop that one.
@@ -43,6 +45,8 @@ const STEP_WRITES: [&str; 5] = [
     "write_file",
 ];
 const SHELL: &str = "run_shell_command";
+/// Fits whatever a tool gets.
+const ANY: &str = ".";
 
 /// What a home is for.
 #[derive(Clone, Copy)]
@@ -74,31 +78,41 @@ pub(super) fn tools(rights: Rights) -> impl Iterator<Item = &'static str> {
 #[derive(Clone)]
 struct Rule {
     tool: &'static str,
+    /// Only for calls that this fits, as a regular expression.
+    fits: Option<&'static str>,
     decision: &'static str,
-    /// Of 100. The highest one that fits counts.
-    weight: u32,
+    /// Of 1,000. The highest one that fits counts.
+    priority: u32,
     /// Whether it only counts if there is a user to ask, or only if there is none.
     with_user: Option<bool>,
 }
 
 fn all_rules(mode: Mode) -> Vec<Rule> {
-    let of = |tool, decision, weight, with_user| Rule {
+    let of = |tool, decision, priority, with_user| Rule {
         tool,
+        fits: None,
         decision,
-        weight,
+        priority,
         with_user,
     };
     match mode {
         Mode::Terminal => {
-            let mut rules = READS.map(|tool| of(tool, "allow", 99, None)).to_vec();
-            rules.extend(OFF.map(|tool| of(tool, "deny", 99, None)));
-            rules.push(of("*", "ask_user", 98, Some(true)));
-            rules.push(of("*", "deny", 97, Some(false)));
+            let mut rules = HARMLESS.map(|tool| of(tool, "allow", 990, None)).to_vec();
+            rules.extend(OFF.map(|tool| of(tool, "deny", 990, None)));
+            // Gemini CLI allows commands that it holds for harmless, such as `uniq`, which can
+            // write to a file, although a rule says that it has to ask. It only keeps to a rule
+            // for certain commands, so this one is for all of them.
+            rules.push(Rule {
+                fits: Some(ANY),
+                ..of(SHELL, "ask_user", 985, Some(true))
+            });
+            rules.push(of("*", "ask_user", 980, Some(true)));
+            rules.push(of("*", "deny", 970, Some(false)));
             rules
         }
         Mode::Step(rights, _) => {
-            let rules = tools(rights).map(|tool| of(tool, "allow", 99, None));
-            rules.chain([of("*", "deny", 97, None)]).collect()
+            let rules = tools(rights).map(|tool| of(tool, "allow", 990, None));
+            rules.chain([of("*", "deny", 970, None)]).collect()
         }
     }
 }
@@ -107,16 +121,23 @@ fn all_rules(mode: Mode) -> Vec<Rule> {
 pub(super) fn rules(mode: Mode) -> String {
     let mut text = String::new();
     for rule in all_rules(mode) {
-        let Rule { tool, decision, .. } = rule;
-        let priority = rule.weight * 10;
+        let Rule {
+            tool,
+            decision,
+            priority,
+            ..
+        } = rule;
         let _ = write!(
             text,
             "[[rule]]\ntoolName = \"{tool}\"\ndecision = \"{decision}\"\npriority = {priority}\n"
         );
+        if let Some(fits) = rule.fits {
+            let _ = writeln!(text, "argsPattern = \"{fits}\"");
+        }
         if let Some(with_user) = rule.with_user {
             let _ = writeln!(text, "interactive = {with_user}");
         }
-        if tool == SHELL {
+        if tool == SHELL && decision == "allow" {
             // Otherwise a command with `>` or `$(...)` would be forbidden, since nobody can be
             // asked.
             text.push_str("allowRedirection = true\nallowCommandSubstitution = true\n");
@@ -140,9 +161,12 @@ pub(super) fn has_only_our_rules(answer: &str, mode: Mode) -> bool {
     let found = answer.lines().filter(is_highest).map(without_number);
     let ours = all_rules(mode).into_iter().map(|rule| {
         let decision = rule.decision.to_uppercase();
-        let Rule { tool, weight, .. } = rule;
+        let fits = rule.fits.map(|fits| format!(" (args match: `{fits}`)"));
+        let weight = f64::from(HIGHEST) + f64::from(rule.priority) / 1000.0;
         Some(format!(
-            "**{decision}** tool: `{tool}` [Priority: {HIGHEST}.{weight}] [Source: Admin: {RULES}]"
+            "**{decision}** tool: `{}`{} [Priority: {weight}] [Source: Admin: {RULES}]",
+            rule.tool,
+            fits.unwrap_or_default()
         ))
     });
     let (mut found, mut ours): (Vec<_>, Vec<_>) = (found.collect(), ours.collect());
@@ -239,9 +263,12 @@ mod tests {
         let always = |tools: &[&str]| -> Vec<_> {
             tools.iter().map(|tool| (tool.to_string(), None)).collect()
         };
-        assert_eq!(decided(Mode::Terminal, "allow"), always(&READS));
+        assert_eq!(decided(Mode::Terminal, "allow"), always(&HARMLESS));
         let asks = decided(Mode::Terminal, "ask_user");
-        assert_eq!(asks, [("*".to_string(), Some(true))]);
+        assert_eq!(
+            asks,
+            [SHELL, "*"].map(|tool| (tool.to_string(), Some(true)))
+        );
         let mut denied = always(&OFF);
         denied.push(("*".into(), Some(false)));
         assert_eq!(decided(Mode::Terminal, "deny"), denied);
@@ -279,9 +306,31 @@ mod tests {
     fn the_rule_for_all_tools_counts_last() {
         for mode in MODES {
             let named = all_rules(mode).into_iter().filter(|rule| rule.tool != "*");
-            assert!(named.into_iter().all(|rule| rule.weight == 99));
+            assert!(named.into_iter().all(|rule| rule.priority > 980));
             let others = all_rules(mode).into_iter().filter(|rule| rule.tool == "*");
-            assert!(others.into_iter().all(|rule| rule.weight < 99));
+            assert!(others.into_iter().all(|rule| rule.priority <= 980));
+        }
+    }
+
+    /// Seen with the real Gemini CLI 0.74.1: without it, `uniq a b` wrote to `b` and nobody was
+    /// asked.
+    #[test]
+    fn a_command_that_gemini_holds_for_harmless_asks_too() {
+        let rules: Table = rules(Mode::Terminal).parse().expect("TOML");
+        let rules = rules["rule"].as_array().expect("rules");
+        let mut own = rules
+            .iter()
+            .filter(|rule| rule["toolName"].as_str() == Some(SHELL));
+        let rule = own.next().expect("a rule for commands");
+        assert!(own.next().is_none());
+        assert_eq!(rule["argsPattern"].as_str(), Some(ANY));
+        assert_eq!(rule["interactive"].as_bool(), Some(true));
+        assert!(rule.get("allowRedirection").is_none());
+        let of_all = rules
+            .iter()
+            .filter(|rule| rule["toolName"].as_str() == Some("*"));
+        for other in of_all {
+            assert!(other["priority"].as_integer() < rule["priority"].as_integer());
         }
     }
 
