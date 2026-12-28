@@ -778,6 +778,7 @@ fn a_changed_format_needs_a_new_sample() {
                 id: 1,
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
+            json!(repo_requests().map(|request| ToEngine::Repo { id: 1, request })),
             json!(drafts),
             json!(for_code()),
             json!(screens),

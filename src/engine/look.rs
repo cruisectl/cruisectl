@@ -32,6 +32,10 @@ impl Engine {
                 let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
             }
+            Subject::Repo(repo) => {
+                let page = self.repo_page(repo).await?;
+                return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

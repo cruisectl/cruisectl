@@ -19,7 +19,9 @@ use super::{
     repos, talk, texts, workflows, writers,
 };
 use crate::domain::repo_check::BranchRules;
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, ToTeam};
+use crate::domain::{
+    Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject, ToTeam,
+};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
     LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -114,6 +116,7 @@ impl GitHubCloud {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
             }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
+            Subject::Repo(_) => Err(Failed::NotSent("GitHub doesn't know the settings.".into())),
             Subject::Hints(_) => Err(Failed::NotSent("GitHub doesn't know hints.".into())),
             Subject::Report(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
@@ -146,6 +149,10 @@ impl GitHub for GitHubCloud {
 
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        Ok(deeds::root::read(&self.reader().for_user(), repo).await?)
     }
 
     async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {

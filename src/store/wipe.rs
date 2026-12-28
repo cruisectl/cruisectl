@@ -11,6 +11,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
 use super::hints::{DELETE_HINTS, HINTS};
+use super::main_runs::DELETE_MAIN_RUNS;
+use super::setup_answers::DELETE_SETUP_ANSWERS;
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
@@ -159,6 +161,8 @@ impl Store {
         };
         if old == OldGitHub::All {
             self.conn.execute(DELETE, GITHUB)?;
+            self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
+            self.conn.execute(DELETE_MAIN_RUNS, [])?;
             self.forget_all_hints()?;
             self.old_github_is_replaced()?;
         }
@@ -339,6 +343,8 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
         conn.execute(DELETE, BOARD)?;
     }
     conn.execute(DELETE, kinds)?;
+    conn.execute(DELETE_SETUP_ANSWERS, [])?;
+    conn.execute(DELETE_MAIN_RUNS, [])?;
     // Older copies don't have it.
     if conn.table_exists(None, HINTS)? {
         conn.execute(DELETE_HINTS, [])?;

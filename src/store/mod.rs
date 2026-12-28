@@ -12,9 +12,11 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod main_runs;
 mod numbers;
 mod remarks;
 mod sessions;
+mod setup_answers;
 mod wipe;
 mod works;
 
@@ -46,8 +48,10 @@ pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use hints::SavedHints;
 pub use links::PrLink;
+pub use main_runs::SavedMainRun;
 pub use remarks::RemarkAnswer;
 pub use sessions::{Program, SavedSession};
+pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
 pub(crate) use works::tests::saved_works;

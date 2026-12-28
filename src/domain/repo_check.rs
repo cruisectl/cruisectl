@@ -4,12 +4,17 @@
 //! could not read is said as that, never as missing or as fine.
 
 mod guide;
+mod page;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::fmt;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+pub use self::page::{LastRun, RanPart, RepoPage, RepoRequest, RepoRuns, RunsNow};
 
 use self::guide::{Says, says};
 use super::work::TestsEnd;
@@ -22,8 +27,8 @@ const LONGEST_REASON: usize = 300;
 const MOST_NAMES: usize = 3;
 /// Whoever has only this lock file installs its packages with [`NPM_CI`].
 const NPM_LOCK: &str = "package-lock.json";
-const NPM_CI: RepoWay = RepoWay::Setting("setup = \"npm ci\"");
-const NPM_TEST: RepoWay = RepoWay::Setting("test = \"npm test\"");
+const NPM_CI: RepoWay = RepoWay::Setting(Cow::Borrowed("setup = \"npm ci\""));
+const NPM_TEST: RepoWay = RepoWay::Setting(Cow::Borrowed("test = \"npm test\""));
 
 /// What is known about a repo. An `Err` says in a sentence why something isn't known.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,18 +112,18 @@ pub struct MainRunPart {
 }
 
 /// One thing that a repo should have.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoPoint {
     pub what: RepoNeed,
     pub state: RepoPointState,
     /// Why it matters.
-    pub why: &'static str,
+    pub why: Cow<'static, str>,
     /// What to do next, in one step. `None` if nothing is to do.
     pub help: Option<String>,
     pub way: Option<RepoWay>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoNeed {
     Sandbox,
     Guide,
@@ -129,7 +134,7 @@ pub enum RepoNeed {
     Protection,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoPointState {
     Fine,
     Gap,
@@ -142,13 +147,13 @@ pub enum RepoPointState {
 }
 
 /// What the UI can offer for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoWay {
     /// An example of a line for the settings of the repo.
-    Setting(&'static str),
+    Setting(Cow<'static, str>),
     /// A file that is missing in the repo, or is there and says nothing. Never overwrite one
     /// unseen.
-    NewFile(&'static str),
+    NewFile(Cow<'static, str>),
     /// The page on GitHub with the rules for branches.
     RulesPage,
     RunTests,
@@ -184,7 +189,7 @@ fn point(what: RepoNeed, why: &'static str, finding: Finding) -> RepoPoint {
     RepoPoint {
         what,
         state,
-        why,
+        why: why.into(),
         help,
         way,
     }
@@ -292,7 +297,7 @@ fn guide_in(guides: &RepoGuides) -> Finding {
     }
     gap(
         "Write a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
-        Some(RepoWay::NewFile("AGENTS.md")),
+        Some(RepoWay::NewFile("AGENTS.md".into())),
     )
 }
 

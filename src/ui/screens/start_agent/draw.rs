@@ -38,10 +38,11 @@ const ALL_CHANGES: &str = "All changes in its work folder go into the pull reque
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
-const ROWS: [(Row, &str); 4] = [
+const ROWS: [(Row, &str); 5] = [
     (Row::Repo, "repo"),
     (Row::Agent, "agent"),
     (Row::How, "how"),
+    (Row::Setup, "setup"),
     (Row::Move, "move"),
 ];
 
@@ -234,6 +235,14 @@ impl AgentSheet {
                 is_choice: true,
             });
         }
+        if let Some(text) = self.about_setup() {
+            values.push(Value {
+                row: Row::Setup,
+                name: "Setup",
+                rows: rows(&text),
+                is_choice: self.suggested().is_some(),
+            });
+        }
         if let Some(way) = &self.way {
             let text = if self.is_moved {
                 format!("goes from {} to {}", clean(&way.from), clean(&way.to))
@@ -291,11 +300,8 @@ impl AgentSheet {
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
             let mut rows = wrapped([of_agent, self.about_local()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
-            if let Some(repo) = self
-                .repo()
-                .filter(|_| !self.is_alone && !self.has_written())
-            {
-                rows.extend(before(&repo.prepare, columns));
+            if !self.is_alone && !self.has_written() {
+                rows.extend(before(&self.preparing(), columns));
             }
             return rows;
         };
@@ -312,9 +318,7 @@ impl AgentSheet {
             How::Nothing => None,
         };
         let mut rows = wrapped(how.into_iter().collect());
-        if let Some(repo) = self.repo() {
-            rows.extend(before(&repo.prepare, columns));
-        }
+        rows.extend(before(&self.preparing(), columns));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -543,7 +547,10 @@ impl AgentSheet {
         if is_waiting {
             return vec![key("Esc", "Close", KeyCode::Esc)];
         }
-        let is_choice = matches!(self.focus, Row::Repo | Row::Agent | Row::How | Row::Move);
+        let is_choice = matches!(
+            self.focus,
+            Row::Repo | Row::Agent | Row::How | Row::Setup | Row::Move
+        );
         let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
