@@ -4,12 +4,12 @@ expression: ui.text()
 ---
  My work 7  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
-   ●  claude   PAY-151  Add rate limit     shop/billing-api  working        12m
-   ●  copilot  PAY-148  Fix date parsing   shop/billing-api  working         4m
+   ● claude   PAY-151  Add rate limit        shop/billing-…  working        12m
+   ● copilot  PAY-148  Fix date parsing      shop/billing-…  working         4m
 
  Ended  2
-   ✓  claude   PAY-142  Retry failed web…  shop/billing-api  finished       35m
-   ✗  claude   PAY-155  Cache customer l…  shop/billing-api  failed · note  12m
+   ✓ claude   PAY-142  Retry failed webhoo…  shop/billing-…  finished       35m
+ ❯ ✗ claude   PAY-155  Cache customer look…  shop/billing-…  failed · note  12m
                                                                          4 of 4
 
  Another branch or commit was checked out in its folder, so cruisectl stopped

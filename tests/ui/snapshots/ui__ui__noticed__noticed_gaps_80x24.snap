@@ -5,15 +5,15 @@ expression: ui.text()
  My work 6  Board  Backlog  Pipelines  Agents 2  Log [Noticed]      4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Not complete
-   !  PAY-142: at least 2 more notes are missing                            13h
-   !  4 older notes aren't here. Put others away t…
-   !  Could not read 1 report about what an agent …
+ ❯ ! PAY-142: at least 2 more notes are missing                             13h
+   ! 4 older notes aren't here. Put others away to…
+   ! Could not read 1 report about what an agent n…
 
  shop/web  1 note
-      The export has no test                                                10h
+     The export has no test                                                 10h
 
  shop/pay  3 notes
-   ▸  The refund rounds to whole francs              3 alike  refund.rs:12  11h
+   ▸ The refund rounds to whole francs               3 alike  refund.rs:12  11h
 
 
 

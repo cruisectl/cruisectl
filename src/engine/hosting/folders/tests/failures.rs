@@ -46,7 +46,10 @@ async fn a_commit_that_was_amended_is_a_question_with_a_way_out() {
     let words = ["commit", "--quiet", "--amend", "-m", "better words"];
     site.world.git_in(&folder, &words);
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+    let committed = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &[])
+        .await;
     let failure = committed.expect_err("a question");
     let text = format!(
         "The branch was rewritten: the commit {0} is no longer part of it. To put it back and \
@@ -259,7 +262,7 @@ async fn a_rewritten_branch_is_not_given_back_before_it_is_put_right() {
         site.world.git_in(&folder, &words);
         let tree = site.folders.given_back(&place(), &head).await;
         site.folders
-            .commit(&place(), &head, &tree.expect("the files"), "Round")
+            .commit(&place(), &head, &tree.expect("the files"), "Round", &[])
             .await
             .expect("a commit");
     }
@@ -305,7 +308,10 @@ async fn a_new_large_file_is_a_question_with_a_way_out() {
     let (site, head, _) = begun().await;
     site.write("big.bin", &"x".repeat(6 * 1024 * 1024)).await;
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+    let committed = site
+        .folders
+        .commit(&place(), &head, &tree, "Round", &[])
+        .await;
     let failure = committed.expect_err("a question");
     let text = "Look at these before they are committed: big.bin. You can't agree to them here, \
                 so take them out of the work folder or let Git ignore them, or drop this work";

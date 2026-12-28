@@ -171,7 +171,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let (work, beside) = (saved.work, saved.beside);
     let (left, has_begun) = (work.left_over(), work.has_begun());
     let copilot = work.copilot_view(asks_copilot);
-    let wrong_words = work.wrong_words();
+    let (wrong_words, puts_back) = (work.wrong_words(), work.puts_back());
     let may_run = is_busy || work.may_be_in_folder();
     let step = work.step.as_ref().filter(|_| may_run);
     let conflict = work.conflict_for_user();
@@ -197,6 +197,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         last_run: beside.last_run,
         has_begun,
         wrong_words,
+        puts_back,
         left,
         conflict,
     }

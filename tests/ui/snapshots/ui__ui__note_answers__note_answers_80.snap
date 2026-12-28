@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ? asks you   9m   shop/billing-api
+❯claude   ? asks you   9m   shop/billing-api
 
  The agent did nothing about 2 notes of yours. Decide each one: have it done
  all the same, or leave it. You can also tell the agent more.

@@ -47,11 +47,11 @@ fn enter_folds_the_file_and_opens_it_again() {
     ui.key(ENTER);
 
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), format!("▌▸ {FIRST}   +8 -1"));
+    assert_eq!(cursor(&ui), format!("❯▸ {FIRST}   +8 -1"));
     assert!(ui.shows("async fn a_failed_webhook"), "the others stay");
     ui.key(ENTER);
     assert!(ui.shows(INSIDE));
-    assert_eq!(cursor(&ui), format!("▌▾ {FIRST}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {FIRST}"));
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn enter_in_the_list_goes_to_the_file() {
 
     ui.key(ENTER);
 
-    assert_eq!(cursor(&ui), format!("▌▾ {SECOND}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {SECOND}"));
     // Nothing is folded by that.
     assert!(ui.shows("async fn a_failed_webhook"));
 }
@@ -539,7 +539,7 @@ fn ten_thousand_lines_scroll() {
 
     // Wide numbers move no line.
     ui.keys("jj");
-    assert_eq!(cursor(&ui), "▌          1 + let x1 = 1;");
+    assert_eq!(cursor(&ui), "❯          1 + let x1 = 1;");
     for _ in 0..3 {
         ui.ctrl('d');
     }
@@ -548,7 +548,7 @@ fn ten_thousand_lines_scroll() {
     assert_ne!(cursor(&ui), before);
     ui.keys("/x10000 ");
     ui.key(ENTER);
-    assert_eq!(cursor(&ui), "▌      10000 + let x10000 = 10000;");
+    assert_eq!(cursor(&ui), "❯      10000 + let x10000 = 10000;");
     ui.keys("G");
     assert!(
         cursor(&ui).ends_with("5 + max_retries = 5"),

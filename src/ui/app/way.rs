@@ -169,7 +169,7 @@ impl App {
         let is_free = self.help.is_none()
             && self.detail.is_none()
             && self.panes.open().is_none()
-            && !self.awaits_story();
+            && !self.panes.awaits_story();
         self.pages.get(self.open).filter(|_| is_free)
     }
 

@@ -7,7 +7,7 @@ use super::{
     App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
     where_it_is,
 };
-use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
+use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage, Subject};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
@@ -30,14 +30,18 @@ impl App {
             return;
         }
         self.read_after_edit(&asked);
-        match (answer, asked.what) {
+        if let What::Hint(pr) = &asked.what {
+            // Also after a failure: another window can have changed them.
+            self.read_in_all(&Subject::Hints(pr.clone()));
+        }
+        match (answer, asked.what.clone()) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {
                 self.on_partly(*page, replaced, is_awaited, &asked);
             }
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
-            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea) => {}
+            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Hint(_)) => {}
             (StoryAnswer::Kept { id, remarks, moved }, _) => {
                 self.on_kept(&asked, id, remarks, moved);
             }
@@ -79,7 +83,7 @@ impl App {
                 self.messages.fail(&why);
             }
             (StoryAnswer::Replaced(notice), _) => {
-                self.end_send(What::Send, is_awaited);
+                self.end_send(&What::Send, is_awaited);
                 self.messages.forget_news();
                 self.tell_replaced_by(&asked, &notice);
             }
@@ -97,7 +101,7 @@ impl App {
                 self.on_not_sent(id, &why, is_awaited, &asked);
             }
             (StoryAnswer::Done(text), what) => {
-                self.end_send(what, is_awaited);
+                self.end_send(&what, is_awaited);
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
@@ -109,7 +113,7 @@ impl App {
             (StoryAnswer::Failed(why), What::Page) if is_awaited => self.on_no_page(why),
             (StoryAnswer::Failed(why), what) => {
                 self.on_ai_failed(ai.as_ref());
-                self.end_send(what, is_awaited);
+                self.end_send(&what, is_awaited);
                 self.messages.forget_news();
                 self.messages.fail(&why);
             }
@@ -184,8 +188,8 @@ impl App {
         }
     }
 
-    fn end_send(&mut self, what: What, is_awaited: bool) {
-        if what == What::Send && is_awaited {
+    fn end_send(&mut self, what: &What, is_awaited: bool) {
+        if *what == What::Send && is_awaited {
             self.close_writing();
         }
         // The story can be made of a note, which is off the list then.
@@ -254,7 +258,7 @@ impl App {
 
     /// The text is still there: in the form, or as a draft.
     fn on_not_sent(&mut self, id: Uuid, why: &str, is_awaited: bool, asked: &Asked) {
-        let (ask, what) = (asked.ask, asked.what);
+        let (ask, what) = (asked.ask, asked.what.clone());
         let writing = self.writing();
         let has_failed =
             |writing: &Writing| writing.keeping.is_some_and(|keeping| keeping.ask == ask);

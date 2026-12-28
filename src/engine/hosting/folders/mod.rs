@@ -21,7 +21,7 @@ mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -44,15 +44,15 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
     Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, PartFolder, PartOfChange,
-    Refused, Taken, WorkFolder, WorkFolders,
+    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged, Missing,
+    MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -63,6 +63,8 @@ pub(super) struct GitFolders {
     runner: Arc<Runner>,
     temps: Temps,
     home: Option<PathBuf>,
+    /// What a merge lacked at the last look. An open page asks for it again and again.
+    lost: Mutex<Option<LostLook>>,
 }
 
 impl GitFolders {
@@ -73,6 +75,7 @@ impl GitFolders {
             runner,
             temps: Temps::new(data_dir),
             home: std::env::home_dir(),
+            lost: Mutex::default(),
         }
     }
 
@@ -133,6 +136,10 @@ impl GitFolders {
             tree,
             run: Some(run),
         }))
+    }
+
+    fn lost_lock(&self) -> MutexGuard<'_, Option<LostLook>> {
+        self.lost.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// See [`make_room`].
@@ -262,7 +269,7 @@ impl Folders for GitFolders {
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
-        if look_at_programs(&folder, quiet::has_visitor).await? {
+        if look_at_programs(folder.path(), quiet::has_visitor).await? {
             return Err(question(format!(
                 "A terminal or another program is still open in the work folder {path}"
             )));
@@ -430,6 +437,7 @@ impl Folders for GitFolders {
         since: &Sha,
         files: &Tree,
         message: &str,
+        agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure> {
         self.check_message(work, message).await?;
         let (folders, folder) = self.open(work).await?;
@@ -439,37 +447,59 @@ impl Folders for GitFolders {
         }
         let since = commit_of(since)?;
         let tested = crate::git::Tree::parse(&files.0);
-        let agreed = AgreedFiles {
+        let mut allowed = AgreedFiles {
             tested: Some(tested.ok_or_else(|| question("Nobody knows which files were tested"))?),
             ..AgreedFiles::default()
         };
         let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let committed = match &half {
-            Some(half) => {
-                let main = &half.main;
-                folders.finish_merge(&folder, &since, main, &agreed).await
-            }
-            None => folders.commit_all(&folder, &since, message, &agreed).await,
+        let made = |committed: Committed| LoopCommit::Made(committed.commit.as_ref().map(sha));
+        let Some(half) = half else {
+            let commit = folders.commit_all(&folder, &since, message, &allowed);
+            return commit.await.map(made).map_err(failed);
         };
-        match (committed, half) {
-            (Ok(committed), _) => Ok(LoopCommit::Made(committed.commit.as_ref().map(sha))),
-            (Err(GitError::Refused(Refused::Dropped(missing))), Some(half)) => {
-                Ok(LoopCommit::Lacks {
-                    files: lost::files(&missing),
-                    main: sha(&half.main),
-                })
+        let lacks = |missing: &[MissingChange]| LoopCommit::Lacks {
+            files: lost::files(missing),
+            main: sha(&half.main),
+        };
+        let mut left_out = Vec::new();
+        let mut committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
+        if let Err(GitError::Refused(Refused::Dropped(missing))) = committed {
+            let (known, new) = lost::by_yes(missing, agreed);
+            if !new.is_empty() {
+                return Ok(lacks(&new));
             }
-            (Err(error), _) => Err(failed(error)),
+            // It looks once more, so nothing that changes meanwhile gets in.
+            left_out = lost::left_out(&known);
+            allowed.missing = known;
+            committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
+        }
+        match committed {
+            Ok(committed) => Ok(match committed.commit.as_ref().map(sha) {
+                Some(commit) if !left_out.is_empty() => {
+                    LoopCommit::MadeWithout { commit, left_out }
+                }
+                commit => LoopCommit::Made(commit),
+            }),
+            Err(GitError::Refused(Refused::Dropped(missing))) => Ok(lacks(&missing)),
+            Err(error) => Err(failed(error)),
         }
     }
 
-    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
         let (folders, folder) = self.open(work).await?;
-        let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
+        let known = self.lost_lock().clone();
+        let look = folders.lost_in_merge(&folder, known).await;
+        let Some(look) = look.map_err(failed)? else {
+            return Ok(LostInMerge::default());
+        };
+        // That tells how busy the computer was, and nothing about the files.
+        let is_whole = look.missing.iter().all(|one| one.what != Missing::TooLong);
+        *self.lost_lock() = is_whole.then(|| look.clone());
+        let (agreed, new) = lost::by_yes(look.missing, agreed);
         Ok(LostInMerge {
-            main: half.map(|half| sha(&half.main)),
-            changes: lost::changes(&missing),
+            main: Some(sha(&look.half.main)),
+            changes: lost::changes(&new),
+            agreed: lost::files(&agreed),
         })
     }
 
@@ -620,14 +650,14 @@ async fn folder_of(folders: &WorkFolders, work: &WorkPlace) -> Result<WorkFolder
 }
 
 async fn is_folder_quiet(folder: &WorkFolder) -> Result<bool, Failure> {
-    look_at_programs(folder, quiet::is_quiet).await
+    look_at_programs(folder.path(), quiet::is_quiet).await
 }
 
 async fn look_at_programs(
-    folder: &WorkFolder,
+    folder: &Path,
     look: fn(&Path) -> io::Result<bool>,
 ) -> Result<bool, Failure> {
-    let path = folder.path().to_path_buf();
+    let path = folder.to_path_buf();
     let looked = on_disk(move || look(&path)).await;
     let looked = looked.map_err(|why| Failure {
         why: without_stop(&why),
@@ -660,7 +690,7 @@ async fn make_room(
             again: true,
         });
     }
-    if look_at_programs(folder, quiet::has_visitor).await? {
+    if look_at_programs(folder.path(), quiet::has_visitor).await? {
         return Err(question(format!(
             "A terminal or another program is still open in the work folder {path}. Close it, \
              then go on"

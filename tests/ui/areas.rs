@@ -52,7 +52,7 @@ fn looks() -> Looks {
 }
 
 /// What the screen shows, and what each cell of it stands for.
-fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffer, Hits) {
+pub fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffer, Hits) {
     let hits = Hits::default();
     let work = work_list(data);
     let looks = looks();

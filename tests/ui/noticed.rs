@@ -660,7 +660,7 @@ fn what_is_missing_has_the_color_of_a_warning() {
     // The chosen row has colors of its own.
     go_to(&mut ui, "The export has no test");
 
-    for text in ["!  PAY-142: 2 more notes", "!  It is damaged."] {
+    for text in ["! PAY-142: 2 more notes", "! It is damaged."] {
         assert_eq!(look_of(&ui, text).0, on_white().warning().fg, "{text}");
     }
 }

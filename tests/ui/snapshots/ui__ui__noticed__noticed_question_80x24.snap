@@ -5,10 +5,10 @@ expression: ui.text()
  My work 6  Board  Backlog  Pipelines  Agents 2  Log [Noticed]      4 days left
 ────────────────────────────────────────────────────────────────────────────────
  shop/web  1 note
-      The export has no test                                    10h
+     The export has no test                                    10h
 
  shop/pay  3 notes
-   ▸  The refund rounds to whole francs  3 alike  refund.rs:12  11h
+   ▸ The refund rounds to whole francs  3 alike  refund.rs:12  11h
           ┌ Please confirm ──────────────────────────────────────────┐
           │ Delete these 3 notes?                                    │
           │                                                          │

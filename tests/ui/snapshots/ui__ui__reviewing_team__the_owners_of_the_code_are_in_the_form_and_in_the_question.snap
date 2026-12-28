@@ -7,7 +7,7 @@ expression: ui.text()
  Send shop/billing-api#88 "Retry failed webhooks" to the team
  Commit c3f8a91. It is a draft now. Others get a message once it isn't.
  It is clean.
-▌Names of people or teams, such as lena or shop/payments, with commas between
+ Names of people or teams, such as lena or shop/payments, with commas between
  them. A review by Copilot can cost money, so it has a question of its own.
 
  Reviewers >
