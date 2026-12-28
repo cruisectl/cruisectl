@@ -6,8 +6,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::error::Failed;
-use super::found::GitHubAnswer;
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::reader::Reader;

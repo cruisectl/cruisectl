@@ -10,8 +10,8 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use crate::domain::{Deployment, NewCommit, NewThere, Sha, Shipped, Unsure};
+use crate::github::answer::GitHubAnswer;
 use crate::github::error::Failed;
-use crate::github::found::GitHubAnswer;
 use crate::github::log_text::tidy;
 use crate::github::prs::Answer;
 use crate::github::reader::Reader;

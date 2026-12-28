@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::clean::clean;
 use crate::domain::{BoardKind, Column, Limits, Status, StatusId};
+use crate::github::answer::GitHubAnswer;
 use crate::github::error::Failed;
-use crate::github::found::GitHubAnswer;
 use crate::github::reader::Reader;
 
 /// The fields of a status.

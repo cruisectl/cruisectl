@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
+use super::answer::GitHubAnswer;
 use super::error::Failed;
-use super::found::GitHubAnswer;
 use super::reader::Reader;
 use super::workflows::owner_and_name;
 use crate::domain::Person;

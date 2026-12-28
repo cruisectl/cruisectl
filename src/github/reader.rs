@@ -10,10 +10,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::budget::{Api, Pace};
 use super::client::{Answer, Client, Fresh};
 use super::error::Failed;
-use super::found::GitHubAnswer;
 use super::logs::LogPart;
 use crate::domain::Person;
 
