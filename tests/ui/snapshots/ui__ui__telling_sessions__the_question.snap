@@ -2,9 +2,7 @@
 source: tests/ui/telling_sessions.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   1 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
 ─ NAVIGATION ─ claude on PAY-151 ─ ● working ───────────────────────────────────
 >
 
@@ -28,3 +26,9 @@ expression: ui.text()
           │                                                          │
           │ y Yes   n No                                             │
           └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+                                                                synced just now

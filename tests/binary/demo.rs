@@ -64,7 +64,7 @@ fn every_screen_opens() {
         (":pipelines", ["Failed", "Running"]),
         (":agents", ["DEMO", "Agents"]),
         (":log", ["start claude", "PAY-151"]),
-        (":help", ["Open My work", "Left pane"]),
+        (":help", ["Open My work", "Go to My work"]),
     ] {
         ui.command(command);
         ui.wait_for(&texts);
@@ -219,9 +219,8 @@ fn undo_puts_a_card_back() {
     // An agent is only offered once the pull requests are there, whose repo it needs.
     ui.wait_for(&["#85"]);
     ui.press("L");
-    ui.wait_for(&[
-        "Moved PAY-155 to In Progress.   s Start an agent   u Undo: PAY-155 to In Progress",
-    ]);
+    ui.wait_for(&["Moved PAY-155 to In Progress.   s Start an agent   u Undo"]);
+    assert!(!ui.shows("u Undo:"), "{}", ui.text());
 
     ui.press("u");
 

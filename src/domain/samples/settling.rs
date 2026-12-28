@@ -1,10 +1,11 @@
 //! What a work can ask the user to settle, with every variant.
 
-use super::sha;
+use super::{refused_notes, sha};
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Said, Weight,
 };
 use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
@@ -18,7 +19,10 @@ use crate::domain::work::{
 pub fn to_settle() -> Vec<Unsettled> {
     let _: fn(Unsettled, WeakChange) = |what, change| {
         match what {
-            Unsettled::Weakened(_) | Unsettled::Disputed(_) | Unsettled::WrongWords(_) => {}
+            Unsettled::Weakened(_)
+            | Unsettled::Disputed(_)
+            | Unsettled::WrongWords(_)
+            | Unsettled::Notes(_) => {}
         }
         match change {
             WeakChange::Check(_) | WeakChange::Controls(_) => {}
@@ -85,7 +89,8 @@ pub fn to_settle() -> Vec<Unsettled> {
     let words = Unsettled::WrongWords(dispute(None));
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
-    all.chain([words]).collect()
+    all.chain([words, Unsettled::Notes(refused_notes())])
+        .collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {
@@ -104,7 +109,12 @@ fn asked_points() -> Vec<AskedPoint> {
         FindingState::Gone { fixed: Some(sha()) },
     ];
     let abouts = [About::Code, About::NotDone, About::NotDescribed];
-    let places = [Found::Yes, Found::NoFile, Found::NoLine, Found::Unread];
+    let places = [
+        PlaceFound::Yes,
+        PlaceFound::NoFile,
+        PlaceFound::NoLine,
+        PlaceFound::Unread,
+    ];
     let decisions = [
         None,
         Some(Decision::Wants),
@@ -118,7 +128,7 @@ fn asked_points() -> Vec<AskedPoint> {
                 id,
                 about: abouts[number % 3],
                 criterion: Some(CriterionId::of("Yen are fine")),
-                place: Some(Place {
+                place: Some(FindingPlace {
                     path: "src/pay.rs".into(),
                     line: Some(12),
                     found: places[number % 4],

@@ -3,8 +3,8 @@
 use super::*;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{
-    Content, Deed, Link, Made, PrId, RemarkId, RerunWhat, Run, RunState, SeenRemark, Sha, Subject,
-    Talk, ThreadId, ThreadKind,
+    Content, Deed, Effort, Link, Made, PrId, RemarkId, RerunWhat, Run, RunState, SeenRemark, Sha,
+    Subject, Talk, ThreadId, ThreadKind,
 };
 use crate::ports::PortError;
 
@@ -348,6 +348,15 @@ mod pulls {
         assert_eq!(
             demo.refuses(&merge(&head)).await,
             "This can't be merged yet. Look at its checks and its review."
+        );
+        let copilot = Deed::AskCopilot {
+            pr: id(91),
+            head: head.clone(),
+            effort: Effort::Lite,
+        };
+        assert_eq!(
+            demo.refuses(&copilot).await,
+            "The demo can't ask Copilot. Ask a colleague instead."
         );
         assert_eq!(
             demo.refuses(&delete).await,

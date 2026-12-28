@@ -8,12 +8,12 @@ use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
-use super::cache::{ACCOUNT_KIND, META_KIND};
+use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
 use super::hints::{DELETE_HINTS, HINTS};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
-use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
-use crate::files;
+use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
+use crate::files::{self, remove_if_there};
 
 /// What to do with the copies that upgrades left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,13 +85,6 @@ pub fn is_github_marked(database: &Path) -> bool {
     OldGitHub::of(database).is_some()
 }
 
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
 const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";
 /// What of the cache goes together.
 type Kinds = [&'static str; 4];
@@ -115,7 +108,8 @@ impl Store {
     }
 
     /// Deletes all that GitHub told, such as after a logout. Of the copies that
-    /// upgrades left, the rest stays: the board in them is still the user's.
+    /// upgrades left, the rest stays: a board of Jira in them is still the user's. Only the
+    /// copy can know that a board was one of issues, since an upgrade empties the database.
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
         self.old_github = Some(OldGitHub::All);
         if let Err(error) = mark_github(&self.path) {
@@ -281,6 +275,13 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
     keeping_its_date(copy, look).unwrap_or(true)
 }
 
+/// Whether GitHub told the board too. One of an account that can't be read is from a newer
+/// version, so nobody knows.
+fn has_issues(conn: &Connection) -> rusqlite::Result<bool> {
+    let is_on_github = |account: Option<JiraAccount>| account.is_none_or(|x| x.is_on_github());
+    Ok(of_account(conn, is_on_github)?.unwrap_or(false))
+}
+
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
 /// can still read, so it goes. All others stay: they can have rows of the user
 /// that are nowhere else.
@@ -327,6 +328,9 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
+    if kinds == GITHUB && has_issues(&conn)? {
+        conn.execute(DELETE, BOARD)?;
+    }
     conn.execute(DELETE, kinds)?;
     // Older copies don't have it.
     if conn.table_exists(None, HINTS)? {

@@ -7,6 +7,7 @@ use rustix::fs::{CWD, Mode, mkfifoat};
 use tempfile::TempDir;
 
 use super::*;
+use crate::ai::{Environment, Installed, Program};
 
 /// So long that a busy computer changes nothing.
 const LONG: Duration = Duration::from_secs(60);
@@ -48,7 +49,7 @@ impl Home {
         let Search {
             started_in, home, ..
         } = self.search(started_in);
-        suggest_within(LONG, started_in, home, settings, Environment::default())
+        suggest_within(LONG, started_in, home, settings)
     }
 }
 
@@ -257,9 +258,8 @@ fn a_home_folder_can_be_a_link() {
     let real_home = real(home.0.path()).expect("a path");
     let settings = Config::default();
     let suggest = |started_in: PathBuf| {
-        let environment = Environment::default();
         let (start, home) = (Some(started_in), Some(link.clone()));
-        suggest_within(LONG, start, home, &settings, environment)
+        suggest_within(LONG, start, home, &settings)
     };
 
     for start in [&real_home, &link] {
@@ -348,7 +348,7 @@ fn a_slow_disk_ends_the_search() {
 
     let limit = Duration::from_millis(50);
     let settings = Config::default();
-    let suggested = suggest_within(limit, None, home_path, &settings, Environment::default());
+    let suggested = suggest_within(limit, None, home_path, &settings);
 
     assert_eq!(suggested.gap, Some(Gap::TooSlow));
 }
@@ -473,7 +473,9 @@ fn no_program_is_started() {
     let bin = home.path("bin");
     fs::create_dir(&bin).expect("create");
     let mark = home.path("started");
-    for program in ["gh", "git", "claude", "copilot", "opencode", "codex"] {
+    for program in [
+        "gh", "git", "claude", "copilot", "opencode", "codex", "gemini",
+    ] {
         let file = bin.join(program);
         let script = format!("#!/bin/sh\necho {program} >>'{}'\n", mark.display());
         fs::write(&file, script).expect("write");
@@ -483,26 +485,25 @@ fn no_program_is_started() {
         let variable = ("PATH".into(), folder.as_os_str().to_os_string());
         std::iter::once(variable).collect::<Environment>()
     };
-    let suggest = |environment| {
-        let home = Some(home.0.path().to_path_buf());
-        suggest_within(LONG, None, home, &Config::default(), environment)
-    };
 
-    let suggested = suggest(path(&bin));
-
-    assert_eq!(folders(&suggested), ["~/work/api"]);
+    assert_eq!(folders(&home.suggest(None)), ["~/work/api"]);
     let all = Installed {
         gh: true,
         programs: Program::ALL.to_vec(),
     };
-    assert_eq!(suggested.installed, Some(all));
+    assert_eq!(Installed::look(&path(&bin)), all);
     assert!(!mark.exists());
 
     fs::remove_file(bin.join("gh")).expect("remove");
     fs::remove_file(bin.join("copilot")).expect("remove");
     let some = Installed {
         gh: false,
-        programs: vec![Program::Claude, Program::OpenCode, Program::Codex],
+        programs: vec![
+            Program::Claude,
+            Program::OpenCode,
+            Program::Codex,
+            Program::Gemini,
+        ],
     };
-    assert_eq!(suggest(path(&bin)).installed, Some(some));
+    assert_eq!(Installed::look(&path(&bin)), some);
 }

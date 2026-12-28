@@ -175,6 +175,7 @@ pr_title = "{key} {title}"
 pr_template = "secret.md"
 public_story = true
 review_column = "secret"
+most_lines = 77
 ai_stories = "draft"
 package_servers = ["secret.example.com"]
 local_port = 7771
@@ -223,7 +224,7 @@ failed = false
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
              a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
              own titles, a template for descriptions, stories may be public, \
-             a status or column for reviews, a port, Copilot reviews, tidying up every month, 2 projects in Jira, \
+             a status or column for reviews, a size that is too big, a port, Copilot reviews, tidying up every month, 2 projects in Jira, \
              1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy, 2 own topics for tidying up",
             "Repo 2: no agent, tidying up every day",
         ]

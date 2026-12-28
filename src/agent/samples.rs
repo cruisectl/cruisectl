@@ -1,13 +1,13 @@
-//! A job for tests.
+//! A job and its end, for tests.
 
 use std::time::Duration;
 
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{Rights, StepJob, StepLimits};
+use super::{AgentEnd, PriceOf, Rights, StepJob, StepLimits};
 use crate::ai::{Choice, Program};
-use crate::domain::work::Conversation;
+use crate::domain::work::{Conversation, Spent, StepEnd, Yield};
 
 pub(crate) const CONVERSATION: Uuid = Uuid::from_u128(0x4a11);
 
@@ -35,4 +35,17 @@ pub(crate) fn job() -> StepJob {
             dollars: None,
         },
     }
+}
+
+/// A run of an agent that ended in this way, without a word.
+pub(crate) fn ended(end: StepEnd) -> AgentEnd {
+    AgentEnd {
+        spent: Spent::default(),
+        price_of: PriceOf::Conversation,
+        ..AgentEnd::only(end)
+    }
+}
+
+pub(crate) fn done() -> AgentEnd {
+    ended(StepEnd::Done(Yield::Nothing))
 }

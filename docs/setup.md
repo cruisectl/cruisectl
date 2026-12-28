@@ -10,7 +10,7 @@ You need a site in Jira Cloud, whose address ends with `.atlassian.net`, and an 
 cruisectl setup
 ```
 
-It asks for your site, your email, the token and your project, tests them, and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
+It shows its steps and asks one question at a time. For Jira: your site, your email, the token and your project. It tests them and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [jira]
@@ -19,11 +19,20 @@ email = "alex@example.com"
 board = 42
 ```
 
-Then you can name a folder, and it adds the repos in it that are on GitHub. No agent may see their code until you allow it.
+The next steps are:
+
+- **Repos:** it looks for repos that are on GitHub, in the folder where you started it and in `work`, `src`, `code`, `projects`, `dev`, `git` and `repos` in your home folder. It adds those that you tick, and asks for each which Jira projects belong to it. For others, name their folder.
+- **GitHub:** you choose the login of gh or a token of your own, see [below](#connect-github).
+- **Agents:** for each agent that is installed, you tick the repos that it may work on. Only repos that have no agent yet are listed. OpenCode needs a model, so you allow it [in the settings](reference.md#agents-that-work-by-themselves). No agent may see any code before you allow it.
+- **Your work:** you can open cruisectl at once.
+
+`Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
+
+If the window is smaller than 40 columns and 12 rows, or your terminal calls itself `dumb`, the setup asks with lines of text. To get those anywhere, run `TERM=dumb cruisectl setup`. They ask for less: you name the folder of your repos, GitHub is used as your settings say, and you allow agents in the settings.
 
 Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them.
 
-The first start offers this too, but only once. If you have settings already, `cruisectl setup` only adds what is missing. To use a new token later, run `cruisectl login jira`; `cruisectl logout jira` removes it, and the saved board with it. A token belongs to the site and email it was saved for: if you change them in the settings, log in again.
+The first start asks what you want to do first: see a demo with made-up stories, connect Jira, or neither. The demo needs no account, and the next start asks again. If you choose "No Jira, and don't ask again", only `cruisectl setup` asks you. If you have settings already, `cruisectl setup` only adds what is missing. To use a new token later, run `cruisectl login jira`; `cruisectl logout jira` removes it, and the saved board with it. A token belongs to the site and email it was saved for: if you change them in the settings, log in again.
 
 A password manager can hand over the token:
 
@@ -51,13 +60,15 @@ cruisectl reads the board, its sprints and its stories, your name, and what you 
 
 ## Connect GitHub
 
+On the whole screen, `cruisectl setup` asks how to log in to GitHub, and writes the answer into your settings as `login`: `"gh"` as soon as you choose it, `"own"` once your token works. If you skip the question, `login` stays as it is. Before the setup adds your first repo on GitHub, it writes `"own"` if there is no `login` yet, so that cruisectl doesn't use gh before you say so. If you have saved a token of your own already, it takes that one and doesn't ask.
+
 If you use [gh](https://cli.github.com), the program of GitHub, and are logged in there, you need no token. Otherwise make a [classic token](https://github.com/settings/tokens) with the scopes `repo` and `read:org`, and run:
 
 ```
 cruisectl login github
 ```
 
-It tests the token and puts it into the keyring of your system. `--token-stdin` takes it from a password manager, as for Jira, and without a keyring there is the variable `CRUISECTL_GITHUB_TOKEN`.
+The setup can also ask for it. Both test the token and put it into the keyring of your system. `--token-stdin` takes it from a password manager, as for Jira, and without a keyring there is the variable `CRUISECTL_GITHUB_TOKEN`.
 
 cruisectl looks at the repos in your settings that are on GitHub. `cruisectl setup` says as whom you are connected and which of them it can't read. Nothing else has to be set, but this can be:
 

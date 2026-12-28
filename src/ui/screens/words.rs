@@ -5,18 +5,22 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::domain::numbers::StopKind;
+use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
-    Verdict, Wants,
+    IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
+    StoryKey, StoryService, Verdict, Wants, no_connection,
 };
-use crate::ports::no_connection;
 use crate::ui::Cmd;
-use crate::ui::forms::NOT_YET;
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
+/// What `Back` is called while there is something to clear.
+pub const CLEAR_FILTER: &str = "Clear the filter";
+pub const CLEAR_SELECTION: &str = "Clear the selection";
+pub const CLEAR_SEARCH: &str = "Clear the search";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
@@ -285,6 +289,28 @@ pub fn work_mark(work: &WorkView, theme: Theme) -> Mark {
     Mark::new(mark, theme)
 }
 
+/// The same for an agent that holds something up.
+pub fn stuck_agent_mark(stands: &StuckAgent, theme: Theme) -> Mark {
+    let mark = match stands {
+        StuckAgent::Asks(Wants::GoOn) => (signs::LOOK, "limit is over", Tone::Ask),
+        StuckAgent::UsageLimit { goes_on: true } => (signs::WAITS, "usage limit", Tone::Quiet),
+        StuckAgent::UsageLimit { goes_on: false } => (signs::LOOK, "usage limit", Tone::Ask),
+        StuckAgent::Failed => (signs::FAILED, "failed", Tone::Bad),
+        StuckAgent::Stalled => (signs::LOOK, "stalled", Tone::Ask),
+        StuckAgent::Finished => (signs::DONE, "finished", Tone::Good),
+        StuckAgent::Ended(_) => (signs::OVER, "ended", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::Paused) => (signs::PAUSED, "paused", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::TakenOver) => (signs::LOOK, "with you", Tone::Ask),
+        StuckAgent::Asks(_) | StuckAgent::Stopped(_) => (signs::ASKS, "asks you", Tone::Ask),
+        StuckAgent::Trouble(_) => (signs::LOOK, "stuck", Tone::Ask),
+        StuckAgent::IsClean => (signs::DONE, "ready for the team", Tone::Good),
+        StuckAgent::WaitsToBegin(_) => (signs::WAITS, "waits to begin", Tone::Quiet),
+        StuckAgent::WaitsForGitHub => (signs::WAITS, "waits for GitHub", Tone::Quiet),
+        StuckAgent::Waits(_) => (signs::WAITS, "waits", Tone::Quiet),
+    };
+    Mark::new(mark, theme)
+}
+
 /// What an agent has cost, as far as somebody knows. `None` if there is nothing to say.
 pub fn price(spent: &Spent) -> Option<String> {
     let price = spent.micro_dollars.map(|price| price / 10_000);
@@ -322,28 +348,28 @@ pub fn pr_state(pr: &Pr) -> &'static str {
     }
 }
 
-/// What to say instead of claiming that there is nothing, as long as Jira has
-/// never answered.
+/// What to say instead of claiming that there is nothing, as long as the service with the
+/// stories has never answered.
 pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     if s.synced_at.is_some() {
         return None;
     }
     // Something went wrong, so the wait may be long.
-    Some(if s.has_trouble() {
-        "No data from Jira yet."
-    } else {
-        LOADING
+    Some(match s.service {
+        _ if !s.has_trouble() => LOADING,
+        StoryService::Jira => "No data from Jira yet.",
+        StoryService::GitHub => "No data from GitHub yet.",
     })
 }
 
 /// The same for the message line. `what` is such as `The stories aren't`.
 pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
     before_jira(s)?;
-    not_connected(s, "Jira").or_else(|| {
+    no_stories(s).or_else(|| {
         let next = if s.has_trouble() {
-            "There is no data from Jira so far."
+            s.service.says("There is no data from Jira so far.")
         } else {
-            "Try again in a moment."
+            "Try again in a moment.".into()
         };
         Some(format!("{what} loaded yet. {next}"))
     })
@@ -364,7 +390,9 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
+            "Use this in :board."
+        }
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
@@ -388,7 +416,6 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        cmd if cmd.is_later() => NOT_YET,
         Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
         _ => return None,
     };
@@ -411,6 +438,9 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
+    if s.service == StoryService::GitHub {
+        return Some(IssueGap::Move.why().into());
+    }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
         return Some("This story isn't on the board any more. You can only edit it.".into());
     }
@@ -435,6 +465,11 @@ pub fn may_not(right: Right, project: &str) -> String {
     )
 }
 
+/// The same for the service that has the stories.
+pub fn no_stories(s: &Snapshot) -> Option<String> {
+    not_connected(s, s.service.name())
+}
+
 /// What an empty screen says if its service, such as `Jira`, is not set up.
 pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     let text = no_connection(service);
@@ -450,7 +485,9 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::fixtures::{session, snapshot};
     use crate::domain::samples::work_views;
+    use crate::domain::stuck::{StuckBy, WhyStuck};
     use crate::domain::work::Step;
     use crate::domain::{How, Why};
 
@@ -463,6 +500,19 @@ mod tests {
         let tone = tone.expect("the style of a tone");
         assert_eq!(word.style, theme.word(tone), "{}", mark.word);
         (sign.content.trim().into(), tone)
+    }
+
+    /// An agent that holds a story up has the same sign in the list of reasons.
+    fn assert_stuck_alike(s: &Snapshot, key: &str, expected: &(String, Tone)) {
+        let theme = Theme::new(true);
+        let why = WhyStuck::of_story(&StoryKey(key.into()), s);
+        for reason in why.reasons {
+            let StuckBy::Agent { stands, .. } = &reason.why else {
+                panic!("{reason:?}");
+            };
+            let mark = stuck_agent_mark(stands, theme);
+            assert_eq!(&sign_and_tone(mark, theme), expected, "{stands:?}");
+        }
     }
 
     #[test]
@@ -521,6 +571,11 @@ mod tests {
             let mark = session_mark(&state, theme);
             let expected = (sign.into(), tone);
             assert_eq!(sign_and_tone(mark, theme), expected, "{state:?}");
+            let stuck = Snapshot {
+                sessions: vec![session("PAY-1", state.clone(), 1)],
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, "PAY-1", &expected);
         }
     }
 
@@ -554,6 +609,13 @@ mod tests {
             let mark = work_mark(&work, theme);
             let expected = (sign.into(), tone);
             assert_eq!(sign_and_tone(mark, theme), expected, "{}", mark.word);
+            let key = work.story.0.clone();
+            let stuck = Snapshot {
+                account: work.account.clone(),
+                works: Some(vec![work]),
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, &key, &expected);
         }
     }
 

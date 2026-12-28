@@ -12,12 +12,13 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, BadHints, Choice, Job, ToReviewWithHints, hints_job, read_hints};
 use crate::domain::{
     AiTarget, Changes, Content, KnownHints, PrId, ReviewHints, Sha, StoryAnswer, StoryDetails,
-    StoryKey, Subject,
+    StoryKey, StoryService, Subject,
 };
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
@@ -26,7 +27,8 @@ use crate::ports::PrTexts;
 use crate::store::{SavedHints, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone.";
+const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
+                             you are logged in, ask again.";
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
                          again.";
@@ -125,6 +127,8 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let read = || self.question_about(account, &logins, wanted);
+        // The question hides them.
+        let none = ShownSecrets::default();
         let choose = async |question: &Question| {
             let (repo, projects) = (&wanted.pr.repo, question.material.projects());
             let mut rules = desk.rules_for_code(repo, projects).await?;
@@ -132,8 +136,14 @@ impl Engine {
                 let keys = &question.material.keys;
                 rules.stays_here = self.promise(account, wanted.pr, keys).await?;
             }
-            ai.choose(account, (repo, Purpose::Hints), &rules, wanted.agreed)
-                .await
+            ai.choose(
+                account,
+                (repo, Purpose::Hints),
+                &rules,
+                wanted.agreed,
+                &none,
+            )
+            .await
         };
         let question = match unless_stopped(cancel, read()).await? {
             First::Known(answer) => return Ok(answer),
@@ -210,14 +220,15 @@ impl Engine {
     ) -> Result<First, String> {
         let pr = wanted.pr;
         let named = self.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } =
-            named.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
+        let NamedByPr { story, keys } = named.ok_or_else(|| {
+            format!("{pr} isn't among the open pull requests. Look at it on GitHub.")
+        })?;
         let changes = self.changes_now(logins, wanted).await?;
         let (github, asked) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&asked).await };
         let texts = self.ask_github_for_user(logins.github, texts).await?;
         let story = match story {
-            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::Unread => return Err(unread(StoryService::of(account.as_ref()), pr, &keys)),
             StoryOfPr::None | StoryOfPr::Unsure => None,
             StoryOfPr::Known(key) => Some(self.story_for_hints(account, pr, key, "").await?),
             StoryOfPr::Elsewhere(key) => {
@@ -408,12 +419,13 @@ async fn hints_of(
     read.await?.map_err(|bad| bad.to_string())
 }
 
-fn unread(pr: &PrId, keys: &[StoryKey]) -> String {
+fn unread(service: StoryService, pr: &PrId, keys: &[StoryKey]) -> String {
     let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
     format!(
-        "{pr} names {}, and Jira hasn't said yet what is on your board, so nothing was sent to an \
+        "{pr} names {}, and {} hasn't said yet what is on your board, so nothing was sent to an \
          AI. Sync, then ask again.",
-        keys.join(", ")
+        keys.join(", "),
+        service.name()
     )
 }
 

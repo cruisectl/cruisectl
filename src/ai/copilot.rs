@@ -19,6 +19,7 @@ use super::{
     AiError, Candidate, Environment, Host, Job, Launch, Login, Output, Program, RunFile, Service,
     Writer,
 };
+use crate::files::remove_if_there;
 use crate::paths::create_private_dir;
 
 const PROGRAM: Program = Program::Copilot;
@@ -52,7 +53,7 @@ pub(super) const ABOUT: About = About {
     usual_place: Some("github.com"),
     if_outdated: UPDATE,
     version,
-    writer: |host, choice| Ok(Arc::new(Copilot::new(host, choice.model.clone())?)),
+    writer: Some(|host, choice| Ok(Arc::new(Copilot::new(host, choice.model.clone())?))),
 };
 const SERVICES: [&str; 3] = [
     "COPILOT_PROVIDER_BASE_URL",
@@ -138,10 +139,7 @@ fn prepare(home: &Path) -> io::Result<()> {
     fs::write(file.path(), settings.to_string())?;
     file.persist(home.join("settings.json"))?;
     // Copilot would use it, and nobody has seen the addresses in it.
-    fs::remove_file(home.join(OWN_PROVIDERS)).or_else(|error| match error.kind() {
-        io::ErrorKind::NotFound => Ok(()),
-        _ => Err(error),
-    })
+    remove_if_there(&home.join(OWN_PROVIDERS))
 }
 
 /// The file that the user has named, if any.

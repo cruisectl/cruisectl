@@ -4,10 +4,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::rules::LOST_TRIES;
 use super::{
     Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
-    Why, WorkId,
+    RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step, StepRecord, TRIES, Tree,
+    Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -62,6 +63,12 @@ pub struct Work {
     pub next_order: OrderId,
     /// Comments that the agent rejected. They aren't open any more.
     pub rejected: Vec<Rejection>,
+    /// The notes of the user that the agent did nothing about, until the user has decided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refused_notes: Vec<RefusedNote>,
+    /// The newest notes of the user that were carried out and pushed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done_notes: Vec<OrderId>,
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
@@ -78,6 +85,10 @@ pub struct Work {
     pub described: Option<Sha>,
     /// The criteria that the story had then, if somebody knew them.
     pub described_criteria: Option<Vec<CriterionId>>,
+    /// An agent has written other words for the description because of a review, and GitHub
+    /// doesn't have them yet. Only once it has them, another review can find something else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_new_words: bool,
     /// What it waits for, if that passes without the user.
     pub wait: Option<Waiting>,
     /// How long it has waited for this commit, once per kind of wait.
@@ -159,6 +170,10 @@ fn all_reruns() -> u8 {
 
 /// A count that a saved work lacks counts as used up, so the user is asked the
 /// next time that it matters.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own, and any of them go together"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default = "Counts::used_up")]
 pub struct Counts {
@@ -173,6 +188,10 @@ pub struct Counts {
     pub is_red: bool,
     /// Merges of the main branch since the user had a say.
     pub merges: u8,
+    /// How often an agent was told what the present merge lacks of the main branch.
+    /// Versions that didn't save this have never told it.
+    #[serde(default)]
+    pub lost: u8,
     /// Reviews since the user had a say.
     pub reviews: u8,
     /// Whether the main branch was merged and the tests weren't green since.
@@ -183,6 +202,19 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
+    /// All rounds so far whose fix has begun. Nothing sets it back, unlike [`Work::round`].
+    /// The loop decides nothing with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rounds: u32,
+    /// Whether a round is planned that isn't in `rounds` yet. Before an agent is free, the
+    /// user can plan it anew as often as they like.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_round_due: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Counts {
@@ -195,10 +227,13 @@ impl Counts {
             // Tests that pass would push what an agent may have built only by half.
             is_red: false,
             merges: MERGES,
+            lost: LOST_TRIES,
             reviews: REVIEWS,
             is_merged: true,
             is_retitled: true,
             more: 0,
+            rounds: 0,
+            is_round_due: false,
         }
     }
 }
@@ -229,6 +264,8 @@ impl Work {
             begun: Vec::new(),
             next_order: OrderId(1),
             rejected: Vec::new(),
+            refused_notes: Vec::new(),
+            done_notes: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),
@@ -238,6 +275,7 @@ impl Work {
             files: Files::default(),
             described: None,
             described_criteria: None,
+            has_new_words: false,
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),

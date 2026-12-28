@@ -7,7 +7,7 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey};
+use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, issues_in_branch};
 use crate::github::{Mention, Place, mentions};
 use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
@@ -37,7 +37,9 @@ pub fn keep_link(state: &mut State, deed: &Deed) -> Result<Disk, String> {
 
 fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), String> {
     if !state.github.data.prs.iter().any(|known| known.id == *pr) {
-        return Err(format!("{pr} isn't among the pull requests any more."));
+        return Err(format!(
+            "{pr} isn't among the pull requests any more. Look at it on GitHub."
+        ));
     }
     let unknown = story.filter(|key| find(&state.shown_stories(), key).is_none());
     unknown.map_or(Ok(()), |key| {
@@ -102,6 +104,15 @@ pub fn link(
         }
     }
     (link, story, also)
+}
+
+/// The story that is in the name of a branch of this repo, for one without a pull request.
+pub fn story_of_branch(branch: &str, repo: &str, stories: &LinkStories) -> Option<StoryKey> {
+    let named = mentions(branch, "", "").into_iter().map(|named| named.key);
+    let issues = issues_in_branch(branch, repo).into_iter();
+    named
+        .chain(issues.map(|(issue, _)| issue))
+        .find_map(|key| stories.find(&key).cloned())
 }
 
 fn reason(place: Place) -> Link {

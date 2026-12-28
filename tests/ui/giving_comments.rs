@@ -10,7 +10,7 @@ use super::works_support::*;
 
 const TEXT: &str = "Finance imports the old name";
 
-fn with_work(change: impl FnOnce(&mut WorkView)) -> Snapshot {
+pub fn with_work(change: impl FnOnce(&mut WorkView)) -> Snapshot {
     one(|work| {
         work.pr = Some(pr_id(85));
         work.phase = Phase::Clean;
@@ -19,7 +19,7 @@ fn with_work(change: impl FnOnce(&mut WorkView)) -> Snapshot {
     })
 }
 
-fn review(s: Snapshot, change: impl Fn(&mut Vec<Thread>)) -> Ui {
+pub fn review(s: Snapshot, change: impl Fn(&mut Vec<Thread>)) -> Ui {
     let mut ui = tab_with(s, pr(85), "5", threads(change));
     ui.size = (140, 45);
     ui.click(TEXT);
@@ -65,9 +65,7 @@ fn a_comment_of_a_colleague_goes_to_the_agent_after_a_yes() {
     for size in [(80, 24), (140, 45)] {
         let mut ui = review(with_work(|_| {}), |_| {});
         ui.size = size;
-        // A small window has room for the first ones only.
-        let has_room = size.0 > 80;
-        assert_eq!(hints(&ui).contains("s Give to agent"), has_room);
+        assert!(hints(&ui).contains("s Give to agent"), "{}", hints(&ui));
         assert_eq!(asked_for(&ui.keys("s")), []);
         let text = words(&ui);
         for part in [

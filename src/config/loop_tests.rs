@@ -169,6 +169,24 @@ fn a_public_repo_tells_a_story_only_if_the_user_wants_that() {
 }
 
 #[test]
+fn a_repo_says_from_which_size_a_change_is_too_big() {
+    let most = |line: &str| {
+        let config = parse(&repo(line)).expect("should load");
+        config.repos[0].most_lines
+    };
+    assert_eq!(most(""), None);
+    assert_eq!(most("most_lines = 0"), Some(0));
+    assert_eq!(most("most_lines = 1_000"), Some(1_000));
+    let message = "\"most_lines\" must be a whole number from 0 to 100000.";
+    for wrong in ["-1", "100_001", "\"many\""] {
+        assert_eq!(
+            problems(&repo(&format!("most_lines = {wrong}"))),
+            one(3, message)
+        );
+    }
+}
+
+#[test]
 fn the_column_for_reviews_can_be_named() {
     let text = repo("review_column = \" In Review \"");
     let config = Config::parse(&text, Some(home().path())).expect("should load");

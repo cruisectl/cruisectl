@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
-use crate::domain::report::Facts;
+use crate::domain::repo_check::BranchRules;
+use crate::domain::report::{Facts, Unread};
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
     Subject,
@@ -111,6 +112,20 @@ pub struct GitHubActivity {
     pub prs: Vec<ActivePr>,
 }
 
+/// The pull requests that were merged in some time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergedPrs {
+    pub prs: Vec<MergedPr>,
+    pub unread: Vec<Unread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergedPr {
+    pub pr: ActivePr,
+    /// Its page on GitHub.
+    pub url: String,
+}
+
 /// What tells to which story and to which agent a pull request belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivePr {
@@ -176,6 +191,12 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// What this branch asks for before something gets into it. It is an error if GitHub has
+    /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
+    async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// Whether this person may change the files of this repo. An error doesn't mean no:
     /// GitHub tells it only to those who may do so themselves.
     async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
@@ -191,6 +212,12 @@ pub trait GitHub: Send + Sync {
     /// an error if the login doesn't work, or if there is no connection, no time or no
     /// request left before GitHub told about any repo.
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What was merged in this time in the repos of the user, whoever did it. For what can't be
+    /// read, the same holds as in [`GitHub::activity`].
+    async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
@@ -216,6 +243,12 @@ pub trait GitHub: Send + Sync {
     /// Where the stories of this repo wait for the team, as the settings say at this
     /// moment, or `None` if they say nothing. This can block just as long.
     fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
+
+    /// With more changed lines, a change of this repo is too big, if the settings say so at
+    /// this moment. 0 if the size doesn't matter. This can block just as long.
+    fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
     }
 }

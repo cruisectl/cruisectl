@@ -2,9 +2,7 @@
 source: tests/ui/telling_sessions.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   1 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Give claude your notes on PAY-151
  Your notes on lines of shop/billing-api #85. They go into its terminal as one
@@ -30,4 +28,7 @@ expression: ui.text()
 
 
 
+
  Ctrl+s Show the message   Space Leave out   Esc Cancel
+
+                                                                synced just now

@@ -5,7 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::proof::CriterionId;
 use cruisectl::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Said, Weight,
 };
 use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
@@ -279,10 +280,10 @@ fn point(id: &str, words: &str) -> AskedPoint {
             id: FindingId(id.into()),
             about: About::Code,
             criterion: None,
-            place: Some(Place {
+            place: Some(FindingPlace {
                 path: "src/pay.rs".into(),
                 line: Some(12),
-                found: Found::Yes,
+                found: PlaceFound::Yes,
             }),
             words: said(words),
             weight: Weight::High,
@@ -808,11 +809,11 @@ fn what_is_special_about_a_point_is_said() {
             finding.state = FindingState::Rejected { reason, reply };
         }
     };
-    let no_file = shown(&place(Found::NoFile));
+    let no_file = shown(&place(PlaceFound::NoFile));
     assert!(no_file.contains("changes no such file"), "{no_file}");
-    let no_line = shown(&place(Found::NoLine));
+    let no_line = shown(&place(PlaceFound::NoLine));
     assert!(no_line.contains("has no such line"), "{no_line}");
-    let unread = shown(&place(Found::Unread));
+    let unread = shown(&place(PlaceFound::Unread));
     assert!(unread.contains("couldn't look into this file"), "{unread}");
     let not_yet = shown(&reply(Reply::NotYet));
     assert!(
@@ -908,7 +909,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     let text = all_of(words_page(points()));
     for part in [
         "Wrong title or description 1 of 2 in PAY-155",
-        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "No agent settles this for you. Correct the title or the description on GitHub and go",
         "The reviewer (opencode) has found this and calls it important:",
         "│ It tells of no refunds",
         "that the pull request doesn't tell",

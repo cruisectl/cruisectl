@@ -6,10 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::data::people;
+use crate::adf;
 use crate::domain::{
     Block, Changed, Choice, Landed, OpenStory, Person, Story, StoryChange, StoryKey,
 };
-use crate::jira::{adf, local};
+use crate::jira::local;
 use crate::ports::{JiraData, PortError};
 
 /// The story with a picture in its description.

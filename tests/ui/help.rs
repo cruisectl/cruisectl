@@ -8,7 +8,7 @@ use cruisectl::ui::keymap::KeyMap;
 /// Scrolls through the help and collects every line.
 fn whole_help(ui: &mut Ui) -> String {
     let mut seen = ui.text();
-    for _ in 0..120 {
+    for _ in 0..160 {
         ui.keys("j");
         seen.push_str(&ui.text());
     }
@@ -86,15 +86,15 @@ fn help_scrolls_and_stops_at_both_ends() {
 fn the_position_in_the_help_covers_no_text() {
     let mut ui = Ui::demo();
     ui.keys("?");
-    let row = |ui: &Ui| ui.lines().swap_remove(22).trim().to_string();
-    assert!(row(&ui).starts_with("1-18 of "), "{}", row(&ui));
+    let row = |ui: &Ui| ui.lines().swap_remove(21).trim().to_string();
+    assert!(row(&ui).starts_with("1-19 of "), "{}", row(&ui));
 
     ui.size.0 = 120;
     let position = row(&ui);
     let (_, total) = position.rsplit_once(" of ").expect("a position");
     let total: u16 = total.parse().expect("a number");
-    // 19 of the 24 rows are for the help.
-    ui.size.1 = total + 5;
+    // 20 of the 24 rows are for the help.
+    ui.size.1 = total + 4;
     assert!(!ui.shows(&format!(" of {total}")), "{}", ui.text());
     ui.size.1 -= 1;
     let position = format!("1-{} of {total}", total - 2);
@@ -142,20 +142,18 @@ fn the_help_starts_with_the_commands() {
     let mut ui = Ui::demo();
     ui.keys("?");
     let lines = ui.lines();
-    assert!(lines[4].starts_with(" Commands"), "{}", ui.text());
+    assert!(lines[2].starts_with(" Commands"), "{}", ui.text());
     assert!(ui.shows(":q, :quit"));
 }
 
 #[test]
-fn the_help_says_which_keys_come_later() {
+fn the_help_has_the_key_for_a_column_beside_the_other_ones_for_cards() {
     let mut ui = Ui::demo();
     ui.size = (80, 140);
     ui.keys("?");
     let lines = ui.lines();
-    let later = lines.iter().position(|line| line.contains("Later"));
-    let later = lines[later.expect("a heading")..].join("\n");
-    assert!(later.contains("Change status"), "{}", ui.text());
-    for text in ["Undo", "Take over", "Start an agent", "Open in the browser"] {
-        assert!(!later.contains(text), "{text}\n{}", ui.text());
-    }
+    let find = |text: &str| lines.iter().position(|line| line.contains(text));
+    let sprint = find("Move to a sprint").expect("a row");
+    assert_eq!(find("Move to a column"), Some(sprint - 1), "{}", ui.text());
+    assert_eq!(find("Later"), None, "{}", ui.text());
 }

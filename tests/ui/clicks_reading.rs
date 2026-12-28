@@ -278,7 +278,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
     ui.keys("?");
     // The first keys come below all the commands. Below this one is only the
     // position, so there is more to scroll to.
-    let size = (80, ui.place_of("j, Down").1 + 3);
+    let size = (80, ui.place_of("j, Down").1 + 4);
     ui.size = size;
     let before = ui.text();
     ui.click("j, Down");
@@ -293,7 +293,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
 #[test]
 fn a_click_alone_never_stops_the_engine() {
     let mut ui = Ui::demo();
-    ui.size = (160, 45);
+    ui.size = (160, 60);
     ui.keys("?");
     assert_eq!(ui.click(":shutdown"), []);
     assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());

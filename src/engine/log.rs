@@ -4,13 +4,14 @@ use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use tracing::{Level, Subscriber};
 
+use crate::clean::clean_but_tabs;
 use crate::cli::VERSION;
-use crate::secrets::{Secret, redact};
+use crate::secrets::Hidden;
 
 const KEPT_FILES: usize = 7;
 const PREFIX: &str = "engine-";
@@ -33,31 +34,6 @@ pub(crate) const BUILD_FILES: [&str; 2] = [CRASH_FILE, "src/engine/log.rs"];
 /// How many of the newest files [`recent`] reads, and how much of the end of each.
 const RECENT_FILES: usize = 2;
 const RECENT_BYTES: u64 = 1024 * 1024;
-
-/// What the log blacks out. Clones share the same list, so that a token which
-/// turns up later can be added before anyone uses it.
-#[derive(Clone, Debug, Default)]
-pub struct Hidden(Arc<Mutex<Vec<Secret>>>);
-
-impl Hidden {
-    /// Nothing is ever taken away, since an old token may still be valid.
-    pub fn add(&self, forms: Vec<Secret>) {
-        let mut hidden = self.list();
-        for form in forms {
-            if hidden.iter().all(|known| known.expose() != form.expose()) {
-                hidden.push(form);
-            }
-        }
-    }
-
-    pub(super) fn redact(&self, text: &str) -> String {
-        redact(text, &self.list())
-    }
-
-    fn list(&self) -> MutexGuard<'_, Vec<Secret>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
 
 /// Sends everything the program logs from now on to files in `folder`, which
 /// must exist.
@@ -107,6 +83,43 @@ impl DailyLog {
     }
 }
 
+impl DailyLog {
+    /// Without tokens, also where signs that nobody sees part one. Those are gone then.
+    fn clean(&self, entry: &str) -> String {
+        let safe = self.hidden.redact(entry);
+        let seen = clean_but_tabs(&with_signs(&safe));
+        let safe_seen = self.hidden.redact(&seen);
+        if safe_seen == seen { safe } else { safe_seen }
+    }
+}
+
+/// The library writes signs that nobody sees with their numbers, as `\x1b` or `\u{1b}`. Here
+/// they are such signs again.
+fn with_signs(entry: &str) -> String {
+    let mut parts = entry.split('\\');
+    let mut text = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        if let Some((sign, rest)) = numbered_sign(part) {
+            text.push(sign);
+            text += rest;
+        } else {
+            text.push('\\');
+            text += part;
+        }
+    }
+    text
+}
+
+/// The sign that this begins with, and what follows it.
+fn numbered_sign(text: &str) -> Option<(char, &str)> {
+    let (number, rest) = match text.strip_prefix("u{") {
+        Some(text) => text.split_once('}')?,
+        None => text.strip_prefix('x')?.split_at_checked(2)?,
+    };
+    let sign = char::from_u32(u32::from_str_radix(number, 16).ok()?)?;
+    Some((sign, rest))
+}
+
 impl Write for DailyLog {
     /// Gets whole entries, so that no token is split between two calls.
     fn write(&mut self, entry: &[u8]) -> io::Result<usize> {
@@ -121,7 +134,7 @@ impl Write for DailyLog {
             self.file = file;
             self.day = day;
         }
-        let clean = self.hidden.redact(&String::from_utf8_lossy(entry));
+        let clean = self.clean(&String::from_utf8_lossy(entry));
         self.file.write_all(in_one(&clean).as_bytes())?;
         Ok(entry.len())
     }
@@ -269,6 +282,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::secrets::Secret;
 
     thread_local! {
         static DAY: Cell<i8> = const { Cell::new(1) };
@@ -407,7 +421,49 @@ mod tests {
         let file = folder.path().join("engine-2026-12-01.log");
         let text = fs::read_to_string(file).expect("read");
         assert_eq!(text, "login with *** failed\n***, ***\n");
-        assert_eq!(hidden.list().len(), 2);
+    }
+
+    /// The library writes signs that nobody sees with their numbers.
+    #[test]
+    fn a_token_with_signs_that_nobody_sees_is_blacked_out() {
+        for between in [
+            "\u{1b}[31m",
+            "[31m",
+            "\u{200b}",
+            "\u{1b}[1m\u{200b}",
+            "\u{7f}",
+        ] {
+            let folder = TempDir::new().expect("temp dir");
+            let hidden = Hidden::default();
+            hidden.add(vec![Secret::new("abcxyz")]);
+            let log = DailyLog::open(folder.path(), hidden, test_day).expect("should open");
+            let text = format!("abc{between}xyz");
+            tracing::subscriber::with_default(writing_to(log), || {
+                tracing::warn!("first {text} here");
+                tracing::warn!(?text, "second");
+                tracing::warn!(text, "third");
+                tracing::warn!("fourth {:?}", Some(&text));
+            });
+
+            let written = read_recent(&folder);
+
+            assert_eq!(written.matches("***").count(), 4, "{between:?}: {written}");
+            assert!(!written.contains("xyz"), "{between:?}: {written}");
+            assert_eq!(written.lines().count(), 4, "{written}");
+        }
+    }
+
+    #[test]
+    fn an_entry_without_a_token_stays_as_it_is() {
+        let folder = TempDir::new().expect("temp dir");
+        let hidden = Hidden::default();
+        hidden.add(vec![Secret::new("abc123")]);
+        let mut log = DailyLog::open(folder.path(), hidden, test_day).expect("should open");
+        let entry = "a\\u{1b}[31mb \\x1b[0m \\u{zz} \\u{110000} \\xé \\x \\u{ C:\\users\\\n";
+
+        log.write_all(entry.as_bytes()).expect("write");
+
+        assert_eq!(read_recent(&folder), entry);
     }
 
     fn read_recent(folder: &TempDir) -> String {

@@ -317,7 +317,7 @@ async fn a_comment_that_changed_meanwhile_is_not_written_over() {
     assert_eq!(reader.change(edit()).await, Err(NotPosted::Changed(now)));
 
     reader.fake.edit(|data| data.comment(1, Vec::new()));
-    let why = "This comment was deleted in Jira.";
+    let why = "This comment was deleted in Jira. Write a new one instead.";
     assert_eq!(reader.change(edit()).await, not_posted(why));
     assert_eq!(reader.changes(), [] as [Value; 0]);
 }

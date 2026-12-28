@@ -3,6 +3,7 @@
 use super::world::*;
 use super::*;
 use crate::agent::PriceOf;
+use crate::agent::samples::{done, ended};
 use crate::ai::Program;
 use crate::engine::works::outside::{Built, NoJob};
 
@@ -32,8 +33,12 @@ impl StepRunner for World {
             let why = "it knows no such conversation".into();
             return AgentEnd {
                 is_conversation_lost: true,
-                ..Act::ending(StepEnd::Failed { why, again: false }).end
+                ..ended(StepEnd::Failed { why, again: false })
             };
+        }
+        if self.takes(|plan| &mut plan.has_no_start) {
+            let why = "there is no such model".into();
+            return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
         let is_endless = self.truth().plan.is_endless;
         tokio::select! {
@@ -41,7 +46,7 @@ impl StepRunner for World {
             () = stop.cancelled() => {
                 // It takes a moment to end.
                 sleep(SHORT).await;
-                return Act::ending(StepEnd::Stopped).end;
+                return ended(StepEnd::Stopped);
             }
         }
         if self.takes(|plan| &mut plan.has_usage_limit) {
@@ -52,7 +57,7 @@ impl StepRunner for World {
                     ..Spent::NO_AGENT
                 },
                 price_of: PriceOf::Step,
-                ..Act::ending(StepEnd::UsageLimit { until }).end
+                ..ended(StepEnd::UsageLimit { until })
             };
         }
         let end = self.truth().work_as_agent(&branch, &job);
@@ -96,7 +101,7 @@ impl Truth {
             },
             conversation_micro_dollars: Some(*price),
             is_total_saved: true,
-            ..Act::done().end
+            ..done()
         }
     }
 }
@@ -181,7 +186,8 @@ impl Script for World {
         })
     }
 
-    async fn renew(&self, _: &SavedWork, _: Step, job: StepJob) -> Result<StepJob, NoJob> {
+    async fn renew(&self, _: &SavedWork, _: Step, mut job: StepJob) -> Result<StepJob, NoJob> {
+        job.choice.model = self.truth().plan.model.clone();
         Ok(job)
     }
 
@@ -269,6 +275,12 @@ impl Script for World {
             return Err("The plan has no criteria.".into());
         }
         Ok(criteria)
+    }
+
+    async fn for_others(&self, _: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        let harmless =
+            |reason: &String| (!reason.contains("secret")).then(|| reason.to_uppercase());
+        reasons.iter().map(harmless).collect()
     }
 
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {

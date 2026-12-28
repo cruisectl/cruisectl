@@ -263,6 +263,60 @@ fn a_finding_about_the_description_is_not_for_the_writer() {
     assert!(needs_code(&finding("f", "Leaks.")));
 }
 
+/// Nobody needs the files changed for these.
+#[test]
+fn an_order_for_other_words_has_only_what_is_about_them() {
+    let words = |id: &str, weight| AiFinding {
+        about: About::NotDescribed,
+        weight,
+        ..finding(id, "Refunds are missing.")
+    };
+    let findings = vec![
+        words("small", Weight::Low),
+        finding("code", "Leaks."),
+        words("big", Weight::High),
+    ];
+    let mut case = Case::with_findings(findings);
+    case.told.retain(|point| *point != finding_point("small"));
+
+    let order = case.words_order();
+
+    assert_eq!(order.asked, [finding_point("big"), finding_point("small")]);
+    let comments = order.data["comments"].as_array().expect("comments");
+    assert_eq!(comments.len(), 2);
+    assert_eq!(
+        (&comments[0]["number"], &comments[1]["number"]),
+        (&json!(1), &json!(2))
+    );
+    assert!(order.task.contains("change none of them"), "{}", order.task);
+
+    // Without a big one, there is nothing to do.
+    case.told = vec![finding_point("code")];
+    let nothing = case.words_order();
+    assert!(nothing.asked.is_empty() && nothing.data.is_empty());
+}
+
+/// What is left out stays open, and what the user wants comes first.
+#[test]
+fn an_order_about_the_words_has_an_end() {
+    let long = "refunds are missing ".repeat(100);
+    let words = |number: usize| AiFinding {
+        about: About::NotDescribed,
+        more: Some(said(&long)),
+        ..finding(&format!("f{number}"), &long)
+    };
+    let mut findings: Vec<AiFinding> = (0..45).map(words).collect();
+    findings[44].decision = Some(Decision::Wants);
+
+    let order = Case::with_findings(findings).words_order();
+
+    assert_eq!(order.asked[0], finding_point("f44"));
+    assert!((2..45).contains(&order.asked.len()));
+    let comments = order.data["comments"].as_array().expect("comments");
+    assert_eq!(comments.len(), order.asked.len());
+    assert!(order.data["comments"].to_string().len() < 70 * 1024);
+}
+
 #[test]
 fn what_the_reviewer_adds_belongs_to_the_order() {
     let again = AiFinding {
@@ -283,12 +337,12 @@ fn a_place_that_nobody_found_is_called_that() {
         assert_eq!(told["file"], "src/pay.rs");
         told["note"].clone()
     };
-    assert_eq!(note(Found::Yes), Value::Null);
+    assert_eq!(note(PlaceFound::Yes), Value::Null);
     let no_file = "The pull request doesn't change such a file";
-    assert_eq!(note(Found::NoFile), no_file);
-    assert_eq!(note(Found::NoLine), "The file has no such line");
+    assert_eq!(note(PlaceFound::NoFile), no_file);
+    assert_eq!(note(PlaceFound::NoLine), "The file has no such line");
     assert_eq!(
-        note(Found::Unread),
+        note(PlaceFound::Unread),
         "Nobody could look whether the file has this line"
     );
 }
@@ -303,9 +357,9 @@ fn a_place_in_an_older_commit_is_called_old() {
         first(&Case::with_findings(vec![old]))["note"].clone()
     };
     let old = "The lines may have changed since, so the place may be another one";
-    assert_eq!(note(Found::Yes), old);
+    assert_eq!(note(PlaceFound::Yes), old);
     assert_eq!(
-        note(Found::NoLine),
+        note(PlaceFound::NoLine),
         format!("The file has no such line. {old}")
     );
 
@@ -579,7 +633,7 @@ fn the_agent_hears_that_there_are_answers_that_nobody_has_read() {
     assert!(order.explains.contains("`unread_replies`"));
 }
 
-fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
+pub fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
     let mut note = crate::domain::samples::noted();
     note.note.body = format!("Rename it, not {TOKEN}.");
     note.note.from = None;
@@ -602,15 +656,16 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             one.note.code = format!("pay({TOKEN});\n\tpay();");
         }),
         noted(3, |one| {
-            (one.commit, one.may_not_fit) = (None, true);
+            (one.commit, one.may_not_fit, one.is_wanted) = (None, true, true);
             one.note.code = String::new();
         }),
     ];
-    let order = Case::with_told(told).order();
+    let order = Case::with_told(told.clone()).order();
 
     let commit = crate::domain::samples::sha().0;
     let expected = json!([
         {
+            "number": 2,
             "text": "Rename it, not ***.",
             "file": "src/card.rs",
             "line": 3,
@@ -618,6 +673,7 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             "commit": commit,
         },
         {
+            "number": 3,
             "text": "Why twice?",
             "file": "src/card.rs",
             "from_line": 1,
@@ -627,16 +683,25 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             "commit": commit,
         },
         {
+            "number": 4,
             "text": "Rename it, not ***.",
             "file": "src/card.rs",
             "line": 3,
             "may_not_fit": true,
+            "user_wants": true,
         },
     ]);
     assert_eq!(order.data["line_comments"], expected);
-    assert_eq!(order.asked, [remark_point("r")]);
+    // The answers name them by one count.
+    assert_eq!(order.data["comments"][0]["number"], 1);
+    assert_eq!(order.asked, told);
     assert_eq!(order.not_told, []);
-    for part in ["`line_comments`", "`cannot`", "`may_not_fit`"] {
+    for part in [
+        "`line_comments`",
+        "`answers`",
+        "`may_not_fit`",
+        "`user_wants`",
+    ] {
         assert!(order.task.contains(part), "{part} in:\n{}", order.task);
     }
     assert!(!order.task.contains("Rename it"), "{}", order.task);
@@ -649,7 +714,11 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
 fn a_note_alone_is_enough_for_an_order() {
     let order = Case::with_told(vec![noted(1, |_| {})]).order();
     assert!(order.task.contains("`line_comments`"), "{}", order.task);
-    assert!(order.task.contains("`answers` is an empty list"));
+    assert!(!order.task.contains("`answers` is an empty list"));
+    assert!(!order.task.contains("each comment or file with a `number`"));
+    let every = "Each of the `line_comments` has an entry in `answers`";
+    assert!(order.task.contains(every), "{}", order.task);
+    assert_eq!(order.data["line_comments"][0]["number"], 1);
     assert!(!order.data.contains_key("comments"));
 }
 

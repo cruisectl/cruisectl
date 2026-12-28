@@ -9,10 +9,11 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
+use super::header::{self, MUTED};
 use super::pane_frame::HELD;
-use super::{App, Engine, Note, header};
-use crate::domain::{BoardKind, ItemRef, work_list};
-use crate::problem::command;
+use super::{App, Engine, Note};
+use crate::cli::report_command;
+use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -162,15 +163,13 @@ impl App {
         let rows = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
             Constraint::Fill(1),
             Constraint::Length(1),
+            Constraint::Length(1),
         ]);
-        let [top, tabs, hints, rule, body, bottom] = rows.areas(window);
+        let [tabs, rule, body, bottom, hints] = rows.areas(window);
         // The names of the screens bring their own padding.
-        let [top, hints, body, bottom] =
-            [top, hints, body, bottom].map(|area| area.inner(Margin::new(1, 0)));
+        let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
         let numbers = self.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
@@ -184,13 +183,11 @@ impl App {
             theme: self.theme,
             hits: &self.hits,
         });
-        self.draw_header(frame, top, tabs, view.as_ref());
+        self.draw_header(frame, tabs, view.as_ref());
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.is_dragging();
         let columns = usize::from(bottom.width);
-        // Asking for it counts as showing it.
-        let is_told = !is_dragging && self.prompt.is_none();
-        let message = is_told.then(|| self.message()).flatten();
+        let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));
         let extra = u16::try_from(words.rows.len() - 1).unwrap_or(0);
         let bottom = Rect {
@@ -218,7 +215,7 @@ impl App {
             self.draw_body(frame, body, view.as_ref());
         }
         // A screen may offer other keys in a window of another size.
-        self.draw_hints(frame, hints);
+        self.draw_last_row(frame, hints, view.as_ref());
         let words = if is_dragging {
             let message = self.prompt.is_none().then(|| self.message());
             self.bottom(message.flatten(), columns, 1)
@@ -229,12 +226,16 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
-            let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
+            let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             let body = match dialog {
-                Dialog::All(_) => {
+                Dialog::All(_) | Dialog::Why(_) => {
                     let area = below::area(window, body, bottom);
+                    let area = match dialog {
+                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
+                        _ => area,
+                    };
                     self.make_room(frame, body, area);
                     area
                 }
@@ -283,22 +284,73 @@ impl App {
         }
     }
 
-    /// The sprint with the counters, and the names of the screens with the age
-    /// of the data.
-    fn draw_header(&self, frame: &mut Frame, top: Rect, tabs: Rect, view: Option<&View>) {
-        self.draw_tabs(frame, tabs);
+    /// The names of the screens and the sprint.
+    fn draw_header(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
+        let taken = self.draw_tabs(frame, area, view);
         let Some(view) = view else {
             return;
         };
-        let (left, right) = header::sprint_and_counters(view, top.width);
-        frame.render_widget(left, top);
-        frame.render_widget(right.right_aligned(), top);
-        // A styled line would dim the names of the screens as well.
-        // There is no room for both in a small window.
-        let work = self.ai_at_work();
-        let age = work.unwrap_or_else(|| header::age(view));
-        let age = Line::from(Span::styled(age, self.theme.dim()));
-        frame.render_widget(age.right_aligned(), tabs.inner(Margin::new(1, 0)));
+        // One column stays free on both sides.
+        let room = usize::from(area.width).saturating_sub(taken + 2);
+        let (right, is_muted) = header::right_side(view, room);
+        let area = area.inner(Margin::new(1, 0));
+        if is_muted {
+            let columns = |columns| u16::try_from(columns).unwrap_or(area.width);
+            let word = Rect {
+                x: area.right().saturating_sub(columns(right.width())),
+                width: columns(MUTED.len()),
+                ..area
+            };
+            self.hits.add(word, Target::Unmute);
+        }
+        frame.render_widget(right.right_aligned(), area);
+    }
+
+    /// The keys that work now, and the age of the data or what an AI is doing.
+    fn draw_last_row(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
+        let room = usize::from(area.width);
+        let hints = self.hints();
+        let work = self.ai_at_work().filter(|_| view.is_some());
+        let age = view.map(header::age);
+        let (work, age, has_to_stay) = match (work, age) {
+            // Nobody may take old data for new, so that counts more if there is no room for
+            // both.
+            (Some(work), Some(age)) if age.is_late => {
+                let both = width(&work) + GAP.len() + width(&age.text);
+                let has_room = hints.least_columns() + both <= room;
+                (has_room.then_some(work), Some(age), true)
+            }
+            (Some(work), _) => (Some(work), None, true),
+            (None, age) => {
+                let is_late = age.as_ref().is_some_and(|age| age.is_late);
+                (None, age, is_late)
+            }
+        };
+        let mut spans: Vec<Span> = Vec::new();
+        spans.extend(work.map(|work| Span::styled(work, self.theme.dim())));
+        if let Some(age) = age {
+            if !spans.is_empty() {
+                spans.push(Span::raw(GAP));
+            }
+            let style = if age.is_late {
+                self.theme.warning()
+            } else {
+                self.theme.dim()
+            };
+            spans.push(Span::styled(age.text, style));
+        }
+        let kept = if has_to_stay { taken(&spans) } else { 0 };
+        let used = self.draw_hints(frame, area, hints, kept);
+        let used = if used == 0 { 0 } else { used + GAP.len() };
+        let left = room.saturating_sub(used);
+        if let [only] = &mut spans[..]
+            && has_to_stay
+        {
+            only.content = fit(&only.content, left).into();
+        }
+        if taken(&spans) <= left {
+            frame.render_widget(Line::from(spans).right_aligned(), area);
+        }
     }
 
     fn draw_too_small(&self, frame: &mut Frame, window: Rect) {
@@ -336,34 +388,52 @@ impl App {
         }
     }
 
-    /// The names of the screens. Numbers are for the tabs of a detail view.
-    fn draw_tabs(&self, frame: &mut Frame, area: Rect) {
+    /// The names of the screens, with how much needs the user there. Returns their width.
+    fn draw_tabs(&self, frame: &mut Frame, area: Rect, view: Option<&View>) -> usize {
         let tab = |(index, page): (usize, &Page)| {
-            let style = if index == self.open {
-                self.theme.selected()
-            } else {
-                Style::new()
-            };
             let name = match page.id {
                 // Then it lists all stories in order.
                 ScreenId::Backlog if self.board() == BoardKind::Columns => "Stories",
                 _ => page.name,
             };
-            Span::styled(format!(" {name} "), style)
+            let is_open = index == self.open;
+            let style = if is_open {
+                self.theme.tab()
+            } else {
+                Style::new()
+            };
+            let count = view.and_then(|view| header::count(page.id, view));
+            let count = count.map_or_else(String::new, |count| format!(" {count}"));
+            let count_style = match page.id {
+                ScreenId::Work => style.patch(self.theme.warning().bold()),
+                _ => style,
+            };
+            let [before, after] = if is_open { ["[", "]"] } else { [" ", " "] };
+            vec![
+                Span::styled(format!("{before}{name}"), style),
+                Span::styled(count, count_style),
+                Span::styled(after, style),
+            ]
         };
         let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
         let has_works = works.is_some_and(|works| !works.is_empty());
-        // Most of the time, nobody has to know that this one exists.
-        let is_shown = |(index, page): &(usize, &Page)| {
-            page.id != ScreenId::Queue || has_works || *index == self.open
+        // Most of the time, nobody has to know that these exist.
+        let is_shown = |(index, page): &(usize, &Page)| match page.id {
+            _ if *index == self.open => true,
+            ScreenId::Queue => has_works,
+            ScreenId::Report | ScreenId::Slides => false,
+            _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
-        let names: Line = pages().map(tab).collect();
+        let names: Vec<Vec<Span>> = pages().map(tab).collect();
         let shows = pages().map(|(_, page)| Cmd::Show(page.id));
-        let widths = names.spans.iter().map(Span::width);
+        let widths = names.iter().map(|name| taken(name));
         let parts = widths.zip(shows.map(|cmd| Some(Target::Cmd(cmd))));
         self.hits.add_row(area, parts);
-        frame.render_widget(names, area);
+        let line: Line = names.into_iter().flatten().collect();
+        let taken = line.width();
+        frame.render_widget(line, area);
+        taken
     }
 
     /// The message and the keys so far. `area` has a row for each part of it.
@@ -429,6 +499,7 @@ impl App {
         };
         let most = if message.may_grow { most } else { 1 };
         let Message { text, more, .. } = message;
+        let says = text.clone();
         let text = match (&message.name, message.short) {
             (Some(name), _) => with_short_name(&text, name, room),
             (None, Some(short)) if most == 1 && width(&text) > room => short,
@@ -446,7 +517,7 @@ impl App {
         };
         let beside = with_gap(&agent);
         let undo = |columns| match &message.offer {
-            Some(Target::Undo(undo)) => self.draw_undo(undo, columns),
+            Some(Target::Undo(undo)) => self.draw_undo(undo, &says, columns),
             _ => Vec::new(),
         };
         // Beside an agent the text says the same, so that counts more.
@@ -475,8 +546,55 @@ impl App {
         }
     }
 
+    /// The message for before the rest is drawn. Asking for it counts as showing it, so there
+    /// is none while the line is needed for something else.
+    fn first_message(&self, is_dragging: bool) -> Option<Message> {
+        if is_dragging || self.prompt.is_some() {
+            self.messages.engine.is_covered();
+            return None;
+        }
+        self.message()
+    }
+
     /// The most important message. It counts as seen.
     fn message(&self) -> Option<Message> {
+        let urgent = self.urgent_message();
+        if urgent.is_some() {
+            self.messages.engine.is_covered();
+            return urgent;
+        }
+        // Without an engine the news are old, and the advice how to send needs the line.
+        let has_advice = self.how_to_send.is_some() && self.dialog().is_some_and(Dialog::is_form);
+        let has_room = self.engine == Engine::Connected && !has_advice;
+        if let Some(shown) = self.messages.show(self.drawn_at.get(), has_room) {
+            let style = if shown.failed {
+                self.theme.danger()
+            } else {
+                Style::new()
+            };
+            let text = match shown.offer {
+                Some(Target::News(about)) => self.with_way(shown.text, about),
+                _ => shown.text.into(),
+            };
+            return Some(Message {
+                more: shown.more,
+                offer: shown
+                    .offer
+                    .filter(|offer| self.still_offers(offer))
+                    .cloned(),
+                offers_agent: shown
+                    .agent_for
+                    .is_some_and(|story| self.can_start_agent(story)),
+                may_grow: shown.is_ours,
+                name: shown.name.map(Into::into),
+                ..Message::new(text, style)
+            });
+        }
+        self.standing_message()
+    }
+
+    /// What can't wait for what is said about actions.
+    fn urgent_message(&self) -> Option<Message> {
         if let Some(landing) = self.landing() {
             return Some(Message::new(landing.text, self.theme.key()));
         }
@@ -495,26 +613,11 @@ impl App {
             let message = Message::new(self.note_text(note), style);
             return Some(Message { offer, ..message });
         }
-        if let Some(shown) = self.messages.show() {
-            let style = if shown.failed {
-                self.theme.danger()
-            } else {
-                Style::new()
-            };
-            return Some(Message {
-                more: shown.more,
-                offer: shown
-                    .offer
-                    .filter(|offer| self.still_offers(offer))
-                    .cloned(),
-                offers_agent: shown
-                    .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
-                may_grow: shown.is_ours,
-                name: shown.name.map(Into::into),
-                ..Message::new(shown.text.into(), style)
-            });
-        }
+        None
+    }
+
+    /// What is so until something changes: how the engine and the services are.
+    fn standing_message(&self) -> Option<Message> {
         let first = if self.is_typing() {
             "Esc and then "
         } else {
@@ -525,7 +628,7 @@ impl App {
                 let key = self.restart_key();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
-                    format!("{short} To report it: {}", command(&self.flags))
+                    format!("{short} To report it: {}", report_command(&self.flags))
                 } else {
                     short.clone()
                 };
@@ -618,8 +721,11 @@ impl App {
         self.pauses().into_iter().chain(problems.cloned()).collect()
     }
 
-    /// Whether pull requests, reviews or runs belong to what is open.
+    /// Whether pull requests, reviews or runs belong to what is open, or stories of GitHub.
     fn shows_github(&self) -> bool {
+        if self.service() == StoryService::GitHub {
+            return true;
+        }
         let Some(detail) = &self.detail else {
             let page = self.pages.get(self.open);
             return page.is_some_and(|page| page.id == ScreenId::Pipelines);

@@ -27,6 +27,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/story_draft` | Templates, and drafts of new stories, changes of stories, comments and logged time, on disk until Jira has them |
 | `src/ports` | What we need from Jira, GitHub and agents, as traits |
 | `src/jira`, `src/github` | The services behind these traits |
+| `src/adf` | The format of long texts in Jira, from and to Markdown |
 | `src/http` | What the clients of Jira and GitHub share |
 | `src/git` | A branch and a work folder for each story |
 | `src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
@@ -34,13 +35,15 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/ai` | Asks an AI program for one answer, such as a draft of a story |
 | `src/ready`, `src/replies` | What the AI is asked about a story, and about comments of colleagues |
 | `src/problem` | The report about a problem, without anything of the user |
+| `src/crash.rs` | The last crash of the window, kept for this report |
 | `src/ui` | Screens, keys and mouse |
 | `src/commands` | What each command does, such as `login` |
 | `src/config` | The settings file and the setup |
 | `src/demo` | The made-up sprint of `--demo` |
 | `src/secrets.rs`, `src/clean.rs` | Tokens. Text from outside, made safe for the terminal |
 | `src/cli.rs`, `src/paths.rs`, `src/files.rs` | Arguments. Profiles and their folders. Files that only the user can read |
-| `src/family.rs`, `src/clock.rs`, `src/columns.rs` | Processes that a program started. Time that passed. The width of a text |
+| `src/family.rs`, `src/blocking.rs` | Processes that a program started. Calls that may hang |
+| `src/clock.rs`, `src/columns.rs`, `src/host_names.rs` | Time that passed. The width of a text. Host names, and which addresses belong to the internet |
 
 ## Rules
 

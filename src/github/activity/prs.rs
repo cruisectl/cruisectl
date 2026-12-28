@@ -62,7 +62,7 @@ pub(super) struct Basic {
     pub number: u32,
     title: String,
     body: String,
-    url: String,
+    pub url: String,
     head_ref_name: String,
     is_cross_repository: bool,
     head_repository_owner: Option<Owner>,

@@ -1,7 +1,5 @@
 //! What keeps a story from being created twice, and a card from being stuck.
 
-use std::sync::atomic::AtomicUsize;
-
 use jiff::SignedDuration;
 
 use super::*;
@@ -188,28 +186,30 @@ async fn an_unclear_story_can_be_thrown_away() {
 
 /// The disk hangs from the given save on until this returns. The clock stands
 /// still as long as it works.
-async fn ask_with_slow_disk(
-    w: &Writer,
-    disk: &AtomicUsize,
-    at: usize,
-    request: StoryRequest,
-) -> StoryAnswer {
-    disk.store(at, Ordering::SeqCst);
+async fn ask_with_slow_disk(w: &Writer, at: usize, request: StoryRequest) -> StoryAnswer {
+    let desk = w.t.engine.desk().expect("a desk");
+    let disk = &desk.store;
+    disk.held.store(at, Ordering::SeqCst);
     let engine = w.t.engine.clone();
     let asking = tokio::spawn(async move { engine.new_story(None, request).await });
-    while disk.load(Ordering::SeqCst) > 1 {
-        tokio::task::yield_now().await;
-    }
-    // Until the save has begun, there is no time limit to wait for.
-    for _ in 0..200 {
-        std::thread::sleep(Duration::from_millis(1));
+    // The time limit of the save only begins with it. If the clock went on before
+    // that, it would never be over.
+    while !disk.is_waiting.load(Ordering::SeqCst) {
+        assert!(!asking.is_finished(), "it didn't save that often");
         tokio::task::yield_now().await;
     }
     tokio::time::advance(Duration::from_secs(16)).await;
-    let answer = asking.await.expect("no panic");
+    let begin = std::time::Instant::now();
+    while !asking.is_finished() && begin.elapsed() < Duration::from_secs(10) {
+        tokio::task::yield_now().await;
+    }
+    let is_over = asking.is_finished();
     // Only now does the save reach the disk.
     let before = drafts(&w.t.dir).all().expect("readable").drafts;
-    disk.store(0, Ordering::SeqCst);
+    disk.held.store(0, Ordering::SeqCst);
+    // Not earlier: a test that fails waits for the save, too.
+    assert!(is_over, "it still waits for the disk");
+    let answer = asking.await.expect("no panic");
     while drafts(&w.t.dir).all().expect("readable").drafts == before {
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -221,21 +221,12 @@ fn too_slow(page: &StoryPage, why: &str) -> StoryAnswer {
     StoryAnswer::NotSent { id, why }
 }
 
-async fn with_slow_disk() -> (Writer, Arc<AtomicUsize>) {
-    let t = synced_engine().await;
-    let store = drafts(&t.dir);
-    let disk = store.held.clone();
-    let (ahead, pace) = (store.ahead.clone(), store.pace.clone());
-    t.engine.keep_drafts(Desk::new(store, None)).await;
-    (Writer { t, ahead, pace }, disk)
-}
-
 /// The save goes on although nobody waits for it any more.
 #[tokio::test(start_paused = true)]
 async fn a_save_that_took_too_long_isnt_taken_for_another_window() {
-    let (w, disk) = with_slow_disk().await;
+    let w = writer().await;
     let mut one = Window::of(&w.written(None).await);
-    let answer = ask_with_slow_disk(&w, &disk, 1, one.keep()).await;
+    let answer = ask_with_slow_disk(&w, 1, one.keep()).await;
     // The next save comes by itself.
     assert_eq!(answer, too_slow(&one.page, "The disk took too long."));
 
@@ -250,9 +241,9 @@ async fn a_save_that_took_too_long_isnt_taken_for_another_window() {
 /// The draft says that it was sent, but nothing left after it.
 #[tokio::test(start_paused = true)]
 async fn a_story_whose_save_was_too_slow_can_be_sent_again() {
-    let (w, disk) = with_slow_disk().await;
+    let w = writer().await;
     let mut one = Window::of(&w.written(None).await);
-    let answer = ask_with_slow_disk(&w, &disk, 2, one.send(true, true)).await;
+    let answer = ask_with_slow_disk(&w, 2, one.send(true, true)).await;
     assert_eq!(
         answer,
         too_slow(&one.page, "The disk took too long. Try again.")
@@ -267,12 +258,12 @@ async fn a_story_whose_save_was_too_slow_can_be_sent_again() {
 /// The draft still says that it was sent, so nobody can send it before a look.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_that_the_disk_did_not_take_says_when_to_send_again() {
-    let (w, disk) = with_slow_disk().await;
+    let w = writer().await;
     let refusal = PortError::Refused("Summary is locked.".into());
     w.t.fake.on_create(failing(refusal));
     let mut one = Window::of(&w.written(None).await);
 
-    let answer = ask_with_slow_disk(&w, &disk, 3, one.send(true, true)).await;
+    let answer = ask_with_slow_disk(&w, 3, one.send(true, true)).await;
 
     let why = "Summary is locked. The disk took too long. Once cruisectl has made sure that Jira \
                doesn't have the story, you can send it again.";

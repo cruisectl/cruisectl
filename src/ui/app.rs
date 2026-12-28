@@ -21,14 +21,18 @@ mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
+mod issues;
 mod kept;
 mod kept_panes;
 mod keys;
 mod menu;
 mod messages;
 mod mouse;
+mod muting;
 mod names;
 mod new_story;
+mod news;
+mod next_step;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -45,8 +49,10 @@ mod questions;
 mod reading;
 mod ready;
 mod ready_many;
+mod reports;
 mod right_click;
 mod shown;
+mod slides;
 mod split;
 mod split_frame;
 mod split_hints;
@@ -63,6 +69,8 @@ mod typed;
 mod undoing;
 mod unheard;
 mod way;
+mod ways_out;
+mod why;
 mod works;
 
 pub(super) use choices::list::List;
@@ -70,6 +78,8 @@ pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
+
+pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -128,6 +138,8 @@ pub enum Effect {
     View(FoundFile),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
+    /// Write this file, and tell [`App::on_saved`] what became of it.
+    Save(Box<NewFile>),
     /// Keep this arrangement of panes for the next time, see
     /// [`App::with_kept_panes`]. Only the last one counts.
     KeepPanes(String),
@@ -194,8 +206,8 @@ pub struct App {
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
     names: Names,
-    /// The stories whose links led to the open one, oldest first.
-    way: Vec<Detail>,
+    /// Where `Esc` leads.
+    way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
     fell_back: Cell<bool>,
     snapshot: Option<Snapshot>,
@@ -263,6 +275,7 @@ pub struct App {
     posts: posts::Posts,
     /// The host name of Jira.
     site: Option<String>,
+    reports: reports::Reports,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -310,7 +323,7 @@ impl App {
             detail: None,
             panes,
             names: Names::default(),
-            way: Vec::new(),
+            way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),
@@ -350,6 +363,7 @@ impl App {
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
+            reports: reports::Reports::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -442,16 +456,20 @@ impl App {
             ToUi::Snapshot(mut snapshot) => {
                 snapshot.problems.extend(self.warnings.iter().cloned());
                 let before = self.snapshot.as_ref();
+                let was_muted = before.map(Snapshot::is_muted);
                 if before.is_some_and(|before| snapshot.has_other_owner(before)) {
                     self.put_story_back();
                     self.forget_account();
                     self.elsewhere = 0;
                 }
+                self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
                 self.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
+                self.settle_report();
                 self.snapshots += 1;
                 self.busy = None;
+                self.follow_muting(was_muted);
                 self.leave_missing_item();
                 self.follow_unsaved();
                 self.follow_agent_story();
@@ -470,6 +488,8 @@ impl App {
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_news();
+                self.follow_why();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
@@ -505,6 +525,11 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::News {
+                text,
+                account,
+                cause,
+            } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }

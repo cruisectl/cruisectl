@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,18 +19,21 @@ use super::outside::{
 };
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
-use super::texts::PrMeans;
-use super::{fix, plan, review, test_run};
+use super::texts::{PrMeans, ReasonTurn};
+use super::{agree, agreed, fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
-use crate::clean::clean_lines;
+use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
+use crate::domain::work::{
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord,
+};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
-use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
+use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
@@ -88,6 +92,7 @@ pub struct Words {
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -96,7 +101,7 @@ pub(super) const CANNOT: &str = "`cannot`: usually `null`. If it can't be done h
     and don't do something else instead. Then say here what is in the way or what you need to \
     know, in a few short sentences to the user.";
 
-const FACTS: &str = "You work on one story of a software team. The current folder is a copy of \
+pub(super) const FACTS: &str = "You work on one story of a software team. The current folder is a copy of \
     their repo, for this story alone. In `data` you find:\n\
     - `story`: the story as it is now. Its criteria say when it is done.\n\
     - `guide`: the rules of this repo for everybody who works in it, as its main branch has \
@@ -130,7 +135,7 @@ const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what 
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
     requests.\n";
 const LEFT_OUT: &str = "- `left_out`: what is missing in `data`.\n";
-const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
+pub(super) const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
     follow what it says now.";
 const HAS_BEGUN: &str = "This folder can already have files from an earlier try to build the \
     story, also some that are only half done. Look at them first, and go on from there.";
@@ -168,9 +173,7 @@ pub(super) fn no_answer(why: &str) -> Reading {
 pub(super) fn cannot(answer: &Value) -> Option<String> {
     let why = clean_lines(answer["cannot"].as_str()?);
     let why = why.trim();
-    let cut: String = why.chars().take(MOST_QUESTION).collect();
-    let end = if cut.len() < why.len() { "…" } else { "" };
-    (!why.is_empty()).then(|| format!("{cut}{end}"))
+    (!why.is_empty()).then(|| cut_after(why, MOST_QUESTION))
 }
 
 /// What the user wants, as far as this version can pass it on.
@@ -206,12 +209,17 @@ impl Wanted {
                 | Open::Remark(_)
                 | Open::Finding(_)
                 | Open::Conflict(_)
+                | Open::Lost(_)
                 | Open::Picked { .. }
                 | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }
         Ok(wanted)
+    }
+
+    fn for_course(&self) -> (&[String], &Undo) {
+        (&self.orders, &self.undo)
     }
 }
 
@@ -246,7 +254,7 @@ impl Briefing {
     }
 
     /// What the user has told with the story.
-    fn add_first_orders(&mut self, saved: &SavedWork) {
+    pub(super) fn add_first_orders(&mut self, saved: &SavedWork) {
         if let Some(words) = &saved.beside.words {
             self.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
         }
@@ -283,12 +291,12 @@ impl Briefing {
 impl Words {
     /// The plan, what the user wants and how the tests failed. Returns whether files from an
     /// earlier try can be there. The story has last changed at `changed`.
-    async fn add_course(
+    pub(super) async fn add_course(
         &self,
         briefing: &mut Briefing,
         saved: &SavedWork,
         record: &StepRecord,
-        wanted: &Wanted,
+        (orders, undo): (&[String], &Undo),
         changed: Option<Timestamp>,
     ) -> Result<bool, Failure> {
         let (work, step) = (&saved.work, record.step);
@@ -320,13 +328,12 @@ impl Words {
                 }
             }
         }
-        if !wanted.orders.is_empty() {
-            briefing.explain("orders", wanted.orders.clone().into(), ORDERS);
+        if !orders.is_empty() {
+            briefing.explain("orders", orders.into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
             briefing.explain("check", doubts.data(), CHECK);
         }
-        let undo = &wanted.undo;
         if undo.is_wanted {
             if !undo.checks.is_empty() {
                 briefing.explain("undo", undo.checks.clone().into(), TO_UNDO);
@@ -343,7 +350,7 @@ impl Words {
 
     /// The story for a job, and what to remember of it and of the words of the user. They are
     /// often as private.
-    fn told(
+    pub(super) fn told(
         &self,
         saved: &SavedWork,
         story: &StoryDetails,
@@ -436,32 +443,16 @@ pub(super) fn in_dollars(micro_dollars: u64) -> f64 {
     f64::from(u32::try_from(micro_dollars).unwrap_or(u32::MAX)) / 1e6
 }
 
-#[async_trait]
-impl Script for Words {
-    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
-        let writer = saved.beside.agent.as_deref().unwrap_or_default();
-        match step {
-            Step::Review => settings.reviewer_of(&saved.work.repo, writer).into(),
-            _ => writer.into(),
-        }
-    }
-
-    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
+impl Words {
+    /// The one that writes plans, builds or repairs.
+    async fn writer_job(
+        &self,
+        saved: &SavedWork,
+        record: &StepRecord,
+        conversation: Conversation,
+    ) -> Result<Assignment, NoJob> {
         let step = record.step;
-        let Before {
-            conversation: Some(conversation),
-            told: open,
-            ..
-        } = &record.before
-        else {
-            return Ok(not_yet()?);
-        };
-        if step == Step::Review {
-            return self.review_job(saved, record, *conversation).await;
-        }
-        if !matches!(step, Step::Plan | Step::Build | Step::Fix) {
-            return Ok(not_yet()?);
-        }
+        let open = &record.before.told;
         let wanted = Wanted::of(open, saved.beside.weakened.as_deref(), step)?;
         // Without a yes of the settings, nothing else is even read.
         let means = self.sources.means(saved, step).await?;
@@ -504,21 +495,27 @@ impl Script for Words {
         }
         briefing.add_first_orders(saved);
         let has_begun = self
-            .add_course(&mut briefing, saved, record, &wanted, told.changed)
+            .add_course(
+                &mut briefing,
+                saved,
+                record,
+                wanted.for_course(),
+                told.changed,
+            )
             .await?;
         let (checks, to_check) = self
-            .add_criteria(&mut briefing, saved, record, &story.criteria)
+            .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
         let (mut task, shape) = match &fix {
             _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                briefing.add_order(&fix.text);
+                fix.add_to(&mut briefing, &self.hidden);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
         // That task says it already.
-        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
@@ -534,7 +531,7 @@ impl Script for Words {
         Ok(Assignment {
             job: StepJob {
                 choice: means.choice,
-                conversation: *conversation,
+                conversation,
                 rights: if step == Step::Plan {
                     Rights::Read
                 } else {
@@ -548,8 +545,34 @@ impl Script for Words {
             story: Some(told),
             given: fix
                 .map(|fix| Given::Fix(fix.given))
-                .or(to_check.map(Given::Plan)),
+                .or(to_check.map(Given::Checks)),
         })
+    }
+}
+
+#[async_trait]
+impl Script for Words {
+    fn program(&self, saved: &SavedWork, step: Step, settings: &Settings) -> String {
+        let writer = saved.beside.agent.as_deref().unwrap_or_default();
+        match step {
+            step if step.is_by_reviewer() => settings.reviewer_of(&saved.work.repo, writer).into(),
+            _ => writer.into(),
+        }
+    }
+
+    async fn job(&self, saved: &SavedWork, record: &StepRecord) -> Result<Assignment, NoJob> {
+        let Some(conversation) = record.before.conversation else {
+            return Ok(not_yet()?);
+        };
+        match record.step {
+            Step::Review => self.review_job(saved, record, conversation).await,
+            Step::Agree => self.judge_job(saved, record, conversation).await,
+            Step::Reply => self.reply_job(saved, record, conversation).await,
+            Step::Plan | Step::Build | Step::Fix => {
+                self.writer_job(saved, record, conversation).await
+            }
+            _ => Ok(not_yet()?),
+        }
     }
 
     async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {
@@ -587,17 +610,19 @@ impl Script for Words {
             };
             return review::read(given, record.attempt, end.answer.as_ref());
         }
+        if matches!(record.step, Step::Agree | Step::Reply) {
+            return agree::read(record, given, end.answer.as_ref());
+        }
         let Some(answer) = &end.answer else {
             return no_answer("the agent gave no answer");
         };
         match record.step {
             Step::Plan => {
                 let asked = match given {
-                    Some(Given::Plan(asked)) => Some(asked),
+                    Some(Given::Checks(asked)) => Some(asked),
                     _ => None,
                 };
-                let work = saved.work.id;
-                self.read_plan(work, record.attempt, asked, answer).await
+                agreed::read_plan(record.attempt, asked, answer)
             }
             Step::Build => build::read(answer),
             Step::Fix => {
@@ -612,6 +637,11 @@ impl Script for Words {
                 again: false,
             }),
         }
+    }
+
+    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
+        let answer = end.answer.as_ref()?;
+        Some(self.noticed_in(folder, answer))
     }
 
     fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
@@ -657,6 +687,10 @@ impl Script for Words {
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
         self.sources.criteria(saved).await
+    }
+
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {

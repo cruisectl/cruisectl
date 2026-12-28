@@ -25,12 +25,19 @@ impl App {
             self.help = None;
             return self.ask_ai(command);
         }
+        if let Some(command) = command::report(text) {
+            return self.run_typed_report(command);
+        }
+        if let Some(command) = command::slides(text) {
+            return self.run_typed_slides(command);
+        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
                 let help = Target::Typed(":help");
-                self.messages.fail_with(&problem, Some(help));
+                let offer = command::meant(text).map_or(help, Target::Suggested);
+                self.messages.fail_with(&problem, Some(offer));
                 Vec::new()
             }
         }
@@ -38,6 +45,9 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.forget_way_out();
+        if self.says_gap(cmd) {
+            return Vec::new();
+        }
         match cmd {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
@@ -47,22 +57,32 @@ impl App {
                 self.prompt = Some(prompt);
             }
             Cmd::Menu => self.open_all_actions(),
+            Cmd::Show(ScreenId::Agents) => {
+                let session = self.agent_of_open_story();
+                self.show(ScreenId::Agents);
+                self.go_to_session(session);
+            }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
                 self.say_when_it_syncs();
                 return self.sync();
             }
+            Cmd::Mute => return self.mute(),
+            Cmd::OpenNews => self.open_last_news(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
                 self.help = None;
                 self.show_unsent();
             }
+            Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => return self.open_sprints(),
             Cmd::Sprint(cmd) => {
                 self.help = None;
                 return self.run_on_sprints(cmd);
             }
+            Cmd::Report(cmd) => self.run_report(cmd),
+            Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -75,7 +95,6 @@ impl App {
                 }
                 self.follow_typing();
             }
-            Cmd::NotReady(_) => self.messages.inform(&cmd.notice().unwrap_or_default()),
             // Their forms take the keys, so there has to be something to look at.
             Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
                 if self.shows_no_item() =>
@@ -86,7 +105,7 @@ impl App {
                 let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board)),
+                    None => Some(Help::new(&self.keymap, board, self.service())),
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,
@@ -128,15 +147,26 @@ impl App {
             // Who asks for the list again wants to see it.
             return self.show_in_pane(LIST);
         }
-        if was_shown {
+        self.leave_for(index);
+        self.enter_screen(index);
+    }
+
+    /// The panes keep their stories.
+    pub(super) fn leave_screen(&mut self) {
+        if self.panes.is_shown {
             self.follow_story();
             self.put_story_away();
             self.end_drag();
             self.end_together();
         }
+    }
+
+    pub(super) fn enter_screen(&mut self, index: usize) {
         self.leave_stories();
         self.open = index;
-        self.panes.is_shown = is_shown;
+        self.settle_report();
+        let page = self.pages.get(index);
+        self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();
         self.panes.settle();
         self.follow_typing();
@@ -156,13 +186,14 @@ impl App {
         if self.fell_back.get() {
             return Vec::new();
         }
-        if self.run_around_panes(cmd) {
+        if self.run_around(cmd) {
             return Vec::new();
         }
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        if let Some(effects) = self.run_on_works(cmd) {
+        let effects = self.run_on_works(cmd);
+        if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its
@@ -199,7 +230,7 @@ impl App {
         if let Some(effects) = self.run_on_github(cmd) {
             return effects;
         }
-        if cmd == Cmd::ToSprint && self.choose_sprint() {
+        if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {
             return Vec::new();
         }
         let (Some(snapshot), Some(page)) = (&self.snapshot, self.pages.get_mut(self.open)) else {
@@ -256,13 +287,17 @@ impl App {
         self.dispatch(effects)
     }
 
-    /// For the way to another pane, and for a pane whose story isn't there yet.
+    /// For the way to another pane or back to a screen, and for a pane whose story isn't there yet.
     /// `false` if the command is for something else.
-    fn run_around_panes(&mut self, cmd: Cmd) -> bool {
+    fn run_around(&mut self, cmd: Cmd) -> bool {
         if self.panes.is_shown
             && let Some(to) = direction(cmd)
         {
             self.go_to_pane(to);
+            return true;
+        }
+        if cmd == Cmd::Back && self.leads_to_screen() {
+            self.go_back_to_screen();
             return true;
         }
         let awaits = self.awaits_story();

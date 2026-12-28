@@ -11,8 +11,8 @@ use super::prs::{Basic, MyPr, is_me};
 use super::{Asking, is_explained, note};
 use crate::domain::PrId;
 use crate::domain::report::{Missing as Lacks, Unread};
+use crate::github::answer::{Denied, Missing};
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::{Denied, Missing};
 use crate::github::named_issues::CLOSES;
 use crate::github::one::{Gather, Listing, Next};
 use crate::github::prs::denied;
@@ -23,13 +23,13 @@ use crate::ports::GitHubActivity;
 const PRS_PER_PAGE: usize = 10;
 const MOST_PRS: usize = 100;
 /// Of commits, merges and deployments.
-const PER_PAGE: usize = 50;
-const MOST: usize = 500;
-const TOO_MANY: &str = "There are more than cruisectl reads, so the oldest are missing.";
+pub(super) const PER_PAGE: usize = 50;
+pub(super) const MOST: usize = 500;
+pub(super) const TOO_MANY: &str = "There are more than cruisectl reads, so the oldest are missing.";
 pub(super) const LEFT_OUT: &str = "GitHub left out a part of its answer.";
 
 /// How GitHub takes a time. It knows no parts of a second.
-const TIME: &str = "%Y-%m-%dT%H:%M:%SZ";
+pub(super) const TIME: &str = "%Y-%m-%dT%H:%M:%SZ";
 
 const DONE_IN_PRS: &str = concat!(
     "query DoneInPrs(
@@ -515,7 +515,7 @@ fn more<T>(list: &Gather<T>, is_old: impl Fn(&T) -> bool) -> More {
     }
 }
 
-fn cursor<T>(list: &Gather<T>) -> Option<String> {
+pub(super) fn cursor<T>(list: &Gather<T>) -> Option<String> {
     match list.next() {
         Next::Page(after) => after,
         Next::End => None,
@@ -523,7 +523,7 @@ fn cursor<T>(list: &Gather<T>) -> Option<String> {
 }
 
 /// Why GitHub doesn't give the repo at all.
-fn refusal(missing: Option<&Missing>) -> Failed {
+pub(super) fn refusal(missing: Option<&Missing>) -> Failed {
     let why = denied(missing, "repository");
     let why = why.first().map(|denied| denied.why.clone());
     why.unwrap_or_else(unreadable)

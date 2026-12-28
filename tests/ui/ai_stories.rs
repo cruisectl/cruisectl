@@ -38,6 +38,7 @@ fn target() -> AiTarget {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     }
 }
 

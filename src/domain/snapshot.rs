@@ -10,8 +10,8 @@ use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
     Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
-    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, Unsaved,
-    UnsavedEdit, UnsentPost, Verdict,
+    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
+    Unsaved, UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +117,20 @@ pub struct Denied {
     pub right: Right,
 }
 
+/// Whether the user wants no notifications until they say so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mute {
+    #[default]
+    Off,
+    On,
+}
+
+impl From<bool> for Mute {
+    fn from(is_muted: bool) -> Self {
+        if is_muted { Self::On } else { Self::Off }
+    }
+}
+
 /// How long an ordinary cancel has to end a run.
 const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 
@@ -125,6 +139,8 @@ const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 pub struct Snapshot {
     pub revision: u64,
     pub demo: bool,
+    /// Where the stories are, which the settings say before anybody is logged in.
+    pub service: StoryService,
     /// Whose data from Jira this is, as far as it is known.
     pub account: Option<JiraAccount>,
     pub me: Person,
@@ -185,9 +201,15 @@ pub struct Snapshot {
     pub synced_at: Option<Timestamp>,
     pub problems: Vec<String>,
     pub pauses: Vec<Pause>,
+    pub mute: Mute,
     /// Some of it was too long and is left out, so what is missing here can still be
     /// there.
     pub is_cut: bool,
+}
+
+/// How a problem with a service that is not set up begins, and every message about it.
+pub fn no_connection(service: &str) -> String {
+    format!("No connection to {service} yet.")
 }
 
 /// A service that nobody asks for new data right now.
@@ -212,6 +234,10 @@ pub struct Ages {
 }
 
 impl Snapshot {
+    pub fn is_muted(&self) -> bool {
+        self.mute == Mute::On
+    }
+
     /// Whether nothing differs but the ages and the revision.
     pub fn shows_the_same(&self, other: &Self) -> bool {
         let mut same_time = Self {

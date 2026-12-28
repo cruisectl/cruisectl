@@ -10,6 +10,7 @@ use tokio::time::{Instant, sleep};
 
 use super::entries::ACCEPTED;
 use super::outside::{Book, Page};
+use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
 use crate::domain::{LogEntry, ReadyBy, ReadyRecord, StoryKey};
@@ -149,6 +150,10 @@ impl Book for StoreBook {
         self.call(|store| store.queue()).await
     }
 
+    async fn records(&self) -> Result<Loaded<WorkRecord>, StoreError> {
+        self.call(|store| store.work_records()).await
+    }
+
     async fn steps(&self, work: WorkId) -> Result<Loaded<StepLine>, StoreError> {
         self.call(move |store| store.work_steps(work)).await
     }
@@ -192,9 +197,17 @@ impl Book for StoreBook {
     }
 
     async fn save(&self, page: Page) -> Result<(), StoreError> {
-        let save =
-            move |store: &mut Store| store.save_work_with(&page.saved, &page.lines, &page.notes);
-        self.call(save).await
+        self.call(move |store| {
+            let Page {
+                saved,
+                lines,
+                notes,
+                record,
+                noticed,
+            } = &page;
+            store.save_work_with(saved, lines, notes, record.as_ref(), noticed)
+        })
+        .await
     }
 
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError> {

@@ -3,12 +3,14 @@ use jiff::{SignedDuration, Timestamp, civil::date};
 use super::ports;
 use crate::domain::samples::deeds;
 use crate::domain::{
-    Deed, ItemRef, SessionState, Snapshot, StoryKey, WorkItem, WorkList, work_list,
+    Deed, ItemRef, Mute, SessionState, Snapshot, StoryKey, StoryService, WorkItem, WorkList,
+    work_list,
 };
 use crate::ports::{
     Ask, Found, GitHubAsk, GitHubData, JiraData, LoginProblem, PortError, Ports, Sent,
 };
 
+mod activity;
 mod changes;
 mod checks;
 mod deeds;
@@ -44,6 +46,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
     let github = github(ports).await;
     Snapshot {
         account: None,
+        service: StoryService::Jira,
         revision: 1,
         demo: true,
         me: jira.me,
@@ -79,6 +82,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
@@ -207,6 +211,8 @@ async fn demo_has_the_whole_cast() {
     numbers.sort_unstable();
     assert_eq!(numbers, [83, 85, 88, 90, 91]);
     assert!(s.prs.iter().all(|pr| pr.id.repo == "shop/billing-api"));
+    // Without the owner, no rule would find what an agent works on.
+    assert!(s.sessions.iter().all(|x| x.repo == "shop/billing-api"));
     assert_eq!(s.runs.len(), 8);
     assert!(s.runs.iter().all(|run| !run.known_jobs().is_empty()));
     let sessions: Vec<_> = s

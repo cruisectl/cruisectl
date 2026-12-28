@@ -62,7 +62,7 @@ fn a_story_whose_state_is_unknown_is_not_done() {
     let note = suggestion.note.expect("a note");
     assert_eq!(
         note,
-        "No finished story was found. Whether 1 more is finished isn't known."
+        "No finished story was found. 1 more doesn't count as finished."
     );
 }
 

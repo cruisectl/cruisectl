@@ -165,11 +165,13 @@ impl NoteList {
                     note: *note,
                     commit: Some(changes.head.clone()),
                     may_not_fit: false,
+                    is_wanted: false,
                 },
                 _ => Noted {
                     note: given.note.clone(),
                     commit: given.commit.clone(),
                     may_not_fit: !is_here,
+                    is_wanted: false,
                 },
             };
             Entry {
@@ -196,11 +198,13 @@ impl NoteList {
             note: note.clone(),
             commit: Some(draft.head.clone()),
             may_not_fit: !is_placed,
+            is_wanted: false,
         });
         let lost = draft.lost.iter().map(|note| Noted {
             note: note.clone(),
             commit: None,
             may_not_fit: true,
+            is_wanted: false,
         });
         lines.chain(lost).collect()
     }

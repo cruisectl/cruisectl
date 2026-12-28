@@ -2,9 +2,7 @@
 source: tests/ui/all_actions.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
-
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
    PAY-155    Cache customer lookup    Alex     ready          3 pts
@@ -20,6 +18,8 @@ expression: ui.text()
 
  Sprint 43  2 stories, 5 points
    PAY-163    Export to CSV                     unclear        3 pts
+   PAY-164    Remove old login page             ready          2 pts
+
 ━ Menu for PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  Search
 
@@ -36,13 +36,14 @@ expression: ui.text()
      Let an AI improve it                                                                                                                              :improve
      Check if it's ready                                                                                                                                 :ready
      Call it ready                                                                                                                                   :ready yes
+     See what holds a story up                                                                                                                                W
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
      Close, engine keeps running                                                                                                                             :q
-     Open My work                                                                                                                                         :work
-     Open the board                                                                                                                                      :board
-     Open the backlog                                                                                                                                  :backlog
-     Open the pipelines                                                                                                                              :pipelines
-     Open the agents and shells                                                                                                                         :agents
+     Open My work                                                                                                                                            gw
+     Open the board                                                                                                                                          gb
+     Open the backlog                                                                                                                                        gl
 
  Up Down Move   Enter Do it   Esc Close
+
+                                                                                                                                                synced just now

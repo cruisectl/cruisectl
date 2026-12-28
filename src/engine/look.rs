@@ -32,6 +32,14 @@ impl Engine {
                 let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
             }
+            Subject::PutAside => {
+                let list = self.put_aside().await?;
+                return Ok(Box::new(Content::PutAside(list)));
+            }
+            Subject::OnlyAside(id) => {
+                let only = self.only_aside(id).await?;
+                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {
@@ -46,20 +54,32 @@ impl Engine {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
         }
+        if let Subject::Slides(of) = at {
+            let material = self.demo_material(of).await?;
+            return Ok(Box::new(Content::Slides(Box::new(material))));
+        }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
         let since = self.lock().github.begins_look();
         let ask = async move { github.look(&asked).await };
         let content = self.ask_github_for_user(login, ask).await?;
-        let mut state = self.lock();
-        let is_same_login = *self.github_logins().borrow() == login;
-        if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
-            && is_same_login
-        {
-            state.github.keep_plan(id, plan, since);
-        }
-        Ok(Box::new(state.github.with_answers(&at, content)))
+        let content = {
+            let mut state = self.lock();
+            let is_same_login = *self.github_logins().borrow() == login;
+            if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
+                && is_same_login
+            {
+                state.github.keep_plan(id, plan, since);
+            }
+            state.github.with_answers(&at, content)
+        };
+        Ok(Box::new(match (&at, content) {
+            (Subject::Talk(pr), Content::Talk(talk)) => {
+                Content::Talk(self.with_reasons(pr, talk).await)
+            }
+            (_, content) => content,
+        }))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.

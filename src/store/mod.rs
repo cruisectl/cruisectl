@@ -12,6 +12,8 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod noticed;
+mod numbers;
 mod remarks;
 mod sessions;
 mod wipe;
@@ -39,6 +41,8 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Progress};
 use rusqlite_migration::{M, Migrations};
 use thiserror::Error;
+
+use crate::files::remove_if_there;
 
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
@@ -213,6 +217,27 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number)
     );
 ",
+    // How the works went is kept for good, also once a work is forgotten.
+    "
+    CREATE TABLE work_records (
+        work TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
+    // What agents noticed is kept until the user puts it away, also once the work is
+    // forgotten.
+    "
+    CREATE TABLE noticed (
+        step TEXT NOT NULL,
+        nth INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (step, nth)
+    );
+    CREATE TABLE noticed_gaps (
+        step TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
 ];
 
 #[derive(Debug, Error)]
@@ -382,12 +407,7 @@ fn back_up(conn: &Connection, target: &Path, version: i64) -> Result<(), StoreEr
     // Copy under another name first: neither a half copy nor upgraded data
     // must replace a good one.
     let partial = suffixed(target, ".partial");
-    match fs::remove_file(&partial) {
-        Err(source) if source.kind() != ErrorKind::NotFound => {
-            return Err(file_error(&partial, source));
-        }
-        _ => {}
-    }
+    remove_if_there(&partial).map_err(|source| file_error(&partial, source))?;
     let copied = copy_if_current(conn, &partial, target, version);
     if copied.is_err() {
         // Best effort: the error of the copy is the one the user needs.

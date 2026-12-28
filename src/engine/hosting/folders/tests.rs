@@ -18,23 +18,33 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{Merged, WorkId, WorkPlace};
-use crate::engine::works::{Cut, Folders};
+use crate::domain::work::{LostWhat, Merged, WorkId, WorkPlace};
+use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::script;
+use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
 mod crashes;
 mod failures;
 mod leftovers;
 mod live;
+mod logins;
 mod prepare;
+mod put_aside;
 mod reviews;
 mod texts;
 
 const BRANCH: &str = "feat/PAY-142-round-totals";
+
+/// The commit, if nothing of the main branch was missing.
+fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
+    match committed.expect("commit") {
+        LoopCommit::Made(commit) => commit,
+        LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
+    }
+}
 
 pub struct Site {
     pub world: World,
@@ -128,7 +138,7 @@ impl Site {
     async fn commit(&self, since: &Sha) -> Sha {
         let tree = self.folders.tree(&place()).await.expect("tree");
         let committed = self.folders.commit(&place(), since, &tree, "Round").await;
-        committed.expect("commit").expect("a commit")
+        made(committed).expect("a commit")
     }
 
     /// Looks at the newest commit.
@@ -267,7 +277,7 @@ async fn the_files_are_committed_and_pushed() {
     assert_eq!(site.on_github(BRANCH), Some(commit.clone()));
     let place = place();
     let again = site.folders.commit(&place, &commit, &newest.tree, "Round");
-    assert_eq!(again.await, Ok(None));
+    assert_eq!(made(again.await), None);
 }
 
 #[tokio::test]
@@ -353,6 +363,112 @@ async fn a_conflict_waits_for_the_agent_and_ends_with_the_commit() {
     let commit = site.commit(&head).await;
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!((newest.commit, newest.parents), (commit, vec![head, main]));
+}
+
+/// A merge of main in which somebody has solved the conflict like this.
+async fn solved(total: &str) -> (Site, Sha) {
+    solved_against("theirs\n", total).await
+}
+
+async fn solved_against(main: &str, total: &str) -> (Site, Sha) {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    site.main_moves("total.rs", main);
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", total).await;
+    (site, head)
+}
+
+#[tokio::test]
+async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
+    let (site, head) = solved("ours\n").await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+
+    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+
+    let seen = site.folders.lost(&place()).await.expect("a look");
+    let [lost] = &seen.changes[..] else {
+        panic!("{seen:?}");
+    };
+    let main = site.on_github("main").expect("the main branch");
+    assert_eq!(seen.main.as_ref(), Some(&main));
+    let files = vec![lost.file.clone()];
+    assert_eq!(committed, Ok(LoopCommit::Lacks { files, main }));
+    assert_eq!((&*lost.file.name, lost.what), ("total.rs", LostWhat::Lines));
+    assert_eq!(lost.places[0].missing, ["theirs"]);
+    assert!(lost.places[0].was_in_conflict);
+    let newest = site.folders.newest(&place()).await.expect("a look");
+    assert_eq!(newest.commit, head);
+    let again = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(
+        again.changes[0].file, lost.file,
+        "an answer to it has to fit later"
+    );
+}
+
+/// Or a reason for one line would count for the next one too.
+#[tokio::test]
+async fn an_answer_to_one_missing_line_does_not_fit_another() {
+    let (site, _) = solved_against("theirs\nmore\n", "ours\nmore\n").await;
+    let first = site.folders.lost(&place()).await.expect("a look");
+    site.write("total.rs", "ours\ntheirs\n").await;
+    let second = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(first.changes[0].file.name, second.changes[0].file.name);
+    assert_ne!(first.changes[0].file.id, second.changes[0].file.id);
+}
+
+#[tokio::test]
+async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
+    let (site, head) = solved("ours\n").await;
+    site.write("total.rs", "ours\ntheirs\n").await;
+    let put_back = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(put_back.changes, []);
+    site.commit(&head).await;
+    let over = site.folders.lost(&place()).await;
+    assert_eq!(over, Ok(LostInMerge::default()));
+}
+
+/// The order has them only for reading: without their tabs, and the long ones cut off.
+#[tokio::test]
+async fn the_agent_can_read_the_real_lines_of_main() {
+    let real = format!("\tlet total = \"{}\";\n", "x".repeat(260));
+    let (site, _) = solved_against(&real, "ours\n").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let agent = site.folders.agent_place(&place()).await.expect("a place");
+
+    let git = agent.git.to_str().expect("text");
+    let file = format!("{}:total.rs", lost.main.expect("a commit").0);
+    let shown = site
+        .world
+        .git_in(&agent.folder, &["--git-dir", git, "show", &file]);
+
+    assert_eq!(shown.trim(), real.trim());
+}
+
+/// Git knows of no merge there. The question says how to end it by hand, and that has to work.
+#[tokio::test]
+async fn a_merge_that_is_right_can_be_ended_by_hand() {
+    let (site, head) = solved("both in one line\n").await;
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let main = lost.main.expect("a commit").0;
+    site.main_moves("later.rs", "after the merge\n");
+    let folder = site.folder().await;
+    let git = |words: &[&str]| site.world.git_in(&folder, words);
+
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "Merge"]);
+    git(&["merge", "--quiet", "-s", "ours", "-m", "Merge", &main[..12]]);
+
+    assert_eq!(git(&["show", "HEAD:total.rs"]), "both in one line");
+    let parents = git(&["log", "-1", "--format=%P"]);
+    assert!(parents.ends_with(&main), "{parents}");
+    assert_eq!(git(&["log", "-1", "--format=%P", "HEAD^1"]), head.0);
 }
 
 #[tokio::test]
@@ -572,11 +688,16 @@ async fn a_guide_that_can_not_be_read_is_named() {
     let site = Site::new().await;
     fs::write(site.world.path("repo/AGENTS.md"), b"\xff\xfe\x00").expect("write");
     site.main_moves("CLAUDE.md", "Use tabs.\n");
+    site.main_moves("GEMINI.md", "Be brief.\n");
     site.make().await;
 
     let guide = site.folders.guide(&place()).await.expect("a guide");
 
-    assert_eq!(guide.files, [("CLAUDE.md".into(), "Use tabs.\n".into())]);
+    let read = [("CLAUDE.md", "Use tabs.\n"), ("GEMINI.md", "Be brief.\n")];
+    assert_eq!(
+        guide.files,
+        read.map(|(name, text)| (name.into(), text.into()))
+    );
     assert_eq!(guide.left_out.len(), 1);
     let why = &guide.left_out[0];
     assert!(why.starts_with("AGENTS.md, since "), "{why}");

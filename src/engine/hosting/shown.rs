@@ -1,18 +1,25 @@
 //! The works as the user sees them.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::{sleep, timeout};
 
+use super::AsideFolders;
+use crate::clean::clean;
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideEntry, AsideId, AsideList, OnlyAside};
 use crate::domain::work::{Wish, WorkId, WorkPage, WorkView};
-use crate::domain::{AboutWork, PrId, Snapshot};
+use crate::domain::{AboutWork, Answered, PrId, Remark, Snapshot, StoryKey, Talk};
 use crate::engine::Engine;
-use crate::engine::works::{Around, WorkState};
+use crate::engine::linking::{LinkStories, story_of_branch};
+use crate::engine::text::sentence;
+use crate::engine::works::{Around, Failure, WorkState};
 
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
 const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
+const NOTHING_ASIDE: &str = "The demo puts nothing aside.";
 const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
@@ -20,6 +27,54 @@ impl Engine {
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.page(work).await
+    }
+
+    /// What was put aside in all repos, with its stories.
+    pub(in crate::engine) async fn put_aside(&self) -> Result<AsideList, String> {
+        let mut list = self.aside()?.put_aside().await.map_err(|why| whole(&why))?;
+        let works = self.updates().borrow().works.clone();
+        let works = works.unwrap_or_default();
+        let stories = self.lock().shown_stories();
+        let stories: LinkStories = stories.into_iter().map(|story| story.key).collect();
+        for entry in &mut list.entries {
+            entry.story = story_of(entry, &works, &stories);
+        }
+        Ok(list)
+    }
+
+    pub(in crate::engine) async fn only_aside(&self, id: &AsideId) -> Result<OnlyAside, String> {
+        self.aside()?
+            .only_aside(id)
+            .await
+            .map_err(|why| whole(&why))
+    }
+
+    fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
+        let host = self.host();
+        let aside = host.and_then(|host| host.aside.clone());
+        aside.ok_or_else(|| NOTHING_ASIDE.into())
+    }
+
+    /// With what others may read of the reasons for which an agent has rejected remarks.
+    pub(in crate::engine) async fn with_reasons(&self, pr: &PrId, talk: Talk) -> Talk {
+        let rejected = |remark: &Remark| match &remark.answer {
+            Some(Answered::Rejected(why)) if remark.by_agent => {
+                Some((remark.id.clone(), why.clone()))
+            }
+            _ => None,
+        };
+        let remarks = talk.threads.iter().flat_map(|thread| &thread.remarks);
+        let (ids, reasons): (Vec<_>, Vec<_>) = remarks.filter_map(rejected).unzip();
+        let Some(host) = self.host().filter(|_| !ids.is_empty()) else {
+            return talk;
+        };
+        let texts = host.works.for_others(pr, &reasons).await;
+        let for_others = ids.into_iter().zip(texts);
+        let for_others = for_others.filter_map(|(id, text)| Some((id, text?)));
+        Talk {
+            for_others: for_others.collect(),
+            ..talk
+        }
     }
 
     /// What the work on this pull request has left, and which proofs are missing. `None` if
@@ -77,6 +132,21 @@ impl Engine {
     }
 }
 
+/// A failure as a text of its own. It can have names in it that others chose.
+fn whole(failure: &Failure) -> String {
+    sentence(&failure.why)
+}
+
+/// Its work also knows the story if that isn't on the board any more.
+fn story_of(entry: &AsideEntry, works: &[WorkView], stories: &LinkStories) -> Option<StoryKey> {
+    let repo = &entry.id.repo;
+    let is_its = |work: &&WorkView| {
+        work.repo.eq_ignore_ascii_case(repo) && clean(&work.branch) == entry.branch
+    };
+    let story = works.iter().find(is_its).map(|work| work.story.clone());
+    story.or_else(|| story_of_branch(&entry.branch, repo, stories))
+}
+
 /// What is known about a work without asking anybody.
 fn around(work: WorkId, snapshot: &Snapshot) -> Around {
     let mut works = snapshot.works.iter().flatten();
@@ -131,8 +201,11 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
+
     use super::*;
     use crate::domain::fixtures::{pr, pr_id, snapshot, work};
+    use crate::domain::put_aside::AsideKind;
     use crate::domain::work::Phase;
 
     fn known(change: impl FnOnce(&mut Snapshot)) -> Around {
@@ -148,6 +221,37 @@ mod tests {
         };
         change(&mut known);
         around(id, &known)
+    }
+
+    #[test]
+    fn what_was_put_aside_has_the_story_of_its_work_or_else_of_its_branch() {
+        let works = [work("PAY-1", Phase::Clean, 1)];
+        let on_board = ["PAY-2", "shop/pay#12"].map(|key| StoryKey(key.into()));
+        let stories = LinkStories::from_iter(on_board);
+        let story = |repo: &str, branch: &str| {
+            let id = AsideId {
+                repo: repo.into(),
+                kind: AsideKind::WorkFolder,
+                folder: String::new(),
+            };
+            let entry = AsideEntry {
+                id,
+                branch: branch.into(),
+                story: None,
+                since: Timestamp::UNIX_EPOCH,
+                stays_until: Timestamp::UNIX_EPOCH,
+                path: String::new(),
+            };
+            story_of(&entry, &works, &stories).map(|key| key.0)
+        };
+        let known = |key: &str| Some(key.to_string());
+        // Not on the board, but its work is there.
+        assert_eq!(story("Shop/pay", "feat/PAY-1"), known("PAY-1"));
+        assert_eq!(story("shop/other", "feat/PAY-1"), None);
+        assert_eq!(story("shop/pay", "fix/PAY-1-again"), None);
+        assert_eq!(story("shop/pay", "feat/PAY-2"), known("PAY-2"));
+        assert_eq!(story("shop/pay", "feat/12-new-card"), known("shop/pay#12"));
+        assert_eq!(story("shop/other", "feat/12-new-card"), None);
     }
 
     #[test]

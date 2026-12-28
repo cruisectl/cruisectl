@@ -3,6 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
+use super::words::{CLEAR_FILTER, CLEAR_SELECTION, not_connected};
+use crate::domain::Snapshot;
 use crate::ui::Cmd;
 use crate::ui::hits::Spot;
 use crate::ui::text::clean;
@@ -247,6 +249,13 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         self.is_filtered() && self.current().is_some()
     }
 
+    /// Whether the empty list says that this service is not set up, for a screen that shows
+    /// [`not_connected`] there.
+    pub fn says_not_connected(&self, s: &Snapshot, service: &'static str) -> bool {
+        let is_empty = !self.is_filtered() && self.current().is_none();
+        is_empty && not_connected(s, service).is_some()
+    }
+
     /// Spaces alone filter nothing.
     pub fn set_filter(&mut self, text: &str) {
         let is_blank = text.trim().is_empty();
@@ -258,11 +267,19 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         }
     }
 
-    /// The commands for the top line that every list has.
+    /// The commands for the hints that every list has.
     pub fn hints(&self) -> Vec<Cmd> {
         let can_clear = !self.filter.is_empty() || !self.selected().is_empty();
         let back = can_clear.then_some(Cmd::Back);
         back.into_iter().chain([Cmd::Filter]).collect()
+    }
+
+    /// What `Back` clears, in the order of [`Self::on_cmd`].
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        if !self.selected().is_empty() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.filter.is_empty()).then_some(CLEAR_FILTER)
     }
 
     /// Selects the item under the cursor, or takes it out of the selection.

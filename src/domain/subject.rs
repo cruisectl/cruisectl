@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::proof::{CriterionId, ProofFile, ProofPage};
+use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::report::{Report, ReportOf};
+use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
 use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview, ToTeam};
 
@@ -84,13 +86,19 @@ pub enum Subject {
     },
     /// What the user and their agents did. The engine puts it together.
     Report(ReportOf),
+    /// What slides about these days can show. The engine asks Jira and GitHub.
+    Slides(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
     /// asks for a review by itself, and the engine what an agent has left.
     ToTeam(PrId),
+    /// What cruisectl has put aside. The engine finds it on the disk.
+    PutAside,
+    /// What would be gone with one of these. It takes Git a while.
+    OnlyAside(AsideId),
 }
 
 /// The answer to the [`Subject`] of the same name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Content {
     Changes(Changes),
     Since(Since),
@@ -109,7 +117,10 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     ToReview(ToReview),
     Report(Box<Report>),
+    Slides(Box<DemoMaterial>),
     ToTeam(Box<ToTeam>),
+    PutAside(AsideList),
+    OnlyAside(Box<OnlyAside>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

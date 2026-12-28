@@ -6,9 +6,10 @@
 
 use super::code::span;
 use super::confidential::without_secrets;
+use super::private::safe_words;
 use super::summary::{Count, SecondReview};
 use crate::domain::review::{
-    AiFinding, Decision, Described, FindingState, Found, Reply, ReviewAnswer, Said,
+    AiFinding, Decision, Described, FindingState, PlaceFound, Reply, ReviewAnswer, Said,
 };
 
 /// In characters, for each of the three lists. All of the description has to fit into what
@@ -41,7 +42,7 @@ pub enum Shown {
 
 /// `told` takes out what only the engine knows, such as its logins.
 pub fn reviewed(answer: &ReviewAnswer, shown: Shown, told: &dyn Fn(&str) -> String) -> Reviewed {
-    let word = |text: &str| span(&without_secrets(&told(text)));
+    let word = |text: &str| span(&safe_words(&told(text)));
     let has_words = shown == Shown::Words;
     let mut count = Count::default();
     let mut open = Vec::new();
@@ -145,10 +146,10 @@ fn state<'a>(finding: &'a AiFinding, count: &mut Count) -> Option<State<'a>> {
 /// anything into the name of another file.
 fn seen_place(finding: &AiFinding) -> String {
     let place = finding.place.as_ref();
-    match place.filter(|place| place.found != Found::NoFile) {
+    match place.filter(|place| place.found != PlaceFound::NoFile) {
         Some(place) => {
             // Nobody has seen the line in a large file, for example.
-            let line = place.line.filter(|_| place.found == Found::Yes);
+            let line = place.line.filter(|_| place.found == PlaceFound::Yes);
             let line = line.map(|line| format!(", line {line}"));
             let path = span(&without_secrets(&place.path));
             format!("{path}{}", line.unwrap_or_default())

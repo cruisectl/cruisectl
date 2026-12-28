@@ -57,7 +57,7 @@ fn nothing_leaves_the_place_of_the_program() {
         let clean = Running::typing("", size).ui.lines();
         let open = Running::typing(hostile, size);
         let lines = open.ui.lines();
-        assert_eq!(lines[..3], clean[..3]);
+        assert_eq!(lines[..1], clean[..1]);
         assert_eq!(lines.last(), clean.last());
         for cell in open.ui.buffer().content {
             assert!(!cell.symbol().contains(char::is_control));

@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod cause;
 mod changes;
 mod checks;
 mod diff;
@@ -13,6 +14,7 @@ mod flow;
 pub(super) mod frame;
 mod look;
 mod mouse;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;
@@ -44,6 +46,7 @@ use jiff::Timestamp;
 
 use super::looks::Looks;
 use super::queue::keys_for;
+use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
 use crate::domain::work::WorkView;
 use crate::domain::{
@@ -61,7 +64,8 @@ use prepared::{Basis, Prepared};
 pub(in crate::ui) use reading::Reading;
 use review::Reader;
 use since::New;
-use subject::{Subject, home};
+use subject::Subject;
+pub(in crate::ui) use subject::{home, pr_of_run};
 use tab::first_place;
 
 pub use doc::Link;
@@ -275,9 +279,7 @@ impl Detail {
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.pr = Some(pr);
-                    let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
-                    tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
+                    self.go_to_pr(pr);
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -292,6 +294,31 @@ impl Detail {
             self.picked.end_selection();
         }
         Vec::new()
+    }
+
+    /// Goes to this tab and pull request, if they are there.
+    pub fn turn_to(&mut self, tab: Tab, pr: Option<PrId>, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let before = (self.tab, self.pr.clone());
+        if subject.tabs().contains(&tab) {
+            self.tab = tab;
+        }
+        let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+            self.go_to_pr(id);
+        }
+        if before != (self.tab, self.pr.clone()) {
+            self.picked.end_selection();
+        }
+    }
+
+    /// The places in the text were in the other one.
+    fn go_to_pr(&mut self, id: PrId) {
+        self.pr = Some(id);
+        let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
+        tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
     }
 
     /// Whether a key for moving around does something here.
@@ -375,6 +402,14 @@ impl Detail {
         !std::mem::take(&mut self.search).is_empty()
     }
 
+    /// What `Back` does as long as [`Self::end_search`] has something to end.
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        if self.picked.has_selection() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.search.is_empty()).then_some(CLEAR_SEARCH)
+    }
+
     /// Goes to the first match from where the search began. An empty text ends
     /// the search and goes back there.
     pub fn set_search(&mut self, text: &str, s: &Snapshot) {
@@ -396,7 +431,7 @@ impl Detail {
         }
     }
 
-    /// The keys to list at the top. Those for switching between pull requests
+    /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
         let Some(subject) = Subject::find(&self.item, s) else {

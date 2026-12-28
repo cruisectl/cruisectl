@@ -17,6 +17,7 @@ async fn give(w: &World, notes: &[LineRemark]) -> Result<(), String> {
         note: note.clone(),
         commit: commit.clone(),
         may_not_fit: false,
+        is_wanted: false,
     });
     let request = DraftRequest::Give {
         pr: w.pr().id,

@@ -41,6 +41,7 @@ fn noted(note: LineRemark) -> Noted {
         note,
         commit: Some(sha()),
         may_not_fit: false,
+        is_wanted: false,
     }
 }
 
@@ -77,6 +78,7 @@ fn a_note_that_is_given_again_is_there_once_with_its_new_place() {
         },
         commit: Some(Sha("another".into())),
         may_not_fit: false,
+        is_wanted: false,
     };
     let twice = once.with_given(&[moved], another, at(8));
     let expected = [
@@ -112,6 +114,7 @@ fn a_message_has_the_place_the_code_and_the_words_of_each_note() {
         },
         commit: None,
         may_not_fit: true,
+        is_wanted: false,
     };
     let text = notes_in_words(&[noted(first), second]);
     let short = sha().short();
@@ -145,6 +148,23 @@ fn a_message_has_no_token_and_only_the_start_of_long_code() {
     assert!(!text.contains(&token), "{text}");
     assert!(text.contains("   > line 20\n   > ...\n   Not "), "{text}");
     assert!(text.contains("é...\n") && !text.contains("éend"), "{text}");
+}
+
+/// The user has to see what is hidden, but it must not hide a token either.
+#[test]
+fn hidden_signs_have_a_name_unless_they_part_a_token() {
+    let token = format!("ghp_{}\u{202e}{}", "a1B2".repeat(5), "c3D4".repeat(4));
+    let odd = LineRemark {
+        code: "let a\u{200b} = 1;\n\tpay();".into(),
+        ..note(1, "safe\u{202e}evil")
+    };
+    let text = notes_in_words(&[noted(odd), noted(note(2, &format!("Not {token}")))]);
+    assert!(text.contains("let a<U+200B> = 1;"), "{text}");
+    assert!(text.contains("safe<U+202E>evil"), "{text}");
+    assert!(
+        text.contains("Not (hidden)") && !text.contains("c3D4"),
+        "{text}"
+    );
 }
 
 /// What a file with these new lines says about the note on `pay();`, which stood between

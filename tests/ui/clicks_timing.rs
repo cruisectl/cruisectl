@@ -185,7 +185,7 @@ fn quick_clicks_on_a_hint_at_hidden_cards_all_count() {
     let mut ui = open(":board", long());
     let place = ui.place_of("below");
     let above = |ui: &Ui| {
-        let line = ui.lines()[22].clone();
+        let line = ui.lines()[21].clone();
         line.trim().trim_start_matches("↑ ").chars().next()
     };
     for (count, time) in [('1', 1000), ('2', 1100), ('3', 1200)] {
@@ -256,7 +256,7 @@ type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
 fn a_click_that_fills_in_shutdown_makes_it_ask() {
     let stop = [Effect::Send(ToEngine::Shutdown)];
     let from_help = |ui: &mut Ui| {
-        ui.size = (160, 45);
+        ui.size = (160, 60);
         ui.keys("?");
         ui.click(":shutdown");
         ui.key(ENTER)
@@ -324,11 +324,52 @@ fn an_action_for_a_row_that_is_gone_does_nothing() {
     assert_ne!(ui.bottom(), CHANGED);
 }
 
+/// The keys of the last line change with each action, so something else is there then.
+#[test]
+fn the_second_click_never_reaches_what_came_into_its_place() {
+    // The search would end at once.
+    for size in [(80, 24), (100, 24), (160, 45)] {
+        for command in [":work", ":board", ":backlog", ":pipelines"] {
+            let start = || {
+                let mut ui = open(command, snapshot());
+                ui.size = size;
+                ui
+            };
+            // A small window has no room for it everywhere.
+            if start().shows("/ Filter") {
+                let (mut once, mut twice) = (start(), start());
+                once.click("/ Filter");
+                twice.double_click("/ Filter");
+                assert_eq!(once.hints(), twice.hints(), "{command}");
+                twice.keys("x");
+                assert!(twice.shows("/x"), "{command}\n{}", twice.text());
+            }
+
+            // Nor would the way back open the next item.
+            for text in ["PAY-142", "PAY-129", "PAY-148", "Nightly"] {
+                let mut ui = start();
+                if !ui.shows(text) {
+                    continue;
+                }
+                ui.keys("/a");
+                ui.key(ENTER);
+                if !ui.shows(text) {
+                    continue;
+                }
+                ui.double_click(text);
+                ui.double_click("Esc Back");
+                assert!(!ui.shows("1 Overview"), "{command}\n{}", ui.text());
+                assert!(ui.shows("Filter: a"), "{command}\n{}", ui.text());
+            }
+        }
+    }
+}
+
 #[test]
 fn an_action_for_another_pull_request_or_tab_does_nothing() {
     let mut ui = detail(two_prs(), story(142));
     ui.keys("4");
-    let shown = ui.lines()[7].clone();
+    let shown = ui.lines()[5].clone();
     ui.mouse(RIGHT, (12, 12));
     assert!(ui.shows("Next tab ("), "{}", ui.text());
     let mut data = two_prs();

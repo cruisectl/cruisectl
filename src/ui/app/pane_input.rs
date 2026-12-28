@@ -135,6 +135,7 @@ impl App {
             | Answer::Post(_)
             | Answer::Sprint(_)
             | Answer::Quit
+            | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
@@ -176,7 +177,7 @@ impl App {
                 self.check_together();
                 self.follow_typing();
             }
-            Cmd::Undo => self.messages.inform(NO_UNDO_HERE),
+            Cmd::Undo => self.messages.inform(&self.says(NO_UNDO_HERE)),
             Cmd::Reload => return self.reset_terminal(),
             _ => {
                 let pane = self.panes.open_mut();
@@ -254,6 +255,7 @@ impl App {
             self.note = None;
             self.forget_keys();
             self.messages.drop_seen();
+            self.messages.engine.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }

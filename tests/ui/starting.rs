@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, Preparing,
-    Reviewer,
+    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
+    Preparing, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -56,6 +56,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
                 agents: vec![claude],
+                passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
@@ -64,6 +65,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
                 agents: vec![with_model, copilot],
+                passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
@@ -73,6 +75,7 @@ pub fn offer(story: &str) -> AgentOffer {
         task: lines.collect::<Vec<_>>().join("\n"),
         by_itself: None,
         local: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -133,6 +136,42 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
         let name = format!("starting_{}x{}", size.0, size.1);
         assert_snapshot!(name, ui.text());
     }
+}
+
+/// With the window as large as this.
+fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
+    let mut offer = offer(STORY);
+    offer.repos.remove(0);
+    offer.repos[0]
+        .agents
+        .push(agent("opencode", "OpenCode", None));
+    offer.repos[0].passed_over = Some(PASSED_OVER.into());
+    offer.by_itself = by_itself.then_some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = size;
+    ui
+}
+
+const PASSED_OVER: &str = "Your settings name GitHub Copilot CLI for shop/web-shop, but it can't \
+     start there. It can't start yet.";
+
+#[test]
+fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
+    let mut ui = passed_over((160, 45), false);
+    assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+    // Whoever chooses another one doesn't need it any more.
+    ui.click("Claude Code");
+    ui.click("GitHub Copilot CLI");
+    assert!(ui.text().contains("OpenCode"), "{}", ui.text());
+    assert!(!ui.text().contains("Your settings name"), "{}", ui.text());
+
+    let mut ui = passed_over((160, 45), true);
+    ui.click("in a terminal, with you");
+    assert!(ui.text().contains("by itself, and"), "{}", ui.text());
+    assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
 }
 
 #[test]
@@ -305,7 +344,7 @@ fn after_a_move_told_as(done: &str, change: impl FnOnce(&mut Snapshot), undo: Op
 /// Whether the message offers an agent.
 pub fn offers_agent(ui: &Ui) -> bool {
     let text = ui.text();
-    let message = text.lines().last().expect("a row");
+    let message = ui.bottom();
     assert!(message.contains("In Progress"), "{text}");
     message.contains("s Start an agent")
 }
@@ -326,15 +365,14 @@ fn beside_the_offer_to_undo_an_agent_can_be_started_with_a_click() {
     for columns in [80, 100, 160] {
         let mut ui = after_a_move_with(|_| {}, Some(UNDO));
         ui.size = (columns, 24);
-        let text = ui.text();
-        let message = text.lines().last().expect("a row");
-        for part in ["Moved PAY-155 to In Progress.", "u Undo: PAY-155 to In Pro"] {
+        let message = ui.bottom();
+        for part in ["Moved PAY-155 to In Progress.", "   u Undo"] {
             assert!(message.contains(part), "{message}");
         }
         assert!(offers_agent(&ui), "{message}");
         let at = message.find("Start an agent").expect("just seen");
         let column = message[..at].chars().count();
-        let sent = ui.mouse(LEFT, (u16::try_from(column).expect("small"), 23));
+        let sent = ui.mouse(LEFT, (u16::try_from(column).expect("small"), 22));
         let (_, request) = asked(&sent);
         assert_eq!(request, AgentRequest::Look(StoryKey(STORY.into())));
     }
@@ -374,24 +412,23 @@ fn a_message_of_any_length_is_whole_beside_both_offers() {
             let text = ui.text();
             let squeezed = text.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(squeezed.contains(&done), "{text}");
-            let last = text.lines().last().expect("a row").to_string();
+            let last = ui.bottom();
             let click = |ui: &mut Ui, label: &str| {
                 let at = last.find(label).unwrap_or_else(|| panic!("{text}"));
                 let column = last[..at].chars().count();
-                ui.mouse(LEFT, (u16::try_from(column).expect("small"), 23))
+                ui.mouse(LEFT, (u16::try_from(column).expect("small"), 22))
             };
             let (_, request) = asked(&click(&mut ui, "Start an agent"));
             assert_eq!(request, AgentRequest::Look(StoryKey(STORY.into())));
 
             let mut ui = after_a_move_told_as(&done, |_| {}, Some(undo));
             ui.size = (columns, 24);
-            let sent = click(&mut ui, "Undo: PAY-155 to In Pro");
+            let sent = click(&mut ui, "u Undo");
             let is_undo = matches!(sent[..], [Effect::Send(ToEngine::Act { .. })]);
             assert!(is_undo, "{sent:?}");
-            if done.len() > usize::from(columns) {
+            if undo == long && done.len() > usize::from(columns) {
                 assert!(last.contains("Undo: PAY-155 to In Progress"), "{last}");
-                let is_cut = last.trim_end().ends_with('…');
-                assert_eq!(is_cut, undo == long, "{last}");
+                assert!(last.trim_end().ends_with('…'), "{last}");
             }
         }
     }

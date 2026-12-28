@@ -11,24 +11,30 @@ mod project;
 mod status;
 mod talk;
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use jiff::Timestamp;
 use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
 use self::project::{Plan, Project};
 use self::status::Preview;
+use super::answer::Missing;
 use super::client::Client;
 use super::error::Failed;
-use super::found::Missing;
 use super::reader::{Hands, Reader};
+use crate::domain::report::Facts;
 use crate::domain::{PostKind, Status, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
     Refusal, SprintMove, StatusMove, Unplanned,
 };
+
+const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
+                           GitHub.";
 
 /// The issues of some repos, with one login.
 #[derive(Debug)]
@@ -126,6 +132,10 @@ impl Jira for Issues {
     ) -> Result<StoryDetails, PortError> {
         let reader = self.reader().for_user();
         Ok(one::read(&reader, &self.preview, key, known_comments).await?)
+    }
+
+    async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
+        Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
     async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {

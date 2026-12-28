@@ -2,10 +2,9 @@
 source: tests/ui/session_notes.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            7 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- Enter Open   S New shell   gs Story   …   : Type a command   ? All keys
+ My work 7  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
+   ●  claude   PAY-151  Add rate limit     shop/billing-api  working        12m
    ●  copilot  PAY-148  Fix date parsing   shop/billing-api  working         4m
 
  Ended  2
@@ -25,3 +24,5 @@ expression: ui.text()
  Its files are in
  /home/alexandra/.local/share/cruisectl/default/work/shop/billing-api/feat-PAY-
  155-cache-customer-lookup.
+
+ Enter See why the agent stopped   S New shell   gs Story   Space Menu   ? Keys

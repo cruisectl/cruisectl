@@ -2,9 +2,7 @@
 source: tests/ui/busy.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  cursor=0 filter=<> last=Some(CardRight) stories=14
 
@@ -25,4 +23,6 @@ expression: ui.text()
 
 
 
+
  PAY-129 is still being changed. Try again in a moment.
+                                                                synced just now

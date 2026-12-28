@@ -15,14 +15,13 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
-use crate::cli::Service;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
     StoryRequest,
 };
+use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
-use crate::engine::sync::Feed;
 use crate::protocol::{
     DraftRequest, FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame,
 };
@@ -229,13 +228,16 @@ impl Server {
                     self.engine.try_login_again();
                     self.asked.for_all();
                 }
+                Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
-                    self.engine.login_changed(service);
-                    self.logged_in(feed_of(service));
+                    for feed in self.engine.login_changed(service) {
+                        self.logged_in(*feed);
+                    }
                 }
                 Some(ToEngine::LoggedOut(service)) => {
-                    self.engine.logged_out(service);
-                    self.logged_in(feed_of(service));
+                    for feed in self.engine.logged_out(service) {
+                        self.logged_in(*feed);
+                    }
                 }
                 Some(ToEngine::Shutdown) => self.stop.cancel(),
                 Some(message) => looking.take(message, &outcomes, &self.actions).await?,
@@ -377,6 +379,7 @@ impl Server {
     ) -> Result<(), ConnectionError> {
         let mut updates = self.engine.subscribe();
         let mut ages = self.engine.subscribe_ages();
+        let mut news = self.engine.news().subscribe();
         write_snapshot(&mut writer, newest(&mut updates)).await?;
         let mut offered = None;
         let mut more_outcomes = true;
@@ -402,6 +405,11 @@ impl Server {
                     write_details(&mut writer, details).await?;
                     None
                 }
+                // A slow client misses the older ones.
+                heard = news.recv() => heard.ok().map(|news| {
+                    let WindowNews { text, account, cause } = news;
+                    ToUi::News { text, account: account.map(Box::new), cause }
+                }),
                 () = self.farewell.cancelled(), if !more_outcomes => break,
                 news = desk.next() => Some(news),
             };
@@ -443,13 +451,6 @@ impl Server {
 fn place_in(outcomes: &mpsc::Sender<ToUi>) -> Result<mpsc::OwnedPermit<ToUi>, ConnectionError> {
     let place = outcomes.clone().try_reserve_owned();
     place.map_err(|_| ConnectionError::TooSlow)
-}
-
-fn feed_of(service: Service) -> Feed {
-    match service {
-        Service::Jira => Feed::Jira,
-        Service::Github => Feed::GitHub,
-    }
 }
 
 fn newest(updates: &mut watch::Receiver<Arc<Snapshot>>) -> Snapshot {

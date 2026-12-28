@@ -8,13 +8,14 @@ use uuid::Uuid;
 
 use super::findings::Findings;
 use super::outside::Failure;
+use super::seen_notes::seen_notes;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent, Step, StepEnd,
-    Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
+    ChecksLeft, HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent,
+    Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -49,10 +50,15 @@ impl Works {
         let notes = notes.map_err(|error| error.to_string())?;
         let findings = book.notes(NoteKind::Finding, work).await;
         let findings = findings.map_err(|error| error.to_string())?;
+        let (seen, earlier) = seen_notes(&saved.work, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
+        (page.notes, page.earlier_notes) = (seen, earlier);
         page.to_settle = to_settle(&saved, &findings);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
-        let has_findings = !matches!(asked, None | Some(Unsettled::Weakened(_)));
+        let has_findings = matches!(
+            asked,
+            Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_))
+        );
         if has_findings && !Findings::of(&findings, &saved.work).is_complete {
             page.unread.push(NO_FINDINGS.into());
         }
@@ -106,6 +112,8 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         to_settle: None,
         plan,
         tests,
+        notes: Vec::new(),
+        earlier_notes: 0,
         folder: None,
         is_folder_unread: false,
         unread,
@@ -208,13 +216,18 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
                 answers, not_told, ..
             }),
         ) => (&answers[..], &not_told[..]),
+        Some(StepResult::Said(StepEnd::Done(Yield::Reworded { answers, .. }))) => {
+            (&answers[..], &[][..])
+        }
         _ => (&[][..], &[][..]),
     };
     let told = task.told.iter().filter(|point| !not_told.contains(point));
     let told: Vec<Open> = told.cloned().collect();
     let about = in_few_words(&told, task.had_failed_tests);
     // Small findings go along without being named here.
-    let answers = answers.iter().filter(|answer| told.contains(&answer.point));
+    // The page has a list of its own for the notes of the user.
+    let is_counted = |point: &Open| told.contains(point) && !matches!(point, Open::Noted { .. });
+    let answers = answers.iter().filter(|answer| is_counted(&answer.point));
     let (fixed, rejected): (Vec<_>, Vec<_>) =
         answers.partition(|answer| answer.how == Settled::Fixed);
     (!about.is_empty()).then_some(Tried {
@@ -260,18 +273,46 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
-        Yield::CopilotRefused { why: words, .. } | Yield::Noted(words) => {
+        Yield::CopilotRefused { why: words, .. }
+        | Yield::Noted(words)
+        | Yield::NotDescribed(Some(words)) => {
             HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
         }
+        Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
         Yield::Files {
             to_know: Some(words),
             ..
         } => HowEnded::Found(clean_lines(words)),
-        Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
+        Yield::OnlyWords { says, .. } => {
+            let wrong = "the title or the description is wrong";
+            let text = match says {
+                Some(says) => format!("{wrong}. The agent says: {}", clean(says)),
+                None => wrong.into(),
+            };
+            HowEnded::Found(start_of(&text, MOST_WORDS))
+        }
+        Yield::Reworded {
+            has_words: true, ..
+        } => HowEnded::Found("new words for the description".into()),
+        Yield::Reworded { .. } => {
+            HowEnded::Found("the agent finds its description right as it is".into())
+        }
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
+        }
+        Yield::Lacks { files, .. } => {
+            let mut names: Vec<&str> = Vec::new();
+            for file in files {
+                // One file can have two losses.
+                if !names.contains(&file.name.as_str()) {
+                    names.push(&file.name);
+                }
+            }
+            let names = clean(&names.join(", "));
+            let text = format!("the merge may lack what main has changed in {names}");
+            HowEnded::Found(start_of(&text, MOST_WORDS))
         }
         Yield::Judged(answer) => match answer.readiness {
             Readiness::Ready => HowEnded::Done,
@@ -281,6 +322,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         },
         Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
+        Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
     }
 }

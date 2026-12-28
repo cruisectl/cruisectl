@@ -6,7 +6,9 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use cruisectl::demo;
 use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
-use cruisectl::domain::{Action, Content, Snapshot, Status, StatusId, StoryKey, Subject};
+use cruisectl::domain::{
+    Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
+};
 use cruisectl::ports::{Ask, GitHubAsk};
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer};
 use cruisectl::ui::app::{App, Effect};
@@ -47,6 +49,7 @@ pub fn snapshot() -> Snapshot {
     Snapshot {
         revision: 1,
         demo: true,
+        service: StoryService::Jira,
         account: None,
         me: jira.me,
         board: jira.board,
@@ -81,6 +84,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: Some(now() - SignedDuration::from_secs(20)),
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
@@ -429,6 +433,12 @@ impl Ui {
 
     /// The line for messages and the prompt.
     pub fn bottom(&self) -> String {
+        let mut lines = self.lines();
+        lines.swap_remove(lines.len() - 2)
+    }
+
+    /// The last line: the keys that work now, and the age of the data.
+    pub fn hints(&self) -> String {
         self.lines().pop().expect("a last line")
     }
 

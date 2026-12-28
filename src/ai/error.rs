@@ -12,6 +12,8 @@ use super::services::Service;
 pub enum AiError {
     #[error("Your settings don't allow {}. Choose another AI program.", .0.name())]
     NotAllowed(Program),
+    #[error("{} can't write stories. Choose another AI program.", .0.name())]
+    NoWriter(Program),
     #[error(
         "{} isn't installed, or its folder isn't in PATH. Install it, or choose another AI program.",
         .0.name()
@@ -70,7 +72,7 @@ pub enum AiError {
     )]
     KeyCommand { file: PathBuf },
     #[error(
-        "OpenCode 1 would also use the settings in {}, whatever cruisectl says. Nothing was \
+        "OpenCode 1 could also use the settings in {}, whatever cruisectl says. Nothing was \
          sent. Move them to your other settings of OpenCode, or update to OpenCode 2.",
         file.display()
     )]
@@ -91,7 +93,7 @@ pub enum AiError {
     )]
     BadVariable(String),
     #[error(
-        "OpenCode 1 would run the tools in {}, whatever cruisectl says. Nothing was sent. Move \
+        "OpenCode 1 could run the tools in {}, whatever cruisectl says. Nothing was sent. Move \
          them away, or update to OpenCode 2.",
         folder.display()
     )]

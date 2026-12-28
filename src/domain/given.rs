@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::pr_text::code_without_secrets;
 use super::work::Noted;
 use super::{ChangeBody, Changes, LineRemark, ReviewDraft, RowKind, Sha, Side};
+use crate::clean::{clean_but_tabs, show_hidden};
 
 #[cfg(test)]
 mod tests;
@@ -122,6 +123,17 @@ pub fn notes_in_words(notes: &[Noted]) -> String {
         .join("\n\n")
 }
 
+/// Without secrets. A look for them takes out hidden signs, so if there is none, these get
+/// their names instead, and the user sees that there were some.
+fn safe_words(text: &str) -> String {
+    let safe = code_without_secrets(text);
+    if safe == clean_but_tabs(text) {
+        show_hidden(text)
+    } else {
+        safe
+    }
+}
+
 fn in_words(one: &Noted, number: usize) -> String {
     let note = &one.note;
     let removed = match note.side {
@@ -131,7 +143,7 @@ fn in_words(one: &Noted, number: usize) -> String {
     let commit = one.commit.as_ref();
     let commit = commit.map_or(String::new(), |sha| format!(", in {}", sha.short()));
     let place = format!("{number}. {}{removed}{commit}{}", note.place(), one.doubt());
-    let code = code_without_secrets(&note.code);
+    let code = safe_words(&note.code);
     let count = code.lines().count();
     let code = code.lines().take(MOST_CODE);
     let code = code.map(|line| match line.char_indices().nth(LONGEST_LINE) {
@@ -139,7 +151,7 @@ fn in_words(one: &Noted, number: usize) -> String {
         None => format!("   > {line}"),
     });
     let more = (count > MOST_CODE).then(|| "   > ...".to_owned());
-    let body = code_without_secrets(note.body.trim());
+    let body = safe_words(note.body.trim());
     let body = body.lines().map(|line| format!("   {line}"));
     [place]
         .into_iter()

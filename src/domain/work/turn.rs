@@ -156,12 +156,16 @@ impl Turn<'_> {
             Step::ReadFolder => work.phase,
             _ => Phase::Doing(step),
         };
+        // Another try of the same fix is no other round.
+        let is_new_round = step == Step::Fix && work.counts.is_round_due;
         let work = Work {
             step: Some(record.clone()),
             conversation: conversation.filter(|_| is_writer).or(work.conversation),
             wait: None,
             counts: Counts {
                 steps: work.counts.steps.wrapping_add(1),
+                rounds: work.counts.rounds.saturating_add(is_new_round.into()),
+                is_round_due: work.counts.is_round_due && !is_new_round,
                 ..work.counts
             },
             files,
@@ -231,6 +235,9 @@ impl Turn<'_> {
             next
         } else if work.pushed.is_some() && work.reviewed != work.pushed {
             self.go_to(work, Step::AskCopilot)
+        } else if !work.refused_notes.is_empty() {
+            // Before GitHub has its say, since the user may want another round.
+            self.ask_about_notes(work)
         } else {
             Next::rest(self.wait(work, Why::ChecksStarting))
         }
@@ -250,6 +257,7 @@ impl Turn<'_> {
         };
         let counts = Counts {
             is_merged: false,
+            is_round_due: true,
             ..work.counts
         };
         let work = Work {
@@ -266,6 +274,8 @@ impl Turn<'_> {
         let step = match work.phase {
             _ if work.pushed.is_some() => Step::Fix,
             Phase::Doing(step @ (Step::Folder | Step::Readiness | Step::Plan)) => step,
+            // Whoever reads or defends the checks can't change the plan.
+            Phase::Doing(Step::Agree | Step::Reply) => Step::Plan,
             _ => Step::Build,
         };
         self.go_to(work, step)
