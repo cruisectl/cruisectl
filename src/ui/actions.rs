@@ -1,7 +1,7 @@
 //! Every key action with its setting name, help text and default keys.
 
 use super::layout::{Arrangement, Direction, Flow};
-use super::{Cmd, PaneCmd};
+use super::{Cmd, PaneCmd, ScreenId};
 
 #[derive(Debug)]
 pub struct Action {
@@ -55,6 +55,14 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Tab(6), "tab_6", "Detail tab 6", "Tabs", &["6"]),
     action(Cmd::NextTab, "next_tab", "Next tab", "Tabs", &["tab"]),
     action(Cmd::PreviousTab, "previous_tab", "Previous tab", "Tabs", &["shift+tab"]),
+    action(Cmd::NextNeed, "next_need", "Go to what needs you", "Screens", &["g n"]),
+    action(Cmd::Show(ScreenId::Work), "go_to_work", "Go to My work", "Screens", &["g w"]),
+    action(Cmd::Show(ScreenId::Board), "go_to_board", "Go to the board", "Screens", &["g b"]),
+    action(Cmd::Show(ScreenId::Backlog), "go_to_backlog", "Go to the backlog", "Screens", &["g l"]),
+    action(Cmd::Show(ScreenId::Pipelines), "go_to_pipelines", "Go to the pipelines", "Screens", &["g p"]),
+    action(Cmd::Show(ScreenId::Agents), "go_to_agents", "Go to the agents", "Screens", &["g a"]),
+    action(Cmd::Show(ScreenId::Queue), "go_to_queue", "Go to the queue", "Screens", &["g q"]),
+    action(Cmd::Show(ScreenId::Log), "go_to_log", "Go to the log", "Screens", &["g o"]),
     action(Cmd::Select, "select", "Select several items", "Select", &["v"]),
     action(Cmd::SelectLines, "select_lines", "Select lines", "Select", &["V"]),
     action(Cmd::CardLeft, "card_left", "Card left", "Cards", &["H"]),
@@ -94,6 +102,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::OnlyNew, "only_new", "Show only what is new", "Search", &["d"]),
     action(Cmd::Help, "help", "Show all keys", "General", &["?"]),
     action(Cmd::Mute, "mute", "Mute notifications", "General", &["Q"]),
+    action(Cmd::OpenNews, "open_news", "Open the last news", "General", &["g m"]),
     action(Cmd::Redraw, "redraw", "Draw the screen anew", "General", &["ctrl+l"]),
     action(Cmd::ToggleSprint, "toggle_sprint", "Toggle sprint", "Cards", &["b"]),
     action(Cmd::Status, "status", "Move to a column", "Cards", &["m"]),

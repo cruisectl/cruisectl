@@ -225,6 +225,7 @@ fn stopped(kind: StopKind) -> &'static str {
         StopKind::Unclear => "stopped, because something is unclear",
         StopKind::WeakenedChecks => "asks about weakened checks",
         StopKind::Disputed => "has a point that only you can settle",
+        StopKind::NotesRefused => "asks what to do about your notes",
         StopKind::Limit => "has reached its limit",
         StopKind::UsageLimit => "stopped at its usage limit",
         StopKind::PriceUnknown => "stopped, because nobody knows what it cost",

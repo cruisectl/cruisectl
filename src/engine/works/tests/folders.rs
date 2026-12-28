@@ -140,6 +140,19 @@ impl Folders for World {
         Ok(self.in_folder(work, find).await)
     }
 
+    async fn make_part(&self, _: &WorkPlace, _: &Sha, _: &[String]) -> Result<PartStart, Failure> {
+        unreachable!("no work here is a part")
+    }
+
+    async fn find_part(
+        &self,
+        _: &WorkPlace,
+        _: &Sha,
+        _: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        unreachable!("no work here is a part")
+    }
+
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
         let hidden = self.truth().plan.hides_folder_for;
         if let Some(time) = hidden {

@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::ai::{AiError, Answer, Choice, Job, Login, Program, Programs, Reply, Service, Status};
+use crate::domain::samples::account_on_github;
 use crate::domain::{AiNote, AiRequest, AiResult, AiStory, AiTarget};
 
 pub const NOTE: &str = "Customers want to pay by invoice.";
@@ -222,6 +223,14 @@ impl Author {
 
     pub async fn ask(&self, request: AiRequest) -> StoryAnswer {
         self.w.ask(StoryRequest::Ai(request)).await
+    }
+
+    /// The same if the stories are issues of GitHub.
+    pub async fn ask_for_issues(&self, request: StoryRequest) -> StoryAnswer {
+        let account = Some(account_on_github());
+        let engine = &self.w.t.engine;
+        engine.lock().whose.account.clone_from(&account);
+        engine.new_story(account, request).await
     }
 
     /// The request goes on while the test does something else. Returns once an AI

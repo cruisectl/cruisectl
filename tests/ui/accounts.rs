@@ -14,7 +14,7 @@ use super::support::*;
 const CLOSED: &str = "The Jira account changed, so the open story is closed.";
 
 /// Both sites have the same stories, so only the name tells them apart.
-fn account(site: &str) -> JiraAccount {
+pub fn account(site: &str) -> JiraAccount {
     JiraAccount {
         site: site.into(),
         email: "alex@shop.example".into(),

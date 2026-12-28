@@ -23,7 +23,7 @@ use crate::domain::work::{
     AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
     Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
-use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -99,6 +99,21 @@ pub struct Start {
     pub base: Sha,
     /// The files of that commit.
     pub tree: Tree,
+}
+
+/// The folder for a part of a finished change as it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartStart {
+    pub start: Start,
+    /// Files that the main branch has changed too, in a way that somebody has to sort out.
+    pub conflicts: Vec<String>,
+    /// Files of the part that every commit of ours would leave out without a word, such as
+    /// ignored ones.
+    pub missing: Vec<String>,
+    /// Files that would make a commit of ours fail as they are now, apart from the marks in
+    /// `conflicts`: they belong to a filter such as Git LFS, or the user has to look at them
+    /// first.
+    pub held_up: Vec<String>,
 }
 
 /// The newest commit of a folder.
@@ -236,6 +251,25 @@ pub trait Folders: Send + Sync {
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
 
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
+    /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
+    /// for another part, or if somebody has changed something in it.
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure>;
+
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;
 
@@ -323,7 +357,7 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
 
     /// The template of the main branch as it was at the last fetch. `wanted` is its path in
@@ -554,6 +588,12 @@ pub trait Answers: Send + Sync {
     /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
     /// is on the disk.
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+
+    /// The number of the login on GitHub that counts now. `None` if the engine is stopping.
+    fn login(&self) -> Option<u64>;
+
+    /// A work has read this with the login of that number.
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk);
 }
 
 /// `None` is no answer.

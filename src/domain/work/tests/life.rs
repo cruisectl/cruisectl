@@ -131,9 +131,10 @@ impl Life {
                 self.new_rounds(true);
             }
             // With the last answer, also if another question follows.
-            (Wish::Decide { point, .. }, Some(Hold::Needs(Need::Disputed(open))))
-                if open.iter().all(|other| other == point) =>
-            {
+            (
+                Wish::Decide { point, .. },
+                Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))),
+            ) if open.iter().all(|other| other == point) => {
                 self.new_rounds(true);
             }
             (Wish::Go, Some(Hold::Needs(Need::WorkLimit(_)))) => self.more += 1,
@@ -399,10 +400,12 @@ impl Life {
                 self.world.weak.clear();
                 Event::User(Wish::Accept(ids.clone()))
             }
-            (Some(Hold::Needs(Need::Disputed(open))), _) => Event::User(Wish::Decide {
-                point: open[0].clone(),
-                is_wanted: self.random.bool(),
-            }),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                Event::User(Wish::Decide {
+                    point: open[0].clone(),
+                    is_wanted: self.random.bool(),
+                })
+            }
             (Some(_), _) => Event::User(Wish::Go),
             (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.

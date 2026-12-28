@@ -101,6 +101,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Push, Yield::Pushed(commit)) if is_same(commit) => Work {
             pushed: Some(commit.clone()),
+            done_notes: work.done_with_push(),
             has_new_words: false,
             files: work.files.pushed(),
             carried_out: Vec::new(),

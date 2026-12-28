@@ -139,6 +139,22 @@ pub(crate) fn without_colors(cleaned: &str) -> String {
     plain
 }
 
+/// What `hide` leaves of a cleaned text, also where the rest of a code for a color parts what
+/// it looks for: programs color a part of a word. All such rests are gone then.
+pub(crate) fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
+    let safe = hide(cleaned);
+    let plain = without_colors(&safe);
+    if plain == safe {
+        return safe;
+    }
+    let safe_plain = hide(&plain);
+    if safe_plain == plain {
+        safe
+    } else {
+        safe_plain
+    }
+}
+
 /// The same for a text that the user goes on writing. Tabs become spaces, since
 /// nobody would see where they end.
 pub fn clean_draft(text: &str) -> String {

@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES,
-    Tree, Waited, Waiting, Why, WorkId,
+    MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
+    StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -69,6 +69,12 @@ pub struct Work {
     /// What the merges that are committed lack for that reason. Colleagues read it.
     #[serde(default)]
     pub left_out: Vec<LeftOut>,
+    /// The notes of the user that the agent did nothing about, until the user has decided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refused_notes: Vec<RefusedNote>,
+    /// The newest notes of the user that were carried out and pushed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done_notes: Vec<OrderId>,
     /// The rounds before, to notice a standstill.
     pub past: Vec<RoundMark>,
     pub reruns: Vec<Reruns>,
@@ -269,6 +275,8 @@ impl Work {
             rejected: Vec::new(),
             agreed_losses: Vec::new(),
             left_out: Vec::new(),
+            refused_notes: Vec::new(),
+            done_notes: Vec::new(),
             past: Vec::new(),
             reruns: Vec::new(),
             refused: Vec::new(),

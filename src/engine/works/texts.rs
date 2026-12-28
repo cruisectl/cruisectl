@@ -21,10 +21,11 @@ use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
+use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reason, reviewed, stricter, summary,
+    headings, name, our_part, proven, reason, reviewed, safe_words, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -110,7 +111,7 @@ struct KeptPrivate {
 impl KeptPrivate {
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.hidden.redact(text))
+        without_known(text, &self.hidden, &self.logins)
     }
 
     fn with<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
@@ -125,6 +126,11 @@ impl KeptPrivate {
             without_logins: &|text| self.without_logins(text),
         })
     }
+}
+
+/// Also where the rest of a color parts one of them.
+fn without_known(text: &str, hidden: &Hidden, logins: &LoginValues) -> String {
+    hidden_behind_colors(text, |text| logins.without(&hidden.redact(text)))
 }
 
 /// Lets only one write the reasons for others at a time. Clones wait for each other.
@@ -451,7 +457,7 @@ impl Facts<'_> {
 
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.words.hidden.redact(text))
+        without_known(text, &self.words.hidden, &self.logins)
     }
 
     /// For each text right before it goes out. All words in it were looked at before, but only
@@ -593,7 +599,7 @@ impl Facts<'_> {
         let mut seen = seen.clone();
         if let Some(agreed) = &mut seen.agreed {
             agreed.reason = self.with_private(|private| {
-                let reason = private.taken_out(&agreed.reason);
+                let reason = safe_words(&private.taken_out(&agreed.reason));
                 match private.count_in(&reason) {
                     0 => reason,
                     _ => NO_REASON.into(),

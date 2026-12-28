@@ -8,7 +8,7 @@ const ELSEWHERE: &str = "a place outside of cruisectl";
 /// A file and a line in our code or in that of a library. Libraries are in the home
 /// folder, so their paths begin with its name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(super) struct Place(String);
+pub struct Place(String);
 
 impl Place {
     /// Reads a place as Rust writes it: `src/a.rs:7`, perhaps with a column. `None` if

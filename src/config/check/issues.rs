@@ -4,7 +4,7 @@ use toml::de::{DeTable, DeValue};
 
 use super::github::REPO_MESSAGE;
 use super::{Checker, Value};
-use crate::config::issues::{IssuesConfig, NOT_YET};
+use crate::config::issues::IssuesConfig;
 use crate::domain::{github_project, is_github_repo};
 
 const TABLE_MESSAGE: &str = "\"issues\" must be a table, like [issues].";
@@ -25,7 +25,6 @@ impl Checker<'_> {
         if document.contains_key("jira") {
             self.report(at, BOTH_MESSAGE);
         }
-        self.warnings.push(NOT_YET.into());
         self.unknown_fields(table, &["repos", "project"]);
         let project = |name: &str| github_project(name).map(|_| name.to_string());
         Some(IssuesConfig {

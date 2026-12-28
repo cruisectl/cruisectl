@@ -11535,9 +11535,6 @@
       "beside": {
         "account": null,
         "agent": null,
-        "known_secrets": [
-          ".env.test"
-        ],
         "last_run": null,
         "me": null,
         "prices": [],
@@ -11547,9 +11544,20 @@
       "work": {
         "base": null,
         "begun": [],
-        "branch": "feat/pay-405",
+        "branch": "feat/pay-119",
         "carried_out": [],
         "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
         "counts": {
           "failed": 0,
           "is_merged": false,
@@ -11561,6 +11569,10 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
+        "done_notes": [
+          1
+        ],
         "files": {
           "committed": null,
           "folder": {
@@ -11572,17 +11584,120 @@
           "trees": []
         },
         "head": null,
-        "hold": null,
-        "id": "00000000-0000-0000-0000-000000000195",
+        "hold": {
+          "Needs": {
+            "NotesRefused": [
+              {
+                "Noted": {
+                  "id": 3,
+                  "note": {
+                    "commit": "a1b2c3",
+                    "may_not_fit": true,
+                    "note": {
+                      "body": "Why twice?",
+                      "code": "pay();",
+                      "from": 1,
+                      "id": "00000000-0000-0000-0000-000000000002",
+                      "line": 3,
+                      "near": {
+                        "after": null,
+                        "before": "if open {",
+                        "is_alone": true
+                      },
+                      "path": "src/card.rs",
+                      "side": "New",
+                      "written_at": 2
+                    }
+                  }
+                }
+              },
+              {
+                "Noted": {
+                  "id": 4,
+                  "note": {
+                    "commit": "a1b2c3",
+                    "is_wanted": true,
+                    "may_not_fit": true,
+                    "note": {
+                      "body": "Why twice?",
+                      "code": "pay();",
+                      "from": 1,
+                      "id": "00000000-0000-0000-0000-000000000002",
+                      "line": 3,
+                      "near": {
+                        "after": null,
+                        "before": "if open {",
+                        "is_alone": true
+                      },
+                      "path": "src/card.rs",
+                      "side": "New",
+                      "written_at": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000077",
         "is_finishing": false,
         "is_ready": false,
         "next_order": 1,
         "open": [],
         "past": [],
-        "phase": "Queued",
+        "phase": "Checking",
         "pr": null,
         "pushed": null,
         "refused": [],
+        "refused_notes": [
+          {
+            "id": 3,
+            "note": {
+              "commit": "a1b2c3",
+              "may_not_fit": true,
+              "note": {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            },
+            "reason": "The name is used elsewhere."
+          },
+          {
+            "id": 4,
+            "note": {
+              "commit": "a1b2c3",
+              "is_wanted": true,
+              "may_not_fit": true,
+              "note": {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            },
+            "reason": null
+          }
+        ],
         "rejected": [],
         "repo": "shop/pay",
         "reruns": [],
@@ -11601,196 +11716,6 @@
         "title_checks": [],
         "wait": null,
         "waited": []
-      }
-    },
-    {
-      "beside": {
-        "account": null,
-        "agent": null,
-        "last_run": null,
-        "me": null,
-        "prices": [],
-        "sent": null,
-        "told": null
-      },
-      "work": {
-        "base": null,
-        "begun": [],
-        "branch": "feat/pay-118",
-        "carried_out": [],
-        "conversation": null,
-        "copilot": {
-          "asked": 0,
-          "at": "1970-01-01T00:00:00Z",
-          "has_found_one": false,
-          "head": null,
-          "is_left_out": false,
-          "is_wanted": false,
-          "off": null,
-          "refused": 0,
-          "why": null
-        },
-        "counts": {
-          "failed": 0,
-          "is_merged": false,
-          "is_retitled": false,
-          "merges": 0,
-          "more": 0,
-          "red": 0,
-          "reviews": 0,
-          "rounds": 0,
-          "steps": 0
-        },
-        "described": null,
-        "described_criteria": null,
-        "files": {
-          "committed": null,
-          "folder": {
-            "Unread": {
-              "told": []
-            }
-          },
-          "has_gap": false,
-          "trees": []
-        },
-        "head": null,
-        "hold": null,
-        "id": "00000000-0000-0000-0000-000000000076",
-        "is_finishing": false,
-        "is_ready": false,
-        "next_order": 1,
-        "open": [],
-        "past": [],
-        "phase": "Queued",
-        "pr": null,
-        "pushed": null,
-        "refused": [],
-        "rejected": [],
-        "repo": "shop/pay",
-        "reruns": [],
-        "reviewed": null,
-        "round": 0,
-        "since": "1970-01-01T00:00:01Z",
-        "spent": {
-          "is_price_complete": true,
-          "micro_dollars": null,
-          "seconds": 0,
-          "tokens": null,
-          "turns": null
-        },
-        "step": null,
-        "story": "PAY-1",
-        "title_checks": [],
-        "wait": null,
-        "waited": [],
-        "was_taken": false
-      }
-    },
-    {
-      "beside": {
-        "account": null,
-        "agent": null,
-        "last_run": null,
-        "me": null,
-        "prices": [],
-        "sent": null,
-        "told": null
-      },
-      "work": {
-        "agreed_losses": [
-          {
-            "file": {
-              "id": "l2",
-              "name": "b.rs"
-            },
-            "seal": "s2"
-          }
-        ],
-        "base": null,
-        "begun": [],
-        "branch": "feat/pay-130",
-        "carried_out": [],
-        "conversation": null,
-        "copilot": {
-          "asked": 0,
-          "at": "1970-01-01T00:00:00Z",
-          "has_found_one": false,
-          "head": null,
-          "is_left_out": false,
-          "is_wanted": false,
-          "off": null,
-          "refused": 0,
-          "why": null
-        },
-        "counts": {
-          "failed": 0,
-          "is_merged": false,
-          "is_retitled": false,
-          "lost": 0,
-          "merges": 0,
-          "more": 0,
-          "red": 0,
-          "reviews": 0,
-          "steps": 0
-        },
-        "described": null,
-        "described_criteria": null,
-        "files": {
-          "committed": null,
-          "folder": {
-            "Unread": {
-              "told": []
-            }
-          },
-          "has_gap": false,
-          "trees": []
-        },
-        "head": null,
-        "hold": null,
-        "id": "00000000-0000-0000-0000-000000000082",
-        "is_finishing": false,
-        "is_ready": false,
-        "left_out": [
-          {
-            "lines": 2,
-            "name": "c.rs"
-          }
-        ],
-        "next_order": 1,
-        "open": [
-          {
-            "Lost": {
-              "id": "l1",
-              "name": "a.rs"
-            }
-          }
-        ],
-        "past": [],
-        "phase": {
-          "Doing": "Fix"
-        },
-        "pr": null,
-        "pushed": null,
-        "refused": [],
-        "rejected": [],
-        "repo": "shop/pay",
-        "reruns": [],
-        "reviewed": null,
-        "round": 0,
-        "since": "1970-01-01T00:00:01Z",
-        "spent": {
-          "is_price_complete": true,
-          "micro_dollars": null,
-          "seconds": 0,
-          "tokens": null,
-          "turns": null
-        },
-        "step": null,
-        "story": "PAY-1",
-        "title_checks": [],
-        "wait": null,
-        "waited": [],
-        "was_taken": false
       }
     }
   ],
@@ -15436,7 +15361,7 @@
           "is_gone": true,
           "is_left": true,
           "is_stopped": true,
-          "step": "Prepare",
+          "step": "Fix",
           "why": "no"
         }
       },
@@ -15449,8 +15374,39 @@
           "result": {
             "Said": {
               "Done": {
-                "Prepared": {
-                  "to_know": "All changes in a.rs are gone.",
+                "Files": {
+                  "answers": [
+                    {
+                      "how": {
+                        "Changed": "Named after the card"
+                      },
+                      "point": {
+                        "Noted": {
+                          "id": 3,
+                          "note": {
+                            "commit": "a1b2c3",
+                            "may_not_fit": true,
+                            "note": {
+                              "body": "Why twice?",
+                              "code": "pay();",
+                              "from": 1,
+                              "id": "00000000-0000-0000-0000-000000000002",
+                              "line": 3,
+                              "near": {
+                                "after": null,
+                                "before": "if open {",
+                                "is_alone": true
+                              },
+                              "path": "src/card.rs",
+                              "side": "New",
+                              "written_at": 2
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "not_told": [],
                   "tree": "t1"
                 }
               }
@@ -15460,95 +15416,6 @@
         }
       },
       "step": "00000000-0000-0000-0000-00000000002d"
-    },
-    {
-      "part": {
-        "Began": {
-          "attempt": 2,
-          "before": {
-            "conversation": {
-              "id": "00000000-0000-0000-0000-00000000004d",
-              "is_started": true
-            },
-            "head": "a1b2c3",
-            "told": [
-              {
-                "Wish": {
-                  "id": 1,
-                  "text": "Also for Visa"
-                }
-              },
-              {
-                "Undo": {
-                  "check": "w1",
-                  "id": 2
-                }
-              },
-              {
-                "Check": {
-                  "job": null,
-                  "name": "build",
-                  "run": 5
-                }
-              },
-              {
-                "Remark": "IC_1"
-              },
-              {
-                "Finding": "f1"
-              },
-              {
-                "Conflict": [
-                  "a.rs"
-                ]
-              },
-              {
-                "Weakened": "w2"
-              }
-            ],
-            "tree": "t1"
-          },
-          "began": "1970-01-01T00:00:03Z",
-          "id": "00000000-0000-0000-0000-00000000002e",
-          "is_counted": true,
-          "is_gone": true,
-          "is_left": true,
-          "is_stopped": true,
-          "step": "Commit",
-          "why": "no"
-        }
-      },
-      "step": "00000000-0000-0000-0000-00000000002e"
-    },
-    {
-      "part": {
-        "Ended": {
-          "at": "1970-01-01T00:00:08Z",
-          "result": {
-            "Said": {
-              "Done": {
-                "CommitWithout": {
-                  "commit": "a1b2c3",
-                  "left_out": [
-                    {
-                      "lines": null,
-                      "name": "c.rs"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "spent": {
-            "is_price_complete": false,
-            "micro_dollars": 4,
-            "seconds": 9,
-            "tokens": 3,
-            "turns": 2
-          }
-        }
-      },
-      "step": "00000000-0000-0000-0000-00000000002e"
     }
   ]
 }

@@ -1,4 +1,3 @@
-use super::issues::NOT_YET;
 use super::tests::{home, one, parse, problems};
 use super::*;
 
@@ -20,13 +19,8 @@ fn stories_can_be_the_issues_of_some_repos() {
 
     let config = parse("").expect("should load");
     assert_eq!((config.issues, config.warnings), (None, Vec::new()));
-}
-
-/// Nobody should wait for a board that doesn't come.
-#[test]
-fn a_warning_says_that_nothing_shows_them_yet() {
     let config = parse("[issues]\nrepos = [\"shop/pay\"]").expect("should load");
-    assert_eq!(config.warnings, [NOT_YET]);
+    assert_eq!(config.warnings, Vec::<String>::new());
 }
 
 /// GitHub takes both for the same repo, and its issues would come twice.

@@ -1,7 +1,8 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
 //! weakened, a finding about which two agents disagree, or one about the title or the
-//! description, for which no agent has found better words, or a file in which a merge may lack
-//! something of the main branch. It shows one after the other.
+//! description, for which no agent has found better words, a note of theirs that an agent hasn't
+//! done, or a file in which a merge may lack something of the main branch. It shows one after
+//! the other.
 
 mod losses;
 mod words;
@@ -15,7 +16,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use self::losses::{is_whole, of_loss};
-use self::words::{Agents, Text, is_answered, last_words, of_change, of_point, of_wrong_words};
+use self::words::{
+    Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
+};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
@@ -23,8 +26,8 @@ use crate::domain::Sha;
 use crate::domain::pr_text::fits_as_reason;
 use crate::domain::weakened::WeakChange;
 use crate::domain::work::{
-    AskedLoss, AskedPoint, Dispute, Hold, LossNow, LostFile, LostSeal, Need, Open, ToSettle,
-    Unsettled, UserWish, WeakId, WorkId, WorkPage, WorkRequest, WorkView,
+    AskedLoss, AskedPoint, Dispute, Hold, LossNow, LostFile, LostSeal, Need, Open, RefusedNote,
+    ToSettle, Unsettled, UserWish, WeakId, WorkId, WorkPage, WorkRequest, WorkView,
 };
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::Hint;
@@ -89,6 +92,9 @@ const SURE_GO_NEXT: &str =
     "Go on? The agent starts and puts back the others. The rest is compared again.";
 const NOTHING_MISSING: &str = "This isn't missing any more, so just go on.";
 const FILE_CHANGED: &str = "The file is another one now. Look at it again.";
+const SURE_DO: &str = "Have it done all the same? The agent starts once all notes are decided.";
+const SURE_LEAVE: &str = "Leave it as it is? Nobody does it then.";
+const SURE_LEAVE_LAST: &str = "Leave it as it is? The agent then starts with what you still want.";
 const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +103,8 @@ enum Point {
     Dispute(Open),
     /// About the title or the description.
     Words(Open),
+    /// A note of the user.
+    Note(Open),
     Loss(LostFile),
 }
 
@@ -105,10 +113,34 @@ enum Stage {
     Read,
     /// The user writes why it can stay as it is.
     Reason,
-    /// The user has to say yes before an agent starts.
-    Sure,
-    /// The same before a merge is committed with a file as it is.
-    SureFine,
+    /// The user has to say yes before an agent starts, or before it goes on without a note.
+    Sure(Way),
+}
+
+/// What the user is about to say yes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It gets done, undone or looked at once more.
+    Act,
+    Leave,
+}
+
+/// What follows the last answer about the notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Then {
+    GoesOn,
+    /// It has something to do, which costs money.
+    AgentStarts,
+}
+
+impl Then {
+    fn of(work: &WorkView) -> Self {
+        if work.has_orders_after_notes() {
+            Self::AgentStarts
+        } else {
+            Self::GoesOn
+        }
+    }
 }
 
 /// An answer that is on its way.
@@ -126,6 +158,7 @@ enum Known<'a> {
     Lost,
     Change(&'a WeakChange),
     Dispute(&'a AskedPoint, &'a Dispute),
+    Note(&'a RefusedNote),
     Loss(&'a AskedLoss),
 }
 
@@ -153,6 +186,7 @@ struct SettleForm {
     current: usize,
     /// Those that were answered here. A piece of news can still be from before that.
     answered: Vec<Point>,
+    then: Then,
     stage: Stage,
     /// Nobody asks this any more.
     is_over: bool,
@@ -195,6 +229,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         points,
         current: 0,
         answered: Vec::new(),
+        then: Then::of(work),
         stage: Stage::Read,
         is_over: false,
         asked: None,
@@ -225,6 +260,9 @@ fn points(work: &WorkView) -> Vec<Point> {
         Some(Hold::Weakened(checks)) => checks.iter().cloned().map(Point::Check).collect(),
         Some(Hold::Needs(Need::Disputed(open))) => {
             open.iter().cloned().map(Point::Dispute).collect()
+        }
+        Some(Hold::Needs(Need::NotesRefused(open))) => {
+            open.iter().cloned().map(Point::Note).collect()
         }
         Some(Hold::Needs(Need::LinesLost { files, .. })) => files
             .iter()
@@ -269,6 +307,10 @@ impl SettleForm {
                 let mut all = dispute.points.iter();
                 let one = all.find(|one| one.point == *point);
                 one.map_or(Known::NotYet, |one| Known::Dispute(one, dispute))
+            }
+            (Unsettled::Notes(all), Point::Note(point)) => {
+                let one = all.iter().find(|one| one.point() == *point);
+                one.map_or(Known::NotYet, Known::Note)
             }
             (Unsettled::Lost(all), Point::Loss(file)) => {
                 let one = all.iter().find(|one| one.file == *file);
@@ -316,6 +358,7 @@ impl SettleForm {
                 };
                 of(point, dispute, &agents)
             }
+            Known::Note(note) => of_note(note, self.writer.as_deref()),
             Known::Loss(asked) => {
                 let writer = self.writer.as_deref().map_or("The agent".into(), clean);
                 of_loss(
@@ -363,7 +406,7 @@ impl SettleForm {
     }
 
     fn is_sure_asked(&self) -> bool {
-        matches!(self.stage, Stage::Sure | Stage::SureFine)
+        matches!(self.stage, Stage::Sure(_))
     }
 
     fn has_reason(&self) -> bool {
@@ -437,16 +480,18 @@ impl SettleForm {
     /// the letters of who types on would be keys.
     fn begin_reason(&mut self) {
         self.problem = self.why_not_fine();
-        if matches!(self.point(), Point::Loss(_)) {
-            // Others learn nothing about it, so nobody has to write why.
-            if self.problem.is_none() {
-                self.stage = Stage::SureFine;
-                self.is_new = true;
-            }
-            return;
-        }
         if !matches!(self.known(), Known::Lost) {
             self.stage = Stage::Reason;
+        }
+    }
+
+    /// For what others learn nothing about, so nobody has to write why. But a note is gone then,
+    /// and a merge is committed with the file as it is.
+    fn ask_to_leave(&mut self) {
+        self.problem = self.why_not_fine();
+        if self.problem.is_none() {
+            self.stage = Stage::Sure(Way::Leave);
+            self.is_new = true;
         }
     }
 
@@ -463,7 +508,7 @@ impl SettleForm {
                 Some(NO_WORDS)
             }
             _ => {
-                self.stage = Stage::Sure;
+                self.stage = Stage::Sure(Way::Act);
                 self.is_new = true;
                 None
             }
@@ -472,19 +517,22 @@ impl SettleForm {
 
     /// What stands above the keys.
     fn notice(&self) -> Option<&'static str> {
-        if !self.is_sure_asked() {
+        let Stage::Sure(way) = self.stage else {
             return self.problem;
-        }
-        if self.stage == Stage::SureFine {
-            return Some(self.sure_fine());
-        }
+        };
         Some(match self.point() {
+            Point::Loss(_) if way == Way::Leave => self.sure_fine(),
             Point::Loss(_) if self.points.len() > 1 => SURE_PUT_BACK_LATER,
             Point::Loss(_) => SURE_PUT_BACK,
+            _ if way == Way::Leave && self.points.len() == 1 && self.then == Then::AgentStarts => {
+                SURE_LEAVE_LAST
+            }
+            _ if way == Way::Leave => SURE_LEAVE,
             Point::Check(_) if self.points.len() > 1 => SURE_UNDO_ALL,
             Point::Check(_) => SURE_UNDO,
             Point::Dispute(_) => SURE_FIX,
             Point::Words(_) => SURE_CORRECTED,
+            Point::Note(_) => SURE_DO,
         })
     }
 
@@ -525,14 +573,15 @@ impl SettleForm {
         }))
     }
 
-    fn send_back(&mut self) -> FormStep {
+    fn say_yes(&mut self, way: Way) -> FormStep {
         self.stage = Stage::Read;
         self.problem = None;
         self.tell(match self.point() {
+            Point::Loss(_) if way == Way::Leave => self.agreement(),
             Point::Check(_) => UserWish::Undo,
-            Point::Dispute(point) => UserWish::Decide {
+            Point::Dispute(point) | Point::Note(point) => UserWish::Decide {
                 point: Box::new(point.clone()),
-                leave: None,
+                leave: (way == Way::Leave).then(String::new),
             },
             Point::Words(_) => UserWish::Go,
             Point::Loss(file) => UserWish::DecideLoss {
@@ -543,17 +592,14 @@ impl SettleForm {
     }
 
     /// The merge gets the file as it was on the screen.
-    fn agree(&mut self) -> FormStep {
-        self.stage = Stage::Read;
-        self.problem = None;
-        let wish = match (self.point(), self.seal.clone()) {
+    fn agreement(&self) -> UserWish {
+        match (self.point(), self.seal.clone()) {
             (Point::Loss(file), Some(seal)) => UserWish::DecideLoss {
                 file: file.clone(),
                 agreed: Some(seal),
             },
             _ => UserWish::Go,
-        };
-        self.tell(wish)
+        }
     }
 
     fn send_reason(&mut self) -> FormStep {
@@ -570,10 +616,12 @@ impl SettleForm {
                     checks: vec![id.clone()],
                     reason,
                 },
-                Point::Dispute(point) | Point::Words(point) => UserWish::Decide {
-                    point: Box::new(point.clone()),
-                    leave: Some(reason),
-                },
+                Point::Dispute(point) | Point::Words(point) | Point::Note(point) => {
+                    UserWish::Decide {
+                        point: Box::new(point.clone()),
+                        leave: Some(reason),
+                    }
+                }
                 // That needs no reason.
                 Point::Loss(_) => return FormStep::Stay,
             };
@@ -591,6 +639,7 @@ impl SettleForm {
             }
             Point::Dispute(_) => "Disagreement of the agents",
             Point::Words(_) => "Wrong title or description",
+            Point::Note(_) => "Note that isn't done",
             Point::Loss(_) => "What the merge may lack",
         };
         let place = match self.points.len() {
@@ -613,6 +662,7 @@ impl SettleForm {
             Point::Check(_) => ("Accept", "Undo"),
             Point::Dispute(_) => ("Leave it", "Fix"),
             Point::Words(_) => ("Leave it", "Go on"),
+            Point::Note(_) => ("Leave it", "Do it"),
             Point::Loss(_) if self.seal.is_none() && matches!(self.known(), Known::Loss(_)) => {
                 ("Go on", "Put back")
             }
@@ -639,9 +689,7 @@ impl SettleForm {
                 Some(ctrl("Ctrl+e", "Editor", 'e')),
                 Some(hint("Esc", "Back", KeyCode::Esc)),
             ],
-            Stage::Sure | Stage::SureFine => {
-                vec![Some(letter("y", "Yes", 'y')), Some(letter("n", "No", 'n'))]
-            }
+            Stage::Sure(_) => vec![Some(letter("y", "Yes", 'y')), Some(letter("n", "No", 'n'))],
         };
         hints.into_iter().flatten().collect()
     }
@@ -677,6 +725,9 @@ impl SettleForm {
 
     fn on_read_key(&mut self, code: KeyCode) -> FormStep {
         match code {
+            KeyCode::Char('a') if matches!(self.point(), Point::Note(_) | Point::Loss(_)) => {
+                self.ask_to_leave();
+            }
             KeyCode::Char('a') => self.begin_reason(),
             KeyCode::Char('x') => self.ask_if_sure(),
             KeyCode::Right => self.move_to(Some(self.current + 1)),
@@ -767,9 +818,8 @@ impl Form for SettleForm {
             Stage::Reason => self.on_reason_key(key),
             _ if !key.modifiers.is_empty() => FormStep::Stay,
             Stage::Read => self.on_read_key(key.code),
-            Stage::Sure if key.code == KeyCode::Char('y') => self.send_back(),
-            Stage::SureFine if key.code == KeyCode::Char('y') => self.agree(),
-            Stage::Sure | Stage::SureFine => {
+            Stage::Sure(way) if key.code == KeyCode::Char('y') => self.say_yes(way),
+            Stage::Sure(_) => {
                 self.stage = Stage::Read;
                 FormStep::Stay
             }
@@ -847,6 +897,7 @@ impl Form for SettleForm {
             return false;
         }
         let work = works.iter().find(|work| work.id == self.work);
+        self.then = work.map_or(Then::GoesOn, Then::of);
         self.merge.puts_back = work.is_some_and(|work| work.puts_back);
         let is_same_time = work.is_some_and(|work| work.since == self.seen);
         let mut now = work.map(points).unwrap_or_default();

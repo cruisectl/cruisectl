@@ -7,7 +7,9 @@ use super::review_tests::*;
 use super::*;
 use crate::ai::Program;
 use crate::domain::review::{Described, FindingState, Reply, Said};
+use crate::domain::samples::refused_notes;
 use crate::domain::weakened::{ChangedLine, ControlFile, Controls, LinePart};
+use crate::domain::work::RefusedNote;
 use crate::engine::works::settle::to_settle;
 
 const EVIL: &str = "a\u{1b}[2J\u{202e}b";
@@ -334,6 +336,18 @@ async fn what_is_to_settle_is_safe_to_show() {
     assert_eq!(finding.words.as_str(), "It forgets[2J yen");
     let place = finding.place.as_ref().expect("a place");
     assert_eq!(place.path, "src/It forgets<U+001B>[2J yen");
+
+    saved.work.hold = Some(Hold::Needs(Need::NotesRefused(Vec::new())));
+    let refused = |reason: &str| RefusedNote {
+        reason: Some(reason.into()),
+        ..refused_notes().remove(0)
+    };
+    saved.work.refused_notes = vec![refused(EVIL), refused("\u{200b} ")];
+    all.push(asked_now(&saved, &no_notes()));
+    let Some(Unsettled::Notes(notes)) = all[3].as_ref().map(|asked| &asked.what) else {
+        panic!("a question about notes");
+    };
+    assert!(notes[0].reason.is_some() && notes[1].reason.is_none());
 
     let named = |asked| serde_json::to_string(asked).expect("json");
     let named = |asked| named(asked).matches("a<U+001B>[2J<U+202E>b").count();

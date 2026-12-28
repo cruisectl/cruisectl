@@ -719,6 +719,7 @@ fn each_impossible_entry_says_why_in_lists() {
             (":ready", None),
             (":ready yes", None),
             (":ready no", Some("you didn't call it ready")),
+            (":hints", Some("open a pull request first")),
             (":ready sprint", None),
             (":ready ask", Some("no open question is known")),
             ("J", Some("only in the backlog")),
@@ -869,6 +870,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("R", None),
             ("c", None),
             (")", Some("only in the Changes tab")),
+            (":hints", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
@@ -1513,10 +1515,8 @@ fn a_report_that_isnt_here_yet_is_no_first_day() {
 }
 
 #[test]
-fn what_does_nothing_yet_is_left_out() {
+fn what_is_open_already_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(all.iter().all(|entry| entry.keys != ":demo"));
-    // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }
 

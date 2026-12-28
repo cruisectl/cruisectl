@@ -42,6 +42,22 @@ async fn a_new_work_folder_is_not_replaced_by_an_old_one() {
     assert!(trashed.path.exists());
 }
 
+/// Two windows can ask for the same one.
+#[tokio::test]
+async fn a_removed_work_folder_that_is_gone_moves_nothing_else() {
+    let world = World::new().await;
+    let folder = world.pushed().await;
+    let trashed = world.remove(&folder).await.expect("remove");
+    fs::remove_dir_all(&trashed.path).expect("delete");
+    let agent = world.folders.agent_of(BRANCH);
+    fs::create_dir_all(&agent).expect("folder");
+
+    let restored = world.folders.restore(&trashed).await;
+
+    assert_eq!(restored, Err(GitError::Missing(trashed.path)));
+    assert!(agent.exists());
+}
+
 #[tokio::test]
 async fn the_trash_is_deleted_after_two_weeks() {
     let world = World::new().await;
@@ -291,4 +307,44 @@ async fn a_removed_work_folder_says_how_long_it_stays() {
     let before = until - Duration::from_millis(1);
     assert_eq!(world.folders.clean_up(before).await, Ok(0));
     assert_eq!(world.folders.clean_up(until).await, Ok(1));
+}
+
+/// The repo of the user isn't needed for it, and our data folder can be a link.
+#[tokio::test]
+async fn the_trash_can_be_read_with_the_data_folder_alone() {
+    let world = World::new().await;
+    let long = format!("feat/{}", "x".repeat(230));
+    for branch in [BRANCH, &long] {
+        let folder = world.create_for(branch).await;
+        world.remove(&folder).await.expect("remove");
+    }
+    let data = &world.folders.store().data;
+    let link = world.path("a-link");
+    symlink(data, &link).expect("link");
+    let repo = &world.folders.store().repo().name;
+
+    let trash = TrashList::of_work_folders(&link, repo);
+
+    assert_eq!(trash.entries.len(), 2);
+    assert_eq!(world.folders.trash().await, Ok(trash));
+    assert_eq!(TrashList::of_old_agents(&link, repo), TrashList::default());
+    let old = data.join("git/old").join(repo.as_str());
+    fs::create_dir_all(old.join("1767225600000~plain")).expect("folder");
+    let old = TrashList::of_old_agents(&link, repo);
+    assert_eq!(old.entries.len(), 1);
+    assert_eq!(world.folders.old_agents().await, Ok(old));
+}
+
+#[tokio::test]
+async fn a_trash_on_a_disk_that_is_not_there_is_not_empty() {
+    let world = World::new().await;
+    let folder = world.pushed().await;
+    world.remove(&folder).await.expect("remove");
+    let place = world.folders.store().data.join("trash");
+    fs::rename(&place, world.path("away")).expect("rename");
+    symlink("/not/there", &place).expect("link");
+
+    let trash = world.folders.trash().await.expect("a list");
+
+    assert_eq!((trash.entries.len(), trash.unread.len()), (0, 1));
 }

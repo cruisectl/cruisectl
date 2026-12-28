@@ -44,6 +44,7 @@ pub fn pr_id(number: u32) -> PrId {
 /// An empty snapshot of Alex with three columns.
 pub fn snapshot() -> Snapshot {
     Snapshot {
+        service: StoryService::Jira,
         account: None,
         revision: 1,
         demo: true,

@@ -32,7 +32,7 @@ pub struct IssueBoard {
 }
 
 /// The service that has the stories.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StoryService {
     #[default]
     Jira,

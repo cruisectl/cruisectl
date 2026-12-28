@@ -1,6 +1,6 @@
 //! The demo ports with delays and errors that a test chooses.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -17,15 +17,15 @@ use crate::domain::samples::status;
 use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
-    SprintFacts, SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, Subject, Talk,
+    SprintFacts, SprintFinish, SprintItem, SprintStory, Status, StatusId, Story, StoryChange,
+    StoryDetails, StoryForm, StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
-    JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place, PortError,
-    Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
+    PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
+    StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -141,16 +141,26 @@ pub struct Fake {
     github: Mutex<Reply>,
     /// How long a look takes.
     look: Mutex<Duration>,
-    /// What was said about each pull request, if it isn't what the demo has.
-    pub talk: Mutex<Option<Talk>>,
     /// What the user did in Jira and on GitHub, after this time.
     pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
     /// The stories that somebody has read.
     pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// An issue, and the story of the demo that it looks like.
+    pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
     /// Changes when a sprint was.
     pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
+    /// The stories whose criteria were asked for, one entry for each question.
+    pub criteria_of: Mutex<Vec<Vec<StoryKey>>>,
+    /// Stories that Jira doesn't show when it is asked for criteria.
+    pub hidden: Mutex<Vec<StoryKey>>,
+    /// How these stories ended in their sprint.
+    pub finishes: Mutex<Vec<(StoryKey, SprintFinish)>>,
+    /// The ends of the sprints whose stories were read.
+    pub closed_at: Mutex<Vec<Option<Timestamp>>>,
+    /// What was merged on GitHub, after this time.
+    pub merged: Mutex<(Duration, Result<MergedPrs, PortError>)>,
     pub github_did: Mutex<(Duration, Result<GitHubActivity, PortError>)>,
     /// Told instead of what the demo has.
     github_news: Mutex<Option<GitHubFetched>>,
@@ -158,6 +168,8 @@ pub struct Fake {
     pr_texts: Mutex<Option<Result<PrTexts, PortError>>>,
     /// The same for their changes.
     pr_changes: Mutex<Option<Changes>>,
+    /// What was said in every pull request.
+    pr_talk: Mutex<Option<Result<Talk, PortError>>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -250,15 +262,21 @@ impl Fake {
             stories: Mutex::default(),
             github: Mutex::default(),
             look: Mutex::default(),
-            talk: Mutex::default(),
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
+            issue: Mutex::default(),
             sprint_dates: Mutex::new(|_| ()),
+            criteria_of: Mutex::default(),
+            hidden: Mutex::default(),
+            finishes: Mutex::default(),
+            closed_at: Mutex::default(),
+            merged: Mutex::new((Duration::ZERO, Ok(MergedPrs::default()))),
             github_did: Mutex::new((Duration::ZERO, Ok(GitHubActivity::default()))),
             github_news: Mutex::default(),
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
+            pr_talk: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -492,6 +510,10 @@ impl Fake {
 
     pub fn tell_changes(&self, changes: Changes) {
         *self.pr_changes.lock().expect("lock") = Some(changes);
+    }
+
+    pub fn tell_talk(&self, talk: Result<Talk, PortError>) {
+        *self.pr_talk.lock().expect("lock") = Some(talk);
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -761,7 +783,16 @@ impl Jira for Fake {
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);
-        let mut details = self.world.jira.details(key, known).await?;
+        let issue = self.issue.lock().expect("lock").clone();
+        let like = issue
+            .filter(|(issue, _)| issue == key)
+            .map(|(_, like)| like);
+        let mut details = (self.world.jira)
+            .details(like.as_ref().unwrap_or(key), known)
+            .await?;
+        if like.is_some() {
+            details.key = key.clone();
+        }
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();
@@ -975,6 +1006,38 @@ impl Jira for Fake {
         did
     }
 
+    async fn sprint_stories(
+        &self,
+        id: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        self.closed_at.lock().expect("lock").push(closed);
+        let takes = *self.look.lock().expect("lock");
+        sleep(takes).await;
+        let error = self.looks.lock().expect("lock").pop_front();
+        if let Some(error) = error.flatten() {
+            return Err(error);
+        }
+        let mut stories = self.world.jira.sprint_stories(id, closed).await?;
+        let finishes = self.finishes.lock().expect("lock").clone();
+        for story in &mut stories {
+            let finish = finishes.iter().find(|(key, _)| *key == story.key);
+            story.finish = finish.map_or(story.finish, |(_, finish)| *finish);
+        }
+        Ok(stories)
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        self.criteria_of.lock().expect("lock").push(stories.into());
+        let mut criteria = self.world.jira.criteria(stories).await?;
+        let hidden = self.hidden.lock().expect("lock").clone();
+        criteria.retain(|key, _| !hidden.contains(key));
+        answer(&self.stories, criteria).await
+    }
+
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.note(format!("look into {id}"));
         let error = self.looks.lock().expect("lock").pop_front();
@@ -1085,11 +1148,11 @@ impl GitHub for Fake {
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
-        let talk = self.talk.lock().expect("lock").clone();
         let changes = self.pr_changes.lock().expect("lock").clone();
-        match (at, talk, changes) {
-            (Subject::Talk(_), Some(talk), _) => Ok(Content::Talk(talk)),
-            (Subject::Changes(_), _, Some(changes)) => Ok(Content::Changes(changes)),
+        let talk = self.pr_talk.lock().expect("lock").clone();
+        match (at, changes, talk) {
+            (Subject::Changes(_), Some(changes), _) => Ok(Content::Changes(changes)),
+            (Subject::Talk(_), _, Some(talk)) => talk.map(Content::Talk),
             _ => self.world.github.look(at).await,
         }
     }
@@ -1098,6 +1161,12 @@ impl GitHub for Fake {
         let (takes, did) = self.github_did.lock().expect("lock").clone();
         sleep(takes).await;
         did
+    }
+
+    async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        let (takes, merged) = self.merged.lock().expect("lock").clone();
+        sleep(takes).await;
+        merged
     }
 
     async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {

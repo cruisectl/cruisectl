@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::put_aside::AsideKind;
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -126,6 +127,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::StopChecks
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
+        | AiRequest::Replies { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
@@ -153,6 +155,7 @@ fn snapshot() -> Snapshot {
         revision: 3,
         demo: true,
         account: Some(account()),
+        service: StoryService::Jira,
         me: alex(),
         board: BoardKind::Columns,
         sprints: vec![sprint()],
@@ -281,7 +284,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 13] {
+fn ai_requests() -> [AiRequest; 14] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -327,6 +330,11 @@ fn ai_requests() -> [AiRequest; 13] {
             id,
             pr: pr_id(),
             head: Sha("c0ffee".into()),
+            agreed: Some(target()),
+        },
+        AiRequest::Replies {
+            id,
+            pr: pr_id(),
             agreed: Some(target()),
         },
         AiRequest::Reject {
@@ -573,6 +581,38 @@ fn undo_offers() -> [ToUi; 2] {
     [Some(offer), None].map(ToUi::CanUndo)
 }
 
+fn news() -> impl Iterator<Item = ToUi> {
+    let callers = [
+        Caller::Session(Uuid::from_u128(5)),
+        Caller::Work(work::WorkId(Uuid::from_u128(6))),
+        Caller::Pr(pr_id()),
+        Caller::DefaultBranch("shop/billing-api".into()),
+    ];
+    let reasons = [
+        Reason::Asks,
+        Reason::Turn,
+        Reason::Limit,
+        Reason::LimitOver,
+        Reason::Failed,
+        Reason::Stalled,
+        Reason::Finished,
+        Reason::YourReview,
+        Reason::Changes,
+        Reason::Approved,
+        Reason::Comment,
+        Reason::Pipeline,
+    ];
+    let of_all = callers.into_iter().map(|from| (from, Reason::Asks));
+    let for_all = reasons.map(|why| (Caller::Session(Uuid::from_u128(5)), why));
+    let causes = of_all.chain(for_all).map(|(from, why)| Cause { from, why });
+    let causes = causes.map(Some).chain([None]);
+    causes.map(|cause| ToUi::News {
+        text: "PAY-1: claude asks you".into(),
+        account: Some(Box::new(account())),
+        cause,
+    })
+}
+
 fn outcomes() -> Vec<ToUi> {
     let option = Choice {
         via: "31".into(),
@@ -756,6 +796,11 @@ fn a_changed_format_needs_a_new_sample() {
         answer,
     });
     let seen: Vec<_> = seen.collect();
+    let back = put_back().map(|back| Ok(Box::new(back)));
+    let back = back.into_iter().chain([Err("It isn't there.".into())]);
+    let back: Vec<_> = back
+        .map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -770,6 +815,10 @@ fn a_changed_format_needs_a_new_sample() {
             }).collect::<Vec<_>>()),
             json!(sprint::to_engine()),
             json!(looks),
+            json!(ToEngine::PutBack {
+                ask: 1,
+                id: aside_id(AsideKind::WorkFolder),
+            }),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -796,8 +845,10 @@ fn a_changed_format_needs_a_new_sample() {
             json!(ToUi::Synced(snapshot().ages())),
             json!(outcomes()),
             json!(undo_offers()),
+            json!(news().collect::<Vec<_>>()),
             json!(answers),
             json!(seen),
+            json!(back),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

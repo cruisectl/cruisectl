@@ -10,12 +10,14 @@ use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
 use crate::domain::fixtures::{key, story};
+use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentNote, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount,
-    LocalNote, Price, Reviewer,
+    AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
+    JiraAccount, LocalNote, Price, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
+use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
@@ -80,6 +82,78 @@ agents = [\"claude\", \"opencode\"]
     assert_eq!(stage.fake.did(), [""; 0], "only the settings and Jira");
 }
 
+/// The repo of the story as the form gets it, with these settings for it.
+async fn offered(settings: &str) -> AgentRepo {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") =
+        format!("[[repos]]\npath = \"~/billing\"\ngithub = \"shop/billing-api\"\n{settings}\n");
+    stage.look().await.repos.remove(0)
+}
+
+fn ids(repo: &AgentRepo) -> Vec<&str> {
+    repo.agents.iter().map(|agent| &*agent.id).collect()
+}
+
+const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
+
+#[tokio::test]
+async fn the_form_begins_with_the_agent_that_the_settings_name() {
+    let repo = offered(TWO).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"], "they name none");
+    assert_eq!(repo.passed_over, None);
+
+    let repo = offered(&format!("{TWO}agent = \"claude\"")).await;
+    assert_eq!(ids(&repo), ["claude", "opencode"]);
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_the_named_agent_can_not_start_the_form_says_why_another_one_is_first() {
+    let copilot = "agents = [\"copilot\", \"claude\"]\nagent = \"copilot\"";
+    let repo = offered(copilot).await;
+    assert_eq!(ids(&repo), ["claude", "copilot"]);
+    let why = repo.agents[1].why_not.as_deref().expect("a reason");
+    let expected = format!(
+        "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start there. \
+         {why}"
+    );
+    assert_eq!(repo.passed_over, Some(expected));
+
+    // Then the reason why nothing can start is enough.
+    let nothing = offered(&format!(
+        "{copilot}\npublic_story = true\nbranch = \"{{key}}..x\""
+    ))
+    .await;
+    assert!(nothing.branch.is_err(), "{nothing:?}");
+    assert_eq!(nothing.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_no_agent_can_start_the_form_says_why_the_named_one_can_not() {
+    let repo = offered("agents = [\"opencode\", \"copilot\"]\nagent = \"copilot\"").await;
+    assert_eq!(ids(&repo), ["copilot", "opencode"]);
+    assert_eq!(repo.why_not(), repo.agents[0].why_not.as_deref());
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn folders_of_a_repo_that_name_different_agents_change_nothing_and_the_form_says_so() {
+    let more = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n";
+    let both = format!("{TWO}agent = \"claude\"\n\n{more}{TWO}agent = \"opencode\"");
+    let repo = offered(&both).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"]);
+    let why = "Your settings name several agents for shop/billing-api. Name the same \"agent\" in \
+               all folders of it.";
+    assert_eq!(repo.passed_over.as_deref(), Some(why));
+
+    let nobody = both
+        .replace("\"claude\"", "\"copilot\"")
+        .replace(": anthropic/claude-x", "");
+    let repo = offered(&nobody).await;
+    assert!(repo.why_not().is_some(), "{repo:?}");
+    assert_eq!(repo.passed_over, None);
+}
+
 #[tokio::test]
 async fn open_code_starts_with_the_model_of_the_settings() {
     let stage = Stage::new().await;
@@ -132,6 +206,20 @@ async fn without_a_repo_the_user_hears_what_to_add() {
     *stage.settings.lock().expect("no panic") = "[[repos]]\npath = \"~/billing\"".into();
     let why = failed(stage.ask(AgentRequest::Look(key(STORY))).await);
     assert!(why.contains("Add one under [[repos]]"), "{why}");
+}
+
+#[tokio::test]
+async fn no_agent_starts_for_an_issue() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    let on_github = AccountNow::Known(account_on_github());
+    stage.engine.lock().note_service(&on_github);
+
+    let why = "cruisectl can't start agents for issues yet.";
+    let look = stage.ask(AgentRequest::Look(key(STORY))).await;
+    assert_eq!(failed(look), why);
+    assert_eq!(failed(stage.begin_with(start).await), why);
+    assert_eq!(stage.fake.did(), [""; 0]);
 }
 
 /// The title of the story could have changed, and the name of the branch with it.
@@ -550,14 +638,14 @@ async fn an_offer_says_if_nobody_can_review() {
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"claude\", \"gemini\"]
-reviewer = \"gemini\"
+agents = [\"claude\", \"opencode\"]
+reviewer = \"opencode\"
 "
     .into();
     let offer = stage.look().await;
     let agent = offer.repos[0].agent("claude").expect("an agent");
     let why = agent.by_itself.clone().expect_err("nobody can review");
-    assert!(why.contains("name it as the \"reviewer\""), "{why}");
+    assert!(why.contains("no single model of opencode"), "{why}");
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 
@@ -581,7 +669,7 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
 }
 
 #[tokio::test]
-async fn gemini_can_start_only_in_a_terminal() {
+async fn gemini_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
 [[repos]]
@@ -595,11 +683,8 @@ agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
     assert_eq!(gemini.name, "Gemini CLI");
     assert_eq!(gemini.why_not, None);
     assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
-    let why = gemini.by_itself.clone().expect_err("it can't yet");
-    assert!(
-        why.starts_with("gemini can't work on a story by itself"),
-        "{why}"
-    );
+    let reviewer = gemini.by_itself.as_ref().expect("it can");
+    assert_eq!(reviewer.reviewer.id, "claude");
 }
 
 /// Nobody should see a choice that can't be made.

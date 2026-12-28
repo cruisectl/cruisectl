@@ -42,7 +42,9 @@ fn is_rest_of(new: Option<&Hold>, old: Option<&Hold>) -> bool {
         return false;
     };
     match (new, old) {
-        (Need::Disputed(_), Need::Disputed(_)) => true,
+        (Need::Disputed(_), Need::Disputed(_)) | (Need::NotesRefused(_), Need::NotesRefused(_)) => {
+            true
+        }
         (
             Need::LinesLost { files, main },
             Need::LinesLost {

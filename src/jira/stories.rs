@@ -54,6 +54,13 @@ pub(super) fn key(issue: &Value) -> Option<StoryKey> {
     text(&issue["key"]).map(StoryKey)
 }
 
+/// The title of its epic, if it has one.
+pub(super) fn epic_title(issue: &Value) -> Option<String> {
+    let fields = &issue["fields"];
+    let (epic, _) = parents(fields);
+    epic.and_then(|_| text(&fields["parent"]["fields"]["summary"]))
+}
+
 /// Whether this is an epic, or something above epics.
 pub(super) fn is_epic(issue: &Value) -> bool {
     let level = &issue["fields"]["issuetype"]["hierarchyLevel"];

@@ -236,3 +236,19 @@ fn a_new_mark_takes_none_out_of_the_other_lines() {
         "In code `<!-- a -->`.\nIn code ` a `.\n"
     );
 }
+
+#[test]
+fn a_link_with_wide_spaces_in_a_title_stays() {
+    let title = "Fix [a  b](https://a.example)";
+    let read = read_improved(&answer(title, "Two", &[]), title, TEXT).expect("a story");
+    assert_eq!(read.title, title);
+}
+
+#[test]
+fn a_name_in_a_definition_that_was_there_stays() {
+    let before = "[a]: https://a.example 'by @bob'\n\nOne\n";
+    let after = "[a]: https://a.example 'by @bob'\n\nTwo\n";
+    assert_eq!(text_after(before, after), after);
+    let other = "[a]: https://a.example 'by @anna'\n\nTwo\n";
+    assert!(!text_after(before, other).contains("@anna"));
+}

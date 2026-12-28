@@ -92,6 +92,38 @@ fn the_numbers_go_on_after_those_of_the_comments() {
     assert_eq!(order.asked, [finding_point("f"), Open::Lost(file("a"))]);
 }
 
+/// The answers of the agent are read by the same count.
+#[test]
+fn notes_have_their_numbers_before_what_the_merge_lacks() {
+    let mut case = case(&["a"], vec![change("a", LostWhat::Deletion)]);
+    let note = comment_tests::noted(1, |_| {});
+    case.told.extend([note.clone(), finding_point("f")]);
+
+    let order = case.order();
+
+    assert_eq!(order.data["comments"][0]["number"], 1);
+    assert_eq!(order.data["line_comments"][0]["number"], 2);
+    assert_eq!(order.data["lost_in_merge"]["files"][0]["number"], 3);
+    assert_eq!(
+        order.asked,
+        [finding_point("f"), note, Open::Lost(file("a"))]
+    );
+}
+
+/// How to answer about the files isn't said with the notes.
+#[test]
+fn an_agent_hears_how_to_answer_about_a_note_and_a_file() {
+    let mut case = case(&["a"], vec![change("a", LostWhat::Deletion)]);
+    case.told.push(comment_tests::noted(1, |_| {}));
+    let task = case.order().task;
+    for part in [
+        "each comment or file with a `number`",
+        "Each of the `line_comments` has an entry",
+    ] {
+        assert!(task.contains(part), "{task}");
+    }
+}
+
 /// An agent works on the change now anyway.
 #[test]
 fn a_small_finding_goes_along() {

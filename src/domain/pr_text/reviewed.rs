@@ -6,6 +6,7 @@
 
 use super::code::span;
 use super::confidential::without_secrets;
+use super::private::safe_words;
 use super::summary::{Count, SecondReview};
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingState, PlaceFound, Reply, ReviewAnswer, Said,
@@ -41,7 +42,7 @@ pub enum Shown {
 
 /// `told` takes out what only the engine knows, such as its logins.
 pub fn reviewed(answer: &ReviewAnswer, shown: Shown, told: &dyn Fn(&str) -> String) -> Reviewed {
-    let word = |text: &str| span(&without_secrets(&told(text)));
+    let word = |text: &str| span(&safe_words(&told(text)));
     let has_words = shown == Shown::Words;
     let mut count = Count::default();
     let mut open = Vec::new();

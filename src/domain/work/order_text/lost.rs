@@ -22,16 +22,16 @@ pub(super) fn of<'a>(
     })
 }
 
-/// Their numbers go on after those of the comments.
+/// Their numbers go on after the `others`, which are the comments and notes.
 pub(super) fn all(
-    comments: usize,
+    others: usize,
     lost: &[(Open, &LostChange)],
     main: Option<&Sha>,
     texts: &Texts,
 ) -> Value {
     let mut changes: Vec<LostChange> = lost.iter().map(|(_, change)| (*change).clone()).collect();
     cut_to_room(&mut changes);
-    let numbered = (1 + comments as u64..).zip(&changes);
+    let numbered = (1 + others as u64..).zip(&changes);
     let files = numbered.map(|(number, change)| told(number, change, texts));
     json!({
         "main_commit": main.map(|main| texts.line(&main.0)),

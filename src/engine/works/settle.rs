@@ -7,8 +7,8 @@ use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Sai
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
-    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId,
-    cut_to_room, loss_of,
+    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
+    Unsettled, WeakId, cut_to_room, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -35,6 +35,9 @@ pub(super) fn to_settle(
         Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
         Some(Hold::Needs(Need::LinesLost { files, .. })) => {
             Unsettled::Lost(asked_losses(files, lost))
+        }
+        Some(Hold::Needs(Need::NotesRefused(_))) => {
+            Unsettled::Notes(work.refused_notes.iter().map(safe_note).collect())
         }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
@@ -134,6 +137,16 @@ fn safe_file(file: &ControlFile) -> ControlFile {
         }
     }
     file
+}
+
+/// The ID and the note stay as they are, since the answer names them. The UI cleans what it
+/// shows of them.
+fn safe_note(refused: &RefusedNote) -> RefusedNote {
+    let reason = refused.reason.as_deref().map(clean);
+    RefusedNote {
+        reason: reason.filter(|reason| !reason.trim().is_empty()),
+        ..refused.clone()
+    }
 }
 
 /// What was saved can be damaged, so nobody trusts that it was cleaned before.

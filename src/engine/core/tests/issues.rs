@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
+use super::create::ai::support::{FakeAi, NOTE, ended, write_all};
 use super::create::drafts;
 use super::fake::{Reply as FakeReply, after, failing};
 use super::login::Two;
@@ -10,7 +11,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryDetails, Subject,
+    AiRequest, BoardId, Content, IssueGap, LogEntry, PostAnswer, PostKind, PostRequest,
+    StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -70,6 +72,10 @@ fn keys(engine: &Engine) -> Vec<String> {
         .iter()
         .map(|story| story.key.0.clone())
         .collect()
+}
+
+fn shown_service(engine: &Engine) -> StoryService {
+    engine.subscribe().borrow().service
 }
 
 fn account_of(engine: &Engine) -> AccountNow {
@@ -271,6 +277,7 @@ async fn a_sync_by_hand_takes_the_other_source() {
     let profile = Profile::new(JIRA);
     let engine = profile.synced().await;
     assert_eq!(engine.lock().service().name(), "Jira");
+    assert_eq!(shown_service(&engine), StoryService::Jira);
     profile.both.world.write(ISSUES, &[]);
 
     engine.try_login_again();
@@ -279,6 +286,20 @@ async fn a_sync_by_hand_takes_the_other_source() {
     assert_eq!(keys(&engine), ["shop/pay#1"]);
     assert_eq!(account_of(&engine), of("alex"));
     assert_eq!(engine.lock().service().name(), "GitHub");
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
+}
+
+/// The screens then don't tell the user to connect Jira.
+#[tokio::test]
+async fn the_screens_know_the_service_before_anybody_is_connected() {
+    let profile = Profile::new(ISSUES);
+    profile.both.world.fake.disappear();
+
+    let engine = profile.start();
+
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
+    engine.sync().await;
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
 }
 
 /// What the setup and a login to Jira tell the engine.
@@ -719,4 +740,60 @@ async fn a_report_has_the_pages_of_issues_and_says_what_it_lacks() {
     let answers = "Answered comments in issues: Not yet.";
     assert!(lines.contains(&answers.into()), "{lines:?}");
     assert!(!lines.join("\n").contains("Jira"), "{lines:?}");
+}
+
+/// A draft from before GitHub has said who the user is would belong to nobody after that.
+#[tokio::test]
+async fn a_note_for_the_ai_stays_in_the_window() {
+    for is_connected in [false, true] {
+        let profile = Profile::new(ISSUES);
+        if !is_connected {
+            profile.both.world.fake.disappear();
+        }
+        let engine = profile.synced().await;
+        let account = engine.lock().whose.account.clone();
+        assert_eq!(account.is_some(), is_connected);
+        let (ai, file) = (FakeAi::new(), |name| Some(profile.dir.path().join(name)));
+        let desk = Desk::new(drafts(&profile.dir), file("settings.toml"));
+        let desk = desk.with_ai(ai.clone(), file("consents.json").expect("a path"));
+        engine.keep_drafts(desk).await;
+        let request = write_all(&[NOTE]);
+        let AiRequest::Write { notes, .. } = &request else {
+            panic!("something else");
+        };
+        let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
+
+        let answer = engine.new_story(account, StoryRequest::Ai(request)).await;
+
+        let result = ended(answer);
+        assert_eq!(
+            (&*result.text, result.is_ok),
+            (IssueGap::Create.why(), false)
+        );
+        assert_eq!(result.unsaved, ids);
+        assert!(ai.runs().is_empty());
+        let on_disk = drafts(&profile.dir).all().expect("drafts");
+        assert!(on_disk.drafts.is_empty());
+    }
+}
+
+/// Nobody is connected, so only the settings say where the stories are.
+#[tokio::test]
+async fn without_a_login_github_has_not_said_whose_issues_these_are() {
+    let profile = Profile::new(ISSUES);
+    profile.both.world.fake.disappear();
+    let engine = profile.synced().await;
+    engine
+        .keep_drafts(Desk::new(drafts(&profile.dir), None))
+        .await;
+    let request = StoryRequest::SayReady {
+        key: StoryKey("shop/pay#1".into()),
+        is_ready: true,
+        seen: None,
+    };
+
+    let answer = engine.new_story(None, request).await;
+
+    let why = "GitHub hasn't said yet whose stories these are. Try again later.";
+    assert_eq!(answer, StoryAnswer::Failed(why.into()));
 }
