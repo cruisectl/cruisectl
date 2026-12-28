@@ -147,8 +147,8 @@ fn a_message_has_no_token_and_only_the_start_of_long_code() {
     assert!(text.contains("é...\n") && !text.contains("éend"), "{text}");
 }
 
-/// What a file with these new lines says about the note on "pay();", which stood between
-/// "let a = 1;" and "let b = 2;".
+/// What a file with these new lines says about the note on `pay();`, which stood between
+/// `let a = 1;` and `let b = 2;`.
 fn since(rows: &[&str]) -> Option<LinesSince> {
     let rows = rows.iter().zip(1..).map(|(text, number)| Row {
         kind: RowKind::Added,
