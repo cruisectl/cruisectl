@@ -207,22 +207,23 @@ async fn lost_changes_are_named_until_the_user_knows() {
 
 #[tokio::test]
 async fn what_a_stopped_setup_undid_is_named() {
-    let more = "setup = \"git checkout --quiet HEAD -- total.rs; sleep 60\"";
+    // Git deletes the file before it writes it again, so `total.rs` itself can't tell
+    // when that is done.
+    let more = "setup = \"git checkout --quiet HEAD -- total.rs; echo > done.log; sleep 60\"";
     let Some(site) = site(more).await else { return };
     let (before, folder) = (site.read("total.rs").await, site.folder().await);
     site.write("total.rs", "of the agent\n").await;
     let stop = CancellationToken::new();
     let place = place();
     let stopping = async {
-        while site.read("total.rs").await != before {
-            sleep(Duration::from_millis(20)).await;
-        }
+        wait_until(|| folder.join("done.log").exists()).await;
         stop.cancel();
     };
     let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));
+    assert_eq!(site.read("total.rs").await, before);
     assert_eq!(stopped.lost, Some(gone(&folder)));
 
     set(&site, "setup = \"true\"");
@@ -596,9 +597,7 @@ async fn a_failed_setup_whose_changes_nobody_can_look_for_says_both() {
     let Some(site) = site(more).await else { return };
     let folder = site.folder().await;
     let breaking = async {
-        while !folder.join("begun.log").exists() {
-            sleep(Duration::from_millis(20)).await;
-        }
+        wait_until(|| folder.join("begun.log").exists()).await;
         let git = PathBuf::from(
             site.world
                 .git_in(&folder, &["rev-parse", "--absolute-git-dir"]),

@@ -12,7 +12,7 @@ use super::failure::without_work;
 use super::prepare::variables;
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, tools_of};
 use crate::agent::AgentPlace;
-use crate::clean::clean;
+use crate::clean::{clean, cut_after};
 use crate::config::Prepare;
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
@@ -518,11 +518,7 @@ impl Found {
 fn listed(commits: &[LostCommit]) -> String {
     let named = |commit: &LostCommit| {
         let id: String = commit.id.as_str().chars().take(SHORT_ID).collect();
-        let title = clean(&commit.title);
-        let title: String = match title.char_indices().nth(LONGEST_TITLE) {
-            Some((end, _)) => format!("{}…", &title[..end]),
-            None => title,
-        };
+        let title = cut_after(&clean(&commit.title), LONGEST_TITLE);
         format!("{id} \"{title}\"")
     };
     let mut all: Vec<String> = commits.iter().take(MOST_NAMES).map(named).collect();

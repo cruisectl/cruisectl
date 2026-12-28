@@ -374,7 +374,7 @@ fn a_failure_is_red_and_has_a_cross() {
 
 #[test]
 fn the_first_wide_frame_offers_no_other_pane() {
-    let hints = |ui: &Ui| ui.lines().swap_remove(2);
+    let hints = |ui: &Ui| ui.hints();
     let mut ui = Ui::showing(snapshot());
     ui.size = (120, 24);
     ui.command(":pipelines");

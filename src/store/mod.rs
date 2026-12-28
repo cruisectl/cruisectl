@@ -12,6 +12,7 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod numbers;
 mod remarks;
 mod sessions;
 mod setup_answers;
@@ -213,6 +214,13 @@ const MIGRATIONS: &[&str] = &[
         number INTEGER NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, number)
+    );
+",
+    // How the works went is kept for good, also once a work is forgotten.
+    "
+    CREATE TABLE work_records (
+        work TEXT PRIMARY KEY,
+        json TEXT NOT NULL
     );
 ",
 ];

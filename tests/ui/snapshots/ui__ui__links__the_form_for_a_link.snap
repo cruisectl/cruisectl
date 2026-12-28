@@ -2,9 +2,7 @@
 source: tests/ui/links.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Which story does shop/billing-api#88 belong to?
  Retry failed webhooks
@@ -90,4 +88,7 @@ expression: ui.text()
 
 
 
+
  Enter Link   ↓ Down   ↑ Up   Esc Cancel
+
+                                                                synced just now

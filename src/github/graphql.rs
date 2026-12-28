@@ -3,8 +3,8 @@
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::answer::{Denied, GitHubAnswer, Missing};
 use super::error::{Failed, unreadable};
-use super::found::{Denied, Found, Missing};
 use super::line::is_about_limit;
 use crate::http::text::presentable;
 use crate::secrets::Secret;
@@ -62,7 +62,7 @@ pub(super) fn answer<T: DeserializeOwned>(
     sso: Option<&Failed>,
     is_cut: bool,
     secrets: &[Secret],
-) -> Result<Found<T>, Trouble> {
+) -> Result<GitHubAnswer<T>, Trouble> {
     let unreadable = || Trouble::Other(unreadable());
     let (data, errors) = parts(body).ok_or_else(unreadable)?;
     // Whatever this is, it says that something is wrong.
@@ -72,8 +72,10 @@ pub(super) fn answer<T: DeserializeOwned>(
     }
     let denied = denied(&errors, sso, secrets);
     match serde_json::from_value(data) {
-        Ok(data) if denied.is_empty() => Ok(Found::new(data, is_cut.then_some(Missing::Items))),
-        Ok(data) => Ok(Found::Part(data, Missing::Denied(denied))),
+        Ok(data) if denied.is_empty() => {
+            Ok(GitHubAnswer::new(data, is_cut.then_some(Missing::Items)))
+        }
+        Ok(data) => Ok(GitHubAnswer::Part(data, Missing::Denied(denied))),
         // The errors explain best why something is missing.
         Err(_) => {
             let first = denied.into_iter().next().map(|denied| denied.why);
@@ -87,7 +89,7 @@ pub(super) fn answer<T: DeserializeOwned>(
 pub(super) struct Changed {
     /// Whether GitHub wants a pause, which it can also say after it made the change.
     pub is_limit: bool,
-    pub result: Result<Found<Value>, Failed>,
+    pub result: Result<GitHubAnswer<Value>, Failed>,
 }
 
 /// Reads the answer to a change. An error beside a result doesn't take the change
@@ -106,7 +108,7 @@ pub(super) fn result(body: &[u8], sso: Option<&Failed>, secrets: &[Secret]) -> C
             denied.push(Denied { path, why });
         }
         let missing = (!denied.is_empty()).then_some(Missing::Denied(denied));
-        Ok(Found::new(data, missing))
+        Ok(GitHubAnswer::new(data, missing))
     } else if is_certain {
         Err(denied.swap_remove(0).why)
     } else {

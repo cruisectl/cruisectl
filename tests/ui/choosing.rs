@@ -308,7 +308,7 @@ fn a_long_list_scrolls_with_the_cursor() {
     ui.ctrl('d');
     ui.ctrl('u');
     ui.keys("kj");
-    let picked = moved(None, &[("fix version", "Version 7.")]);
+    let picked = moved(None, &[("fix version", "Version 8.")]);
     assert_eq!(ui.key(ENTER), picked);
 }
 

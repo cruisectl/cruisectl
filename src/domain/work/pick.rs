@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::turn::Turn;
 use super::user::with_order;
 use super::{Hold, Next, Open, Phase, Step, Work};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::{FilePlace, RemarkId};
 
 /// A comment as the user has read it when they picked it. What its author changes afterwards
@@ -43,15 +43,13 @@ impl Picked {
     #[must_use]
     pub fn tidy(self) -> Self {
         let text = clean_lines(&self.text);
-        let cut = text.char_indices().nth(LONGEST);
-        let cut = cut.map(|(end, _)| format!("{}…", &text[..end]));
         let place = self.place.map(|place| FilePlace {
             path: clean(&place.path),
             ..place
         });
         Self {
-            is_cut: self.is_cut || cut.is_some(),
-            text: cut.unwrap_or(text),
+            is_cut: self.is_cut || text.chars().nth(LONGEST).is_some(),
+            text: cut_after(&text, LONGEST),
             place,
             ..self
         }

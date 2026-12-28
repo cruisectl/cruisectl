@@ -323,10 +323,10 @@ fn what_the_reviewer_adds_is_kept() {
 fn a_new_line_is_looked_up_and_an_old_one_is_not_repeated() {
     let at = |line: Value| changed(earlier("still_there"), "/earlier/0/line", line);
     let cases = [
-        (at(json!(3)), Some(3), Found::Yes),
-        (at(json!(99)), Some(99), Found::NoLine),
+        (at(json!(3)), Some(3), PlaceFound::Yes),
+        (at(json!(99)), Some(99), PlaceFound::NoLine),
         // The old number may be another line by now.
-        (at(json!(null)), None, Found::Yes),
+        (at(json!(null)), None, PlaceFound::Yes),
     ];
     for (answer, line, found) in cases {
         let review = next(FindingState::Open, &answer);

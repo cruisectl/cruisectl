@@ -29,8 +29,8 @@ use super::work::{Spent, WorkId};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkRecord {
     pub work: WorkId,
-    /// The host name of Jira in small letters, as in the settings, since another site can have
-    /// a story with the same key.
+    /// The host name of Jira or GitHub in small letters, as in the settings, since another site
+    /// can have a story with the same key.
     #[serde(default)]
     pub site: Option<String>,
     pub story: StoryKey,
@@ -48,8 +48,10 @@ pub struct WorkRecord {
     /// Whether these are all of them. A work can be older than its record.
     #[serde(default)]
     pub has_all_stops: bool,
-    /// How many fixes by an agent there were after any push, also those from before the user
-    /// allowed more rounds. The round of the work itself begins again at 0 then.
+    /// How many rounds of fixes by an agent have begun, also those from before the user allowed
+    /// more. The round of the work itself begins again at 0 then. Only what GitHub shows and
+    /// what the user asks for begins one: a fix because our own tests are red, or because the
+    /// agent has weakened a check, belongs to the round before it.
     #[serde(default)]
     pub rounds: Option<u32>,
     #[serde(default)]
@@ -73,7 +75,8 @@ pub enum Model {
     Named(String),
     /// The settings name none, so the program has chosen it.
     ByProgram,
-    /// It was changed on the way, so the work tells nothing about any of them.
+    /// It was changed on the way, or nobody knows which one ran in between. So the work tells
+    /// nothing about any of them.
     Several,
     #[default]
     Unknown,

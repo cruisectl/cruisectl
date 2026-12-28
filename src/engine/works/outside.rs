@@ -13,6 +13,7 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
@@ -518,6 +519,9 @@ pub trait Book: Send + Sync {
 
     async fn queue(&self) -> Result<Loaded<WorkId>, StoreError>;
 
+    /// How all works went, also those that are forgotten.
+    async fn records(&self) -> Result<Loaded<WorkRecord>, StoreError>;
+
     /// All that is known about the steps of a work, the oldest first.
     async fn steps(&self, work: WorkId) -> Result<Loaded<StepLine>, StoreError>;
 
@@ -549,6 +553,8 @@ pub struct Page {
     pub saved: SavedWork,
     pub lines: Vec<StepLine>,
     pub notes: Vec<(NoteKind, Note)>,
+    /// How it went so far. `None` before its first step.
+    pub record: Option<WorkRecord>,
 }
 
 /// What the user set.
