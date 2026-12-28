@@ -19,13 +19,15 @@ use crate::domain::rule::{
     CommentHand, CommentHands, CommentSource, CommentSourceId, KeptComment, RepoRules,
     RuleSuggestion, RulesPage, WhyRuleDropped,
 };
-use crate::domain::{Content, FilePlace, Person, PrId, RemarkId, Subject};
+use crate::domain::{Content, FilePlace, Person, PrId, RemarkId, Subject, samples};
+use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::hosting::{AgentLogins, Host, RepoGuides};
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Failure, Guide};
 use crate::ports::PortError;
-use crate::store::CommentsOfPr;
+use crate::store::mark_github;
+use crate::store::{CommentsOfPr, SavedRules};
 
 const RUN: Uuid = Uuid::from_u128(13);
 const REPO: &str = "shop/billing-api";
@@ -361,6 +363,27 @@ async fn the_user_hears_what_the_ai_did_not_get() {
     assert_eq!(r.a.sent()[0]["missing_files"], 1);
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_what_was_too_much_or_damaged() {
+    let r = reviewed(&three()).await;
+    let more = (0..200).map(|number| {
+        let words = format!("Comment {number}.");
+        comment(number + 10, &words, known(person("anna")))
+    });
+    r.keep(&more.collect::<Vec<_>>());
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = "UPDATE review_comments SET json = '{}' WHERE number = 1";
+    assert_eq!(disk.execute(sql, []).expect("damage"), 1);
+    *r.guides.now.lock().expect("lock") = Ok(guide(&"- Read no clock.\n".repeat(50_000)));
+
+    assert_eq!(r.asks().await, done(LOOKED));
+
+    let gaps = r.page().await.rules.answer.expect("an answer").gaps;
+    assert_eq!(gaps.older, 2);
+    assert_eq!(gaps.unread.len(), 1, "{:?}", gaps.unread);
+    assert_eq!(gaps.files, ["AGENTS.md"]);
+}
+
 /// They would be asked about in vain, and the user pays for each question.
 #[tokio::test(start_paused = true)]
 async fn too_few_comments_go_nowhere() {
@@ -397,7 +420,8 @@ async fn the_user_hears_if_nobody_knows_who_may_change_the_repo() {
 async fn nothing_is_sent_while_github_does_not_answer() {
     let r = reviewed(&three()).await;
     r.a.w.t.fake.may_write("anna", Err(PortError::Offline));
-    failed(r.asks().await);
+    let why = failed(r.asks().await);
+    assert!(!why.contains("can't make a rule"), "{why}");
     assert!(r.a.sent().is_empty());
 }
 
@@ -417,7 +441,7 @@ async fn nothing_is_sent_if_the_guide_can_not_be_read() {
 async fn github_is_asked_about_so_many_people_and_only_once() {
     let mut comments = Vec::new();
     for number in 0..60 {
-        let name = format!("p{number}");
+        let name = format!("a{number}");
         comments.push(comment(number + 10, "Hm.", known(person(&name))));
     }
     // Whoever says most goes first.
@@ -713,11 +737,15 @@ async fn a_no_during_a_question_is_not_lost() {
     r.a.ai.take(60);
     r.a.ai.say(Ok(answer(&[])));
     let task = r.a.start(r.wish()).await;
+    let meanwhile = Timestamp::now();
 
     r.decline(&unwanted).await;
 
     assert_eq!(task.await.expect("no panic"), done(LOOKED));
-    assert_eq!(r.page().await.rules.declined, [unwanted]);
+    let rules = r.page().await.rules;
+    assert_eq!(rules.declined, [unwanted]);
+    let at = rules.answer.expect("an answer").at;
+    assert!(at < meanwhile, "the AI doesn't know what was kept since");
 }
 
 #[tokio::test(start_paused = true)]
@@ -759,15 +787,122 @@ async fn nobody_else_sees_the_suggestions() {
     assert_eq!(r.page().await, nothing());
 }
 
+fn saved_for(whose: &str, repo: &str) -> SavedRules {
+    SavedRules {
+        whose: whose.into(),
+        repo: repo.into(),
+        asked: None,
+        rules: samples::repo_rules(),
+    }
+}
+
+/// Of whom and of which repos the disk has suggestions.
+fn on_disk(t: &Setup) -> Vec<(String, String)> {
+    let saved = open_store(&t.dir).rules().expect("load").items;
+    saved.into_iter().map(|of| (of.whose, of.repo)).collect()
+}
+
 #[tokio::test(start_paused = true)]
-async fn a_logout_from_github_takes_the_suggestions_along() {
+async fn a_no_is_on_disk_at_once() {
     let r = reviewed(&three()).await;
     r.asks().await;
-    r.a.w.t.engine.change(|state| state.empty_rules());
+    let rule = good(&r.page().await.rules)[0].clone();
     r.a.w.t.engine.saved().await;
-    let store = open_store(&r.a.w.t.dir);
-    assert_eq!(store.rules().expect("load").items, []);
+
+    let request = AiRequest::DeclineRule {
+        repo: REPO.into(),
+        rule: Box::new(rule.clone()),
+    };
+    let engine = &r.a.w.t.engine;
+    engine.new_story(None, StoryRequest::Ai(request)).await;
+
+    // The helper of the other tests would save it itself.
+    let disk = engine.lock().store.clone();
+    disk.until_idle().await;
+    let saved = open_store(&r.a.w.t.dir).rules().expect("load").items;
+    assert_eq!(saved[0].rules.declined, [rule]);
+}
+
+/// Each save takes the place of one that still waits.
+#[tokio::test(start_paused = true)]
+async fn suggestions_for_two_repos_are_both_saved() {
+    let r = reviewed(&[]).await;
+    let t = &r.a.w.t;
+    let me = r.me();
+    t.engine.change(|state| {
+        for repo in ["shop/a", "shop/b"] {
+            state.keep_answer_about_rules(saved_for(&me, repo));
+        }
+    });
+    t.engine.saved().await;
+    let repos: Vec<_> = on_disk(t).into_iter().map(|(_, repo)| repo).collect();
+    assert_eq!(repos, ["shop/a", "shop/b"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_logout_from_github_takes_the_suggestions_along() {
+    for is_saved in [true, false] {
+        let r = reviewed(&three()).await;
+        let t = &r.a.w.t;
+        r.asks().await;
+        if is_saved {
+            t.engine.saved().await;
+            assert_eq!(on_disk(t).len(), 1);
+        }
+
+        t.engine.logged_out(Service::Github);
+        t.engine.saved().await;
+
+        assert_eq!(on_disk(t), [], "{is_saved}");
+        t.engine.sync().await;
+        assert_eq!(r.page().await, nothing(), "{is_saved}");
+    }
+}
+
+/// The engine was killed before it heard of the logout.
+#[tokio::test(start_paused = true)]
+async fn the_next_start_deletes_the_suggestions_that_a_logout_did_not_get_to() {
+    let r = reviewed(&three()).await;
+    r.asks().await;
+    r.a.w.t.engine.saved().await;
+    mark_github(&database(&r.a.w.t.dir)).expect("mark");
+
+    let a = r.a.restarted().await;
+
+    let r = Reviewed { a, ..r };
     assert_eq!(r.page().await, nothing());
+    r.a.w.t.engine.saved().await;
+    assert_eq!(on_disk(&r.a.w.t), []);
+}
+
+/// Two people can use the same computer, one after the other.
+#[tokio::test(start_paused = true)]
+async fn only_the_suggestions_of_a_new_login_stay() {
+    let r = reviewed(&[]).await;
+    let me = r.me();
+    let mut store = open_store(&r.a.w.t.dir);
+    for whose in [&*me, "U_sam"] {
+        store.save_rules(&saved_for(whose, REPO)).expect("save");
+    }
+    drop(store);
+    let a = r.a.restarted().await;
+    let t = &a.w.t;
+    // This one still waits for the disk when the login changes.
+    let waits = saved_for(&me, "shop/other");
+    t.engine
+        .change(|state| state.keep_answer_about_rules(waits));
+    let mut data = of_demo(t).await;
+    data.me.as_mut().expect("me").id = "U_sam".into();
+    tell(t, data);
+    t.engine.login_changed(Service::Github);
+
+    t.engine.sync().await;
+    t.engine.saved().await;
+
+    assert_eq!(on_disk(t), [("U_sam".into(), REPO.into())]);
+    let state = t.engine.lock();
+    let known = state.rules_of(REPO).expect("those of the new login");
+    assert_eq!(known.whose, "U_sam");
 }
 
 #[tokio::test(start_paused = true)]
