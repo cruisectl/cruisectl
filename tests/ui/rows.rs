@@ -5,7 +5,7 @@ use cruisectl::domain::{SessionState, Snapshot, StoryKey};
 use cruisectl::ui::theme::{Theme, Tone};
 use cruisectl::ui::{ScreenId, screens, signs};
 use ratatui::buffer::Cell;
-use ratatui::style::{Color, Modifier};
+use ratatui::style::{Color, Modifier, Style};
 
 use super::areas;
 use super::lists::*;
@@ -40,6 +40,10 @@ fn cell(ui: &Ui, row: &str, text: &str) -> Cell {
     ui.buffer()[at].clone()
 }
 
+fn color(style: Style) -> Color {
+    style.fg.expect("a color")
+}
+
 fn arrows(ui: &Ui) -> usize {
     ui.text().matches(signs::CURSOR).count()
 }
@@ -63,13 +67,13 @@ fn the_chosen_row_is_bold_and_keeps_its_colors() {
     go_to(&mut ui, "PAY-142");
     let of = |text| cell(&ui, "PAY-142", text);
     let looks = |cell: Cell| (cell.fg, cell.modifier);
-    let color = |tone| theme.sign(tone).fg.expect("a color");
-    assert_eq!(looks(of("❯")), (theme.here().fg.unwrap(), Modifier::BOLD));
-    assert_eq!(looks(of("!")), (color(Tone::Ask), Modifier::BOLD));
-    assert_eq!(looks(of("your check")), (color(Tone::Ask), Modifier::BOLD));
+    let ask = color(theme.sign(Tone::Ask));
+    assert_eq!(looks(of("❯")), (color(theme.here()), Modifier::BOLD));
+    assert_eq!(looks(of("!")), (ask, Modifier::BOLD));
+    assert_eq!(looks(of("your check")), (ask, Modifier::BOLD));
     // Pale text there would be the one thing that is hard to read.
     assert_eq!(looks(of("35m")), (Color::Reset, Modifier::BOLD));
-    assert_eq!(cell(&ui, "PAY-139", "8m").fg, theme.dim().fg.unwrap());
+    assert_eq!(cell(&ui, "PAY-139", "8m").fg, color(theme.dim()));
 }
 
 #[test]
@@ -112,7 +116,7 @@ fn runs_have_signs_in_my_work_too() {
 #[test]
 fn what_is_finished_is_quiet_but_not_its_sign() {
     let theme = on_white();
-    let quiet = theme.dim().fg.unwrap();
+    let quiet = color(theme.dim());
     let doing = Phase::Doing(Step::Build);
     let works = [
         ("PAY-151", doing, None),
@@ -131,7 +135,7 @@ fn what_is_finished_is_quiet_but_not_its_sign() {
             assert_eq!(cell(&ui, row, text).fg, quiet, "{command} {text}");
         }
         if sign == "✓" {
-            assert_eq!(cell(&ui, row, sign).fg, theme.good().fg.unwrap());
+            assert_eq!(cell(&ui, row, sign).fg, color(theme.good()));
         }
     }
     for (command, row, text) in [
@@ -164,7 +168,7 @@ fn a_failure_that_is_over_stays_in_normal_text() {
     let theme = on_white();
     let ui = drawn(theme, ":agents", data);
     let of = |text| cell(&ui, "Retry failed", text).fg;
-    assert_eq!(of("✗"), theme.danger().fg.unwrap());
+    assert_eq!(of("✗"), color(theme.danger()));
     assert_eq!(of("claude"), Color::Reset);
 }
 
