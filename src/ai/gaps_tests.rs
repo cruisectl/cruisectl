@@ -59,8 +59,8 @@ fn the_named_words_go_and_a_whole_sentence_stays() {
 fn other_words_stay() {
     for (text, words, after) in [
         (
-            "Als Kunde, der damit zahlt,\nmöchte ich Rechnungen sehen\ndamit der Nutzen ist offen.",
-            "damit der Nutzen ist offen.",
+            "Als Kunde, der damit zahlt,\nmöchte ich Rechnungen sehen\ndamit der Nutzen ist unklar.",
+            "damit der Nutzen ist unklar.",
             "Als Kunde, der damit zahlt,\nmöchte ich Rechnungen sehen.\n",
         ),
         (
@@ -112,7 +112,7 @@ fn a_sentence_that_stops_is_found() {
         "As a shop, I want to pay so that It is open.",
         "As a shop, I want to pay so that ???",
         "As a shop, I want to pay so that\n\n## Notes",
-        "Als Der Nutzer ist noch offen.\nmöchte ich zahlen",
+        "Als Der Nutzer ist noch unklar.\nmöchte ich zahlen",
         "Ich zahle, damit Die Firma es weiss.",
         "As a ...\nI want to pay",
     ] {
