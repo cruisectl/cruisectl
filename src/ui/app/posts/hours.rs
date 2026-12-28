@@ -4,7 +4,7 @@
 use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
-use super::{App, Asked, Effect, Engine, PostSheet, PostYes, Question, What, title};
+use super::{App, Asked, Effect, Engine, PostSheet, PostYes, Question, title};
 use crate::domain::report::{Report, StoryLine};
 use crate::domain::{
     PostAnswer, PostInput, PostKind, PostPage, PostRequest, Subject, work_minutes, work_start,
@@ -68,8 +68,6 @@ impl HoursForm {
 impl App {
     /// `None` if no report is open.
     pub(in crate::ui::app) fn enter_hours(&mut self) -> Option<Vec<Effect>> {
-        self.open_report()?;
-        self.follow_sent_hours();
         let report = self.open_report()?;
         let Some((story, day, entered)) = report.form_for_hours() else {
             let why = if report.has_story() {
@@ -212,10 +210,6 @@ impl App {
         let Some(post) = asked.draft.or(asked.opens) else {
             return;
         };
-        let is_known = matches!(asked.what, What::Send(_) | What::Page);
-        if !is_known || asked.account != self.account() {
-            return;
-        }
         let end = match answer {
             // The engine shows what became of a draft before it answers.
             Some(PostAnswer::Done(_) | PostAnswer::Careful(_)) => {

@@ -222,12 +222,8 @@ impl HoursByHand {
         let sent = self.on_the_way.remove(at);
         let entry = sent.entry.and_then(|id| self.get(id));
         let is_same = entry.is_some_and(|entry| entry.typed.looks_like(&sent.typed));
-        let (before, was_new) = match entry.map(|entry| entry.state) {
-            Some(EnteredState::Sent { others, is_new, .. }) => (Some(others), is_new),
-            entry => (None, entry.is_none()),
-        };
-        // An earlier try can be the one that Jira has.
-        let others = before.filter(|_| is_same).flatten().or(sent.others);
+        let is_new = entry.is_none_or(|entry| !entry.is_shown());
+        let others = sent.others;
         match end {
             HoursEnd::Logged => {
                 self.write(
@@ -248,7 +244,7 @@ impl HoursByHand {
                     post: sent.post,
                     others,
                     gone: None,
-                    is_new: was_new,
+                    is_new,
                 };
                 Some(self.write(sent.typed, state, sent.entry))
             }
