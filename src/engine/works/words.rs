@@ -29,7 +29,7 @@ use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord,
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -644,10 +644,13 @@ impl Script for Words {
         Some(self.noticed_in(folder, answer))
     }
 
-    fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
-        let said = end.answer.as_ref().and_then(Saying::read);
-        let note = said.map(|said| (NoteKind::Proof, said.note()));
-        note.into_iter().collect()
+    async fn notes(&self, work: WorkId, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        let Some(said) = end.answer.as_ref().and_then(Saying::read) else {
+            return Vec::new();
+        };
+        let old = self.book.notes(NoteKind::Proof, work).await;
+        let old = old.map(|notes| Saying::of(&notes)).unwrap_or_default();
+        vec![(NoteKind::Proof, said.with_older(&old).note())]
     }
 
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory> {

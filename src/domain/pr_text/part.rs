@@ -6,7 +6,7 @@
 use pulldown_cmark::{Event, Parser, Tag};
 use sha2::{Digest, Sha256};
 
-use crate::domain::PartHash;
+use crate::domain::{PartHash, TextAround};
 
 const START: &str =
     "<!-- cruisectl:start If you change this part, cruisectl stops updating it. -->";
@@ -83,6 +83,44 @@ pub fn replace_part(text: &str, part: &str) -> Result<String, PartMissing> {
     let part = without_marks(part);
     let (before, after) = (&text[..start], &text[end..]);
     within_limit(format!("{before}\n\n{}\n\n{after}", part.trim()))
+}
+
+/// The description with another part of ours, and with the new words around it if everything
+/// there is still as we wrote it. If those are too long, the old ones stay.
+pub fn describe_anew(
+    text: &str,
+    part: &str,
+    around: Option<&TextAround>,
+) -> Result<String, PartMissing> {
+    with_around(text, part, around).map_or_else(|| replace_part(text, part), Ok)
+}
+
+/// Whether [`describe_anew`] would change something around our part.
+pub fn is_around_old(text: &str, part: &str, around: Option<&TextAround>) -> bool {
+    with_around(text, part, around).is_some()
+}
+
+/// `None` if the words around our part stay as they are.
+fn with_around(text: &str, part: &str, around: Option<&TextAround>) -> Option<String> {
+    let is_ours = |around: &&TextAround| hash_around(text).as_ref() == Some(&around.was);
+    let anew = add_part(&around.filter(is_ours)?.text, part);
+    anew.ok()
+        .filter(|anew| hash_around(anew) != hash_around(text))
+}
+
+impl TextAround {
+    /// To replace what we wrote there before. `None` if nobody knows that, or if it is the same.
+    pub fn instead_of(self, before: Option<&PartHash>) -> Option<Self> {
+        let was = before?.clone();
+        let is_new = add_part(&self.text, "").is_ok_and(|new| hash_around(&new).as_ref() != before);
+        is_new.then_some(Self { was, ..self })
+    }
+}
+
+/// The hash of everything around our part, and of where that stands. `None` if nobody can tell
+/// where it is.
+pub fn hash_around(text: &str) -> Option<PartHash> {
+    replace_part(text, "").ok().map(|rest| part_hash(&rest))
 }
 
 fn within_limit(text: String) -> Result<String, PartMissing> {

@@ -328,6 +328,7 @@ fn changes_of_the_pr() -> Vec<Deed> {
             pr: pr_id(),
             part: "How to test it".into(),
             was: PartHash(Some("9f8e".into())),
+            around: None,
         },
         Deed::Retitle {
             pr: pr_id(),

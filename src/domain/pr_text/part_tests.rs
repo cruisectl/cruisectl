@@ -180,3 +180,61 @@ fn each_reason_says_what_to_do() {
         );
     }
 }
+
+/// What we wrote around our part goes only if everything there is still ours.
+#[test]
+fn the_text_around_our_part_changes_only_if_it_is_ours() {
+    let first = with_part("## Why\n\nOld.\n", "one");
+    let was = hash_around(&first).expect("a hash");
+    let new = |text: &str| TextAround {
+        text: text.into(),
+        was: was.clone(),
+    };
+    let around = new("## Why\n\nNew.\n");
+    let anew = |body: &str| describe_anew(body, "two", Some(&around)).expect("a place");
+    let whole = with_part(&around.text, "two");
+    // The part can be another one by now, and a browser changes the ends of all lines.
+    let other_part = with_part("## Why\n\nOld.\n", "of somebody");
+    for body in [first.clone(), first.replace('\n', "\r\n"), other_part] {
+        assert_eq!(anew(&body), whole, "{body}");
+        assert!(is_around_old(&body, "two", Some(&around)));
+    }
+    for body in [
+        first.replace("Old.", "Old. Mine."),
+        format!("{first}\nMine"),
+        format!("Mine\n{first}"),
+        first.replace("Old.", "Old. "),
+        whole.clone(),
+    ] {
+        assert_eq!(Ok(anew(&body)), replace_part(&body, "two"), "{body}");
+        assert!(!is_around_old(&body, "two", Some(&around)));
+    }
+    // One that a person has moved up.
+    let (text, part) = first.split_at(first.find(START).expect("a mark"));
+    assert!(!is_around_old(
+        &format!("{part}\n{text}"),
+        "two",
+        Some(&around)
+    ));
+    // If the new one is too long, the old one stays, and our part goes on.
+    let long = new(&"a".repeat(MOST));
+    let changed = describe_anew(&first, "two", Some(&long));
+    assert_eq!(changed, replace_part(&first, "two"));
+    assert!(!is_around_old(&first, "two", Some(&long)));
+}
+
+#[test]
+fn new_text_replaces_only_a_known_and_other_one() {
+    let before = with_part("Old.", "one");
+    let before = hash_around(&before);
+    let new = |text: &str| TextAround {
+        text: text.into(),
+        was: PartHash(None),
+    };
+    let was = |new: TextAround, before: Option<&PartHash>| {
+        new.instead_of(before).map(|around| around.was)
+    };
+    assert_eq!(was(new("New."), before.as_ref()), before);
+    assert_eq!(was(new("Old."), before.as_ref()), None);
+    assert_eq!(was(new("New."), None), None);
+}

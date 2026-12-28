@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::domain::pr_text::Section;
+use crate::domain::pr_text::{Section, is_same_heading};
 use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
@@ -53,10 +53,25 @@ impl Saying {
         (saying != Self::default()).then_some(saying)
     }
 
-    /// Whether our part of the description says something else with it than with `old`. The
-    /// title and the sections count only when the pull request is opened.
+    /// Whether the description says something else with it than with `old`. The title counts
+    /// only when the pull request is opened.
     pub fn is_other_description(&self, old: &Self) -> bool {
-        self.summary.is_some() && self.summary != old.summary
+        let is_new = self.summary.is_some() && self.summary != old.summary;
+        is_new || self.sections != old.sections
+    }
+
+    /// With the words from before for each heading that this has nothing for. Otherwise an
+    /// agent that names only what is new would leave the others empty.
+    #[must_use]
+    pub fn with_older(mut self, old: &Self) -> Self {
+        let is_missing = |(heading, _): &&(String, String)| {
+            let mut now = self.sections.iter();
+            now.all(|(known, _)| !is_same_heading(known, heading))
+        };
+        let missing: Vec<_> = old.sections.iter().filter(is_missing).cloned().collect();
+        self.sections.extend(missing);
+        self.sections.truncate(MOST_SECTIONS);
+        self
     }
 
     pub fn note(&self) -> Note {

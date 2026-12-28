@@ -191,7 +191,7 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     let count = headings.len();
     for (name, end) in headings {
         let is_for_it = |section: &&mut Option<&Section>| {
-            section.is_some_and(|section| comparable(&section.heading) == comparable(&name))
+            section.is_some_and(|section| is_same_heading(&section.heading, &name))
         };
         let section = sections.iter_mut().find(is_for_it).and_then(Option::take);
         let words = section
@@ -272,6 +272,11 @@ fn harmless(template: &str) -> Option<String> {
         shown.get(next).is_some_and(|range| range.contains(&at))
     };
     Some(calls_nobody(&text, is_shown)).filter(|text| fits(text))
+}
+
+/// Whether an agent can mean the same heading with both.
+pub fn is_same_heading(one: &str, other: &str) -> bool {
+    comparable(one) == comparable(other)
 }
 
 /// The same for all ways in which an agent may write a heading.

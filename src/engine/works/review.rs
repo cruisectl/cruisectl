@@ -166,6 +166,7 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
+        let texts = self.read_soon(saved, record, texts).await;
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;

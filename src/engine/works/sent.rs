@@ -18,9 +18,9 @@ use super::deeds::{Answered, Asked, ask, github_failed, me};
 use super::outside::Failure;
 use super::shelf::Hub;
 use super::words::unread;
-use crate::domain::PartHash;
-use crate::domain::pr_text::{own_part, part_hash};
+use crate::domain::pr_text::{add_part, hash_around, own_part, part_hash};
 use crate::domain::work::{Step, StepRecord, Work};
+use crate::domain::{PartHash, TextAround};
 use crate::ports::{Found, LoopDeed, Sent};
 use crate::store::{Loaded, Note, NoteKind, SavedWork, StepPart};
 
@@ -38,6 +38,10 @@ pub(super) struct Kept {
     /// Our part of the description as GitHub has it, or `None` if it has none of ours.
     /// `draft` may have changed that.
     part: PartHash,
+    /// What we wrote around it last, see [`hash_around`]. `None` if nobody has kept it, as in
+    /// works from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    around: Option<PartHash>,
     /// The title that we gave the pull request last. A person can have changed it since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
@@ -68,6 +72,8 @@ enum Text {
     Describe {
         part: String,
         was: PartHash,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        around: Option<TextAround>,
     },
     Retitle {
         title: String,
@@ -81,7 +87,9 @@ impl Text {
             LoopDeed::Open {
                 base, title, body, ..
             } => Some(Self::Open { base, title, body }),
-            LoopDeed::Describe { part, was, .. } => Some(Self::Describe { part, was }),
+            LoopDeed::Describe {
+                part, was, around, ..
+            } => Some(Self::Describe { part, was, around }),
             LoopDeed::Retitle { title, was, .. } => Some(Self::Retitle { title, was }),
             _ => None,
         }
@@ -96,9 +104,14 @@ impl Text {
                 title,
                 body,
             }),
-            Self::Describe { part, was } => {
+            Self::Describe { part, was, around } => {
                 let pr = work.pr.clone()?;
-                Some(LoopDeed::Describe { pr, part, was })
+                Some(LoopDeed::Describe {
+                    pr,
+                    part,
+                    was,
+                    around,
+                })
             }
             Self::Retitle { title, was } => {
                 let pr = work.pr.clone()?;
@@ -112,6 +125,19 @@ impl Text {
         match self {
             Self::Open { body, .. } => own_part(body).ok(),
             Self::Describe { part, .. } => Some(part),
+            Self::Retitle { .. } => None,
+        }
+    }
+
+    /// What is around our part if this has arrived. `None` if this doesn't change it, or if a
+    /// person had changed it before.
+    fn around(&self) -> Option<PartHash> {
+        match self {
+            Self::Open { body, .. } => hash_around(body),
+            Self::Describe { part, around, .. } => {
+                let around = around.as_ref()?;
+                hash_around(&add_part(&around.text, part).ok()?)
+            }
             Self::Retitle { .. } => None,
         }
     }
@@ -177,6 +203,12 @@ impl Kept {
         self.part == part || draft == Some(part)
     }
 
+    /// These words in the place of ours. If nobody knows yet whether the last ones have
+    /// arrived, those from before count.
+    pub fn instead_of_ours(&self, new: TextAround) -> Option<TextAround> {
+        new.instead_of(self.around.as_ref())
+    }
+
     fn draft_for(&self, record: &StepRecord) -> Option<&Draft> {
         let draft = self.draft.as_ref();
         draft.filter(|draft| draft.step == record.id)
@@ -184,6 +216,7 @@ impl Kept {
 
     /// What to keep once this answer has come, or `None` if nobody knows more than before.
     pub fn after(&self, answer: &Answered) -> Option<Note> {
+        let mut around = self.around.clone();
         let (part, title) = match answer {
             Answered::Unclear => return None,
             Answered::NotSent => {
@@ -197,6 +230,7 @@ impl Kept {
                     Text::Retitle { .. } => self.part.clone(),
                     _ => text.hash(),
                 };
+                around = text.around().or(around);
                 (part, text.title().or(self.title.as_ref()).cloned())
             }
             // It surely changed nothing.
@@ -204,6 +238,7 @@ impl Kept {
         };
         let kept = Self {
             part,
+            around,
             title,
             draft: None,
         };
@@ -225,9 +260,10 @@ pub(super) async fn prepare(
         () = stop.cancelled() => return Err(stopped()),
         asked = ask(hub, saved, record) => asked?,
     };
-    let part = known_part(hub, saved, &kept).await?;
-    if let LoopDeed::Describe { was, .. } = &mut asked.deed {
+    let (part, known) = known_texts(hub, saved, &kept).await?;
+    if let LoopDeed::Describe { was, around, .. } = &mut asked.deed {
         was.clone_from(&part);
+        *around = around.take().and_then(|new| new.instead_of(known.as_ref()));
     }
     let since = timeout(TIME_LIMIT, hub.outside.hands.now()).await;
     let draft = Text::of(&asked.deed).map(|text| Draft {
@@ -237,26 +273,38 @@ pub(super) async fn prepare(
         is_unsent: false,
     });
     let title = kept.title();
-    let kept = Kept { part, title, draft };
+    let kept = Kept {
+        part,
+        around: known,
+        title,
+        draft,
+    };
     let book = &hub.outside.book;
     let saving = book.keep(saved.work.id, NoteKind::Proof, kept.note());
     saving.await.map_err(|error| unread(&error))?;
     Ok((asked, kept))
 }
 
-/// Our part as GitHub has it by now. If the last text was sent without an answer, only a
+/// Our part as GitHub has it by now, and what we wrote around it. If the last text was sent without an answer, only a
 /// look can tell.
-async fn known_part(hub: &Hub, saved: &SavedWork, kept: &Kept) -> Result<PartHash, Failure> {
+async fn known_texts(
+    hub: &Hub,
+    saved: &SavedWork,
+    kept: &Kept,
+) -> Result<(PartHash, Option<PartHash>), Failure> {
+    let before = || (kept.part.clone(), kept.around.clone());
     let (Some(draft), Some(pr)) = (&kept.draft, &saved.work.pr) else {
-        return Ok(kept.part.clone());
+        return Ok(before());
     };
     let Some(part) = draft.text.part().filter(|_| !draft.is_unsent) else {
-        return Ok(kept.part.clone());
+        return Ok(before());
     };
     let deed = LoopDeed::Describe {
         pr: pr.clone(),
         part: part.into(),
         was: kept.part.clone(),
+        // It comes in the same change as our part.
+        around: None,
     };
     let since = match draft.text {
         // Without its time, a text for an open one could be any of its versions. But an
@@ -274,9 +322,12 @@ async fn known_part(hub: &Hub, saved: &SavedWork, kept: &Kept) -> Result<PartHas
     };
     let found = hub.outside.hands.find_out(&me(saved)?, &deed, &sent).await;
     Ok(match found.map_err(|error| github_failed(&error))? {
-        Found::NotMade(_) => kept.part.clone(),
+        Found::NotMade(_) => before(),
         // If a person changed it, it is another one than ours, and is left alone.
-        Found::Made(_) | Found::Unclear => draft.text.hash(),
+        Found::Made(_) | Found::Unclear => {
+            let around = draft.text.around().or_else(|| kept.around.clone());
+            (draft.text.hash(), around)
+        }
     })
 }
 
@@ -346,6 +397,7 @@ mod tests {
             text: Text::Describe {
                 part: text.into(),
                 was: PartHash(None),
+                around: None,
             },
             is_unsent: false,
         }
@@ -367,6 +419,7 @@ mod tests {
         let before = part_hash("before");
         let kept = Kept {
             part: before.clone(),
+            around: None,
             title: None,
             draft: Some(draft("now")),
         };
@@ -385,6 +438,7 @@ mod tests {
         let before = part_hash("before");
         let kept = Kept {
             part: before.clone(),
+            around: None,
             title: None,
             draft: Some(draft("now")),
         };
@@ -411,6 +465,7 @@ mod tests {
         let with = |part: &str| crate::domain::pr_text::add_part("Of others.", part);
         let kept = Kept {
             part: part_hash("before"),
+            around: None,
             title: None,
             draft: Some(draft("now")),
         };
@@ -427,6 +482,7 @@ mod tests {
     fn without_a_readable_note_nothing_is_ours() {
         let kept = Kept {
             part: part_hash("before"),
+            around: None,
             title: None,
             draft: Some(draft("now")),
         };
@@ -466,6 +522,7 @@ mod tests {
         };
         let before = Kept {
             part: part_hash("before"),
+            around: None,
             title: Some("Pay".into()),
             draft: None,
         };

@@ -529,7 +529,7 @@ pub trait Script: Judge {
     ) -> Reading;
 
     /// What to keep of the words of an agent that has changed files.
-    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+    async fn notes(&self, _: WorkId, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
         Vec::new()
     }
 

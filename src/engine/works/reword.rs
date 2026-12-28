@@ -82,7 +82,8 @@ impl Words {
     ) -> Result<Option<Note>, Failure> {
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let old = Saying::of(&proof.map_err(|error| unread(&error))?);
-        let new = Saying::read(answer).filter(|new| new.is_other_description(&old));
+        let new = Saying::read(answer).map(|new| new.with_older(&old));
+        let new = new.filter(|new| new.is_other_description(&old));
         Ok(new.map(|new| new.note()))
     }
 }

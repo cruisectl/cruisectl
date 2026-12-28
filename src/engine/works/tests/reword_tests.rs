@@ -32,7 +32,7 @@ fn finds_wrong_words() -> Turn {
     finds(&json!([about_words("No refunds")]))
 }
 
-fn body(stage: &Stage) -> String {
+pub fn body(stage: &Stage) -> String {
     stage.world.truth().prs[0].body.clone()
 }
 

@@ -24,15 +24,16 @@ use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
-    SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reason, reviewed, safe_words, stricter, summary,
+    SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template,
+    describe_anew, fill, headings, name, our_part, proven, reason, reviewed, safe_words, stricter,
+    summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
-use crate::domain::{Effort, PartHash, Sha};
-use crate::ports::{AboutRepo, LoopDeed};
+use crate::domain::{Effort, PartHash, Sha, TextAround};
+use crate::ports::{AboutRepo, LoopDeed, PrTexts};
 use crate::secrets::Hidden;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
@@ -294,17 +295,10 @@ impl Words {
         let template = self
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
-        let template = match &template {
-            RepoTemplate::None => Template::None,
-            RepoTemplate::Text(text) => Template::Text(text),
-            RepoTemplate::Several => Template::Several,
-            RepoTemplate::Unread => Template::Unread,
-        };
         let body = facts.harmless(|saying| {
-            let sections = saying.map(Saying::sections).unwrap_or_default();
-            let Filled { text, state } = facts.with_private(|x| fill(template, &sections, x));
+            let Filled { text, state } = facts.filled(&template, saying);
             let part = facts.part(record, Some(&state), saying)?;
-            let body = add_part(&facts.without_logins(&text), &part);
+            let body = add_part(&text, &part);
             body.map_err(|why| last(why.to_string().trim_end_matches('.')))
         })?;
         Ok(LoopDeed::Open {
@@ -335,12 +329,45 @@ impl Words {
             None => self.criteria_of(saved).await,
         };
         let part = facts.harmless(|saying| facts.part(record, None, saying))?;
+        let part = facts.last_look(part)?;
+        let template = self.template(saved, &facts.means, facts.about.as_ref());
+        // Without it, the words around our part stay as they are.
+        let template = template.await.unwrap_or(RepoTemplate::Unread);
         let deed = LoopDeed::Describe {
             pr,
-            part: facts.last_look(part)?,
+            around: facts.around(&template, &part),
+            part,
             was: PartHash(None),
         };
         Ok(Written { deed, criteria })
+    }
+
+    /// What people read once the text of this step has arrived. A review looks at this one,
+    /// or it would find fault with words that are about to go.
+    pub(super) async fn read_soon(
+        &self,
+        saved: &SavedWork,
+        record: &StepRecord,
+        now: PrTexts,
+    ) -> PrTexts {
+        let Ok(proof) = self.book.notes(NoteKind::Proof, saved.work.id).await else {
+            return now;
+        };
+        let kept = Kept::of(&proof);
+        if !kept.is_ours(&now.body) {
+            return now;
+        }
+        let Ok(Written {
+            deed: LoopDeed::Describe { part, around, .. },
+            ..
+        }) = self.described(saved, record).await
+        else {
+            return now;
+        };
+        let around = around.and_then(|around| kept.instead_of_ours(around));
+        let body = describe_anew(&now.body, &part, around.as_ref());
+        let body = body.unwrap_or_else(|_| now.body.clone());
+        PrTexts { body, ..now }
     }
 
     /// Another title for the pull request, after a check has refused ours. `None` if we don't
@@ -522,6 +549,40 @@ impl Facts<'_> {
             })
         });
         self.without_logins(&name)
+    }
+
+    /// The template with the words of the agent, if anybody may get them.
+    fn filled(&self, template: &RepoTemplate, saying: Option<&Saying>) -> Filled {
+        let template = match template {
+            RepoTemplate::None => Template::None,
+            RepoTemplate::Text(text) => Template::Text(text),
+            RepoTemplate::Several => Template::Several,
+            RepoTemplate::Unread => Template::Unread,
+        };
+        let sections = saying.map(Saying::sections).unwrap_or_default();
+        let filled = self.with_private(|private| fill(template, &sections, private));
+        Filled {
+            text: self.without_logins(&filled.text),
+            ..filled
+        }
+    }
+
+    /// The words around our part, if the agent has some for the template that nothing speaks
+    /// against. `was` is still missing.
+    fn around(&self, template: &RepoTemplate, part: &str) -> Option<TextAround> {
+        let filled = self.filled(template, Some(&Saying::of(&self.proof)));
+        if !matches!(filled.state, Filling::Filled { .. }) {
+            return None;
+        }
+        let [with_words, without] = [&filled.text, &self.filled(template, None).text]
+            .map(|text| format!("{text}\n\n{part}"));
+        let is_harmless = self.with_private(|private| {
+            private.tells_the_same(&with_words, &without) && !private.tells_login(&with_words)
+        });
+        is_harmless.then_some(TextAround {
+            text: filled.text,
+            was: PartHash(None),
+        })
     }
 
     /// Our own part. `template` only comes with the first text, and `saying` is missing if

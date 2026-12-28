@@ -714,7 +714,7 @@ impl Task {
                         to_know: built.to_know,
                     };
                     let mut notes = about_findings(built.notes);
-                    notes.extend(script.notes(&self.record, end));
+                    notes.extend(script.notes(self.saved.work.id, end).await);
                     Heard {
                         notes,
                         ..StepEnd::Done(result).into()
