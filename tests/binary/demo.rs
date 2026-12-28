@@ -219,9 +219,8 @@ fn undo_puts_a_card_back() {
     // An agent is only offered once the pull requests are there, whose repo it needs.
     ui.wait_for(&["#85"]);
     ui.press("L");
-    ui.wait_for(&[
-        "Moved PAY-155 to In Progress.   s Start an agent   u Undo: PAY-155 to In Progress",
-    ]);
+    ui.wait_for(&["Moved PAY-155 to In Progress.   s Start an agent   u Undo"]);
+    assert!(!ui.shows("u Undo:"), "{}", ui.text());
 
     ui.press("u");
 

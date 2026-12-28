@@ -176,6 +176,12 @@ impl Screen for Pipelines {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        // It leads from the details to the list first.
+        let has_list = self.is_wide.get() || !self.shows_details;
+        self.list.name_of_back().filter(|_| has_list)
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let has_panes = !self.is_wide.get() && self.list.current().is_some();

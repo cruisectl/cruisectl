@@ -2,9 +2,7 @@
 source: tests/ui/ai_stories.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                  AI is writing
- v Select several items   / Filter   Enter Open   w New story   e Edit   B Sprints   : Type a command   ? All keys
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
    PAY-155      Cache customer lookup    Alex     ready            3 pts
@@ -27,3 +25,25 @@ expression: ui.text()
    PAY-161      Invoice PDF is slow               too big          8 pts
    not saved    Pay by card                       AI is writing    3 pts
    not saved    Pay by card                       needs a look     3 pts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Enter Go on with it   v Select several items   / Filter   w New story   e Edit   B Sprints   Space Menu   ? Keys                                 AI is writing
