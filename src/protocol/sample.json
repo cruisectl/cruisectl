@@ -4124,6 +4124,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 12,
@@ -4529,6 +4530,7 @@
               "Clean": "a1b2c3"
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 13,
@@ -4852,6 +4854,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 14,
@@ -5249,6 +5252,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 15,
@@ -5647,6 +5651,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 16,
@@ -6062,6 +6067,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 17,
@@ -6539,6 +6545,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 18,
@@ -6760,6 +6767,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 20,
@@ -6805,6 +6813,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 21,
@@ -6837,6 +6846,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 22,
@@ -7072,6 +7082,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 19,
@@ -7273,6 +7284,7 @@
         "repos": [
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7283,6 +7295,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7293,6 +7306,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7303,6 +7317,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7313,6 +7328,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7323,6 +7339,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7333,6 +7350,7 @@
           },
           {
             "default_branch": null,
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
