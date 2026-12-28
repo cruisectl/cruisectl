@@ -179,10 +179,8 @@ async fn without_a_sandbox_nothing_runs() {
     let folders = WorkFolders::new(store);
     let temps = site.folders.temps.several().await.expect("temps");
 
-    let run = site
-        .folders
-        .run_on_main((&folders, "shop/pay"), &temps, CancellationToken::new());
-    let why = run.await.map(drop).expect_err("refused").why;
+    let copy = site.folders.copy_main((&folders, "shop/pay"), &temps);
+    let why = copy.await.map(drop).expect_err("refused").why;
 
     assert!(why.contains("bubblewrap"), "{why}");
     assert!(temps.iter().all(|temp| !temp.join("work").exists()));
@@ -195,4 +193,129 @@ async fn what_is_taken_out_while_the_copy_is_made_is_not_run() {
     let why = run_with(&folders).await.map(drop).expect_err("gone").why;
     assert_eq!(why, super::super::main_tests::NO_COMMAND);
     assert_eq!(site.temps(), 0);
+}
+
+/// Or a database for each of them would be left on the computer of the user.
+#[tokio::test]
+async fn each_run_has_the_same_name_and_no_story_has_it() {
+    let Some(site) = site("test = \"echo $CRUISECTL_STORY\"").await else {
+        return;
+    };
+    let first = output(run(&site).await.tests.as_ref()).to_owned();
+    assert!(first.starts_with("cruisectl_check_"), "{first}");
+
+    let second = output(run(&site).await.tests.as_ref()).to_owned();
+
+    assert_eq!(first, second);
+}
+
+/// Everybody who may push can make one, also by mistake.
+#[tokio::test]
+async fn a_branch_with_the_name_of_the_check_is_not_in_the_way() {
+    let Some(site) = site("test = \"true\"").await else {
+        return;
+    };
+    let name = ["branch", "cruisectl-check", "main"];
+    site.world.git_in("remote", &name);
+    assert!(run(&site).await.tests.expect("a run").0.has_passed());
+}
+
+/// Stops the run, and tells how it ended if that took only a moment.
+async fn stopped(folders: &GitFolders, stop: CancellationToken) {
+    let ran = folders.run_main("shop/pay", stop);
+    let ran = tokio::time::timeout(Duration::from_secs(20), ran).await;
+    assert!(matches!(ran, Ok(Ok(Cut::Stopped))), "{:?}", ran.is_ok());
+}
+
+/// Another program can keep the store for minutes, and the first way to the remote takes as long.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_the_way_to_the_remote() {
+    let site = Site::with("test = \"true\"").await;
+    site.folders
+        .linked
+        .newest("shop/pay")
+        .await
+        .expect("a fetch");
+    let entries = |folder: PathBuf| {
+        let entries = fs::read_dir(folder).expect("a folder");
+        entries.map(|one| one.expect("an entry").path())
+    };
+    let stores = entries(site.world.path("works/git/stores"));
+    let mut files = stores.filter(|store| store.is_dir()).flat_map(entries);
+    let lock = files.find(|file| file.extension().is_some_and(|end| end == "lock"));
+    let held = fs::File::open(lock.expect("a lock")).expect("open");
+    held.lock().expect("nobody has it");
+    let stop = CancellationToken::new();
+    let later = async {
+        sleep(Duration::from_millis(300)).await;
+        stop.cancel();
+    };
+    tokio::join!(stopped(&site.folders, stop.clone()), later);
+    drop(held);
+    assert_eq!(site.temps(), 0, "nothing is left");
+}
+
+#[tokio::test]
+async fn a_stop_does_not_wait_for_the_copy() {
+    let Some(site) = site("test = \"true\"").await else {
+        return;
+    };
+    let stop = CancellationToken::new();
+    let (go_on, waits) = std::sync::mpsc::channel::<()>();
+    let (waits, in_copy) = (Mutex::new(waits), stop.clone());
+    let (text, temps) = (
+        settings(&site.world, "test = \"true\""),
+        site.world.path("works/agent-temp"),
+    );
+    // The settings are read at the end of the copy, which waits there.
+    let folders = folders_with(&site.world, move || {
+        let mut all = fs::read_dir(&temps).into_iter().flatten().flatten();
+        if all.any(|one| one.path().join("work").exists()) {
+            in_copy.cancel();
+            let _ = waits.lock().expect("no panic").recv();
+        }
+        text.clone()
+    });
+    stopped(&folders, stop).await;
+    assert_eq!(site.temps(), 0, "nothing is left");
+    drop(go_on);
+}
+
+/// Git may be in the middle of something then.
+#[tokio::test]
+async fn whenever_it_is_stopped_nothing_is_left() {
+    let Some(site) = site("test = \"sleep 600\"").await else {
+        return;
+    };
+    for step in 0..12 {
+        let stop = CancellationToken::new();
+        let later = async {
+            sleep(Duration::from_millis(step * 40)).await;
+            stop.cancel();
+        };
+        tokio::join!(stopped(&site.folders, stop.clone()), later);
+        assert_eq!(site.temps(), 0, "after {step} steps");
+    }
+    let folders = site.folders.linked.folders("shop/pay").await;
+    assert_eq!(folders.expect("still good").list().await, Ok(Vec::new()));
+}
+
+/// Nobody can drop it, since there is only the check.
+#[tokio::test]
+async fn no_reason_speaks_of_a_work() {
+    let site = Site::with("test = \"true\"").await;
+    let text = settings(&site.world, "test = \"true\"");
+    let reads = std::sync::atomic::AtomicUsize::new(0);
+    // The repo is taken out right after the first look.
+    let folders = folders_with(&site.world, move || {
+        let read = reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if read == 0 {
+            text.clone()
+        } else {
+            String::new()
+        }
+    });
+    let why = run_with(&folders).await.map(drop).expect_err("gone").why;
+    assert!(why.contains("Bring it back"), "{why}");
+    assert!(!why.contains("drop"), "{why}");
 }

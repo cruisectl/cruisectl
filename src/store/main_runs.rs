@@ -1,12 +1,16 @@
 //! The last run of the tests on the main branch of each repo.
 
+use std::fmt;
+
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
+use super::cache::parse;
 use super::{Cached, Store, StoreError};
 use crate::domain::repo_check::LastRun;
 
 /// If it gets lost, the user can run the tests again.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedMainRun {
     repo: String,
     /// The settings that it ran with, to compare with those of another time.
@@ -22,9 +26,15 @@ impl SavedMainRun {
             run,
         }
     }
+}
 
-    pub fn is_about(&self, repo: &str) -> bool {
-        self.repo.eq_ignore_ascii_case(repo)
+/// A command in the settings can have a login in it, which must not get into a log.
+impl fmt::Debug for SavedMainRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SavedMainRun")
+            .field("repo", &self.repo)
+            .field("run", &self.run)
+            .finish_non_exhaustive()
     }
 }
 
@@ -50,6 +60,20 @@ impl Store {
         self.conn.execute(sql, [kind, &run.cache_id(), &json])?;
         Ok(())
     }
+
+    /// The run of this repo. One of another repo that can't be read says nothing about it.
+    pub fn load_main_run(&self, repo: &str) -> Result<Option<SavedMainRun>, StoreError> {
+        let sql = "SELECT json FROM cache WHERE kind = ?1 AND id = ?2";
+        let id = repo.to_ascii_lowercase();
+        let run = self
+            .conn
+            .query_row(sql, [SavedMainRun::KIND, &id], |row| {
+                Ok(parse::<SavedMainRun>(row.get_ref(0)?))
+            })
+            .optional()?;
+        run.map(|run| run.ok_or(StoreError::DamagedMainRun))
+            .transpose()
+    }
 }
 
 #[cfg(test)]
@@ -68,7 +92,31 @@ mod tests {
             store.save_main_run(&run).expect("save");
             let known: Vec<SavedMainRun> = store.load().expect("load").items;
             assert_eq!(known, [other.clone(), run.clone()]);
-            assert!(run.is_about("SHOP/pay") && !run.is_about("shop/web"));
+            assert_eq!(store.load_main_run("SHOP/pay").expect("load"), Some(run));
         }
+        assert_eq!(store.load_main_run("shop/gone").expect("load"), None);
+    }
+
+    #[test]
+    fn a_damaged_run_counts_only_for_its_own_repo() {
+        let (_dir, mut store) = temp_store();
+        let run = SavedMainRun::new("shop/web", String::new(), last_run());
+        store.save_main_run(&run).expect("save");
+        let sql = "INSERT INTO cache (kind, id, json) VALUES ('main_run', 'shop/pay', '{}')";
+        store.conn.execute(sql, []).expect("a row");
+        assert_eq!(store.load_main_run("shop/web").expect("load"), Some(run));
+        let damaged = store.load_main_run("Shop/Pay");
+        assert!(matches!(damaged, Err(StoreError::DamagedMainRun)));
+    }
+
+    #[test]
+    fn the_settings_of_a_run_get_into_no_log() {
+        let settings = r#"{"test":"KEY=made-up npm test"}"#;
+        let run = SavedMainRun::new("shop/web", settings.into(), last_run());
+        let shown = format!("{run:?}");
+        assert!(
+            shown.contains("shop/web") && !shown.contains("made-up"),
+            "{shown}"
+        );
     }
 }

@@ -29,16 +29,17 @@ const _: fn(RepoNeed, RepoPointState, RepoWay, RepoRequest) = |need, state, way,
         RepoWay::Setting(_) | RepoWay::NewFile(_) | RepoWay::RulesPage | RepoWay::RunTests => {}
     }
     match request {
-        RepoRequest::RunTests(_) | RepoRequest::StopTests(_) => {}
+        RepoRequest::RunTests(_) | RepoRequest::StopTests(_) | RepoRequest::LookAgain(_) => {}
     }
 };
 
 const REPO: &str = "shop/pay";
 
-pub fn repo_requests() -> [RepoRequest; 2] {
+pub fn repo_requests() -> [RepoRequest; 3] {
     [
         RepoRequest::RunTests(REPO.into()),
         RepoRequest::StopTests(REPO.into()),
+        RepoRequest::LookAgain(REPO.into()),
     ]
 }
 

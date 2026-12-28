@@ -391,7 +391,12 @@ fn main_run(facts: &RepoFacts) -> RepoPoint {
         (Ok(commands), _) if !commands.has_test => {
             not_run("Name a command for the tests first.", None)
         }
-        (Err(why), _) | (Ok(_), Err(why)) => not_read(why),
+        (Err(why), _) => not_read(why),
+        // Another run needs no word of GitHub, and it answers the question.
+        (Ok(_), Err(why)) => {
+            let state = RepoPointState::NotRead(reason(why));
+            another_run(state, "Run the tests again.", facts.sandbox.is_ok())
+        }
         (Ok(_), Ok(None)) if facts.sandbox.is_err() => not_run(
             "Get the sandbox to work first. The tests can only run in it.",
             None,
@@ -416,6 +421,10 @@ fn after_run(run: &MainRun, can_run: bool) -> Finding {
             Some(failed) => failed,
         }
     };
+    another_run(state, help, can_run)
+}
+
+fn another_run(state: RepoPointState, help: &str, can_run: bool) -> Finding {
     if can_run {
         return (state, Some(help.into()), Some(RepoWay::RunTests));
     }

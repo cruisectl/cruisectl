@@ -2482,6 +2482,14 @@
             "StopTests": "shop/pay"
           }
         }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "LookAgain": "shop/pay"
+          }
+        }
       }
     ],
     [

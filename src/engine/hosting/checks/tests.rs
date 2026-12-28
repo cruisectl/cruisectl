@@ -4,7 +4,7 @@ use tokio::time::timeout;
 use super::*;
 use crate::agent::{TestEnd, TestStop};
 use crate::cli::Service;
-use crate::domain::repo_check::{OtherChecks, RepoNeed, RepoPoint, RepoPointState};
+use crate::domain::repo_check::{OtherChecks, RepoNeed, RepoPoint, RepoPointState, RepoWay};
 use crate::domain::work::TestsEnd;
 use crate::domain::{Content, RepoRoot, Subject};
 use crate::engine::hosting::live::tests::stage::{REPO, Stage, of_repo};
@@ -83,6 +83,8 @@ impl MainTests for FakeTests {
 struct Lab {
     stage: Stage,
     tests: Arc<FakeTests>,
+    /// Goes on only if a test wants that.
+    time: Arc<Mutex<Duration>>,
 }
 
 impl Lab {
@@ -101,9 +103,12 @@ impl Lab {
             waits: Mutex::new(false),
             ends_meanwhile: Mutex::new(false),
         });
-        let checks = RepoChecks::new(tests.clone());
+        let time = Arc::new(Mutex::new(Duration::from_secs(1000)));
+        let clock = time.clone();
+        let clock = Box::new(move || *clock.lock().expect("no panic"));
+        let checks = RepoChecks::new(tests.clone()).with_clock(clock);
         stage.engine.set_host(stage.host().with_checks(checks));
-        let lab = Self { stage, tests };
+        let lab = Self { stage, tests, time };
         lab.pushed("c1");
         lab.stage.fake.now().rules = Ok(BranchRules {
             branch: String::new(),
@@ -131,10 +136,19 @@ impl Lab {
         }));
     }
 
-    /// GitHub is asked again, as after a while.
+    fn wait(&self, time: Duration) {
+        *self.time.lock().expect("no panic") += time;
+    }
+
+    /// GitHub is asked again.
     fn later(&self) {
-        let host = self.stage.engine.host().expect("a host");
-        host.checks.as_ref().expect("checks").lock().told.clear();
+        self.wait(FRESH);
+    }
+
+    /// How often GitHub was asked for the files and for the rules.
+    fn asked(&self) -> [usize; 2] {
+        [&self.stage.fake.asked, &self.stage.fake.asked_rules]
+            .map(|asked| asked.lock().expect("no panic").len())
     }
 
     async fn page(&self) -> RepoPage {
@@ -251,9 +265,21 @@ async fn an_answer_from_before_the_end_of_a_run_is_not_kept() {
     let lab = Lab::new().await;
     let host = lab.stage.engine.host().expect("a host");
     let checks = host.checks.as_ref().expect("checks");
-    let before = checks.lock().ended;
+    let before = checks.lock().outdated;
     let login = *lab.stage.engine.github_logins().borrow();
-    let old = lab.stage.engine.ask_about_repo(login, REPO).await;
+    let old = RootOnGitHub {
+        guides: RepoGuides::default(),
+        lock_files: Vec::new(),
+        head: Some(RepoHead {
+            branch: "trunk".into(),
+            commit: Sha("c1".into()),
+        }),
+    };
+    let old = Said {
+        at: Moment::now(&checks.clock),
+        answer: Ok(old),
+        is_whole: true,
+    };
     lab.pushed("c2");
     *lab.tests.commit.lock().expect("no panic") = "c2";
     assert!(matches!(lab.run().await, ActionOutcome::Done(_)));
@@ -264,7 +290,7 @@ async fn an_answer_from_before_the_end_of_a_run_is_not_kept() {
     };
     timeout(PATIENCE, ended).await.expect("it ends");
 
-    checks.keep(REPO, before, login, &old);
+    checks.keep(REPO, before, login, |told| told.root = Some(old));
 
     assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Fine);
 }
@@ -342,7 +368,7 @@ async fn github_away_leaves_the_rest_readable() {
     assert!(page.runs.last.is_some(), "the run is still there");
 }
 
-/// Only the rules are missing then, and they are asked for again the next time.
+/// Only the rules are missing then, and they are asked for again after a while.
 #[tokio::test]
 async fn rules_that_github_did_not_tell_are_asked_for_again() {
     let lab = Lab::new().await;
@@ -354,8 +380,10 @@ async fn rules_that_github_did_not_tell_are_asked_for_again() {
     assert!(matches!(state, RepoPointState::NotRead(_)), "{state:?}");
 
     lab.stage.fake.now().rules = rules;
+    lab.wait(FRESH_WITH_GAPS);
 
     assert_eq!(lab.state(RepoNeed::Protection).await, RepoPointState::Fine);
+    assert_eq!(lab.asked(), [1, 2], "the files were known");
 }
 
 #[tokio::test]
@@ -367,19 +395,17 @@ async fn a_page_that_asks_again_and_again_does_not_reach_github_each_time() {
     assert_eq!(*lab.stage.fake.asked.lock().expect("no panic"), [REPO]);
 
     // After a while, it can have changed.
-    {
-        let host = lab.stage.engine.host().expect("a host");
-        let mut now = host.checks.as_ref().expect("checks").lock();
-        let told = now.told.values_mut().next().expect("an answer");
-        told.at = told.at.checked_sub(FRESH).expect("a time");
-    }
+    lab.wait(FRESH - Duration::from_secs(1));
     lab.page().await;
-    assert_eq!(lab.stage.fake.asked.lock().expect("no panic").len(), 2);
+    assert_eq!(lab.asked(), [1, 1]);
+    lab.wait(Duration::from_secs(1));
+    lab.page().await;
+    assert_eq!(lab.asked(), [2, 2]);
 
     // Another person may not see the repo.
     lab.stage.engine.login_changed(Service::Github);
     lab.page().await;
-    assert_eq!(lab.stage.fake.asked.lock().expect("no panic").len(), 3);
+    assert_eq!(lab.asked(), [3, 3]);
 }
 
 #[tokio::test]
@@ -511,5 +537,165 @@ async fn a_saved_run_that_cannot_be_read_is_not_none() {
 
     let state = point(&page, RepoNeed::MainRun).state;
     assert!(matches!(state, RepoPointState::NotRead(_)), "{state:?}");
-    assert_eq!(page.runs.problem.as_deref(), Some(UNREAD_RUN));
+    assert_eq!(
+        page.runs.problem.as_deref(),
+        Some("The last run of these tests can't be read any more.")
+    );
+}
+
+/// Some answers never come. A page asks every few seconds, and the sync needs the same limits.
+#[tokio::test]
+async fn what_github_refuses_is_not_asked_for_at_each_look() {
+    let refused = || PortError::Refused("Upgrade first.".into());
+    let away = || Some(Err(refused()));
+    let no_commits = || Some(Ok(RepoRoot::default()));
+    for (what, root, asked) in [
+        ("away", away(), [1, 0]),
+        ("no commits", no_commits(), [1, 0]),
+    ] {
+        let lab = Lab::new().await;
+        lab.stage.fake.now().root = root;
+        for _ in 0..5 {
+            lab.page().await;
+        }
+        assert_eq!(lab.asked(), asked, "{what}");
+        lab.wait(FRESH_WITH_GAPS);
+        lab.page().await;
+        assert_eq!(lab.asked(), [2, 0], "{what}");
+    }
+    let lab = Lab::new().await;
+    lab.stage.fake.now().rules = Err(refused());
+    for _ in 0..5 {
+        lab.page().await;
+    }
+    assert_eq!(lab.asked(), [1, 1]);
+}
+
+/// The default branch of a repo can become another one.
+#[tokio::test]
+async fn the_rules_of_another_branch_do_not_count() {
+    let lab = Lab::new().await;
+    lab.page().await;
+    let mut root = lab
+        .stage
+        .fake
+        .now()
+        .root
+        .clone()
+        .expect("one")
+        .expect("read");
+    root.head.as_mut().expect("a head").branch = "next".into();
+    lab.stage.fake.now().root = Some(Ok(root));
+    // The files are asked for anew, and the rules came a little later.
+    let host = lab.stage.engine.host().expect("a host");
+    let checks = host.checks.as_ref().expect("checks");
+    checks.lock().told.values_mut().next().expect("one").root = None;
+
+    lab.page().await;
+
+    let asked = lab.stage.fake.asked_rules.lock().expect("no panic").clone();
+    assert_eq!(asked, ["trunk", "next"]);
+}
+
+/// Whoever has just added a rule on GitHub doesn't want to wait for some minutes.
+#[tokio::test]
+async fn whoever_looks_again_gets_a_new_answer() {
+    let lab = Lab::new().await;
+    lab.page().await;
+
+    let done = lab.ask(RepoRequest::LookAgain(REPO.to_uppercase())).await;
+
+    assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
+    lab.page().await;
+    assert_eq!(lab.asked(), [2, 2]);
+}
+
+/// Otherwise the window would offer a restart in the middle of it.
+#[tokio::test]
+async fn a_run_counts_as_work_until_it_is_over() {
+    let lab = Lab::new().await;
+    let is_at_work = || lab.stage.snapshot().is_at_work;
+    let over = async || {
+        let over = async {
+            while is_at_work() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        timeout(PATIENCE, over).await.expect("it ends");
+        assert!(lab.page().await.runs.now.is_none());
+    };
+    *lab.tests.waits.lock().expect("no panic") = true;
+    assert!(!is_at_work());
+
+    for end in ["passed", "failed", "stopped"] {
+        assert!(matches!(lab.run().await, ActionOutcome::Done(_)));
+        assert!(is_at_work(), "{end}");
+        match end {
+            "stopped" => {
+                lab.ask(RepoRequest::StopTests(REPO.into())).await;
+            }
+            "failed" => {
+                *lab.tests.failure.lock().expect("no panic") = Some(Failure {
+                    why: "No way there".into(),
+                    again: true,
+                });
+                lab.tests.go_on.notify_one();
+            }
+            _ => lab.tests.go_on.notify_one(),
+        }
+        over().await;
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_begin_is_refused_at_once() {
+    let lab = Lab::new().await;
+    *lab.tests.sandbox.lock().expect("no panic") = Err("bubblewrap isn't installed.".into());
+    let why = why_not(lab.run().await);
+    assert!(
+        why.contains("sandbox") && why.contains("bubblewrap"),
+        "{why}"
+    );
+
+    *lab.tests.sandbox.lock().expect("no panic") = Ok(());
+    *lab.stage.settings.lock().expect("no panic") = of_repo("");
+    let why = why_not(lab.run().await);
+    assert!(why.contains("\"test\" in your settings"), "{why}");
+
+    assert_eq!(lab.times(), 0);
+    assert!(lab.page().await.runs.now.is_none());
+}
+
+/// It can have the words of Git or a path in it.
+#[tokio::test]
+async fn why_a_run_has_no_result_is_safe_to_show() {
+    let lab = Lab::new().await;
+    *lab.tests.failure.lock().expect("no panic") = Some(Failure {
+        why: "remote: \u{1b}[2J\u{202e}evil\nnext".into(),
+        again: true,
+    });
+    let problem = lab.run_through().await.runs.problem.expect("a reason");
+    assert!(problem.contains("evil next."), "{problem}");
+    assert!(
+        !problem.contains(['\u{1b}', '\u{202e}', '\n']),
+        "{problem:?}"
+    );
+}
+
+/// It needs no word of GitHub, and answers what nobody knows.
+#[tokio::test]
+async fn a_run_that_nobody_can_compare_or_read_can_run_again() {
+    let lab = Lab::new().await;
+    lab.run_through().await;
+    let away = PortError::Refused("GitHub is away.".into());
+    lab.stage.fake.now().root = Some(Err(away));
+    lab.later();
+    let run = point(&lab.page().await, RepoNeed::MainRun);
+    assert!(matches!(run.state, RepoPointState::NotRead(_)), "{run:?}");
+    assert_eq!(run.way, Some(RepoWay::RunTests));
+
+    *lab.tests.sandbox.lock().expect("no panic") = Err("no".into());
+    let run = point(&lab.page().await, RepoNeed::MainRun);
+    assert_eq!(run.way, None);
+    assert!(run.help.expect("help").contains("sandbox"));
 }

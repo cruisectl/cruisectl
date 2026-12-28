@@ -60,6 +60,8 @@ pub enum RepoRequest {
     /// without the window.
     RunTests(String),
     StopTests(String),
+    /// Forgets what GitHub said some minutes ago, for whoever has just changed something there.
+    LookAgain(String),
 }
 
 impl LastRun {
