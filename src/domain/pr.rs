@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::copilot_review::can_hide_approvals;
 use super::{
-    Check, Cleanliness, FilePlace, Flaw, MergeBlock, MergeState, Person, PrIssues, RemarkId,
+    Check, Cleanliness, FilePlace, Flaw, Gap, MergeBlock, MergeState, Person, PrIssues, RemarkId,
     RemarkKind, Repeat, ResolvedThread, Sha, StoryKey, ThreadId,
 };
 
@@ -68,6 +68,10 @@ pub struct Pr {
     /// it takes them out before it shows the pull request.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repeats: Vec<Repeat>,
+    /// Whether GitHub named a conflict of this commit before it began to look again, as it
+    /// does after each push to the branch that it goes into.
+    #[serde(default)]
+    pub had_conflict: bool,
     pub updated: Timestamp,
 }
 
@@ -89,7 +93,24 @@ impl Pr {
     /// merging can be read at different times, and one of them is enough.
     pub fn has_conflict(&self) -> bool {
         let is_blocked = matches!(&self.merge, MergeState::Blocked { by, .. } if by.contains(&MergeBlock::Conflict));
-        is_blocked || self.clean.flaws().contains(&Flaw::Conflict)
+        let is_remembered = self.had_conflict && self.awaits_word_on_conflicts();
+        is_blocked || is_remembered || self.clean.flaws().contains(&Flaw::Conflict)
+    }
+
+    /// The same with a conflict that `old` had, for as long as GitHub looks again. Only a
+    /// push to one of the two branches can end it, and one to its own is a new commit.
+    #[must_use]
+    pub fn remembering_conflict(self, old: Option<&Self>) -> Self {
+        let is_same = |old: &Self| old.head == self.head && old.base == self.base;
+        let had_conflict = old.is_some_and(|old| is_same(old) && old.has_conflict());
+        Self {
+            had_conflict: had_conflict && self.is_open(),
+            ..self
+        }
+    }
+
+    fn awaits_word_on_conflicts(&self) -> bool {
+        self.clean.gaps().contains(&Gap::MergeStatePending)
     }
 
     /// Whether an AI has approved it and no person has. Then nobody has looked at it who can

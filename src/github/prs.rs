@@ -554,7 +554,8 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     let is_owner_missing = requests.iter().any(|request| request.as_code_owner);
     let is_push_approved = given.iter().any(|given| given.approves(&head));
     let reviewers = reviewers(requests, given, around, &mut gaps);
-    if lacks_more || around.has_failed {
+    // If nothing has changed since the last whole look, that one still holds.
+    if lacks_more || around.has_failed && !is_proven {
         gaps.push(Gap::SourceFailed(UNREAD_PR.into()));
     }
     let facts = MergeFacts {
@@ -590,6 +591,7 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
         // Only the engine remembers what was there before.
         resolved: Vec::new(),
         repeats: full.map(|full| full.repeats.clone()).unwrap_or_default(),
+        had_conflict: false,
         head,
         url: node.url,
         base: node.base_ref_name,

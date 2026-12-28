@@ -29,6 +29,8 @@ const SETTLING: Duration = Duration::from_secs(60);
 const SURELY_OLD: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
 /// The rules of a branch seldom change.
 const RULES: Duration = Duration::from_secs(10 * 60);
+/// The same after they were known and couldn't be read once more.
+const RULES_AGAIN: Duration = Duration::from_secs(60);
 /// In one round, so that the lists stay fresh.
 const MOST: usize = 8;
 const MOST_IF_SLOW: usize = 2;
@@ -72,6 +74,13 @@ struct Known {
     /// `None` if nobody could read them.
     rules: Option<Arc<Rules>>,
     problem: Option<String>,
+}
+
+impl Known {
+    fn is_due(&self) -> bool {
+        let is_kept = self.problem.is_some() && self.rules.is_some();
+        self.read.elapsed() >= if is_kept { RULES_AGAIN } else { RULES }
+    }
 }
 
 impl Detail {
@@ -129,6 +138,13 @@ impl Detail {
     fn needs_another_look(&self) -> bool {
         self.was_early && !self.is_settling()
     }
+
+    /// The first failure is tried again soon, and one that lasts less and less often.
+    fn fails(&mut self, problem: String) {
+        if self.problem.replace(problem).is_none() {
+            self.looks = 1;
+        }
+    }
 }
 
 impl Details {
@@ -180,7 +196,9 @@ impl Details {
         let is_shown = |id: &PrId| Some(id) == on_screen;
         let is_due = |(id, detail): &(&PrId, &Detail)| {
             let is_shown = is_shown(id);
-            let is_wanted = is_shown || detail.is_due || detail.needs_another_look();
+            // Otherwise its problem would stay on the screen.
+            let has_failed = detail.problem.is_some();
+            let is_wanted = is_shown || detail.is_due || has_failed || detail.needs_another_look();
             is_wanted && detail.may_be_read(is_shown) && (is_shown || pace != Pace::OnlyUser)
         };
         let mut due: Vec<_> = self.prs.iter().filter(is_due).collect();
@@ -265,7 +283,7 @@ impl Round<'_> {
             };
             let branch = (id.repo.clone(), detail.mark.base.clone());
             let known = details.rules.get(&branch);
-            let is_due = known.is_none_or(|known| known.read.elapsed() >= RULES);
+            let is_due = known.is_none_or(Known::is_due);
             if is_due && !branches.contains(&branch) {
                 branches.push(branch);
             }
@@ -281,7 +299,14 @@ impl Round<'_> {
                 Err(error) => {
                     let what = format!("What `{branch}` asks for before a merge");
                     let problem = format!("{repo}: {what} couldn't be read. {error}");
-                    (None, Some(problem))
+                    // A login that may not see them any more can't know them either.
+                    let is_refused = matches!(
+                        error,
+                        Failed::MissingRight { .. } | Failed::NotFound | Failed::Sso { .. }
+                    );
+                    let branch = (repo.clone(), branch.clone());
+                    let known = details.rules.get(&branch).filter(|_| !is_refused);
+                    (known.and_then(|known| known.rules.clone()), Some(problem))
                 }
             };
             let known = Known {
@@ -308,7 +333,9 @@ impl Round<'_> {
         };
         detail.looks += 1;
         detail.looked = Some(Instant::now());
-        detail.problem = None;
+        if read.is_ok() {
+            detail.problem = None;
+        }
         match read {
             Ok(Read::Done(read)) => {
                 let (about, listed, full) = *read;
@@ -334,7 +361,7 @@ impl Round<'_> {
             Err(error) => {
                 self.note_right(&error);
                 let what = "Its reviews and checks couldn't be read.";
-                detail.problem = Some(format!("{id}: {what} {error}"));
+                detail.fails(format!("{id}: {what} {error}"));
             }
         }
         Ok(())

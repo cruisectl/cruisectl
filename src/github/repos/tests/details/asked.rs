@@ -165,6 +165,27 @@ async fn rules_that_can_not_be_read_are_unknown() {
     assert_eq!(unproven(&pr), [Gap::RequiredUnknown]);
 }
 
+/// Whoever may not see them any more doesn't know them either.
+#[tokio::test(start_paused = true)]
+async fn known_rules_stay_only_if_nobody_refuses_them() {
+    let path = "/repos/shop/pay/rules/branches/main";
+    for (status, need) in [
+        (500, Need::Optional),
+        (403, Need::Unknown),
+        (404, Need::Unknown),
+    ] {
+        let world = world(fine()).await;
+        world.fetch(&whole()).await;
+        after(605).await;
+        world.fake.on("GET", API, path, Reply::says(status, "No."));
+
+        let fetched = world.fetch(&next()).await;
+
+        assert_eq!(fetched.problems.len(), 1, "{:?}", fetched.problems);
+        assert_eq!(only(fetched).checks[0].need, need, "{status}");
+    }
+}
+
 /// Nobody can compare them with the checks.
 #[tokio::test(start_paused = true)]
 async fn rules_that_name_no_check_leave_a_doubt() {
