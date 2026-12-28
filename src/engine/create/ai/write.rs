@@ -8,6 +8,7 @@ use super::consent::{Chosen, Purpose};
 use super::notes::{Writing, check, title_of, until_stopped};
 use super::outcome::{Outcome, answer};
 use super::rules::Rules;
+use super::secrets::ShownSecrets;
 use super::verdict::{Reason, Verdict};
 use super::{Account, AiDesk, Engine, GONE, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Choice, StoryAsk, read_raw, read_story, story_job};
@@ -92,7 +93,9 @@ impl Engine {
         let chosen = match &ground {
             Ok(ground) => {
                 let project = &ground.form.project;
-                let choosing = ai.choose(account, (project, Purpose::Write), &ground.rules, agreed);
+                let secrets = secrets_in(&writings, &ground.template);
+                let purpose = (&**project, Purpose::Write);
+                let choosing = ai.choose(account, purpose, &ground.rules, agreed, &secrets);
                 until_stopped(&writings, choosing).await
             }
             Err(why) => Err(why.clone()),
@@ -338,6 +341,18 @@ impl Engine {
         let result = kind.map_or("ok, a draft".into(), |kind| format!("a draft: {kind}"));
         self.change(|state| state.log_action(&label, &result));
     }
+}
+
+/// The note becomes a part of the draft if the AI fails, and the template is what it fills in.
+fn secrets_in(writings: &[Writing], template: &Template) -> ShownSecrets {
+    let all = writings.len();
+    let place = |at| match all {
+        1 => "your note".into(),
+        _ => format!("note {} of {all}", at + 1),
+    };
+    let notes = writings.iter().enumerate();
+    let notes = notes.map(|(at, one)| (place(at), &*one.note));
+    ShownSecrets::in_texts(notes.chain([("the template".into(), &*template.text)]))
 }
 
 fn decided(plan: &Plan, draft: &Draft, verdict: Verdict) -> Decision {
