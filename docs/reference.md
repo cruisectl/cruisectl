@@ -183,8 +183,7 @@ A repo can have more settings:
 ```toml
 [[repos]]
 path = "~/work/web"
-agents = ["claude"] # who may see the code; with several folders of a repo, all have to allow it
-agent = "claude" # who builds the stories, if you allow several
+agents = ["claude"] # who may see the code, the usual one first; with several folders of a repo, all have to allow it
 branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run

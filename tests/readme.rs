@@ -168,9 +168,7 @@ fn the_example_for_agents_has_the_usual_branch() {
     std::fs::create_dir_all(home.path().join("work/web")).expect("create");
     let text = block_with(REFERENCE, "branch =");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
-    let repo = &config.repos[0];
-    assert_eq!(repo.agent.as_deref(), Some("claude"));
-    assert_eq!(repo.branch, DEFAULT_BRANCH);
+    assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
 }
 
 #[test]

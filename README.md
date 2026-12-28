@@ -14,7 +14,7 @@ Use cruisectl to:
 - Start and complete sprints
 - Look at pull requests and their changes
 - Follow pipeline runs, see why a job failed and read its log
-- Open several shells side by side, which keep running in the background
+- Run shells and coding agents side by side, which keep running in the background
 
 ![The board of the demo, with made-up issues](assets/demo.png)
 
@@ -32,7 +32,7 @@ cruisectl is in early development. It works with Jira Cloud and GitHub. Everythi
 4. The pipelines run, and a second agent that didn't write the code reviews it. The first agent fixes what they find. After a few rounds, cruisectl asks you.
 5. You check the result and decide whether it goes to your team. Agents never merge.
 
-Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost if the agent tells its price. You can pause an agent, or take over in its terminal.
+Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost if the agent tells its price. You can pause an agent, or take over its work by hand.
 
 Agents in a terminal already get the sandbox, a branch and a folder of their own. They haven't been tried with a real login yet, only with small models on the same computer. The five steps above are in the code, but have only been tested with made-up agents and services, and are still switched off.
 
