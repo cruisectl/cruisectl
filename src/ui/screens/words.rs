@@ -5,6 +5,8 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::domain::numbers::StopKind;
+use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
     Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
@@ -288,6 +290,28 @@ pub fn work_mark(work: &WorkView, theme: Theme) -> Mark {
     Mark::new(mark, theme)
 }
 
+/// The same for an agent that holds something up.
+pub fn stuck_agent_mark(stands: &StuckAgent, theme: Theme) -> Mark {
+    let mark = match stands {
+        StuckAgent::Asks(Wants::GoOn) => (signs::LOOK, "limit is over", Tone::Ask),
+        StuckAgent::UsageLimit { goes_on: true } => (signs::WAITS, "usage limit", Tone::Quiet),
+        StuckAgent::UsageLimit { goes_on: false } => (signs::LOOK, "usage limit", Tone::Ask),
+        StuckAgent::Failed => (signs::FAILED, "failed", Tone::Bad),
+        StuckAgent::Stalled => (signs::LOOK, "stalled", Tone::Ask),
+        StuckAgent::Finished => (signs::DONE, "finished", Tone::Good),
+        StuckAgent::Ended(_) => (signs::OVER, "ended", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::Paused) => (signs::PAUSED, "paused", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::TakenOver) => (signs::LOOK, "with you", Tone::Ask),
+        StuckAgent::Asks(_) | StuckAgent::Stopped(_) => (signs::ASKS, "asks you", Tone::Ask),
+        StuckAgent::Trouble(_) => (signs::LOOK, "stuck", Tone::Ask),
+        StuckAgent::IsClean => (signs::DONE, "ready for the team", Tone::Good),
+        StuckAgent::WaitsToBegin(_) => (signs::WAITS, "waits to begin", Tone::Quiet),
+        StuckAgent::WaitsForGitHub => (signs::WAITS, "waits for GitHub", Tone::Quiet),
+        StuckAgent::Waits(_) => (signs::WAITS, "waits", Tone::Quiet),
+    };
+    Mark::new(mark, theme)
+}
+
 /// What an agent has cost, as far as somebody knows. `None` if there is nothing to say.
 pub fn price(spent: &Spent) -> Option<String> {
     let price = spent.micro_dollars.map(|price| price / 10_000);
@@ -454,7 +478,9 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::fixtures::{session, snapshot};
     use crate::domain::samples::work_views;
+    use crate::domain::stuck::{StuckBy, WhyStuck};
     use crate::domain::work::Step;
     use crate::domain::{How, Why};
 
@@ -467,6 +493,19 @@ mod tests {
         let tone = tone.expect("the style of a tone");
         assert_eq!(word.style, theme.word(tone), "{}", mark.word);
         (sign.content.trim().into(), tone)
+    }
+
+    /// An agent that holds a story up has the same sign in the list of reasons.
+    fn assert_stuck_alike(s: &Snapshot, key: &str, expected: &(String, Tone)) {
+        let theme = Theme::new(true);
+        let why = WhyStuck::of_story(&StoryKey(key.into()), s);
+        for reason in why.reasons {
+            let StuckBy::Agent { stands, .. } = &reason.why else {
+                panic!("{reason:?}");
+            };
+            let mark = stuck_agent_mark(stands, theme);
+            assert_eq!(&sign_and_tone(mark, theme), expected, "{stands:?}");
+        }
     }
 
     #[test]
@@ -525,6 +564,11 @@ mod tests {
             let mark = session_mark(&state, theme);
             let expected = (sign.into(), tone);
             assert_eq!(sign_and_tone(mark, theme), expected, "{state:?}");
+            let stuck = Snapshot {
+                sessions: vec![session("PAY-1", state.clone(), 1)],
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, "PAY-1", &expected);
         }
     }
 
@@ -558,6 +602,13 @@ mod tests {
             let mark = work_mark(&work, theme);
             let expected = (sign.into(), tone);
             assert_eq!(sign_and_tone(mark, theme), expected, "{}", mark.word);
+            let key = work.story.0.clone();
+            let stuck = Snapshot {
+                account: work.account.clone(),
+                works: Some(vec![work]),
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, &key, &expected);
         }
     }
 

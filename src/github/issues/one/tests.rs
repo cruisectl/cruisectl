@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use jiff::Timestamp;
 use serde_json::Value;
 
 use super::*;
@@ -546,4 +547,15 @@ async fn a_key_that_is_none_is_never_asked_for() {
         assert_eq!(error, Err(PortError::Refused(NO_KEY.into())), "{key}");
     }
     assert!(questions(&world.fake).is_empty());
+}
+
+#[tokio::test]
+async fn what_the_user_did_is_not_read_yet() {
+    let world = Issue::default().world().await;
+    let now = Timestamp::now();
+
+    let did = world.issues.activity(now..now).await;
+
+    let why = "cruisectl can't read yet what you did in your issues. Look at them on GitHub.";
+    assert_eq!(did, Err(PortError::Refused(why.into())));
 }

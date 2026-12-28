@@ -128,6 +128,11 @@ impl<'a> StandIn<'a> {
         })
     }
 
+    /// The Git folder itself.
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
     /// Where the objects of this Git folder are.
     pub fn objects(&self) -> PathBuf {
         self.data.join("objects")

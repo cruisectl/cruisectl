@@ -404,6 +404,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -435,6 +438,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -460,6 +466,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -527,6 +536,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -567,6 +579,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -593,6 +608,9 @@
                 "agreed": {
                   "program": "opencode",
                   "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
                   "services": [
                     "https://ai.example.com (from baseURL)"
                   ]
@@ -16557,6 +16575,9 @@
               "target": {
                 "program": "opencode",
                 "provider": "ollama",
+                "secrets": [
+                  "0a1b"
+                ],
                 "services": [
                   "https://ai.example.com (from baseURL)"
                 ]
@@ -16580,6 +16601,9 @@
               "target": {
                 "program": "opencode",
                 "provider": "ollama",
+                "secrets": [
+                  "0a1b"
+                ],
                 "services": [
                   "https://ai.example.com (from baseURL)"
                 ]

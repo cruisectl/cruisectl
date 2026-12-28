@@ -251,7 +251,7 @@ impl WorkFolders {
     }
 
     /// Lines that leave out the commit that the clone started from.
-    async fn start_of(&self, stand_in: &StandIn<'_>) -> Result<String, GitError> {
+    pub(super) async fn start_of(&self, stand_in: &StandIn<'_>) -> Result<String, GitError> {
         self.names_in_store(stand_in, &[START]).await
     }
 
@@ -313,7 +313,7 @@ async fn check_files(
 }
 
 /// Everything but the names that came with the clone.
-const OWN: [&str; 4] = [
+pub(super) const OWN: [&str; 4] = [
     "--exclude=refs/remotes/*",
     "--exclude=refs/tags/*",
     "--exclude=refs/agent/*",

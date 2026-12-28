@@ -98,8 +98,10 @@ fn mistakes_in_the_ai_settings_are_named() {
 
 /// The settings can't ask which programs there are, so they have lists of their own.
 #[test]
-fn every_program_that_cruisectl_knows_can_be_in_the_settings() {
-    for program in crate::ai::Program::ALL.map(crate::ai::Program::command) {
+fn every_program_that_writes_stories_can_be_in_the_settings() {
+    let all = crate::ai::Program::ALL.into_iter();
+    let writers = all.filter(|program| program.writes_stories());
+    for program in writers.map(crate::ai::Program::command) {
         let ai = format!("[ai]\nprograms = [\"{program}\"]\n");
         assert_eq!(allowed(&ai, "PAY"), [program]);
         let agents = repo(&format!(

@@ -460,7 +460,7 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     assert_eq!(texts(&why(&s)), asked);
     s.works.as_mut().expect("works")[0].trouble = Some("The disk is full.".into());
     let in_trouble = [
-        "claude can't go on: \"The disk is full.\"",
+        "claude can't go on: \"The disk is full\"",
         "2 checks were weakened",
         "conflicts",
     ];

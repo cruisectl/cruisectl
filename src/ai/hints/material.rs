@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{CRITERIA, ToReviewWithHints};
 use crate::ai::{length, start};
-use crate::domain::pr_text::{code_without_secrets, without_secrets};
+use crate::domain::pr_text::{all_without_secrets, code_without_secrets};
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, HintGap, HintLine, Hunk, LeftOut, NoLines, Row,
     RowKind, Side, StoryDetails, is_cut, missing, plain_without_names,
@@ -63,7 +63,7 @@ impl<'a> Material<'a> {
     pub fn new(about: &ToReviewWithHints<'a>) -> Self {
         let mut gaps = Vec::new();
         let mut short = |text: &str, most, gap| {
-            let (text, is_cut) = cut(&without_secrets(text), most);
+            let (text, is_cut) = safe_start(text, most);
             gaps.extend(is_cut.then_some(gap));
             text
         };
@@ -128,22 +128,22 @@ impl<'a> Material<'a> {
 
 impl Story {
     fn new(story: &StoryDetails) -> (Self, Vec<HintGap>) {
-        let (title, is_title_cut) = cut(&without_secrets(&story.title), TITLE);
+        let (title, is_title_cut) = safe_start(&story.title, TITLE);
         // In the criteria, a name is a word like any other.
-        let description = without_secrets(&plain_without_names(&story.description));
-        let (description, is_description_cut) = cut(&description, TEXT);
+        let description = plain_without_names(&story.description);
+        let (description, is_description_cut) = safe_start(&description, TEXT);
+        let (texts, has_more) = all_without_secrets(&story.criteria);
         let mut room = TEXT_OF_CRITERIA;
         let mut criteria = Vec::new();
         // Half of one would ask for something else.
-        for (at, text) in story.criteria.iter().enumerate() {
-            let text = without_secrets(text);
+        for (at, text) in texts.into_iter().enumerate() {
             let rest = room.checked_sub(length(&text) + AROUND_CRITERION);
             if let Some(rest) = rest.filter(|_| criteria.len() < CRITERIA) {
                 room = rest;
                 criteria.push((at + 1, text));
             }
         }
-        let are_criteria_cut = criteria.len() < story.criteria.len();
+        let are_criteria_cut = has_more || criteria.len() < story.criteria.len();
         let is_description_cut = is_description_cut || is_cut(&story.description);
         let parts = [
             (LeftOut::Title, is_title_cut),
@@ -357,10 +357,12 @@ fn size_of(line: &str) -> usize {
 }
 
 /// The start of the text with a mark, if it is longer than `most` characters, and whether
-/// it is.
-fn cut(text: &str, most: usize) -> (String, bool) {
-    match start(text, most) {
+/// any of it is missing.
+fn safe_start(text: &str, most: usize) -> (String, bool) {
+    let (texts, has_more) = all_without_secrets(&[text.into()]);
+    let text = texts.concat();
+    match start(&text, most) {
         Some(start) => (format!("{start} {CUT}"), true),
-        None => (text.into(), false),
+        None => (text, has_more),
     }
 }

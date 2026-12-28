@@ -12,8 +12,8 @@ use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
-    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Subject, Talk, Thread, ThreadId,
-    ThreadKind,
+    Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
+    ThreadId, ThreadKind,
 };
 use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
@@ -117,7 +117,11 @@ pub fn part_of(thread: &Thread) -> String {
 }
 
 fn part_of_remark(remark: &Remark) -> String {
-    format!("remark {}", remark.id.0)
+    part_of_id(&remark.id)
+}
+
+pub(super) fn part_of_id(id: &RemarkId) -> String {
+    format!("remark {}", id.0)
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
