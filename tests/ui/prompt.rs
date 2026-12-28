@@ -123,6 +123,15 @@ fn an_unknown_command_is_explained() {
 }
 
 #[test]
+fn a_mistyped_command_only_names_the_closest_one() {
+    let mut ui = Ui::demo();
+
+    assert_eq!(ui.command(":shutdwon"), []);
+    let message = "Unknown command \"shutdwon\". Did you mean \":shutdown\"?";
+    assert_eq!(bottom(&ui), message);
+}
+
+#[test]
 fn a_command_that_comes_later_says_so() {
     let mut ui = Ui::demo();
     ui.command(":report");

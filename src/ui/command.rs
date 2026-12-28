@@ -1,6 +1,7 @@
 //! Commands: what a key or a `:` command asks the UI to do.
 
 use super::layout::{Arrangement, Direction, Flow};
+use super::suggest::meant_by;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenId {
@@ -356,7 +357,16 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
         .iter()
         .find(|command| command.names.contains(&name.as_str()))
         .map(|command| command.cmd)
-        .ok_or_else(|| format!("Unknown command \"{name}\". Press ? for help."))
+        .ok_or_else(|| unknown(&name))
+}
+
+fn unknown(name: &str) -> String {
+    let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    let help = match meant_by(name, names) {
+        Some(meant) => format!("Did you mean \":{meant}\"?"),
+        None => "Press ? for help.".to_string(),
+    };
+    format!("Unknown command \"{name}\". {help}")
 }
 
 /// The usable commands that start with what was typed, sorted by name. Those of
@@ -472,6 +482,35 @@ mod tests {
         );
         assert!(parse(":board now").is_err());
         assert!(parse(":Board").is_err());
+    }
+
+    #[test]
+    fn a_mistyped_command_gets_the_closest_one_suggested() {
+        for (typed, meant) in [
+            (":pipline", "pipelines"),
+            (":Board", "board"),
+            (":borad", "board"),
+            (":qiut", "quit"),
+            (":Q", "q"),
+            (":logtime", "log-time"),
+            (": sprint   strat", "sprint start"),
+        ] {
+            let name = name_in(typed);
+            assert_eq!(
+                parse(typed),
+                Err(format!(
+                    "Unknown command \"{name}\". Did you mean \":{meant}\"?"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_like_no_command_gets_no_suggestion() {
+        for typed in [":foo", ":z", ":", ":board now", ":dmeo"] {
+            let message = parse(typed).expect_err(typed);
+            assert!(message.ends_with("Press ? for help."), "{message}");
+        }
     }
 
     #[test]

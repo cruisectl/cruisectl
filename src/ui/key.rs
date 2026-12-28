@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use super::suggest::{closest, distance};
+use super::suggest::{closest, meant_by};
 
 /// Keys that have a name in the settings and on the screen.
 const NAMED: &[(&str, &str, KeyCode)] = &[
@@ -189,23 +189,9 @@ fn correction(wrong: &str) -> Option<String> {
     }
 }
 
-/// The key name that `wrong` is a slip of: one change away, two letters
-/// swapped, or two changes in a longer word.
 fn close_name(wrong: &str) -> Option<String> {
-    let wrong = wrong.to_lowercase();
-    let name = closest(&wrong, NAMED.iter().map(|(name, _, _)| *name));
-    let letters = |text: &str| {
-        let mut letters: Vec<_> = text.chars().collect();
-        letters.sort_unstable();
-        letters
-    };
-    let long = wrong.len() >= 4 && name.len() >= 4;
-    let close = match distance(&wrong, name) {
-        0 | 1 => true,
-        2 => long || letters(&wrong) == letters(name),
-        _ => false,
-    };
-    close.then(|| name.to_string())
+    let names = NAMED.iter().map(|(name, _, _)| *name);
+    meant_by(wrong, names).map(str::to_string)
 }
 
 /// Reads a key or a sequence such as `g g` or `ctrl+w h` from the settings.
