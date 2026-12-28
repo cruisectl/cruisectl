@@ -263,11 +263,6 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
-    pub fn is_about_form(&self) -> bool {
-        let is_it = |yes: &Answer| matches!(yes, Answer::Story(yes) if yes.is_about_form());
-        matches!(self, Self::Question(question) if is_it(&question.yes))
-    }
-
     /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
         match self {
@@ -368,8 +363,28 @@ impl App {
             }
             ActionOutcome::NeedsConfirmation(text) => {
                 let question = Question::action(&text, id, action);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
+        }
+    }
+
+    /// Asks something that comes by itself. The user can be doing something else by then, so
+    /// it waits behind all that is open. Otherwise it would take a key that was meant for that.
+    pub(super) fn ask_later(&mut self, question: impl Into<Dialog>) {
+        self.dialogs.push_back(question.into());
+    }
+
+    /// The same for a question about what is open. That waited for the answer and took no
+    /// text meanwhile, so the question comes before it. If it is closed by now, the question
+    /// waits like any other.
+    pub(super) fn ask_before(
+        &mut self,
+        question: impl Into<Dialog>,
+        is_its: impl Fn(&Dialog) -> bool,
+    ) {
+        match self.dialogs.iter().position(is_its) {
+            Some(place) => self.dialogs.insert(place, question.into()),
+            None => self.ask_later(question),
         }
     }
 

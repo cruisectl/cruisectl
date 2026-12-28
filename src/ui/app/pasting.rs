@@ -51,7 +51,7 @@ impl App {
             }
         }
         if asks {
-            self.ask_to_paste(Texts::new(text, recipients));
+            self.ask_to_paste(Texts::new(text, recipients), 0);
             return Vec::new();
         }
         let number = self.panes.pasted.add(text, recipients);
@@ -62,13 +62,13 @@ impl App {
     }
 
     /// The user has just pasted, so this comes before other questions, but
-    /// after those about texts from before.
-    fn ask_to_paste(&mut self, texts: Texts) {
+    /// after those about texts from before. It gets no place before `first`.
+    fn ask_to_paste(&mut self, texts: Texts, first: usize) {
         let names = self.panes.names_for(&texts);
         let dialogs = self.dialogs.iter();
         let place = dialogs.take_while(|x| x.is_about_paste()).count();
         let question = Question::paste(texts, &names);
-        self.dialogs.insert(place, question.into());
+        self.dialogs.insert(place.max(first), question.into());
     }
 
     /// The program has changed what it wants since the text was on its way. If
@@ -92,7 +92,10 @@ impl App {
         if !texts.sessions.contains(&session) {
             texts.sessions.push(session);
         }
-        self.ask_to_paste(texts);
+        // The user can have opened something since. While they type into a program, all that
+        // is open waits anyway.
+        let is_busy = self.dialog().is_some();
+        self.ask_to_paste(texts, usize::from(is_busy));
     }
 
     /// Only for those that the question has named, and that are still there.

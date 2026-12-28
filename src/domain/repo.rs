@@ -17,6 +17,10 @@ pub struct Repo {
     /// The login may have no right to the rest.
     #[serde(default)]
     pub knows_prs: bool,
+    /// Whether GitHub has older runs than those that were read. Then nobody knows that
+    /// none of them failed.
+    #[serde(default)]
+    pub has_older_runs: bool,
     /// Environments that need only a yes instead of their typed name. The settings
     /// are read for each question about an approval, so nobody else fills this in.
     #[serde(default)]

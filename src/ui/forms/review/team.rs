@@ -88,6 +88,11 @@ impl Its {
             Self::Known(to) => Some(to.key()),
         }
     }
+
+    /// Whether the user can choose what becomes of it.
+    fn is_open(&self) -> bool {
+        matches!(self, Self::Asked(_) | Self::Known(ToReview::Goes(_)))
+    }
 }
 
 #[derive(Debug)]
@@ -102,6 +107,8 @@ struct TeamForm {
     /// Who was asked for the last pull request, as they are in the field, and its number.
     last: Option<(String, u32)>,
     story: Its,
+    /// What the user has chosen for it, for when the choice isn't there.
+    story_choice: usize,
     /// Who else gets a message, as soon as that is known.
     team: Option<ToTeam>,
     /// Whether the last answer says something else than the screen.
@@ -115,14 +122,10 @@ impl TeamForm {
         let copilot = EFFORTS.map(|(_, name)| name).into();
         let last = last_asked(pr, s);
         let people = last.as_ref().map_or("", |(people, _)| people);
-        let mut fields = Fields::default()
+        let fields = Fields::default()
             .line(PEOPLE, people)
             .choice(COPILOT, copilot, 0);
-        let story = Its::of(pr, s);
-        if story.key().is_some() {
-            fields = fields.choice(STORY, STORY_CHOICES.into(), MOVE);
-        }
-        Self {
+        let mut form = Self {
             pr: pr.id.clone(),
             name: in_quotes(&pr.title),
             head: head.clone(),
@@ -130,11 +133,30 @@ impl TeamForm {
             clean: pr.clean.clone(),
             known: known(pr, s),
             last,
-            story,
+            story: Its::of(pr, s),
+            story_choice: MOVE,
             team: None,
             is_news: false,
             fields,
             problem: None,
+        };
+        form.fit_choice();
+        form
+    }
+
+    /// The choice is only there while the story can move, or it would say the opposite of the
+    /// text below it.
+    fn fit_choice(&mut self) {
+        match (self.story.is_open(), self.fields.chosen(STORY)) {
+            (true, None) => {
+                let fields = mem::take(&mut self.fields);
+                self.fields = fields.choice(STORY, STORY_CHOICES.into(), self.story_choice);
+            }
+            (false, Some(_)) => {
+                let chosen = self.fields.take_choice(STORY);
+                self.story_choice = chosen.unwrap_or(MOVE);
+            }
+            _ => {}
         }
     }
 
@@ -181,7 +203,7 @@ impl TeamForm {
     }
 
     fn moves_story(&self) -> bool {
-        self.fields.chosen(STORY) == Some(MOVE)
+        self.fields.chosen(STORY).unwrap_or(self.story_choice) == MOVE
     }
 
     /// What the question has to say about the story, or why that isn't known yet.
@@ -356,7 +378,7 @@ impl Form for TeamForm {
         let about = about.unwrap_or_default();
         let owners = self.team.iter().flat_map(|team| team.owners.lines());
         let owners = owners.flat_map(|line| wrap(&clean(&line), usize::from(inside.width)));
-        let has_field = u16::from(self.story.key().is_some());
+        let has_field = u16::from(self.fields.chosen(STORY).is_some());
         let rows = [
             Constraint::Length(2 + has_field),
             Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
@@ -430,6 +452,7 @@ impl Form for TeamForm {
             Content::ToReview(to) => {
                 self.is_news |= !matches!(&self.story, Its::Known(known) if known == to);
                 self.story = Its::Known(to.clone());
+                self.fit_choice();
             }
             Content::ToTeam(team) => {
                 // The question after the key says it too.
