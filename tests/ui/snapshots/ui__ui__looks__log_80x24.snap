@@ -5,7 +5,7 @@ expression: ui.text()
  My work 6  Board  Backlog  Pipelines  Agents 2 [Log]        DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Today
-   11:57  You        Move to Done      PAY-133  PAY-133 needs one more approval
+ ❯ 11:57  You        Move to Done      PAY-133  PAY-133 needs one more approval
                                                 first.
    11:25  claude     Finish the work   PAY-142  Done
    11:24  cruisectl  Push the branch   PAY-142  Done

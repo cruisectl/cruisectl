@@ -5,20 +5,20 @@ expression: ui.text()
 [My work 6] Board  Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  6, 4 shown
-   PAY-129  Token refresh for customers with …  your review                  2h
-   PAY-142  Retry failed webhooks for custome…  your check                  35m
-   PAY-139  Rename export columns for custome…  Jonas commented              8m
-   PAY-157  Improve errors for customers with…  unclear
+ ❯ ! PAY-129  Token refresh for customers wit…  your review                  2h
+   ! PAY-142  Retry failed webhooks for custo…  your check                  35m
+   ! PAY-139  Rename export columns for custo…  Jonas commented              8m
+   ! PAY-157  Improve errors for customers wi…  unclear
 
  Agents working  2
-   PAY-151  Add rate limit for customers with…  claude works                12m
-   PAY-148  Fix date parsing for customers wi…  copilot works                4m
+   ● PAY-151  Add rate limit for customers wi…  claude works                12m
+   ● PAY-148  Fix date parsing for customers …  copilot works                4m
 
  Waiting for others  1
-   PAY-133  Audit log endpoint for customers …  waiting for Lena            5d!
+   ○ PAY-133  Audit log endpoint for customer…  waiting for Lena, late       5d
 
  To do  1
-   PAY-155  Cache customer lookup for custome…  ready
+   ○ PAY-155  Cache customer lookup for custo…  ready
 
 
 

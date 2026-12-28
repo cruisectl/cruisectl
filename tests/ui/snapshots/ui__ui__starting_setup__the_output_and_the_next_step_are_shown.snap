@@ -13,7 +13,7 @@ expression: ui.text()
  │  You tell the agent:                                                       │
  │  Work on the story.                                                        │
  │  Don't push.                                                               │
- │ ▌The setup wrote this (rows 38 to 40 of 40):                               │
+ │ ❯The setup wrote this (rows 38 to 40 of 40):                               │
  │  npm says 38                                                               │
  │  npm says 39                                                               │
  │  npm says 40                                                               │

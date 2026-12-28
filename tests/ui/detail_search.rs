@@ -46,7 +46,7 @@ fn a_change_is_shown_with_its_lines_below() {
     ui.read();
     ui.keys("]c]c");
     let lines = body(&ui);
-    let at = lines.iter().position(|line| line.starts_with('▌'));
+    let at = lines.iter().position(|line| line.starts_with('❯'));
 
     assert!(at.expect("a cursor") < lines.len() - 4, "{}", ui.text());
     assert!(ui.shows("#[tokio::test]"), "{}", ui.text());

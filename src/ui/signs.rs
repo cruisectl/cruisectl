@@ -6,7 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
 /// The row with the cursor.
-pub const CURSOR: &str = "▌";
+pub const CURSOR: &str = "❯";
 /// A question that only you can answer.
 pub const ASKS: &str = "?";
 /// Look at this: an approval waits, something is stuck or over its limit.

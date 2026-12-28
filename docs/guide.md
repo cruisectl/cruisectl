@@ -238,7 +238,7 @@ A review by Copilot only counts if it is about the newest commit and shows that 
 
 If a workflow run starts later on the same commit and never gets a job, for example because its file is broken, a pull request can still say `clean`. cruisectl only notices such a run once you open the pull request.
 
-A review or an answer that takes more than two days is marked as too long. Weekends don't count.
+If a review or an answer takes more than two days, cruisectl calls it late, such as `waiting for Lena, late`. Weekends don't count.
 
 ## Why a story is stuck
 

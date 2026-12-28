@@ -104,6 +104,7 @@ mod ui {
     mod report;
     mod reviewing;
     mod reviewing_team;
+    mod rows;
     mod runs;
     mod said_in_code;
     mod sending;

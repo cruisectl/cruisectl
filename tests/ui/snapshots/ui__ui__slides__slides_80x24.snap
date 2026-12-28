@@ -8,7 +8,7 @@ expression: ui.text()
  Exports customers can rely on
 
  Slides
-   1  OLD-1    Refund by mail         A story that users may notice
+ ❯ 1  OLD-1    Refund by mail         A story that users may notice
    2  PAY-130  Audit log endpoint     Little else stands out         agent
    3  OLD-2    Tidy the logs          Little else stands out
 
