@@ -13,6 +13,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tokio_util::task::AbortOnDropHandle;
 
+use super::agreed::Planned;
 use super::findings::Findings;
 use super::outside::{Failure, Folders};
 use super::test_run::{Named, named};
@@ -21,8 +22,8 @@ use crate::agent::tests_in;
 use crate::clean::{clean, clean_code};
 use crate::domain::proof::{
     Answer, CiJob, CriterionId, HeadChecks, HeadTests, Opens, Proof, ProofFacts, ProofFile,
-    ProofPage, ProofState, Proposal, RunBy, SeenDispute, SeenProof, Target, TestEnd, TestResult,
-    TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results,
+    ProofPage, ProofState, Proposal, RunBy, SeenCheck, SeenDispute, SeenProof, Target, TestEnd,
+    TestResult, TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results, verify,
 };
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::weakened::Text;
@@ -271,16 +272,19 @@ impl Works {
             proofs,
         } = known.look(&eyes, &wanted).await;
 
+        let planned = Planned::of(&notes, &criteria);
         let is_lost = review.is_none() && !findings.is_complete;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
+            let targets = shown_by(&proof, &wanted.proposals, &facts);
+            let check = planned.beside(&proof.criterion, &targets);
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }
             let known = || doubt(&proof, &facts, &problems);
             let doubt = nobody_knows.clone().or_else(known);
-            seen(proof, text, doubt, review, &facts, &work.repo)
+            seen(proof, text, doubt, check, review, &facts, &work.repo)
         });
         Ok(ProofPage {
             criteria: Some(proofs.collect()),
@@ -288,6 +292,7 @@ impl Works {
             unread: (!findings.is_complete)
                 .then(|| NO_REVIEW.into())
                 .into_iter()
+                .chain(planned.problem())
                 .collect(),
         })
     }
@@ -850,10 +855,30 @@ fn is_python(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|it| it == "py")
 }
 
+/// What to compare with the planned check: the target of this proof, and those that show the
+/// criterion too, since the story can have it twice. If the reviewer doesn't say that it is met,
+/// the target is the place of the fault and no proof.
+fn shown_by<'a>(
+    proof: &'a Proof,
+    proposals: &'a [Proposal],
+    facts: &ProofFacts,
+) -> Vec<&'a Target> {
+    let others = match &proof.state {
+        ProofState::Old | ProofState::Missing(Why::NotMet | Why::Unsure) => return Vec::new(),
+        ProofState::Missing(_) => &[],
+        ProofState::Holds { .. } => proposals,
+    };
+    let others = others.iter().filter(|it| it.criterion == proof.criterion);
+    let others = others.filter(|it| verify(it, facts).holds());
+    let others = others.filter_map(|it| it.target.as_ref());
+    proof.target.iter().chain(others).collect()
+}
+
 fn seen(
     proof: Proof,
     text: &str,
     doubt: Option<String>,
+    check: Option<SeenCheck>,
     review: Option<&ReviewAnswer>,
     facts: &ProofFacts,
     repo: &str,
@@ -884,6 +909,7 @@ fn seen(
         words: words.map(|words| clean(words.as_str())),
         doubt,
         disputes,
+        check,
     }
 }
 

@@ -12,6 +12,7 @@ mod changed;
 mod head;
 mod nested;
 mod page;
+mod planned;
 mod ran;
 mod verify;
 
@@ -36,6 +37,7 @@ pub use changed::added_lines;
 pub(crate) use changed::lines_changed;
 pub use head::WantedFiles;
 pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
+pub use planned::{CheckBy, Fit, SeenCheck, SeenWay};
 pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};
 pub use verify::verify;
 

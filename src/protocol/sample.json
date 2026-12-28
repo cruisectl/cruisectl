@@ -2287,6 +2287,7 @@
                 "unproven": [
                   {
                     "criterion": "Visa works",
+                    "open": null,
                     "state": {
                       "Missing": "NotSeen"
                     }
@@ -15569,6 +15570,18 @@
                 "commit": "a1b2c3",
                 "criteria": [
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "Agents",
+                        "fit": "Fits",
+                        "way": {
+                          "Test": {
+                            "path": "src/pay.rs",
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15606,6 +15619,18 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "OtherFile",
+                        "way": {
+                          "Test": {
+                            "path": "src/card.rs",
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15649,6 +15674,18 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "AfterAnswer",
+                        "fit": "OtherKind",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15681,6 +15718,17 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "AfterObjection",
+                        "fit": "OtherRun",
+                        "way": {
+                          "Run": {
+                            "name": "build"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15725,6 +15773,17 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": null,
+                        "way": {
+                          "Look": {
+                            "at": "The logo of Visa"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15748,6 +15807,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Missing",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15773,6 +15833,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Open",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15798,6 +15859,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Without",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15823,6 +15885,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15848,6 +15911,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15873,6 +15937,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15898,6 +15963,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15923,6 +15989,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15948,6 +16015,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15973,6 +16041,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -17006,6 +17075,7 @@
                   "unproven": [
                     {
                       "criterion": "Visa works",
+                      "open": null,
                       "state": {
                         "Missing": "NotSeen"
                       }

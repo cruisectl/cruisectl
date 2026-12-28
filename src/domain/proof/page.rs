@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::{CriterionId, ProofState, Target};
+use super::{CriterionId, ProofState, SeenCheck, Target};
 use crate::domain::Sha;
 
 /// All of its texts are safe to show.
@@ -33,6 +33,9 @@ pub struct SeenProof {
     /// Why nobody can tell more, in whole sentences.
     pub doubt: Option<String>,
     pub disputes: Vec<SeenDispute>,
+    /// What was planned before the build. `None` if nobody was asked for checks, and also if
+    /// nobody can read them, which the page says then.
+    pub check: Option<SeenCheck>,
     /// `None` if there is nothing to look at.
     pub opens: Option<Opens>,
 }
@@ -87,11 +90,16 @@ impl SeenProof {
         self.disputes.iter().any(|dispute| !dispute.is_settled)
     }
 
+    /// Whether the user has to look even if the proof holds.
+    pub fn needs_look(&self) -> bool {
+        self.is_disputed() || self.check.as_ref().is_some_and(SeenCheck::needs_look)
+    }
+
     /// What needs a look comes first: what isn't met or failed, then what has no proof, then what
-    /// somebody still disputes.
+    /// somebody still disputes or what isn't as planned.
     pub fn rank(&self) -> u8 {
         match self.state.rank() {
-            2 if !self.is_disputed() => 3,
+            2 if !self.needs_look() => 3,
             rank => rank,
         }
     }
@@ -105,6 +113,7 @@ impl fmt::Debug for SeenProof {
             .field("target", &self.target)
             .field("state", &self.state)
             .field("disputes", &self.disputes)
+            .field("check", &self.check)
             .field("opens", &self.opens)
             .finish_non_exhaustive()
     }

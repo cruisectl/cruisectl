@@ -12,7 +12,6 @@ use crate::terminal::report;
 
 /// Also for the text of a notification.
 const MAX_TITLE: usize = 1024;
-const MAX_LINK: usize = 2 * 1024;
 /// The title of what our agents say this way, which nobody has to see.
 const OF_AGENT: &str = "cruisectl;";
 
@@ -78,7 +77,7 @@ fn is_color(text: &str) -> bool {
 /// The address of a link to the web. `None` also ends the link before.
 fn link(text: &str) -> Option<String> {
     let (_, address) = text.split_once(';')?;
-    address::web(address).filter(|address| address.len() <= MAX_LINK)
+    address::web_address(address)
 }
 
 fn attention(text: &str) -> Option<Order> {

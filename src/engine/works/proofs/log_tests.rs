@@ -3,7 +3,7 @@
 use super::*;
 use crate::agent::names_of_passed;
 use crate::domain::LogLine;
-use crate::domain::proof::{HeadTest, verify};
+use crate::domain::proof::HeadTest;
 
 const PY: &str = "tests/test_pay.py";
 const GO: &str = "pay_test.go";
