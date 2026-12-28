@@ -1,0 +1,198 @@
+//! Asks which agents may work on the repos, where the screen has room for a tick for each
+//! of them.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::super::{Context, say};
+use super::{Reached, begin, count_of, current, end, saved_so_far};
+use crate::agent::{check_model, check_program};
+use crate::ai::{Installed, Program};
+use crate::blocking::within;
+use crate::config::edit::{Allowed, allow_agent};
+use crate::config::setup::{
+    AboutQuestion, NO_AGENT_YET, SetupError, SetupStep, StepEnd, TickOption, Ticks, shorten,
+};
+use crate::config::{AgentEntry, Config, expand_home};
+use crate::engine::github_account::with_names;
+
+/// Somebody waits for it, and a disk in the network may never answer.
+const LOOK_LIMIT: Duration = Duration::from_secs(2);
+
+/// Looks for the files of programs. `None` if the disk didn't answer in time.
+pub(super) fn installed(context: &Context) -> Option<Installed> {
+    let programs = context.programs.clone();
+    within(LOOK_LIMIT, move || Installed::look(&programs)).ok()
+}
+
+/// A repo on GitHub, whose code can be in several folders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RepoToAllow {
+    /// `owner/name`
+    github: String,
+    /// Also those that are missing right now.
+    folders: Vec<PathBuf>,
+    /// Those that at least one of the folders names.
+    agents: Vec<AgentEntry>,
+}
+
+fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
+    let config = with_names(config.clone());
+    let there = config.repos.into_iter();
+    let there = there.filter_map(|repo| Some((repo.github?, repo.path, repo.agents)));
+    let missing = config.missing_repos.into_iter().map(|repo| {
+        let folder = expand_home(&repo.folder, home);
+        (repo.github, folder, repo.agents)
+    });
+    let mut repos: Vec<RepoToAllow> = Vec::new();
+    let all = there.chain(missing);
+    for (github, folder, agents) in all {
+        let is_same = |repo: &&mut RepoToAllow| repo.github.eq_ignore_ascii_case(&github);
+        let Some(known) = repos.iter_mut().find(is_same) else {
+            repos.push(RepoToAllow {
+                github,
+                folders: vec![folder],
+                agents,
+            });
+            continue;
+        };
+        known.folders.push(folder);
+        for agent in agents {
+            if !known.agents.contains(&agent) {
+                known.agents.push(agent);
+            }
+        }
+    }
+    repos
+}
+
+/// Lets agents see the code of the repos that the user ticks for them. Only those repos are
+/// offered that have no agent yet.
+pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), String> {
+    if !context.has_guide() {
+        return Ok(());
+    }
+    let mut repos = repos_of(&current(context)?, context.home);
+    if repos.is_empty() {
+        end(context, SetupStep::Agents, StepEnd::needs("a repo"));
+        return Ok(());
+    }
+    repos.retain(|repo| repo.agents.is_empty());
+    if repos.is_empty() {
+        let end_of_it = StepEnd::Done("every repo has one already".into());
+        end(context, SetupStep::Agents, end_of_it);
+        return Ok(());
+    }
+    begin(context, SetupStep::Agents);
+    for program in ready_programs(context)? {
+        let ticked = match ask(context, program, &repos) {
+            Ok(ticked) => ticked,
+            Err(SetupError::Skipped) => break,
+            Err(error) => {
+                let saved = saved_so_far(context, reached.account.as_ref(), reached.token);
+                let flags = &context.flags;
+                return Err(format!(
+                    "{error} {saved} To go on, run: cruisectl setup{flags}"
+                ));
+            }
+        };
+        for at in ticked {
+            allow(context, program, &mut repos[at])?;
+        }
+    }
+    let allowed = repos.iter().filter(|repo| !repo.agents.is_empty()).count();
+    let reached = if allowed == 0 {
+        say(context, NO_AGENT_YET)?;
+        StepEnd::LeftOut("none allowed".into())
+    } else {
+        StepEnd::Done(format!("allowed in {}", count_of(allowed, "repo")))
+    };
+    end(context, SetupStep::Agents, reached);
+    Ok(())
+}
+
+/// Those that are installed and need nothing but a yes. Says what the others need.
+fn ready_programs(context: &mut Context) -> Result<Vec<Program>, String> {
+    let again = format!("run: cruisectl setup{}", context.flags);
+    let Some(installed) = installed(context) else {
+        let text = "Your disk didn't say in time which agents are installed. To try again,";
+        say(context, &format!("{text} {again}"))?;
+        return Ok(Vec::new());
+    };
+    let programs = installed.programs.into_iter();
+    let programs = programs.filter(|program| check_program(*program).is_ok());
+    let (ready, others): (Vec<_>, Vec<_>) =
+        programs.partition(|program| check_model(*program, None).is_ok());
+    for program in &others {
+        let (name, command) = (program.name(), program.command());
+        let text = format!(
+            "{name} needs a model. To let it work on a repo, name one in the settings: \
+             agents = [\"{command}: service/model\"]"
+        );
+        say(context, &text)?;
+    }
+    if ready.is_empty() && others.is_empty() {
+        let text = "No program was found that can work as an agent. Once you have one, such as \
+                    Claude Code,";
+        say(context, &format!("{text} {again}"))?;
+    }
+    Ok(ready)
+}
+
+/// Returns the places of the repos that this one may work on.
+fn ask(
+    context: &mut Context,
+    program: Program,
+    repos: &[RepoToAllow],
+) -> Result<Vec<usize>, SetupError> {
+    let home = context.home;
+    let option = |repo: &RepoToAllow| {
+        let folders = repo.folders.iter().map(|folder| shorten(folder, home));
+        TickOption {
+            text: repo.github.clone(),
+            note: folders.collect::<Vec<_>>().join(", "),
+            is_ticked: false,
+        }
+    };
+    let options: Vec<_> = repos.iter().map(option).collect();
+    let question = format!("Which repos may {} work on?", program.name());
+    let about = AboutQuestion::meaning(format!(
+        "Its agents read the code and send it to {}. Other AI programs then get no stories of \
+         that repo any more.",
+        program.receiver()
+    ));
+    let ticked = context.talk(|talk| {
+        talk.explain(about);
+        talk.tick_or_name(&Ticks {
+            question: &question,
+            options: &options,
+            noun: "repo",
+            other: "",
+            typed: "",
+        })
+    });
+    Ok(ticked?.places)
+}
+
+/// Nothing here is a failure of the setup: all the rest works without agents.
+fn allow(context: &mut Context, program: Program, repo: &mut RepoToAllow) -> Result<(), String> {
+    let agent = AgentEntry {
+        name: program.command().into(),
+        model: None,
+    };
+    let (file, home, name) = (&context.paths.config_file, context.home, program.name());
+    let is_still = |config: &Config| repos_of(config, home).contains(repo);
+    let said = match allow_agent(file, home, &repo.folders, &agent, is_still) {
+        Ok(Allowed::Now | Allowed::Before) => {
+            repo.agents.push(agent);
+            format!("{name} may work on {}.", repo.github)
+        }
+        Ok(Allowed::Gone | Allowed::Changed) => format!(
+            "Your settings have changed meanwhile, so {name} may not work on {} yet. \
+             To choose again, run: cruisectl setup{}",
+            repo.github, context.flags
+        ),
+        Err(error) => error.to_string(),
+    };
+    say(context, &said)
+}

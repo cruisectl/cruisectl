@@ -21,6 +21,10 @@ const TOO_LONG: &str = "The first line of the input is too long for a token.";
 const JIRA_TOKEN: &str = "Create one at \
     https://id.atlassian.com/manage-profile/security/api-tokens and paste it here. It is tested \
     first, and then kept in the keyring of your system, never in a file.";
+const GITHUB_TOKEN: &str = "Make a classic token with the scopes repo and read:org at \
+    https://github.com/settings/tokens and paste it here. It is tested first, and then kept in \
+    the keyring of your system, never in a file.";
+pub(super) const TYPE_IT: &str = "Please type or paste the token.";
 /// Far more than any token has, in bytes.
 const LONGEST_LINE: usize = 64 * 1024;
 
@@ -132,18 +136,21 @@ fn cannot_read(error: &io::Error) -> String {
     format!("Could not read the token: {}. Try again.", error.kind())
 }
 
-/// Asks for a token without showing it. `None` if nothing was typed.
 fn typed(context: &mut Context, service: Service) -> Result<Option<Secret>, Stop> {
+    ask(context, service).map_err(no_answer)
+}
+
+/// Asks for a token without showing it. `None` if nothing was typed.
+pub(super) fn ask(context: &mut Context, service: Service) -> Result<Option<Secret>, SetupError> {
     let question = format!("{} API token", name_of(service));
     let about = AboutQuestion::meaning(match service {
         Service::Jira => JIRA_TOKEN,
-        Service::Github => "",
+        Service::Github => GITHUB_TOKEN,
     });
-    let typed = context.talk(|talk| {
+    context.talk(|talk| {
         talk.explain(about);
         talk.secret(&question)
-    });
-    typed.map_err(no_answer)
+    })
 }
 
 /// Asks for the token for Jira until there is one, but not forever.
@@ -154,7 +161,7 @@ pub(super) fn insist(context: &mut Context) -> Result<Token, Stop> {
             return Ok(Token { secret, source });
         }
         if tries < MOST_TRIES {
-            say(context, "Please type or paste the token.")?;
+            say(context, TYPE_IT)?;
         }
     }
     Err(Stop::Failed(NONE.to_string()))

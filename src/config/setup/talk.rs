@@ -22,6 +22,12 @@ use crate::secrets::Secret;
 /// What has a body here is for a way to talk with more room than a line. Lines of text
 /// leave it out.
 pub trait Talk {
+    /// Whether it has the whole screen, and so room for questions that lines of text don't
+    /// ask.
+    fn has_screen(&self) -> bool {
+        false
+    }
+
     /// Which steps follow, below this title.
     fn plan(&mut self, _title: &'static str, _steps: &[SetupStep]) {}
 
@@ -96,6 +102,8 @@ pub enum SetupStep {
     Board,
     Repos,
     GitHub,
+    Agents,
+    Work,
 }
 
 impl SetupStep {
@@ -105,6 +113,8 @@ impl SetupStep {
             Self::Board => "Board",
             Self::Repos => "Repos",
             Self::GitHub => "GitHub",
+            Self::Agents => "Agents",
+            Self::Work => "Your work",
         }
     }
 }
@@ -122,6 +132,11 @@ pub enum StepEnd {
 impl StepEnd {
     pub fn skipped() -> Self {
         Self::LeftOut("skipped".into())
+    }
+
+    /// It comes after a step that the user has left out.
+    pub fn needs(what: &str) -> Self {
+        Self::LeftOut(format!("needs {what}"))
     }
 }
 

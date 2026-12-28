@@ -220,6 +220,10 @@ impl<'a> Guide<'a> {
 }
 
 impl Talk for Guide<'_> {
+    fn has_screen(&self) -> bool {
+        true
+    }
+
     fn plan(&mut self, title: &'static str, steps: &[SetupStep]) {
         self.progress = SetupProgress::new(title, steps);
     }
@@ -328,8 +332,8 @@ impl Talk for Guide<'_> {
         wait: Wait,
         mut work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError> {
-        // These only prepare the next question.
-        if !matches!(wait, Wait::Keyring | Wait::Folders | Wait::OtherFolder) {
+        // The others only prepare the next question, or look at one repo after the other.
+        if matches!(wait, Wait::JiraLogin | Wait::JiraBoards | Wait::GitHubLogin) {
             self.said.on_try();
         }
         loop {

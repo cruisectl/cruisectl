@@ -1,6 +1,7 @@
 //! The questions of the setup, in a real terminal. No token is typed here: it could reach
 //! the real keyring.
 
+use cruisectl::paths::Profile;
 use rustix::fs::{CWD, Mode, mkfifoat};
 use rustix::process::Signal;
 
@@ -74,8 +75,9 @@ fn a_folder_that_does_not_answer_can_be_left_behind() {
 fn the_ui_opens_after_the_offer() {
     let home = Home::new();
     let mut ui = home.open(&[]);
-    ui.wait_for(&["Jira isn't connected yet. Connect it now?"]);
-    ui.press("n\r");
+    ui.wait_for(&["Jira isn't connected yet.", "What do you want to do first?"]);
+    ui.click("Go on without Jira");
+    ui.press("\r");
     ui.wait_for(&["My work", "Space Menu"]);
     ui.press(" ");
     ui.wait_for(&["Search"]);
@@ -89,6 +91,79 @@ fn the_ui_opens_after_the_offer() {
     ui.signal(Signal::TERM);
     ui.ended();
     ui.assert_normal_terminal();
+}
+
+/// One key leads there, and nothing is left of it in the own profile.
+#[test]
+fn the_demo_opens_from_the_first_question() {
+    let home = Home::new();
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press("\r");
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui.press("?");
+    ui.wait_for(&["Keys"]);
+    ui.press(ESC);
+    ui.quit();
+    assert!(home.has_running("--demo"), "its engine goes on as always");
+    let paths = home.paths(&Profile::default());
+    assert!(!paths.config_file.exists());
+    assert!(!paths.database.exists());
+
+    // Whoever comes back is asked again.
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press("\x03");
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+    assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
+/// The same choice for whoever has no more than lines of text.
+#[test]
+fn the_demo_opens_from_lines_of_text_too() {
+    let home = Home::new();
+    let mut env = home.env();
+    env.retain(|(name, _)| *name != "TERM");
+    env.push(("TERM", "dumb".to_string()));
+    let mut ui = Ui::start(home.program(), &[], &env, 80, 24);
+    ui.wait_for(&["1. Look around in a demo", "Number of your first step:"]);
+    ui.press("1\r");
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui.quit();
+    assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
+/// They are found without a name of a folder, and the UI knows them at once.
+#[test]
+fn repos_of_the_first_start_are_there_in_the_ui() {
+    let home = Home::new();
+    let git = home.path().join("work/pay/.git");
+    std::fs::create_dir_all(&git).expect("create");
+    let config = "[remote \"origin\"]\n\turl = git@github.com:shop/pay.git\n";
+    std::fs::write(git.join("config"), config).expect("write");
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press("\x1b[B\r");
+    ui.wait_for(&["Your Jira site"]);
+    ui.press(ESC);
+    ui.wait_for(&["[ ] ~/work/pay", "shop/pay"]);
+    ui.click("[ ] ~/work/pay");
+    ui.wait_for(&["[x] ~/work/pay"]);
+    ui.press("\r");
+    ui.wait_for(&["Jira projects for ~/work/pay"]);
+    ui.press("\r");
+    // No gh is installed here.
+    ui.wait_for(&["GitHub API token"]);
+    ui.press(ESC);
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.command(":shell");
+    ui.wait_for(&["~/work/pay"]);
+    ui.press(ESC);
+    ui.quit();
+    let settings = std::fs::read_to_string(home.paths(&Profile::default()).config_file);
+    let settings = settings.expect("saved");
+    assert!(settings.contains("login = \"own\""), "{settings}");
 }
 
 /// Nobody is locked out.
