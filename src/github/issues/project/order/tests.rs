@@ -18,6 +18,7 @@ use crate::ports::{
 };
 
 const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
+const HIDDEN: &str = "partial-results; organizations=21955855";
 
 fn key(number: u32) -> StoryKey {
     StoryKey(format!("shop/pay#{number}"))
@@ -466,15 +467,44 @@ async fn a_huge_project_is_read_as_far_as_the_board_shows_it() {
 /// It leaves them out without a word where they should be.
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_github_may_hide_is_not_called_gone() {
-    let world = World::new(of(todos(&[1, 2]))).await;
-    let wish = world.wish(1, Place::After(key(2))).await;
-    world.edit(|shop| {
-        shop.items.remove(0);
-        let page = shop.items(&json!({"first": 100, "hasSprint": false}));
-        let hidden = "partial-results; organizations=21955855";
-        shop.broken_items = Some(page.header("X-GitHub-SSO", hidden));
-    });
-    assert_eq!(world.refusal(&wish).await, NOT_SAID);
+    let beside = vec![("FORBIDDEN", "repositoryOwner.planningStatuses")];
+    for errors in [Vec::new(), beside] {
+        let world = World::new(of(todos(&[1, 2]))).await;
+        let wish = world.wish(1, Place::After(key(2))).await;
+        world.edit(|shop| {
+            shop.items.remove(0);
+            shop.errors = errors;
+            let page = shop.items(&json!({"first": 100, "hasSprint": false}));
+            shop.broken_items = Some(page.header("X-GitHub-SSO", HIDDEN));
+        });
+        assert_eq!(world.refusal(&wish).await, NOT_SAID);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_the_last_look_may_hide_is_not_called_gone() {
+    let gone = "isn't in the Project any more";
+    for (header, errors, why) in [
+        (None, vec![], gone),
+        (None, vec![("FORBIDDEN", "other")], gone),
+        (Some(HIDDEN), vec![], NOT_SAID),
+        (Some(HIDDEN), vec![("FORBIDDEN", "other")], NOT_SAID),
+        (Some(HIDDEN), vec![("NOT_FOUND", "nodes.0")], gone),
+    ] {
+        let world = long().await;
+        let sprint = world.sprint("Sprint 8").await;
+        world.edit(|shop| {
+            let look = Reply::graph(&json!({"nodes": [null]}), &errors);
+            shop.broken_again = Some(match header {
+                Some(hidden) => look.header("X-GitHub-SSO", hidden),
+                None => look,
+            });
+        });
+        let planned = world.plan(&[11], None, sprint).await;
+        let said = format!("{planned:?}");
+        assert!(said.contains(why), "{header:?} {errors:?}: {said}");
+        assert!(world.changes().is_empty());
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -518,7 +518,7 @@ impl Order {
             if sprint.is_some_and(|sprint| Some(&sprint.id) != of_page.as_ref()) {
                 return Err(Failed::NoAnswer(FIELDS_CHANGED.into()));
             }
-            has_gaps |= matches!(missing, Some(Missing::Items));
+            has_gaps |= missing.is_some_and(Missing::lacks_items);
             for (index, item) in page.items.nodes.into_iter().enumerate() {
                 let path = format!("{PROJECT}.items.nodes.{index}");
                 match item {
@@ -586,9 +586,11 @@ impl Order {
             let path = format!("nodes.{index}");
             let Some(now) = now.filter(|now| !now.is_archived) else {
                 match refused(missing, &path) {
-                    None | Some(Failed::NotFound) => self.places.retain(|item| item.id != *id),
+                    None => self.has_gaps |= missing.is_some_and(Missing::lacks_items),
+                    Some(Failed::NotFound) => {}
                     Some(why) => return Err(why),
                 }
+                self.places.retain(|item| item.id != *id);
                 continue;
             };
             let iteration = iteration_of(now.sprint, missing, &path)?;
