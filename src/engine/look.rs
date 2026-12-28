@@ -54,6 +54,10 @@ impl Engine {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
         }
+        if let Subject::Slides(of) = at {
+            let material = self.demo_material(of).await?;
+            return Ok(Box::new(Content::Slides(Box::new(material))));
+        }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();

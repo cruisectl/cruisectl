@@ -85,8 +85,9 @@ pub use ai_story::{
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    Call, Caller, CallsNow, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem,
-    WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, Cause, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason,
+    WorkItem, WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, still_calls,
+    work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
@@ -148,13 +149,13 @@ pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
-    Snapshot, Sprint, Stage, list_name,
+    Snapshot, Sprint, Stage, list_name, no_connection,
 };
 pub use split::{PartLines, ProposedPart, ProposedSplit, SplitFile};
 pub use spot::{Spot, ranked};
 pub use sprints::{
-    SprintAnswer, SprintContents, SprintFacts, SprintItem, SprintReport, SprintRequest,
-    SprintState, is_same_name,
+    SprintAnswer, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintReport,
+    SprintRequest, SprintState, SprintStory, is_same_name,
 };
 pub use story::{
     Comment, IssueId, IssueParts, Person, Readiness, Status, StatusId, Story, StoryKey,

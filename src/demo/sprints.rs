@@ -8,7 +8,8 @@ use jiff::{SignedDuration, Timestamp, civil::Date};
 
 use super::data;
 use crate::domain::{
-    IssueId, Sprint, SprintContents, SprintFacts, SprintItem, SprintState, StoryKey,
+    IssueId, Sprint, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintState,
+    SprintStory, StoryKey,
 };
 use crate::ports::{JiraData, NewSprint, PortError, SprintStart};
 
@@ -93,6 +94,29 @@ impl Sprints {
             sprint: self.find(board, id)?,
             items: items.chain(elsewhere.map(|(_, x)| x.clone())).collect(),
         })
+    }
+
+    /// Those of a sprint that is over have left the board with it.
+    pub fn stories(&self, board: &JiraData, id: u64) -> Result<Vec<SprintStory>, PortError> {
+        let items = self.contents(board, id)?.items.into_iter();
+        let items = items.filter(|item| item.sub_task_of.is_none());
+        let stories = items.map(|item| {
+            let on_board = board.stories.iter().find(|story| story.key == item.key);
+            SprintStory {
+                key: item.key,
+                title: item.title,
+                kind: on_board.map_or("Story".into(), |story| story.kind.clone()),
+                points: on_board.and_then(|story| story.points),
+                epic: None,
+                criteria: on_board.map_or(Vec::new(), |story| story.criteria.clone()),
+                finish: if item.is_done {
+                    SprintFinish::Done
+                } else {
+                    SprintFinish::Open
+                },
+            }
+        });
+        Ok(stories.collect())
     }
 
     pub fn let_go(&mut self, sprint: u64, stories: &[IssueId]) -> Vec<IssueId> {

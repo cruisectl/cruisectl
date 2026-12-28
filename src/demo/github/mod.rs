@@ -15,7 +15,7 @@ mod workflows;
 
 use jiff::Timestamp;
 
-pub(super) use activity::activity;
+pub(super) use activity::{activity, merged};
 
 use super::data::{ago, key};
 use crate::domain::{
@@ -155,6 +155,7 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::ToReview { .. }
         | Subject::Hints(_)
         | Subject::Report(_)
+        | Subject::Slides(_)
         | Subject::PutAside
         | Subject::OnlyAside(_) => None,
     };

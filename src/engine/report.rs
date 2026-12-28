@@ -22,9 +22,9 @@ use super::details::LOGIN_CHANGED;
 use super::linking::{LinkStories, Links};
 use super::text::one_line;
 use crate::domain::report::{
-    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who,
+    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who, Zone,
 };
-use crate::domain::{Link, PrId, SprintState, StoryKey, StoryService};
+use crate::domain::{Link, PrId, SprintFacts, SprintState, StoryKey, StoryService};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
 
 mod board;
@@ -32,6 +32,7 @@ mod from_log;
 mod from_works;
 mod past;
 mod same_repo;
+pub(in crate::engine) mod slides;
 #[cfg(test)]
 pub mod tests;
 
@@ -135,9 +136,19 @@ impl Engine {
     ) -> Result<(Period, bool), String> {
         let (id, zone) = match of {
             ReportOf::Days(period) => return Ok((period, false)),
-            // If it isn't known here, the pages say that the days don't fit.
-            ReportOf::Sprint(id, zone) => (id, zone.find().unwrap_or_else(TimeZone::system)),
+            ReportOf::Sprint(id, zone) => (id, here(&zone)),
         };
+        self.sprint_of(id, &zone, jira, login).await.map(|x| x.1)
+    }
+
+    /// The sprint, its days, and whether they lack its first ones.
+    async fn sprint_of(
+        &self,
+        id: u64,
+        zone: &TimeZone,
+        jira: &Arc<dyn Jira>,
+        login: u64,
+    ) -> Result<(SprintFacts, (Period, bool)), String> {
         let jira = jira.clone();
         let sprint = self.read_jira(login, async move { jira.sprint(id).await });
         let sprint = sprint.await.map_err(|why| why.to_string())?;
@@ -149,8 +160,8 @@ impl Engine {
             // Jira doesn't have the day for every old one.
             SprintState::Closed => sprint.closed.or(sprint.ends).ok_or(NO_END)?.min(now),
         };
-        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, &zone);
-        period.map_err(|why| why.to_string())
+        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, zone);
+        Ok((sprint, period.map_err(|why| why.to_string())?))
     }
 
     /// The keys that these stories have now, and the stories of which nobody knows. A story
@@ -191,6 +202,11 @@ impl Engine {
         }
         (keys, unknown)
     }
+}
+
+/// If it isn't known here, the pages say that the days don't fit.
+fn here(zone: &Zone) -> TimeZone {
+    zone.find().unwrap_or_else(TimeZone::system)
 }
 
 fn unread_past(past: &Past, problem: Option<&String>) -> Vec<Unread> {
