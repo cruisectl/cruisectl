@@ -32,13 +32,15 @@ pub(super) const FORM_OF_CHECK: &str = "\u{20} - `kind`: `test` for a test that 
 
 const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user doesn't want or has \
     changed. It is about the criterion as it is in the story, and you don't have to build it for \
-    that.";
+    that. If a criterion is itself about tests, its check is these tests, also if they belong to \
+    other criteria: say in `what` what they cover together, and give the file with most of them as \
+    `path`.";
 
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
     NotAsked,
-    /// An answer without them, or with others than we asked for, is none.
+    /// An answer that has none of them is none.
     Whole,
     /// They are asked for, but an answer counts whatever it has there. The programs of the
     /// agents refuse one as a whole if a part has another form, and the plan would be lost.

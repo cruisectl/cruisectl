@@ -277,6 +277,23 @@ async fn a_reader_without_a_good_answer_is_asked_once_more_and_then_the_user() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn what_the_reader_said_counts_if_it_leaves_one_out_twice() {
+    let turn = || judges(&[None]);
+    let (stage, team, id) = office_with([turn(), turn()], [plans()]).await;
+    let hold = stage.until_held(id).await;
+
+    assert!(matches!(hold, Hold::Needs(Need::ChecksOpen(_))), "{hold:?}");
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::NotRead(way("The list"))),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_writer_without_a_good_answer_is_asked_once_more_and_then_the_user() {
     let bad = || replies(&json!([{ "number": 2, "check": null, "reason": null }]));
     let judge = judges(&[None, Some("Too short.")]);

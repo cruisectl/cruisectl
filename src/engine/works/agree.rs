@@ -15,7 +15,7 @@ use super::words::{
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
-    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape, unanswered,
+    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
 use crate::domain::work::{Before, Conversation, Open, Step, StepRecord};
 use crate::store::SavedWork;
@@ -45,7 +45,8 @@ const JUDGE_TASK: &str = "Say for each check whether it shows that its criterion
     You are asked only once, and the other agent has to answer each objection. So leave out taste, \
     and don't object because you would do it in another way. The user can have told it to leave out \
     or change a part of the story, and you don't get these words. So don't object that something of \
-    the story is missing in the plan.";
+    the story is missing in the plan. If a criterion is itself about tests, the tests of the other \
+    criteria can be its check, as long as they cover what it asks for.";
 
 const OBJECTIONS: &str = "- `objections`: what another agent has against some of your checks. Each \
     has the `number` and the text of the `criterion`, your `check`, and its `objection`. It has read \
@@ -225,8 +226,8 @@ pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&V
     };
     let answers = match answers {
         Ok(answers) => answers,
-        Err(why) if record.attempt < TRIES => return no_answer(&why.to_string()),
-        Err(_) => unanswered(asked, left),
+        Err(answer) if record.attempt < TRIES => return no_answer(&answer.to_string()),
+        Err(answer) => answer.said.with_rest(asked, left),
     };
     Reading::Checks(AboutChecks::of(asked, answers))
 }

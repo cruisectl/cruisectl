@@ -176,11 +176,46 @@ async fn a_criterion_is_never_an_instruction() {
     }
 }
 
+/// A plan is the most expensive answer before the build.
 #[tokio::test(start_paused = true)]
-async fn an_answer_that_leaves_one_out_is_asked_for_once_more() {
-    let whole = json!([look(1, "The form"), look(2, "The list")]);
+async fn a_plan_that_leaves_one_out_keeps_the_others() {
     let turns = [
         Turn::plans_with(json!([look(1, "The form")])),
+        Turn::builds("+form"),
+    ];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    let hold = stage.until_held(id).await;
+
+    let shown = hold.unsaid();
+    let Hold::Needs(need @ Need::ChecksOpen(_)) = hold else {
+        panic!("a question")
+    };
+    assert_eq!(team.jobs().len(), 1);
+    let words = need.to_string();
+    assert!(words.contains("how to check 1 criterion."), "{words}");
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains(AMEX), "{shown:?}");
+    assert_eq!(stage.work(id).counts.failed, 0);
+
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), settled("The form")),
+            (AMEX.into(), State::Without)
+        ]
+    );
+    let build = &team.jobs()[1];
+    assert_eq!(build.data["agreed"][0]["check"]["what"], "The form");
+    assert_eq!(build.data["agreed"][1]["check"], json!(null));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_without_a_good_check_is_asked_for_once_more() {
+    let whole = json!([look(1, "The form"), look(2, "The list")]);
+    let turns = [
+        Turn::plans_with(json!([look(1, " ")])),
         Turn::plans_with(whole),
         Turn::builds("+form"),
     ];
@@ -201,6 +236,20 @@ async fn an_answer_that_leaves_one_out_is_asked_for_once_more() {
             (AMEX.into(), settled("The list"))
         ]
     );
+}
+
+/// An agent leaves it out otherwise, since it has nothing of its own to test.
+#[tokio::test(start_paused = true)]
+async fn both_agents_know_what_to_do_about_a_criterion_about_tests() {
+    let checks = json!([look(1, "The form"), look(2, "The form")]);
+    let turns = [Turn::plans_with(checks), Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, "Tests cover Visa"], turns).await;
+    until_built(&stage, id).await;
+
+    let about = "If a criterion is itself about tests";
+    assert!(team.jobs()[0].instructions.contains(about));
+    assert!(!team.jobs()[1].instructions.contains(about));
+    assert!(team.judge_jobs()[0].instructions.contains(about));
 }
 
 /// The plan itself is fine, and only the user can say more about the checks.
