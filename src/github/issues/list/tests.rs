@@ -957,3 +957,42 @@ async fn an_issue_that_github_refuses_fails_the_check() {
         "{error:?}"
     );
 }
+
+/// Alone or both at once: that whole issues are left out says nothing about those that are
+/// there, and neither does an error about another one.
+#[tokio::test(start_paused = true)]
+async fn issues_left_out_beside_an_error_leave_the_others_as_they_are() {
+    let answer = |has_header: bool, error: Option<&'static str>, first: u8| {
+        let asked = json!({
+            "states": ["OPEN"], "since": "1970-01-01T00:00:00Z", "after": null, "first": first,
+        });
+        let mut repo = Repo::of(vec![issue(1), issue(2)]);
+        repo.errors = error.map(|path| ("FORBIDDEN", path)).into_iter().collect();
+        let reply = repo.list("shop/pay", &asked);
+        if has_header {
+            reply.header("X-GitHub-SSO", "partial-results; organizations=21955855")
+        } else {
+            reply
+        }
+    };
+    let [status, planning] = [
+        "repository.issues.nodes.1.status",
+        "repository.planningStatuses",
+    ];
+    for (has_header, has_error) in [(true, false), (false, true), (true, true)] {
+        let case = format!("header: {has_header}, error: {has_error}");
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(status), 50);
+        world.edit(|repo| repo.broken = Some(list));
+        let fetched = world.all().await;
+        assert_eq!(fetched.cut, [ALL], "{case}");
+        let name = &fetched.data.expect("data").stories[0].status.name;
+        assert_eq!(name, "No status", "{case}");
+
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(planning), 1);
+        world.edit(|repo| repo.broken = Some(list));
+        let checked = world.issues.check_repo("shop/pay").await;
+        assert!(checked.is_ok(), "{case}: {checked:?}");
+    }
+}

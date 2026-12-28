@@ -70,17 +70,16 @@ pub(super) fn answer<T: DeserializeOwned>(
     if errors.iter().any(is_limit) {
         return Err(Trouble::Limit);
     }
-    let mut denied = denied(&errors, sso, secrets);
-    // Whoever knows a harmless reason for each error would take the rest for whole.
-    if is_cut && !denied.is_empty() {
-        let (path, why) = (String::new(), Failed::Sso { link: None });
-        denied.push(Denied { path, why });
-    }
+    let denied = denied(&errors, sso, secrets);
     match serde_json::from_value(data) {
         Ok(data) if denied.is_empty() => {
             Ok(GitHubAnswer::new(data, is_cut.then_some(Missing::Items)))
         }
-        Ok(data) => Ok(GitHubAnswer::Part(data, Missing::Denied(denied))),
+        Ok(data) => {
+            let (parts, and_items) = (denied, is_cut);
+            let missing = Missing::Denied { parts, and_items };
+            Ok(GitHubAnswer::Part(data, missing))
+        }
         // The errors explain best why something is missing.
         Err(_) => {
             let first = denied.into_iter().next().map(|denied| denied.why);
@@ -112,7 +111,10 @@ pub(super) fn result(body: &[u8], sso: Option<&Failed>, secrets: &[Secret]) -> C
             let (path, why) = (String::new(), unreadable());
             denied.push(Denied { path, why });
         }
-        let missing = (!denied.is_empty()).then_some(Missing::Denied(denied));
+        let missing = (!denied.is_empty()).then_some(Missing::Denied {
+            parts: denied,
+            and_items: false,
+        });
         Ok(GitHubAnswer::new(data, missing))
     } else if is_certain {
         Err(denied.swap_remove(0).why)

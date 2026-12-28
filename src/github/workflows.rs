@@ -242,8 +242,8 @@ async fn read(text: String) -> Result<Result<Option<Vec<Input>>, BadWorkflow>, F
 pub(super) fn whole<T>(found: GitHubAnswer<T>) -> Result<T, Failed> {
     match found.split() {
         (value, None) => Ok(value),
-        (_, Some(Missing::Denied(denied))) => {
-            let first = denied.into_iter().next();
+        (_, Some(Missing::Denied { parts, .. })) => {
+            let first = parts.into_iter().next();
             Err(first.map_or_else(unreadable, |denied| denied.why))
         }
         (_, Some(Missing::Items)) => Err(Failed::Sso { link: None }),
@@ -258,9 +258,16 @@ pub(super) fn whole_but_files<T>(found: GitHubAnswer<T>, files: &[&str]) -> Resu
     let is_no_file =
         |denied: &Denied| denied.why == Failed::NotFound && files.contains(&denied.path.as_str());
     let missing = match missing {
-        Some(Missing::Denied(mut denied)) => {
-            denied.retain(|denied| !is_no_file(denied));
-            (!denied.is_empty()).then_some(Missing::Denied(denied))
+        Some(Missing::Denied {
+            mut parts,
+            and_items,
+        }) => {
+            parts.retain(|denied| !is_no_file(denied));
+            if parts.is_empty() {
+                and_items.then_some(Missing::Items)
+            } else {
+                Some(Missing::Denied { parts, and_items })
+            }
         }
         other => other,
     };
