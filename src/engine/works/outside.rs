@@ -89,6 +89,17 @@ pub struct Start {
     pub tree: Tree,
 }
 
+/// The folder for a part of a finished change as it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartStart {
+    pub start: Start,
+    /// Files that the main branch has changed too, in a way that somebody has to sort out.
+    pub conflicts: Vec<String>,
+    /// Files of the part that aren't there as the whole change has them, since no commit of
+    /// ours would take them.
+    pub missing: Vec<String>,
+}
+
 /// The newest commit of a folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Newest {
@@ -220,6 +231,20 @@ pub trait Folders: Send + Sync {
 
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
+
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
+    /// The folder of a part as it was made. `None` if there is none, or if somebody has
+    /// changed something in it.
+    async fn find_part(&self, work: &WorkPlace) -> Result<Option<PartStart>, Failure>;
 
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;

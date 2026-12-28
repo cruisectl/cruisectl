@@ -1,0 +1,122 @@
+//! The folder for one of several pull requests that a finished change becomes.
+
+use super::*;
+use crate::engine::works::PartStart;
+
+fn part() -> WorkPlace {
+    WorkPlace {
+        id: WorkId(Uuid::from_u128(8)),
+        branch: format!("{BRANCH}-part-1"),
+        ..place()
+    }
+}
+
+fn names(files: &[&str]) -> Vec<String> {
+    files.iter().map(ToString::to_string).collect()
+}
+
+/// Two files are changed and pushed, and then somebody else changes one of them.
+async fn finished(site: &Site) -> Sha {
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    site.write("tax.rs", "tax\n").await;
+    let whole = site.commit(&base).await;
+    let pushed = site.folders.push(&place(), &whole).await;
+    pushed.expect("push");
+    whole
+}
+
+async fn make(site: &Site, whole: &Sha, files: &[&str]) -> Result<PartStart, Failure> {
+    let files = names(files);
+    site.folders.make_part(&part(), whole, &files).await
+}
+
+async fn read(site: &Site, file: &str) -> Option<String> {
+    let folder = site.folder_of(&part().branch).await;
+    fs::read_to_string(folder.join(file)).ok()
+}
+
+#[tokio::test]
+async fn a_part_begins_with_the_newest_main_and_its_own_files() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    let main = site.main_moves("other.rs", "other\n");
+
+    let made = make(&site, &whole, &["tax.rs"]).await.expect("a part");
+
+    assert_eq!(made.start.base, main);
+    assert_eq!((made.conflicts.len(), made.missing.len()), (0, 0));
+    assert_eq!(read(&site, "other.rs").await.as_deref(), Some("other\n"));
+    assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
+    assert_ne!(read(&site, "total.rs").await.as_deref(), Some("ours\n"));
+    // What it has of the change waits for a commit.
+    let now = site.folders.tree(&part()).await.expect("files");
+    assert_ne!(now, made.start.tree);
+    assert_eq!(site.read("total.rs").await, "ours\n", "the whole one stays");
+    assert_eq!(site.folders.find_part(&part()).await, Ok(Some(made)));
+}
+
+#[tokio::test]
+async fn a_file_that_main_has_changed_too_is_named() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    site.main_moves("total.rs", "theirs\n");
+    let made = make(&site, &whole, &["total.rs"]).await.expect("a part");
+    assert_eq!(made.conflicts, names(&["total.rs"]));
+}
+
+/// It could move the cursor of the terminal, for example.
+#[tokio::test]
+async fn the_name_of_a_file_is_safe_to_show() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    let name = "to\u{1b}[2Jtal.rs";
+    site.write(name, "ours\n").await;
+    let whole = site.commit(&base).await;
+    let pushed = site.folders.push(&place(), &whole).await;
+    pushed.expect("push");
+    site.main_moves(name, "theirs\n");
+    let made = make(&site, &whole, &[name]).await.expect("a part");
+    assert_eq!(made.conflicts, [clean(name)]);
+    assert_ne!(made.conflicts, names(&[name]));
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_in_the_change_is_a_question() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    let failure = make(&site, &whole, &["tax.rs", "nowhere.rs"]).await;
+    let failure = failure.expect_err("a question");
+    assert!(!failure.again, "{failure:?}");
+    assert!(failure.why.contains("nowhere.rs"), "{failure:?}");
+    assert_eq!(site.folders.path(&part()).await, Ok(None));
+    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+}
+
+/// It can be all that somebody has of their work on it.
+#[tokio::test]
+async fn an_earlier_folder_of_a_part_stays() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    make(&site, &whole, &["tax.rs"]).await.expect("a part");
+    let folder = site.folder_of(&part().branch).await;
+    fs::write(folder.join("tax.rs"), "mine\n").expect("write");
+    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+
+    let failure = make(&site, &whole, &["total.rs"]).await;
+
+    let failure = failure.expect_err("a question");
+    assert!(!failure.again, "{failure:?}");
+    assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("mine\n"));
+}
+
+/// Such as one that the user has made and never used.
+#[tokio::test]
+async fn an_empty_folder_from_earlier_makes_room_for_a_part() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    site.folders.make(&part()).await.expect("a folder");
+    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+    make(&site, &whole, &["tax.rs"]).await.expect("a part");
+    assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
+}
