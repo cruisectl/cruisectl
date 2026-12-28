@@ -69,7 +69,7 @@ From the top to the bottom:
 | Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
 | Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
 | Screens of programs | `src/terminal` | `src/clean.rs` |
-| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/paths.rs` | Each other |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs` | Each other |
 
 `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
 
