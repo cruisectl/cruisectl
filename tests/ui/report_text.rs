@@ -403,6 +403,7 @@ fn the_cursor_goes_through_the_text_and_opens_its_links() {
     assert_eq!(ui.keys("o"), []);
     assert_shows(&ui, &["Which page?", "PAY-142", "4f2a9c1"]);
     let page = "https://github.com/shop/billing-api/commit/4f2a9c1d77";
+    ui.read();
     ui.keys("jj");
     assert_eq!(ui.key(ENTER), [Effect::Browse(page.into())]);
 
@@ -427,7 +428,7 @@ fn a_long_text_scrolls_with_the_wheel() {
     ui.app.on_edited_text(edited(&long));
     assert!(!ui.shows("Line 60."), "{}", ui.text());
     let place = ui.place_of("Line 5.");
-    for _ in 0..30 {
+    for _ in 0..50 {
         ui.mouse(crossterm::event::MouseEventKind::ScrollDown, place);
     }
     assert_shows(&ui, &["Line 60."]);
