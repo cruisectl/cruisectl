@@ -154,7 +154,6 @@ impl Store {
         };
         if old == OldGitHub::All {
             self.conn.execute(DELETE, GITHUB)?;
-            self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
             self.forget_all_of_ai()?;
             self.old_github_is_replaced()?;
         }
@@ -176,6 +175,7 @@ impl Store {
             return Ok(());
         }
         self.conn.execute(DELETE_COMMENTS, [])?;
+        self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {

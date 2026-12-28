@@ -838,6 +838,18 @@ fn comments_go_too_if_new_data_takes_the_place_of_the_old() {
     assert_eq!(known_comments(&store, "a1"), 0);
 }
 
+#[test]
+fn an_answer_about_a_suggested_setup_goes_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    let answer = SavedSetupAnswer::new("shop/pay", Some("npm ci".into()));
+    store.save_setup_answer(&answer).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
+}
+
 /// It has no table for them.
 #[test]
 fn an_older_copy_without_comments_is_still_the_same_users() {
