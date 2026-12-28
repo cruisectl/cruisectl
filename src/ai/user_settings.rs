@@ -38,13 +38,11 @@ pub(super) struct Provider {
 }
 
 impl Provider {
-    /// `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
-    /// is busy puts that question at the end of its queue, so it might never be answered. With
-    /// more patience, only our own limit counts.
+    /// Adds what the settings for a model of the Ollama at this port don't say themselves.
     ///
     /// The user's settings keep their form. Beside one of the new form, version 2 forgets the
     /// models that the old one names. `other` is for a provider that they don't name.
-    pub fn wait_for_first_word(&mut self, provider: &str, other: Form) {
+    pub fn describe_ollama(&mut self, (provider, model): (&str, &str), port: u16, other: Form) {
         let has = |form: &Form| {
             let place = self.settings.get(form.place());
             place.is_some_and(|place| place.get(provider).is_some())
@@ -53,16 +51,60 @@ impl Provider {
         if forms.is_empty() {
             forms.push(other);
         }
+        let own = forms.iter().find_map(|form| {
+            let one = self.settings.get(form.place())?.get(provider)?;
+            address_for_models(one, *form)
+        });
+        // The user agreed to exactly the own one, and there can be a login in it.
+        let address = own.map_or_else(|| format!("http://127.0.0.1:{port}/v1"), String::from);
         for form in forms {
             let place = self.settings.entry(form.place());
             let one = child(place.or_insert_with(|| json!({})), provider);
-            let limits = one.and_then(|one| child(one, form.field()));
-            if let Some(limits) = limits.and_then(Value::as_object_mut)
-                && !limits.get("headerTimeout").is_some_and(is_longer)
-            {
-                limits.insert("headerTimeout".into(), UNTIL_FIRST_WORD.into());
+            if let Some(one) = one {
+                describe(one, model, &address, form);
             }
         }
+    }
+}
+
+/// The one of the model wins over the one of the provider.
+fn address_for_models(one: &Value, form: Form) -> Option<&str> {
+    let models = one.get("models").and_then(Value::as_object);
+    let models = models.into_iter().flat_map(|models| models.values());
+    models.chain([one]).find_map(|one| form.address(one))
+}
+
+/// Version 2 asks Ollama for its models, but doesn't wait for the list. Without it, a model is
+/// only found if its name, the package and the address are all in the settings.
+fn describe(one: &mut Value, model: &str, address: &str, form: Form) {
+    if let Some(models) = child(one, "models") {
+        child(models, model);
+        let models = models.as_object_mut().into_iter().flatten();
+        for (_, model) in models.filter(|(_, model)| form.address(model).is_none()) {
+            let limits = model.get_mut(form.field()).and_then(Value::as_object_mut);
+            limits.map(|limits| limits.remove("baseURL"));
+        }
+    }
+    let has_address = form.address(one).is_some();
+    let packages = ["npm", "package", "canonical"];
+    let has_package = packages.iter().any(|name| one.get(name).is_some());
+    let (name, package) = form.package();
+    if let Some(fields) = one.as_object_mut()
+        && !has_package
+    {
+        fields.insert(name.into(), package.into());
+    }
+    let Some(limits) = child(one, form.field()).and_then(Value::as_object_mut) else {
+        return;
+    };
+    if !has_address {
+        limits.insert("baseURL".into(), address.into());
+    }
+    // `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
+    // is busy puts that question at the end of its queue, so it might never be answered. With
+    // more patience, only our own limit counts.
+    if !limits.get("headerTimeout").is_some_and(is_longer) {
+        limits.insert("headerTimeout".into(), UNTIL_FIRST_WORD.into());
     }
 }
 
@@ -143,8 +185,9 @@ pub(super) fn read_file(program: Program, file: &Path) -> Result<String, AiError
     })
 }
 
-/// Version 1 reads this folder in any case, so its settings could change after
-/// they were checked.
+/// A run of version 1 gets another home, so it doesn't read this folder. But the variable for
+/// that is in no documentation. A version without it would read the folder again and add to
+/// our settings what they don't say, such as another address of the provider, unchecked.
 pub(super) fn refuse_home_settings(environment: &Environment) -> Result<(), AiError> {
     let folder = environment.folder("HOME", "").join(".opencode");
     let mut files = FILES.map(|name| folder.join(name)).into_iter();
@@ -154,7 +197,8 @@ pub(super) fn refuse_home_settings(environment: &Environment) -> Result<(), AiEr
     }
 }
 
-/// Version 1 runs every tool file, whatever its settings say.
+/// Version 1 runs every tool file that it finds, whatever its settings say. A run has other
+/// folders, but see [`refuse_home_settings`].
 pub(super) fn refuse_tool_files(environment: &Environment) -> Result<(), AiError> {
     let folders = [
         folder(environment),

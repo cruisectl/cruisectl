@@ -9,8 +9,8 @@ use super::criteria_scope_cases::code;
 use super::criteria_unread_cases::said;
 use super::scenario_cases::{ENGLISH, GERMAN, all, paras, unread};
 use super::{doc, node, para};
+use crate::adf::{criteria, read};
 use crate::domain::{StoryDetails, samples};
-use crate::jira::adf::{criteria, read};
 
 #[test]
 fn code_that_is_no_scenario_stays_what_it_was() {

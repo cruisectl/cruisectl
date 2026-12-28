@@ -130,7 +130,8 @@ pub use settle::{
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
-    Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,
+    Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,
+    Yield,
 };
 
 pub use title::refusing_title;

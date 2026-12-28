@@ -180,11 +180,6 @@ pub enum Cmd {
 }
 
 impl Cmd {
-    /// Whether its key does nothing yet on any screen.
-    pub fn is_later(self) -> bool {
-        matches!(self, Cmd::Status)
-    }
-
     /// Whether it changes nothing but what the user sees. Everything else must
     /// not be run for data that the user hasn't seen, so new commands are not in
     /// this list by themselves.

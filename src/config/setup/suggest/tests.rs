@@ -7,6 +7,7 @@ use rustix::fs::{CWD, Mode, mkfifoat};
 use tempfile::TempDir;
 
 use super::*;
+use crate::ai::{Environment, Installed, Program};
 
 /// So long that a busy computer changes nothing.
 const LONG: Duration = Duration::from_secs(60);
@@ -40,15 +41,15 @@ impl Home {
         }
     }
 
-    fn suggest(&self, started_in: Option<&str>) -> Suggested {
+    fn suggest(&self, started_in: Option<&str>) -> Suggested<()> {
         self.suggest_with(started_in, &Config::default())
     }
 
-    fn suggest_with(&self, started_in: Option<&str>, settings: &Config) -> Suggested {
+    fn suggest_with(&self, started_in: Option<&str>, settings: &Config) -> Suggested<()> {
         let Search {
             started_in, home, ..
         } = self.search(started_in);
-        suggest_within(LONG, started_in, home, settings, Environment::default())
+        suggest_within(LONG, started_in, home, settings, || ())
     }
 }
 
@@ -80,7 +81,7 @@ fn make_submodule(repo: &Path, folder: &str) {
     fs::write(inside.join(".git"), place).expect("write");
 }
 
-fn folders(suggested: &Suggested) -> Vec<&str> {
+fn folders<T>(suggested: &Suggested<T>) -> Vec<&str> {
     let repos = suggested.repos.iter();
     repos.map(|repo| repo.folder.as_str()).collect()
 }
@@ -257,9 +258,8 @@ fn a_home_folder_can_be_a_link() {
     let real_home = real(home.0.path()).expect("a path");
     let settings = Config::default();
     let suggest = |started_in: PathBuf| {
-        let environment = Environment::default();
         let (start, home) = (Some(started_in), Some(link.clone()));
-        suggest_within(LONG, start, home, &settings, environment)
+        suggest_within(LONG, start, home, &settings, || ())
     };
 
     for start in [&real_home, &link] {
@@ -348,9 +348,19 @@ fn a_slow_disk_ends_the_search() {
 
     let limit = Duration::from_millis(50);
     let settings = Config::default();
-    let suggested = suggest_within(limit, None, home_path, &settings, Environment::default());
+    let suggested = suggest_within(limit, None, home_path, &settings, || ());
 
     assert_eq!(suggested.gap, Some(Gap::TooSlow));
+}
+
+#[test]
+fn a_slow_look_for_programs_is_given_up() {
+    let limit = Duration::from_millis(50);
+    let slow = || thread::sleep(Duration::from_secs(5));
+
+    let suggested = suggest_within(limit, None, None, &Config::default(), slow);
+
+    assert_eq!(suggested.installed, None);
 }
 
 #[test]
@@ -483,9 +493,10 @@ fn no_program_is_started() {
         let variable = ("PATH".into(), folder.as_os_str().to_os_string());
         std::iter::once(variable).collect::<Environment>()
     };
-    let suggest = |environment| {
+    let suggest = |environment: Environment| {
         let home = Some(home.0.path().to_path_buf());
-        suggest_within(LONG, None, home, &Config::default(), environment)
+        let look = move || Installed::look(&environment);
+        suggest_within(LONG, None, home, &Config::default(), look)
     };
 
     let suggested = suggest(path(&bin));

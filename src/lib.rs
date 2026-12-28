@@ -1,5 +1,7 @@
+pub mod adf;
 pub mod agent;
 pub mod ai;
+mod blocking;
 pub mod clean;
 pub mod cli;
 mod clock;
@@ -13,6 +15,7 @@ mod family;
 mod files;
 pub mod git;
 pub mod github;
+mod host_names;
 pub mod http;
 pub mod jira;
 pub mod paths;

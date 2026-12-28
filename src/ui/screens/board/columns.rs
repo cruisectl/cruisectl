@@ -1,6 +1,7 @@
 //! Which card is in which column.
 
 use super::filter::Filter;
+use crate::domain::sprint_name::short;
 use crate::domain::{Limits, Snapshot, StatusId, Story, StoryKey};
 use crate::ui::hits::ColumnId;
 use crate::ui::unsaved::is_unsaved;
@@ -109,6 +110,16 @@ impl<'a> Board<'a> {
         let columns = self.columns.iter().enumerate();
         let mut named = columns.filter(|(_, column)| column.name == name);
         named.nth(*same).map(|(index, _)| index)
+    }
+
+    /// The name, with the place of the column if another name looks the same.
+    pub fn label(&self, index: usize) -> String {
+        let own = short(self.columns[index].name);
+        let same = self.columns.iter().filter(|x| short(x.name) == own);
+        if same.count() > 1 {
+            return format!("{own} (column {})", index + 1);
+        }
+        own
     }
 
     pub fn has_no_cards(&self) -> bool {
