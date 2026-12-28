@@ -140,6 +140,14 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 `e` opens the file under the cursor in your own editor, at that line. If one of your folders of the repo is at the commit that you see, your own file opens, so you can change it. Otherwise, or if you have changed that line there, you get a read-only copy of the file as it is in that commit, and cruisectl says why. While its engine runs, copies are deleted about a day later, and all of them when you log out of GitHub. A file whose name has signs that can't be shown doesn't open, because another file could have nearly the same name. cruisectl can tell the line to vi, Vim, Neovim, nano, micro, Emacs, Kakoune, Helix, VS Code, Zed, Sublime Text and some others. Other editors open the file at its start.
 
+## Hints for a review
+
+`:hints` in the Changes tab lets an AI look at the pull request before you review it. A right click there has it too. Before anything is sent for the first time, cruisectl asks you and names the program. [Data and access](data-and-access.md#what-is-sent-to-whom) says what it gets. `:hints` again stops it, and until you type it, no AI looks at anything.
+
+The hints then stand above the files: what the pull request does, which criteria of the story seem done or missing, and where to look closely. `Enter` or a double click on such a place goes to its line, and the same words stand below that line in the changes. Nothing goes to GitHub, and only you see the hints.
+
+They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `:hints` then looks again.
+
 ## Comments on a pull request
 
 The Review tab shows all comments of a pull request by conversation: first those where somebody waits, then the answered ones, then the resolved ones. A conversation about a line shows the code that it is about. If that code has changed since, it is marked as outdated and shows the lines as they were. A suggestion is shown as a change. Comments of an AI are marked with "(AI)", yours with "(you)".

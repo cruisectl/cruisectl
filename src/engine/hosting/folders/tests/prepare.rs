@@ -7,10 +7,10 @@ use crate::config::Prepare;
 use crate::engine::works::{Prepared, Readied, TestRun};
 use crate::git::{Had, Harmless};
 
-const ENV: &str = ".env.test";
+pub(super) const ENV: &str = ".env.test";
 
 /// Main ignores logs, `.env*` and the folder `deps`.
-async fn site(more: &str) -> Option<Site> {
+pub(super) async fn site(more: &str) -> Option<Site> {
     let site = Site::with(more).await;
     if !has_sandbox(&site.world.git) {
         return None;
@@ -22,7 +22,7 @@ async fn site(more: &str) -> Option<Site> {
 }
 
 /// The files that may hold secrets, as the user has heard.
-fn known() -> [String; 1] {
+pub(super) fn known() -> [String; 1] {
     [ENV.into()]
 }
 
