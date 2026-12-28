@@ -437,7 +437,12 @@ impl State {
     }
 
     pub fn take_sessions(&mut self, answer: Result<Vec<Session>, PortError>) {
+        let is_not_set_up = matches!(answer, Err(PortError::NotConnected { .. }));
         let Some(sessions) = self.trouble.accept(Source::Agents, "The agents", answer) else {
+            if is_not_set_up {
+                // Most people never allow an agent, and nobody misses what they didn't ask for.
+                self.trouble.clear(Source::Agents);
+            }
             return;
         };
         if sessions != self.sessions || self.trouble.is_in(Source::SavedSessions) {

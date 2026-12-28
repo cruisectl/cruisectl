@@ -27,6 +27,15 @@ fn every_state_is_known() {
     }
 }
 
+/// As Claude Code 2.1.358 writes it. My work shows this as a question to the user.
+#[test]
+fn the_question_whether_to_trust_a_folder_is_a_question() {
+    let text = "state=blocked:app=claude-code:kind=permission:msg=dHJ1c3QgdGhpcyBmb2xkZXI=";
+    let report = read(text).expect("a report");
+    assert_eq!(report.status, Status::Blocked(Blocked::Permission));
+    assert_eq!(report.message, "trust this folder");
+}
+
 #[test]
 fn an_unknown_state_is_no_report() {
     for text in [
