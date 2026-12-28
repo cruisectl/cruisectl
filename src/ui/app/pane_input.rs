@@ -143,7 +143,7 @@ impl App {
         }
     }
 
-    /// Commands for a session: the open one, or the one in the list. `None` if it
+    /// Commands for a session: the open one, or the one in the list or on a page. `None` if it
     /// is a command for the screen.
     pub(super) fn run_on_session(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let session = self.current_session();
@@ -158,6 +158,7 @@ impl App {
             }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
+            (Cmd::Answer, _) if self.is_at_session() => return Some(self.tell_session()),
             (Cmd::Open | Cmd::Type, Some(session)) => self.open_pane(session, cmd == Cmd::Type),
             _ => return None,
         }
