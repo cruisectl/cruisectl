@@ -33,8 +33,10 @@ pub struct AsideEntry {
     /// Of the work on this branch. Without one, the story on the board that the branch names.
     pub story: Option<StoryKey>,
     pub since: Timestamp,
-    /// Nothing deletes it by itself before that, and also not later if it is known to have
-    /// work that is nowhere else.
+    /// Nothing deletes it by itself before that. Later, a work folder only stays if something
+    /// in it was changed after it was put aside, also if a look into it names commits: the user
+    /// has agreed to lose those. The Git folder of an agent stays while it has work that is
+    /// nowhere else.
     pub stays_until: Timestamp,
     pub path: String,
 }
