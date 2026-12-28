@@ -37,10 +37,6 @@ impl Address {
         }
     }
 
-    pub fn step_back(&self) {
-        self.shown.forget();
-    }
-
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         self.shown.takes_answers(now)
     }

@@ -338,3 +338,21 @@ fn a_question_that_comes_back_starts_again() {
     assert_eq!(ui.key_after(5100, KeyCode::Enter), []);
     assert!(ui.shows("❯ No"), "{}", ui.text());
 }
+
+#[test]
+fn a_choice_that_comes_back_waits_again() {
+    let (mut ui, ask) = sent();
+    ui.key(KeyCode::Esc);
+    ui.key(KeyCode::Esc);
+    let id = undo_on_its_way(&mut ui);
+    ui.app
+        .on_message(super::choosing::ways(id, &["One", "Two"]));
+    ui.key(KeyCode::Down);
+    assert!(ui.shows("❯ 1  One"), "{}", ui.text());
+    answer(&mut ui, ask, replaced("Theirs"));
+    assert!(ui.shows("Theirs"), "{}", ui.text());
+    ui.key_after(5000, KeyCode::Enter);
+    ui.buffer_at(now() + std::time::Duration::from_millis(5010));
+    assert_eq!(ui.key_after(5100, KeyCode::Enter), []);
+    assert!(ui.shows("! That key came too soon."), "{}", ui.text());
+}

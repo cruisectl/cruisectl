@@ -170,9 +170,8 @@ impl Dialog {
         match self {
             Self::Question(question) => question.step_back(),
             Self::Choices(choices) => choices.step_back(),
-            Self::Address(address) => address.step_back(),
             Self::Typed(typed) => typed.step_back(),
-            // They only wait when they come, and nobody confirms anything there by accident.
+            // Nobody confirms anything there, or it is a form.
             _ => {}
         }
     }

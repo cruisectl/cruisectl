@@ -273,9 +273,12 @@ fn a_long_message_leaves_the_field_and_the_entries_in_view() {
             }
             if options.is_empty() {
                 ui.key(ENTER);
+                ui.app.on_message(failed(2, &"word ".repeat(words)));
                 let text = ui.text();
                 assert!(
-                    text.contains("Please type") && text.contains("Esc Cancel"),
+                    text.contains("Please type")
+                        && text.contains("word word")
+                        && text.contains("Esc Cancel"),
                     "{text}"
                 );
             }

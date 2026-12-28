@@ -440,6 +440,21 @@ fn asks_for_a_word(question: &str) -> Ui {
     ui
 }
 
+/// The second press of a double `Enter` was meant for the question in front of it.
+#[test]
+fn a_word_waits_again_once_another_question_was_in_front_of_it() {
+    let mut ui = asks_for_a_word("Type production to go on.");
+    ui.types("production");
+    let other = Question::leave("Something is on its way.", Leaving::ForGood);
+    ui.app.dialogs.push_front(other.into());
+    ui.text();
+    assert_eq!(ui.key(KeyCode::Enter), []);
+    ui.shows("> production");
+    assert_eq!(ui.app.on_key(KeyCode::Enter.into(), ui.now), []);
+    ui.shows("! That key came too soon. Press Enter again.");
+    assert_eq!(ui.key(KeyCode::Enter).len(), 1);
+}
+
 /// It would do nothing later either.
 #[test]
 fn an_early_key_that_is_no_part_of_a_word_says_nothing() {
