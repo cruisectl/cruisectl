@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use super::fields::{EDIT, Fields, SEND, one_row, short};
+use super::fields::{EDIT, Fields, SEND, one_row};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -248,7 +248,7 @@ impl ReviewForm {
     }
 
     fn about(&self) -> Vec<String> {
-        let commit = format!("Commit {}.", short(&self.head));
+        let commit = format!("Commit {}.", self.head.short());
         let own = self.is_mine.then(|| YOUR_OWN.into());
         [commit].into_iter().chain(own).collect()
     }

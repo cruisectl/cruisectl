@@ -14,7 +14,6 @@ use crate::domain::{
 };
 use crate::ports::no_connection;
 use crate::ui::Cmd;
-use crate::ui::forms::NOT_YET;
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
@@ -392,7 +391,9 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
+            "Use this in :board."
+        }
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
@@ -416,7 +417,6 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        cmd if cmd.is_later() => NOT_YET,
         Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
         _ => return None,
     };
