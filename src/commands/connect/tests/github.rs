@@ -7,13 +7,13 @@ use rusqlite::Connection;
 
 use super::super::super::background::tests::engine_of;
 use super::*;
-use crate::domain::Pr;
-use crate::domain::samples::pr;
+use crate::domain::samples::{account, account_on_github, alex, pr, stories};
+use crate::domain::{BoardKind, Pr, Story};
 use crate::github::fake as github;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::SecretStore;
 use crate::secrets::github::{GitHubToken, token_for};
-use crate::store::{Store, is_github_marked};
+use crate::store::{Meta, Store, is_github_marked};
 
 /// Settings with these repos, whose folders have no remote.
 fn with_repos(github: &str, repos: &[&str]) -> World {
@@ -198,6 +198,33 @@ fn a_logout_without_an_engine_deletes_the_saved_pull_requests() {
     assert_eq!(outcome.result, Ok(()));
     let store = Store::open(&paths.database).expect("store");
     assert!(store.load::<Pr>().expect("load").items.is_empty());
+}
+
+/// The board of Jira has a login of its own.
+#[test]
+fn a_logout_without_an_engine_deletes_the_saved_issues_too() {
+    for (account, left) in [(account_on_github(), 0), (account(), 1)] {
+        let world = with_repos("", &["shop/pay"]);
+        let paths = world.paths();
+        paths.create_dirs().expect("folders");
+        let mut store = Store::open(&paths.database).expect("store");
+        let meta = Meta {
+            columns: Vec::new(),
+            me: alex(),
+            board: BoardKind::default(),
+            synced_at: None,
+            account: Some(account),
+        };
+        let saved = store.save_board(&meta, &[], &stories()[..1]);
+        saved.expect("save");
+        drop(store);
+
+        let outcome = world.run(&["logout", "github"], "");
+
+        assert_eq!(outcome.result, Ok(()));
+        let store = Store::open(&paths.database).expect("store");
+        assert_eq!(store.load::<Story>().expect("load").items.len(), left);
+    }
 }
 
 /// It can crash before it has deleted anything.

@@ -10,7 +10,7 @@ use crate::engine::account::{Access, Account};
 use crate::engine::github_account::tests::{TOKEN, World};
 use crate::engine::log::Hidden;
 use crate::engine::settings_file::SettingsFile;
-use crate::github::fake::Reply;
+use crate::github::fake::{Reply, Seen};
 use crate::jira::Web;
 use crate::jira::fake::Reply as JiraReply;
 use crate::jira::fake::{Fake as FakeJira, SITE, data::Data as JiraData};
@@ -34,7 +34,7 @@ impl Both {
         world.with_issues = true;
         world.write(settings, &[]);
         world.fake.edit(|data| {
-            *data = std::mem::take(data).answers("Issues", |asked| list(asked));
+            *data = std::mem::take(data).answers("Issues", list);
         });
         let jira = FakeJira::start();
         let me = json!({"accountId": "alex-1", "displayName": "Alex"});
@@ -80,8 +80,9 @@ impl Both {
     /// How often GitHub was asked for a list of issues.
     pub(in crate::engine) fn lists(&self) -> usize {
         let seen = self.world.fake.seen();
-        let is_list = |name: Option<String>| name.as_deref() == Some("Issues");
-        seen.iter().filter(|seen| is_list(seen.operation())).count()
+        let questions = seen.iter().filter(|seen| seen.url.path() == "/graphql");
+        let names = questions.filter_map(Seen::operation);
+        names.filter(|name| name == "Issues").count()
     }
 }
 
@@ -90,7 +91,7 @@ fn list(asked: &Value) -> Reply {
     let part = |key: &str| asked[key].as_str().expect("a name");
     let is_open = asked["states"][0] == "OPEN";
     let issue = json!({
-        "id": "I_1",
+        "id": format!("I_{}", part("name")),
         "number": 1,
         "title": "Round the totals",
         "createdAt": "2026-12-01T10:00:00Z",
@@ -190,7 +191,7 @@ async fn before_the_login_is_known_nothing_is_sent() {
 
 #[tokio::test]
 async fn a_fetch_says_why_nobody_is_connected() {
-    let both = Both::new(ISSUES);
+    let both = Both::new(&format!("login = \"own\"{ISSUES}"));
     both.world.store.delete(Service::Github).expect("removed");
     let (_, account) = both.accounts();
     account.prepare().await;
@@ -208,7 +209,6 @@ async fn a_fetch_says_why_nobody_is_connected() {
     assert_eq!(account.current().account, unnamed(None));
 
     both.world.save("ghp_made-up-unknown");
-    account.login_changed();
     let (_, account) = both.accounts();
     account.prepare().await;
     let error = stories(&*account).await.expect_err("fails");
@@ -272,6 +272,23 @@ async fn one_repo_more_needs_no_new_login_and_is_no_other_account() {
     assert_eq!(both.world.logins(), 1);
 }
 
+/// Only then a pull request can close a story.
+#[tokio::test]
+async fn pull_requests_say_which_issues_they_close() {
+    for (settings, expected) in [(ISSUES, true), (JIRA, false)] {
+        let both = Both::new(settings);
+        both.world.write(settings, &["shop/pay"]);
+        let (github, _) = both.accounts();
+
+        assert!(github.fetch(&GitHubAsk::default()).await.is_ok());
+
+        let seen = both.world.fake.seen();
+        let of_graphql = seen.iter().filter(|seen| seen.url.path() == "/graphql");
+        let mut asked = of_graphql.map(|seen| seen.json()["variables"]["closes"].clone());
+        assert!(asked.any(|closes| closes == expected), "{settings}");
+    }
+}
+
 /// What was read stays known, so not every look asks for all of it.
 #[tokio::test]
 async fn the_lists_are_not_read_anew_for_each_look() {
@@ -282,8 +299,11 @@ async fn the_lists_are_not_read_anew_for_each_look() {
     let count = both.lists();
 
     account.fetch(&Ask::default()).await.expect("an answer");
-
     assert_eq!(both.lists(), count);
+
+    account.try_login_again();
+    account.fetch(&Ask::default()).await.expect("an answer");
+    assert!(both.lists() > count, "the user wants news now");
 }
 
 #[tokio::test]
@@ -303,11 +323,12 @@ async fn a_profile_can_go_from_jira_to_issues_and_back() {
     assert_eq!(account.current().account, of("alex"));
     assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(1));
 
-    both.world.write(JIRA, &["shop/pay"]);
+    // Another board than before, which nobody has read.
+    both.world.write(&JIRA.replace('7', "8"), &["shop/pay"]);
     github.try_login_again();
     account.try_login_again();
-    assert!(is_in_jira(&account.current().account));
-    assert_eq!(stories(&*account).await.map(|all| all.len()), Ok(4));
+    let now = account.current().account.known();
+    assert_eq!(now.map(|now| now.board), Some(BoardId::Jira(8)));
 }
 
 /// The login of GitHub takes other settings only at a sync by hand, and Jira's looks at
@@ -327,6 +348,7 @@ async fn settings_that_only_one_login_knows_yet_are_no_other_account() {
     assert_eq!(problem(&*account).await, hint);
 
     github.try_login_again();
+    account.prepare().await;
     assert_eq!(account.current().account, of("alex"));
 }
 

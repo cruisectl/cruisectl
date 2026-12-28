@@ -145,7 +145,12 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
     let saved = match service {
         _ if is_missing(database) => Ok(true),
         Service::Jira => with_store(context.paths, |store| store.forget_board(Copies::Delete)),
-        Service::Github => with_store(context.paths, Store::forget_github),
+        Service::Github => with_store(context.paths, |store| {
+            if store.load_account()?.is_some_and(|x| x.is_on_github()) {
+                store.forget_board(Copies::Delete)?;
+            }
+            store.forget_github()
+        }),
     };
     let saved = match saved {
         Ok(true) => None,

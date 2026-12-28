@@ -362,7 +362,9 @@ impl Login {
         let (Ok(new), Ok(old), Some(link)) = (new, old, self.link()) else {
             return false;
         };
-        if !is_same_login(&new.github, &old.github) {
+        // The connection knows whether pull requests are about issues.
+        let is_same_source = new.issues.is_some() == old.issues.is_some();
+        if !is_same_login(&new.github, &old.github) || !is_same_source {
             return false;
         }
         link.cloud
@@ -416,7 +418,11 @@ impl Login {
     }
 
     async fn connect(&self) -> Result<Link, PortError> {
-        let Settled { github, repos, .. } = self.settings()?;
+        let Settled {
+            github,
+            repos,
+            issues,
+        } = self.settings()?;
         let stored = match github.token {
             TokenFrom::Gh => None,
             TokenFrom::Any | TokenFrom::Own => Some(self.stored().await),
@@ -450,7 +456,7 @@ impl Login {
             teams: connected.abilities.teams,
             notifications: connected.abilities.notifications,
             // All stories are from Jira so far.
-            issues: false,
+            issues: issues.is_some(),
         };
         let cloud = GitHubCloud::new(connected.client.clone(), watched);
         Ok(Link {

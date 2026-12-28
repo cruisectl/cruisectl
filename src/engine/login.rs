@@ -203,9 +203,7 @@ impl Engine {
             Service::Jira => {
                 self.jira_login_changed();
                 let mut state = self.lock();
-                // A board of issues doesn't need this login.
-                let is_elsewhere = self.ports().jira.current().account.is_on_github();
-                if !state.stop.is_on && !is_elsewhere {
+                if !state.stop.is_on {
                     let account = state.whose.account.clone();
                     self.start_over(&mut state, account, true);
                 }
@@ -231,10 +229,10 @@ impl Engine {
         }
     }
 
-    /// The user wants a sync now. GitHub is first, since the stories can come over its login.
+    /// The user wants a sync now.
     pub(super) fn try_login_again(&self) {
-        self.ports().github.try_login_again();
         self.ports().jira.try_login_again();
+        self.ports().github.try_login_again();
     }
 
     /// Takes the answer of a fetch, unless there was a new login since. Returns

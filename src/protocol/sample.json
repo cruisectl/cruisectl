@@ -7556,10 +7556,7 @@
           {
             "account": {
               "board": {
-                "project": "shop/7",
-                "repos": [
-                  "shop/pay"
-                ]
+                "project": "shop/7"
               },
               "email": "alex",
               "site": "github.com"
