@@ -130,7 +130,7 @@ impl WorkFolders {
 }
 
 /// With the objects that no commit has yet.
-fn see(call: Call, objects: Option<&Path>) -> Call {
+pub(super) fn see(call: Call, objects: Option<&Path>) -> Call {
     match objects {
         Some(objects) => call.with("GIT_OBJECT_DIRECTORY", objects),
         None => call,
