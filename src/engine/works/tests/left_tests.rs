@@ -75,7 +75,7 @@ fn an_accepted_file_that_is_only_named_is_not_called_more() {
     let by_itself = what(&[Value::Null]);
     assert_eq!(by_itself, "Files that control the checks: calc.py");
     assert_eq!(
-        what(&[script.clone()]),
+        what(std::slice::from_ref(&script)),
         "Files that checks may use: calc.py"
     );
     assert_eq!(
