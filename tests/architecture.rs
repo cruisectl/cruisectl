@@ -6,13 +6,16 @@ use std::path::Path;
 
 const PAGE: &str = include_str!("../docs/architecture.md");
 const GUIDE: &str = include_str!("../AGENTS.md");
+const WAY_IN: &str = include_str!("../CONTRIBUTING.md");
+
+fn quoted_in(page: &str) -> impl Iterator<Item = &str> {
+    page.lines()
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+}
 
 /// What stands between two backticks and begins like a path.
 fn paths_in(page: &str) -> BTreeSet<&str> {
-    let quoted = page
-        .lines()
-        .flat_map(|line| line.split('`').skip(1).step_by(2));
-    quoted
+    quoted_in(page)
         .filter(|text| {
             ["src/", "crates/", "tests/", "docs/"]
                 .iter()
@@ -24,13 +27,89 @@ fn paths_in(page: &str) -> BTreeSet<&str> {
 #[test]
 fn everything_that_the_pages_name_is_there() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let named = [PAGE, GUIDE].map(paths_in);
+    let named = [PAGE, GUIDE, WAY_IN].map(paths_in);
     assert!(named.iter().all(|paths| paths.len() > 10), "{named:?}");
     let named = named.into_iter().flatten();
     let gone: Vec<_> = named.filter(|path| !root.join(path).exists()).collect();
     assert!(
         gone.is_empty(),
-        "docs/architecture.md or AGENTS.md names what isn't there, so correct the page: {gone:?}"
+        "docs/architecture.md, AGENTS.md or CONTRIBUTING.md names what isn't there, so correct the page: {gone:?}"
+    );
+}
+
+/// The commands in the blocks of a page, and those between two backticks.
+fn commands_in<'a>(page: &'a str, program: &str) -> Vec<&'a str> {
+    let start = format!("{program} ");
+    let all = page.lines().chain(quoted_in(page));
+    all.filter_map(|text| text.trim_start().strip_prefix(start.as_str()))
+        .collect()
+}
+
+#[test]
+fn the_recipes_of_the_way_in_are_there() {
+    let recipes = include_str!("../justfile");
+    let named = commands_in(WAY_IN, "just");
+    assert!(named.len() > 3, "{named:?}");
+    for command in named {
+        let name = command.split(' ').next().expect("a recipe");
+        let is_there = recipes
+            .lines()
+            .any(|line| line.split([':', ' ']).next() == Some(name) && line.contains(':'));
+        assert!(is_there, "CONTRIBUTING.md names `just {command}`");
+    }
+}
+
+/// What stands behind an option such as `-p`.
+fn option<'a>(command: &'a str, name: &str) -> Option<&'a str> {
+    let mut words = command.split(' ');
+    words.find(|word| *word == name)?;
+    words.next()
+}
+
+/// If no test has the name, Cargo runs none and is content.
+#[test]
+fn the_first_test_of_the_way_in_is_there() {
+    let sections = WAY_IN.split("\n## ");
+    let mut first = sections.filter(|section| section.starts_with("Your first test\n"));
+    let section = first.next().expect("the section");
+    let commands = commands_in(section, "cargo test");
+    let [command] = commands[..] else {
+        panic!("one test to begin with: {commands:?}");
+    };
+    let name = command.split(' ').next_back().expect("a name");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let files = paths_in(section).into_iter().map(|path| root.join(path));
+    let file = files.into_iter().find(|path| path.is_file());
+    let file = file.expect("the file with the test");
+    let code = fs::read_to_string(&file).expect("the code");
+    let test = code
+        .split("#[test]\n")
+        .find(|test| test.starts_with(&format!("fn {name}() {{")));
+    let test = test.unwrap_or_else(|| panic!("CONTRIBUTING.md names the test {name}"));
+    assert!(test.contains("Some(2)"), "CONTRIBUTING.md changes it there");
+
+    let mut folders = file.ancestors().skip(1);
+    let its_crate = folders.find_map(|folder| fs::read_to_string(folder.join("Cargo.toml")).ok());
+    let package = option(command, "-p").expect("a crate");
+    let is_there = its_crate.is_some_and(|its| its.contains(&format!("\nname = \"{package}\"\n")));
+    assert!(is_there, "CONTRIBUTING.md looks for {name} in {package}");
+}
+
+#[test]
+fn the_other_tests_of_the_way_in_are_found() {
+    // A command that doesn't fit its folder runs no test, and Cargo calls that fine.
+    for (folder, kind) in [("src", "--lib"), ("tests/ui", "--test ui")] {
+        let row = WAY_IN
+            .lines()
+            .find(|line| line.starts_with(&format!("| `{folder}`")) && line.contains("cargo test"))
+            .unwrap_or_else(|| panic!("CONTRIBUTING.md has no command for the tests in {folder}"));
+        let command = format!("`cargo test {kind} -p {} <name>`", env!("CARGO_PKG_NAME"));
+        assert!(row.contains(&command), "{row} should have {command}");
+    }
+    assert!(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/ui.rs")
+            .is_file()
     );
 }
 

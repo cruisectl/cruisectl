@@ -19,6 +19,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `L` | Card right |
 | `J` | Rank down |
 | `K` | Rank up |
+| `m` | Move to a column |
 | `M` | Move to a sprint |
 | `o` | Open in the browser |
 | `R` | Reload the story |

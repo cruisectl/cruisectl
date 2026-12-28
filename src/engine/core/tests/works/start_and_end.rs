@@ -4,8 +4,8 @@ use std::sync::atomic::AtomicBool;
 
 use super::*;
 use crate::domain::work::Step;
-use crate::engine::log::Hidden;
 use crate::paths::{Folders, Paths, Profile};
+use crate::secrets::Hidden;
 
 const LOG_IN: &str = "Log in for agents again.";
 
