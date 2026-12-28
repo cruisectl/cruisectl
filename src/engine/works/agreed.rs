@@ -167,7 +167,8 @@ impl Planned {
         let mut points = list.points().iter();
         let point = points.find(|point| point.id() == *criterion)?;
         let check = point.beside(targets);
-        (check != SeenCheck::Missing || !is_small(list)).then_some(check)
+        let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
+        (!is_left || !is_small(list)).then_some(check)
     }
 }
 

@@ -7,7 +7,7 @@ use super::proof_tests::{around, clean, job, page, with_test};
 use super::team::{Team, Turn};
 use super::*;
 use crate::domain::CheckState;
-use crate::domain::agreed::{Agreed, Way};
+use crate::domain::agreed::{Agreed, Left, Way, told, unanswered};
 use crate::domain::proof::{CheckBy, CriterionId, Fit, ProofPage, SeenCheck, SeenWay};
 use crate::engine::works::agreed::Planned;
 
@@ -88,6 +88,24 @@ async fn a_small_story_misses_no_check() {
 
     let settled = seen(&[VISA], Some(note_of(&list()))).await;
     assert_eq!(checks(settled), [Some(other_kind())]);
+}
+
+/// The story had more criteria before, and the user has answered in words about this one. No
+/// agent makes a check of that any more.
+#[tokio::test(start_paused = true)]
+async fn a_small_story_has_no_open_check() {
+    let mut open = list();
+    for answers in [
+        |list: &Agreed| unanswered(list, Left::Check),
+        |list: &Agreed| told(list),
+    ] {
+        open = open.clone().with(&answers(&open));
+        let whole = seen(&[VISA, AMEX], Some(note_of(&open))).await;
+        assert_eq!(checks(whole), [Some(other_kind()), Some(SeenCheck::Open)]);
+
+        let small = seen(&[AMEX], Some(note_of(&open))).await;
+        assert_eq!(checks(small), [None], "{open:?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
