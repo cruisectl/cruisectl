@@ -1,6 +1,5 @@
 //! The start and the end of the engine process.
 
-use std::fs;
 use std::io;
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -25,6 +24,7 @@ use crate::cli::Service;
 use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
+use crate::files::remove_if_there;
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
@@ -236,13 +236,6 @@ fn delete_database(database: &Path) -> Result<(), EngineError> {
         remove_if_there(Path::new(&file)).map_err(file_error(database))?;
     }
     Ok(())
-}
-
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 /// Waits for a signal that asks the engine to end, and returns its name. From

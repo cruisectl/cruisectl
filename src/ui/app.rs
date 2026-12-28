@@ -52,6 +52,7 @@ mod ready_many;
 mod reports;
 mod right_click;
 mod shown;
+mod slides;
 mod split;
 mod split_frame;
 mod split_hints;
@@ -77,7 +78,7 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{NewFile, SavedFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

@@ -3,9 +3,9 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::tidy::tidy;
+use super::tidy::tidy_line;
 use super::{Field, Job, Shape};
-use crate::clean::{clean, cut_with};
+use crate::clean::cut_with;
 use crate::domain::pr_text::without_secrets;
 use crate::domain::{AiIdea, StoryKey};
 
@@ -166,7 +166,10 @@ pub fn read_ideas(
         return Err(BadIdeas);
     }
     let said = Said::deserialize(answer).map_err(|_| BadIdeas)?;
-    let sentence = |text: &str| cut(&without_unknown(&line(text), project, &known), SENTENCE);
+    let sentence = |text: &str| {
+        let text = without_unknown(&tidy_line(text), project, &known);
+        tidy_line(&cut(&text, SENTENCE))
+    };
     let idea = |said: SaidIdea| AiIdea {
         title: sentence(&said.title),
         benefit: sentence(&said.benefit),
@@ -212,11 +215,6 @@ fn without_unknown(text: &str, project: &str, known: impl Fn(&str) -> bool) -> S
 /// Secrets go first, since the part that is left of one can't be found any more.
 fn cut(text: &str, most: usize) -> String {
     cut_with(&without_secrets(text), most, CUT).0
-}
-
-fn line(text: &str) -> String {
-    let text = clean(&tidy(text));
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn has_words(text: &str) -> bool {

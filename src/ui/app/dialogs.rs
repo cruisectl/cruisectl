@@ -218,9 +218,13 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
-    /// Whether it has a report in it.
+    /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::ReplaceFile(_)))
+        match self {
+            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Menu(menu) => menu.is_about_report(),
+            _ => false,
+        }
     }
 
     pub fn is_about_story(&self) -> bool {

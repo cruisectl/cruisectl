@@ -60,6 +60,7 @@ fn offer() -> AgentOffer {
         name: "shop/pay".into(),
         branch,
         agents,
+        passed_over: Some("Codex can't start there.".into()),
         has_tests: true,
         asks_copilot: true,
         prepare: preparing(),

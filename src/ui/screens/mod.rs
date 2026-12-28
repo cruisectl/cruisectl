@@ -21,6 +21,7 @@ pub(super) mod prompt;
 pub mod proof;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -100,7 +101,7 @@ pub trait Screen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     /// Runs a command. The app keeps `CommandPrompt`, `Filter`, `Help`, `Show`,
-    /// `Sync`, `Undo`, `Quit`, `Shutdown` and `NotReady` for itself, and `Open`
+    /// `Sync`, `Undo`, `Quit` and `Shutdown` for itself, and `Open`
     /// if [`current`](Self::current) names an item. For a key without a use,
     /// leave [`notice`](words::notice) as the answer.
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect>;
@@ -185,6 +186,15 @@ pub trait Screen {
         None
     }
 
+    /// So have the slides for a demo.
+    fn slides(&self) -> Option<&slides::SlidesScreen> {
+        None
+    }
+
+    fn slides_mut(&mut self) -> Option<&mut slides::SlidesScreen> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
@@ -226,5 +236,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Slides, "Slides", slides::screen()),
     ]
 }

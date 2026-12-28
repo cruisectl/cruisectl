@@ -1,5 +1,7 @@
 //! The setup when the stories are issues of GitHub.
 
+use super::super::set_up;
+use super::on_screen::{ENTER, ESC, on_screen};
 use super::steps::make_repo;
 use super::*;
 use crate::github::fake as github;
@@ -117,6 +119,77 @@ fn a_repo_that_can_not_be_read_is_named_once() {
     );
 }
 
+const NO_AGENT: &str = "No agent was allowed. To choose again, run: cruisectl setup\n";
+
+/// The settings of `on_github` with the folder of `shop/api`, which GitHub doesn't show.
+fn with_code(issues: &str) -> World {
+    let mut world = on_github(issues);
+    world.interactive = true;
+    world.programs = vec!["claude"];
+    make_repo(&world, "api");
+    let repo = "\n[[repos]]\npath = \"~/work/api\"\nagents = []\n\n[github]\nlogin = \"gh\"\n";
+    world.write(&format!("{issues}{repo}"));
+    world
+}
+
+#[test]
+fn the_step_of_github_counts_the_issues_that_can_not_be_read() {
+    for (issues, end) in [
+        (ISSUES, "1 repo"),
+        ("[issues]\nrepos = [\"shop/Api\"]\n", "1 repo"),
+        (
+            "[issues]\nrepos = [\"shop/web\"]\nproject = \"shop/7\"\n",
+            "2 repos",
+        ),
+        (
+            "[issues]\nrepos = [\"shop/pay\"]\nproject = \"shop/8\"\n",
+            "1 repo and the Project",
+        ),
+    ] {
+        let world = with_code(issues);
+
+        let shown = on_screen(&world, &[ESC, ESC], |context| set_up(context).map(drop));
+
+        assert_eq!(shown.outcome.result, Ok(()));
+        let frame = shown.frame("Which repos may Claude Code work on?");
+        let end = format!("! GitHub   connected as alex, but {end} can't be read\n");
+        assert!(frame.contains(&end), "{end}{frame}");
+        let last = format!("{NO_AGENT}{NEXT}");
+        let output = &shown.outcome.output;
+        assert!(output.ends_with(&last), "{output}");
+    }
+}
+
+/// Without GitHub, there would be no issues to see.
+#[test]
+fn a_setup_that_did_not_ask_github_does_not_send_the_user_to_the_issues() {
+    let mut world = with_code(ISSUES);
+    world.gh = None;
+
+    let shown = on_screen(&world, &[ESC, ESC, ESC], |context| {
+        set_up(context).map(drop)
+    });
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(!shown.has(NEXT.trim()), "{}", shown.outcome.output);
+}
+
+/// The issues come with the login of gh already. A new repo may not take that away.
+#[test]
+fn a_new_repo_beside_the_issues_keeps_the_login_that_shows_them() {
+    let mut world = on_github(ISSUES);
+    world.interactive = true;
+    make_repo(&world, "pay");
+
+    let keys = [" ", ENTER, ESC, ESC, ESC];
+    let shown = on_screen(&world, &keys, |context| set_up(context).map(drop));
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    let settings = world.settings();
+    assert!(settings.contains("path = \"~/work/pay\""), "{settings}");
+    assert!(!settings.contains("login"), "{settings}");
+}
+
 #[test]
 fn repos_beside_the_issues_need_no_projects_of_jira() {
     let mut world = with_settings(ISSUES);
@@ -172,12 +245,10 @@ fn issues_that_appear_meanwhile_stop_the_questions_for_jira() {
     let world = with_settings(ISSUES);
 
     let old = Config::default();
-    let offered = world.with(String::new(), "\n", |context| offer(context, &old));
+    let offered = world.with(String::new(), "2\n", |context| offer(context, &old));
     assert_eq!(offered.result, Ok(()));
-    assert_eq!(
-        offered.output.trim_end(),
-        "Jira isn't connected yet. Connect it now? [Y/n]"
-    );
+    let end = "Number of your first step: ";
+    assert!(offered.output.ends_with(end), "{}", offered.output);
 
     let jira = JiraConfig {
         site: "example.atlassian.net".into(),

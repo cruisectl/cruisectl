@@ -59,7 +59,7 @@ From the top to the bottom:
 | Engine | `src/engine` | Everything below |
 | Demo | `src/demo` | Everything below |
 | Agents | `src/agent`, `src/ready`, `src/replies` | Questions to an AI, `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
-| Questions to an AI | `src/ai` | `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
+| Questions to an AI | `src/ai` | `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
 | Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
 | Web | `src/http` | Ports, Settings and tokens, Helpers |
 | Ports | `src/ports` | Programs and their sandbox, Rules and types, Helpers |

@@ -271,6 +271,7 @@ pub struct SavedReady {
 
 impl Store {
     /// Saves the work together with what happened to its steps, or nothing.
+    #[cfg(test)]
     pub fn save_work(&mut self, saved: &SavedWork, lines: &[StepLine]) -> Result<(), StoreError> {
         self.save_work_with(saved, lines, &[], None, &StepNoticed::default())
     }
