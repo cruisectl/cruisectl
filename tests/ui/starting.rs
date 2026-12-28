@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, Preparing,
-    Reviewer,
+    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
+    Preparing, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -56,6 +56,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
                 agents: vec![claude],
+                passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
@@ -64,6 +65,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
                 agents: vec![with_model, copilot],
+                passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
@@ -134,6 +136,42 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
         let name = format!("starting_{}x{}", size.0, size.1);
         assert_snapshot!(name, ui.text());
     }
+}
+
+/// With the window as large as this.
+fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
+    let mut offer = offer(STORY);
+    offer.repos.remove(0);
+    offer.repos[0]
+        .agents
+        .push(agent("opencode", "OpenCode", None));
+    offer.repos[0].passed_over = Some(PASSED_OVER.into());
+    offer.by_itself = by_itself.then_some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = size;
+    ui
+}
+
+const PASSED_OVER: &str = "Your settings name GitHub Copilot CLI for shop/web-shop, but it can't \
+     start there. It can't start yet.";
+
+#[test]
+fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
+    let mut ui = passed_over((160, 45), false);
+    assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+    // Whoever chooses another one doesn't need it any more.
+    ui.click("Claude Code");
+    ui.click("GitHub Copilot CLI");
+    assert!(ui.text().contains("OpenCode"), "{}", ui.text());
+    assert!(!ui.text().contains("Your settings name"), "{}", ui.text());
+
+    let mut ui = passed_over((160, 45), true);
+    ui.click("in a terminal, with you");
+    assert!(ui.text().contains("by itself, and"), "{}", ui.text());
+    assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
 }
 
 #[test]

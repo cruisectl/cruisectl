@@ -81,6 +81,7 @@ impl Checker<'_> {
                 github: github.clone(),
                 jira_projects: projects.clone(),
                 agents: agents.clone(),
+                agent: agent.clone(),
                 quick_environments: quick_environments.clone(),
                 review_column: review_column.clone(),
                 most_lines,

@@ -14,7 +14,7 @@ use super::hints::{DELETE_HINTS, HINTS};
 use super::rules::{COMMENTS, DELETE_COMMENTS};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
-use crate::files;
+use crate::files::{self, remove_if_there};
 
 /// What to do with the copies that upgrades left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -84,13 +84,6 @@ pub fn is_marked(database: &Path) -> bool {
 /// Whether the next start goes on with a logout from GitHub.
 pub fn is_github_marked(database: &Path) -> bool {
     OldGitHub::of(database).is_some()
-}
-
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";

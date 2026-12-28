@@ -3,6 +3,8 @@
 //! It takes only what somebody reads anyway: the user, or a work. So it asks GitHub for
 //! nothing.
 
+use std::mem;
+
 use jiff::Timestamp;
 
 use super::Engine;
@@ -94,8 +96,11 @@ impl State {
 
     /// The user logged out of GitHub, so what waits must not come after that.
     pub fn empty_comments(&mut self) {
-        self.comments.unsaved.clear();
-        self.comments.last = None;
+        let hidden = mem::take(&mut self.comments.hidden);
+        self.comments = ReviewComments {
+            hidden,
+            ..ReviewComments::default()
+        };
         self.save_comments();
     }
 

@@ -791,14 +791,22 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
     assert_eq!(known_comments(&store, "a1"), 3);
     assert!(copy_of(&path).exists());
 
-    store.forget_board(Copies::Delete).expect("log out of Jira");
+    store
+        .forget_board(Copies::KeepLog)
+        .expect("log out of Jira");
     assert_eq!(known_comments(&store, "a1"), 3);
-    drop(store);
-    let mut store = open_next(&path);
+    let in_copy = || {
+        let copy = Connection::open(copy_of(&path)).expect("open");
+        let sql = "SELECT count(*) FROM review_comments";
+        let count: i64 = copy.query_row(sql, [], |row| row.get(0)).expect("count");
+        count
+    };
+    assert_eq!(in_copy(), 3);
 
     store.forget_github().expect("log out");
 
     assert_eq!(known_comments(&store, "a1"), 0);
+    assert_eq!(in_copy(), 0);
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
@@ -814,6 +822,25 @@ fn comments_go_too_if_new_data_takes_the_place_of_the_old() {
     store.save_github(&[], &[], &[], &[]).expect("save");
 
     assert_eq!(known_comments(&store, "a1"), 0);
+}
+
+/// It has no table for them.
+#[test]
+fn an_older_copy_without_comments_is_still_the_same_users() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let old = MIGRATIONS.len() - 1;
+    let mut store = Store::open_with(&path, &MIGRATIONS[..old]).expect("open");
+    store.replace(&[alex()]).expect("login");
+    drop(store);
+    let mut store = Store::open(&path).expect("upgrade");
+    store.keep_comments(&comments_of(&alex().id)).expect("save");
+
+    store.forget_github_of_others(&alex()).expect("nobody else");
+    assert_eq!(known_comments(&store, &alex().id), 3);
+
+    store.forget_github().expect("the copy can be cleaned");
+    assert_eq!(store.old_github(), None);
 }
 
 /// An upgrade empties what tells who was logged in.

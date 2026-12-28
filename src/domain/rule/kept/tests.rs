@@ -461,3 +461,31 @@ fn a_secret_that_a_finding_quotes_is_not_kept() {
         kept.words.as_str()
     );
 }
+
+/// Whoever hides a login looks for it as it is.
+#[test]
+fn what_nobody_sees_goes_before_a_login_is_hidden() {
+    let said = talk(vec![lines(vec![remark(
+        "lena",
+        1,
+        "Not hun\u{200b}ter here",
+    )])]);
+    let hide = |text: &str| text.replace("hunter", "***");
+    let kept = comments_to_keep(&pr_id(1), None, &said, hide);
+    assert_eq!(kept[0].words.as_str(), "Not *** here");
+}
+
+/// Such as one that posts what a linter prints.
+#[test]
+fn a_bot_that_is_no_ai_can_repeat_others_too() {
+    let bot = Remark {
+        from_ai: false,
+        ..of_bot(1)
+    };
+    let kept = kept(&talk(vec![lines(vec![bot])]));
+    let anna = CommentHand {
+        who: person("anna"),
+        is_bot: false,
+    };
+    assert!(matches!(&kept[0].hands, CommentHands::Known { others, .. } if *others == [anna]));
+}

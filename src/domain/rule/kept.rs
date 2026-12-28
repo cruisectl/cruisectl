@@ -10,7 +10,6 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{CommentSource, CommentSourceId, CommentSpeaker, RuleComment};
-use crate::clean::clean_draft;
 use crate::domain::pr_text::without_secrets;
 use crate::domain::review::{About, AiFinding, Decision, FindingState, PlaceFound, Reply, Said};
 use crate::domain::{Answered, FilePlace, Person, PrId, Remark, Talk, ThreadKind};
@@ -61,8 +60,8 @@ pub fn comments_to_keep(
     let of_code = of_code.filter(|thread| thread.kind == ThreadKind::Lines);
     let kept = of_code.filter_map(|thread| {
         let remark = thread.remarks.first()?;
-        // What nobody sees could stand in a secret, so it goes first.
-        let text = hide(&without_secrets(&clean_draft(&remark.text)));
+        // The first look also takes out what nobody sees, which could stand in a login.
+        let text = hide(&without_secrets(&remark.text));
         Some(KeptComment {
             from: CommentSource {
                 pr: pr.clone(),

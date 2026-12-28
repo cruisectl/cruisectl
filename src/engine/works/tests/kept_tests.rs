@@ -4,15 +4,16 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use super::*;
+use crate::domain::RemarkId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingState, LeftOut, ReviewAnswer, Said, Weight,
 };
-use crate::domain::rule::CommentSourceId;
+use crate::domain::rule::{CommentHands, CommentSource, CommentSourceId, KeptComment};
 use crate::domain::samples::{alex, at, pr_id, sha};
-use crate::domain::work::{FindingId, Open};
+use crate::domain::work::{FindingId, Open, Rejection};
 use crate::engine::works::book::StoreBook;
 use crate::engine::works::findings::{Findings, review_note};
-use crate::store::{Loaded, Note, NoteKind, Store, saved_works};
+use crate::store::{CommentsOfPr, Loaded, Note, NoteKind, Store, saved_works};
 
 fn finding(id: &str) -> AiFinding {
     AiFinding {
@@ -62,6 +63,11 @@ async fn kept(
     saved.work.pr = Some(pr_id());
     saved.work.since = at(7);
     saved.beside.me = Some(alex().id);
+    // Only then the review still has the comment.
+    saved.work.rejected = vec![Rejection {
+        point: Open::Remark(RemarkId("r1".into())),
+        reason: "On purpose".into(),
+    }];
     let mut notes = review();
     change(&mut saved, &mut notes, &mut store);
     let id = saved.work.id;
@@ -81,9 +87,8 @@ async fn kept(
         .expect("kept");
     let kept = kept.items.into_iter().map(|(comment, time)| {
         assert_eq!((comment.at, time), (at(7), at(7)));
-        let CommentSourceId::Finding(FindingId(id)) = comment.from.id else {
-            panic!("no finding: {comment:?}");
-        };
+        let (CommentSourceId::Finding(FindingId(id)) | CommentSourceId::Remark(RemarkId(id))) =
+            comment.from.id;
         (id, comment.is_rejected)
     });
     kept.collect()
@@ -99,6 +104,35 @@ async fn findings_stay_after_their_work_is_forgotten() {
 #[tokio::test]
 async fn a_work_without_a_pull_request_leaves_no_findings() {
     assert_eq!(kept(|saved, _, _| saved.work.pr = None).await, []);
+}
+
+/// GitHub knows them, and the review says nothing about them.
+#[tokio::test]
+async fn the_comments_of_the_pull_request_stay_too() {
+    let words = Said::of("Why twice?").expect("words");
+    let of_github = KeptComment {
+        from: CommentSource {
+            pr: pr_id(),
+            id: CommentSourceId::Remark(RemarkId("r2".into())),
+        },
+        words,
+        place: None,
+        at: at(7),
+        is_rejected: false,
+        hands: CommentHands::Unknown,
+    };
+    let read = CommentsOfPr {
+        whose: alex().id,
+        pr: pr_id(),
+        comments: vec![of_github],
+        is_whole: true,
+        read_at: at(7),
+    };
+    let known = |_: &mut SavedWork, _: &mut Vec<Note>, store: &mut Store| {
+        store.keep_comments(&read).expect("keep");
+    };
+    let names: Vec<String> = kept(known).await.into_iter().map(|(id, _)| id).collect();
+    assert_eq!(names, ["r2", "a", "b"]);
 }
 
 /// They can quote what only this login may read.

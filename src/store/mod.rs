@@ -43,6 +43,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Progress};
 use rusqlite_migration::{M, Migrations};
 use thiserror::Error;
 
+use crate::files::remove_if_there;
+
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
@@ -422,12 +424,7 @@ fn back_up(conn: &Connection, target: &Path, version: i64) -> Result<(), StoreEr
     // Copy under another name first: neither a half copy nor upgraded data
     // must replace a good one.
     let partial = suffixed(target, ".partial");
-    match fs::remove_file(&partial) {
-        Err(source) if source.kind() != ErrorKind::NotFound => {
-            return Err(file_error(&partial, source));
-        }
-        _ => {}
-    }
+    remove_if_there(&partial).map_err(|source| file_error(&partial, source))?;
     let copied = copy_if_current(conn, &partial, target, version);
     if copied.is_err() {
         // Best effort: the error of the copy is the one the user needs.

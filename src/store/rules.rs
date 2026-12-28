@@ -242,9 +242,14 @@ pub(super) mod tests {
             ..old.clone()
         };
         store.keep_comments(&read(&[old])).expect("save");
-        store.keep_comments(&read(slice(&new))).expect("save");
+        let later = CommentsOfPr {
+            read_at: at(60),
+            ..read(slice(&new))
+        };
+        store.keep_comments(&later).expect("save");
 
-        assert_eq!(known(&store), [new]);
+        let kept = store.kept_comments(ME, &pr_id().repo).expect("load").items;
+        assert_eq!(kept, [(new, at(50))], "it is known for as long as before");
     }
 
     fn slice(comment: &KeptComment) -> &[KeptComment] {

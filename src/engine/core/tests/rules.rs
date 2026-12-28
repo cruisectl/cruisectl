@@ -8,9 +8,12 @@ use crate::domain::rule::KeptComment;
 use crate::domain::{
     Answered, Content, OwnAnswer, PrId, RemarkId, Subject, Talk, ThreadKind, samples,
 };
+use crate::engine::hosting::Here;
 use crate::engine::rules::ReviewComments;
 use crate::engine::state::State;
 use crate::engine::trouble::Source;
+use crate::engine::works::Answers as _;
+use crate::ports::GitHubAsk;
 use crate::secrets::{Hidden, Secret};
 use crate::store::CommentsOfPr;
 
@@ -66,9 +69,8 @@ fn words(kept: &[KeptComment]) -> Vec<&str> {
     kept.iter().map(|comment| comment.words.as_str()).collect()
 }
 
-#[tokio::test(start_paused = true)]
-async fn the_comments_that_the_user_reads_are_kept() {
-    let (t, pr) = reading().await;
+/// The user says that the comment isn't right.
+fn reject(t: &Setup, pr: &PrId) {
     let rejected = OwnAnswer {
         answer: Answered::Rejected("On purpose".into()),
         at: Timestamp::now(),
@@ -78,6 +80,12 @@ async fn the_comments_that_the_user_reads_are_kept() {
     let remark = RemarkId(ID.into());
     let keep = |state: &mut State| state.keep_answer(pr.clone(), remark, Some(rejected));
     t.engine.change(keep);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_comments_that_the_user_reads_are_kept() {
+    let (t, pr) = reading().await;
+    reject(&t, &pr);
 
     look(&t, &pr).await;
     t.engine.saved().await;
@@ -182,6 +190,7 @@ async fn a_logout_takes_the_comments_with_it() {
 async fn after_a_logout_nothing_is_kept_until_the_login_is_known() {
     let (t, pr) = reading().await;
     let me = me(&t);
+    look(&t, &pr).await;
     t.engine.logged_out(Service::Github);
     let login = *t.engine.github_logins().borrow();
 
@@ -207,15 +216,52 @@ async fn the_comments_that_somebody_else_has_read_go() {
     t.engine.login_changed(Service::Github);
     // Nobody has said yet that this is somebody else.
     let login = *t.engine.github_logins().borrow();
-    t.engine.keep_comments(login, &pr, &talk());
+    let said = talk();
+    t.engine.keep_comments(login, &pr, &said);
 
     t.engine.sync().await;
     t.engine.saved().await;
     assert_eq!(kept(&t, &old, &pr), []);
 
-    look(&t, &pr).await;
+    // Back again, before the other one has read anything.
+    let known = t.engine.lock().github.data.clone();
+    let mut data = known;
+    data.me.as_mut().expect("me").id.clone_from(&old);
+    tell(&t, data);
+    t.engine.login_changed(Service::Github);
+    t.engine.sync().await;
+    let login = *t.engine.github_logins().borrow();
+    t.engine.keep_comments(login, &pr, &said);
     t.engine.saved().await;
-    assert_eq!(kept(&t, "U_sam", &pr).len(), 1);
+    assert_eq!(kept(&t, &old, &pr).len(), 1);
+}
+
+/// The disk is slower than the new login.
+#[tokio::test(start_paused = true)]
+async fn what_waits_for_the_disk_goes_with_its_login() {
+    let (t, pr) = reading().await;
+    let old = me(&t);
+    let mut data = of_demo(&t).await;
+    data.me.as_mut().expect("me").id = "U_sam".into();
+    tell(&t, data);
+    let fetched = t.fake.ports().github.fetch(&GitHubAsk::default()).await;
+    let login = *t.engine.github_logins().borrow();
+    t.engine.keep_comments(login, &pr, &talk());
+
+    let take = |state: &mut State| state.take_github(&GitHubAsk::default(), fetched, &[]);
+    t.engine.change(take);
+    t.engine.saved().await;
+
+    assert_eq!(kept(&t, &old, &pr), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_kept_once_the_engine_stops() {
+    let (t, pr) = reading().await;
+    let login = *t.engine.github_logins().borrow();
+    t.engine.lock().stop.is_on = true;
+    t.engine.keep_comments(login, &pr, &talk());
+    assert!(!t.engine.lock().store.lacks(Source::SavedComments));
 }
 
 #[tokio::test(start_paused = true)]
@@ -243,6 +289,50 @@ async fn comments_that_could_not_be_saved_are_saved_with_the_next_look() {
             .iter()
             .any(|line| line.contains("the comments of reviews"))
     );
+}
+
+/// Otherwise each save would repeat all that was ever read.
+#[tokio::test(start_paused = true)]
+async fn what_is_saved_is_not_saved_again() {
+    let (t, pr) = reading().await;
+    let me = me(&t);
+    look(&t, &pr).await;
+    t.engine.saved().await;
+    open_store(&t.dir).forget_github().expect("forget");
+    let other = PrId {
+        number: 999,
+        ..pr.clone()
+    };
+
+    look(&t, &other).await;
+    t.engine.saved().await;
+
+    let kept = kept(&t, &me, &pr);
+    let numbers: Vec<u32> = kept.iter().map(|it| it.from.pr.number).collect();
+    assert_eq!(numbers, [999]);
+}
+
+/// The works read some that the user never opens.
+#[tokio::test(start_paused = true)]
+async fn the_comments_that_a_work_reads_are_kept() {
+    let (t, pr) = reading().await;
+    let here = Here::new(&t.engine);
+    let login = here.login().expect("a login");
+    reject(&t, &pr);
+    here.heard(login, &pr, &talk());
+    t.engine.saved().await;
+    let first = kept(&t, &me(&t), &pr);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].is_rejected, "GitHub doesn't know it");
+
+    let other = PrId {
+        number: 999,
+        ..pr.clone()
+    };
+    t.engine.login_changed(Service::Github);
+    here.heard(login, &other, &talk());
+    t.engine.saved().await;
+    assert_eq!(kept(&t, &me(&t), &pr).len(), 1, "the login is another one");
 }
 
 #[tokio::test(start_paused = true)]
