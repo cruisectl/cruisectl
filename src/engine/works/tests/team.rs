@@ -8,6 +8,7 @@ use super::folders::COPY;
 use super::form_tests::find;
 use super::*;
 use crate::agent::PriceOf;
+use crate::agent::samples::ended;
 use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
 use crate::secrets::Hidden;
@@ -446,7 +447,7 @@ impl StepRunner for Crew {
             conversation_micro_dollars: turn.micro_dollars,
             is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
-            ..Act::ending(turn.end).end
+            ..ended(turn.end)
         }
     }
 }

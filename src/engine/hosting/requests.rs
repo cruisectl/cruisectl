@@ -17,7 +17,7 @@ use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{LineRemark, Story, StoryKey};
+use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -123,6 +123,7 @@ impl Engine {
         if let Some(why) = host.closed {
             return Err(why.into());
         }
+        self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
@@ -193,6 +194,14 @@ impl Engine {
             });
         }
         looks.join_all().await.into_iter().flatten().collect()
+    }
+
+    /// Whether agents can work on the stories at all, also those in a terminal.
+    pub(super) fn starts_agents(&self) -> Result<(), String> {
+        match self.lock().service() {
+            StoryService::Jira => Ok(()),
+            StoryService::GitHub => Err(IssueGap::Agents.why().into()),
+        }
     }
 
     /// The story, if the user still has the accounts that they saw.
@@ -386,10 +395,14 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
-    let missing = config.missing_repos.iter();
-    let missing = missing.filter(|other| other.github.eq_ignore_ascii_case(name));
+    let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+    let missing = config.missing_repos.iter();
+    missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
 
 /// The program for the work. It may see the code only if the user has said so for every
@@ -400,24 +413,32 @@ pub(super) fn agent_of(
     wanted: Option<&str>,
 ) -> Result<String, String> {
     let name = repo.github.as_deref().unwrap_or_default();
-    let repos = repos_of(config, name);
-    let named: Vec<&str> = repos.filter_map(|x| x.agent.as_deref()).collect();
-    let folders = folders_of(config, name);
-
-    let github = clean(name);
-    let agent = match (wanted, &named[..]) {
-        (Some(agent), _) => agent,
-        (None, []) => only_agent(&github, &folders)?,
-        (None, [first, rest @ ..]) if rest.iter().all(|other| other == first) => first,
-        (None, _) => {
-            return Err(format!(
-                "Your settings name several agents for {github}. Name the same \"agent\" in all \
-                 folders of it."
-            ));
-        }
+    let named = match wanted {
+        Some(agent) => Some(agent),
+        None => named_agent(config, name)?,
+    };
+    let agent = match named {
+        Some(agent) => agent,
+        None => only_agent(&clean(name), &folders_of(config, name))?,
     };
     may_work(config, repo, agent)?;
     program_of(agent).map(|program| program.command().into())
+}
+
+/// The one that the settings name for the work in this repo. It can be one that can't start. A
+/// folder that is missing counts too, or a disk that isn't connected would change the choice.
+pub(super) fn named_agent<'a>(config: &'a Config, name: &str) -> Result<Option<&'a str>, String> {
+    let there = repos_of(config, name).map(|repo| &repo.agent);
+    let missing = missing_of(config, name).map(|repo| &repo.agent);
+    let mut named = there.chain(missing).filter_map(Option::as_deref);
+    let first = named.next();
+    if named.all(|other| Some(other) == first) {
+        return Ok(first);
+    }
+    Err(format!(
+        "Your settings name several agents for {}. Name the same \"agent\" in all folders of it.",
+        clean(name)
+    ))
 }
 
 /// Whether every folder of the repo allows this agent, also one that only works in a terminal.

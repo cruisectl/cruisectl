@@ -7,7 +7,6 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -32,7 +31,7 @@ use super::submodules::index;
 use super::transfer::{pack, unpack};
 use super::walk::Place;
 use super::work_folder::{WorkFolder, WorkFolders, name_of};
-use crate::files::replace;
+use crate::files::{remove_if_there, replace};
 
 /// Lies in the work folder's Git folder as long as the agent there is one that nobody
 /// watches. That one can't reach it.
@@ -387,10 +386,7 @@ pub(super) async fn mark_unattended(data: &Path, is_unattended: bool) -> Result<
         let done = if is_unattended {
             replace(&mark, "")
         } else {
-            match fs::remove_file(&mark) {
-                Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-                gone => gone,
-            }
+            remove_if_there(&mark)
         };
         done.map_err(|error| GitError::file(&mark, &error))
     })

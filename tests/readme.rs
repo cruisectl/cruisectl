@@ -3,7 +3,6 @@
 use cruisectl::config::{Config, DEFAULT_BRANCH, TokenFrom};
 use cruisectl::domain::StoryKey;
 use cruisectl::story_draft::{Sources, Template, TemplateFile};
-use cruisectl::ui::Cmd;
 use cruisectl::ui::command;
 use cruisectl::ui::key::display;
 use cruisectl::ui::keymap::KeyMap;
@@ -64,7 +63,7 @@ fn the_commands_exist() {
 
     for typed in rows.iter().flat_map(|(commands, _)| commands.split(" or ")) {
         let cmd = command::parse(typed.trim_matches('`'));
-        assert!(!matches!(cmd, Err(_) | Ok(Cmd::NotReady(_))), "{typed}");
+        assert!(cmd.is_ok(), "{typed}");
     }
 }
 

@@ -153,6 +153,7 @@ fn snapshot() -> Snapshot {
         revision: 3,
         demo: true,
         account: Some(account()),
+        service: StoryService::Jira,
         me: alex(),
         board: BoardKind::Columns,
         sprints: vec![sprint()],

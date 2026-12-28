@@ -80,8 +80,11 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
-    /// Those that the settings name for it. It can be none.
+    /// Those that the settings allow there, and the form begins with the first one. It can be
+    /// none.
     pub agents: Vec<AgentKind>,
+    /// Why the first one isn't the one that the settings name for the work, if they name one.
+    pub passed_over: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.

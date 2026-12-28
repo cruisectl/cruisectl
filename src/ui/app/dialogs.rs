@@ -218,9 +218,13 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
-    /// Whether it has a report in it.
+    /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::ReplaceFile(_)))
+        match self {
+            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Menu(menu) => menu.is_about_report(),
+            _ => false,
+        }
     }
 
     pub fn is_about_story(&self) -> bool {
@@ -304,7 +308,7 @@ impl App {
             | ActionOutcome::NeedsConfirmation(_)
                 if is_foreign =>
             {
-                self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+                self.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
             }
             ActionOutcome::Choose { question, options } => {
                 self.ask_to_choose(Choices::way(id, action, &question, options));

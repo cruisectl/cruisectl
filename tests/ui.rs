@@ -55,6 +55,8 @@ mod ui {
     mod held_keys;
     mod help;
     mod improve;
+    mod issue_texts;
+    mod issues;
     mod kanban;
     mod keeping;
     mod links;
@@ -113,6 +115,7 @@ mod ui {
     mod size;
     mod skipped;
     mod skipping;
+    mod slides;
     mod split_care;
     mod split_kept;
     mod split_looks;

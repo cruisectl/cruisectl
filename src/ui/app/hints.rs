@@ -335,6 +335,7 @@ impl App {
             let at = usize::from(available.first() == Some(&Cmd::Back));
             available.insert(at, Cmd::Why);
         }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 
@@ -375,6 +376,10 @@ impl App {
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
         let report = self.open_report();
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
+            return Some(name);
+        }
+        let slides = self.open_slides();
+        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
             return Some(name);
         }
         let name = self.name_on_work(cmd);

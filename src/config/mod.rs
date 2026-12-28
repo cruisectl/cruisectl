@@ -194,6 +194,7 @@ pub struct MissingRepo {
     pub github: String,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
+    pub agent: Option<String>,
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
