@@ -67,8 +67,9 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 
 After you hand over an issue, an agent works on it without asking before each command. Besides reading, cruisectl uses your logins only for this:
 
+- **It moves the issue in Jira** to where work in progress is on your board, once an agent has started. The form says so and lets you turn it off.
 - **It pushes** the agent's branch with the login of your Git, never the main branch. With `ask_before_push = true` for the repo, you see the commits first. Before each commit and each push, it looks whether a login of the agents is in there, and stops if it finds one or can't tell.
-- **It opens a pull request**, always as a draft, and keeps the title and its own part of the text up to date. The text names your login on GitHub, the agent, and what the tests, the reviews and the agent say. If everybody can see the repo, it [leaves out the texts of the issue](reference.md#agents-that-work-by-themselves), unless you set `public_story`.
+- **It opens a pull request**, always as a draft, and keeps its own part of the text up to date. It changes the title at most once, and only if a check refuses it. The text names your login on GitHub, the agent, and what the tests, the reviews and the agent say. If everybody can see the repo, it [leaves out the texts of the issue](reference.md#agents-that-work-by-themselves), unless you set `public_story`.
 - **It starts some checks again**, such as those that GitHub cancelled or that never finished.
 - **It asks Copilot on GitHub for a review** if you set `copilot_review`. With this request it only sends which pull request it is and how thorough the review should be. Copilot then reads the pull request at GitHub, where the rules of GitHub apply.
 
@@ -77,8 +78,9 @@ It never merges and never approves anything, asks no colleague for a review and 
 More than one agent sees the code: one plans, builds and repairs, and another one reviews. The form names both before you start. Besides what the table above says, they get:
 
 - **To check whether the issue is ready:** the comments of the issue.
-- **To plan, build and repair:** what you wrote to the agent, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, your notes, what the reviewer has found, and parts of the logs of failed checks.
-- **To review:** the title, the text and the changes of the pull request, the result of the tests, and what earlier reviews and AIs have found.
+- **To plan, build and repair:** what you wrote to the agent, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, your notes, what the reviewer has found, and parts of the logs of failed checks.
+- **To review the plan:** if the issue has several criteria, the reviewer gets the issue, the plan and the planned checks before anything is built.
+- **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it.
 
 cruisectl hides the logins that it knows in these texts, but not every secret.
 
@@ -196,6 +198,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve`, `:ready`, looks at pull requests and answers to comments have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - cruisectl looks for the logins of the agents before it pushes, but it only finds one that is written out as it is. An agent could have changed its form. Look at the pull request before you send it to your team.
-- Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents haven't been tried with a real login yet. With a real Ollama, they have only been tried with small models and small changes.
+- Most changes on GitHub and in Jira have only been tested against mock servers so far. Of the agents that work by themselves, only Claude Code has been tried with a real login, on two small issues in a test repo. With a real Ollama, they have only been tried with small models and small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
