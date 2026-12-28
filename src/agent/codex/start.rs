@@ -50,12 +50,9 @@ impl Agent for CodexAgent {
         false
     }
 
-    fn login_file(&self) -> &'static str {
-        home::KEY
-    }
-
-    fn needs(&self, _: Option<&str>) -> Option<String> {
-        Some("Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.".into())
+    fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
+        let needs = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
+        (!home::finds_key(folders)).then(|| needs.into())
     }
 
     /// It only counts tokens.

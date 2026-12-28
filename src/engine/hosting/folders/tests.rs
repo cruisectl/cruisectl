@@ -23,7 +23,7 @@ use crate::engine::works::{Cut, Folders};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::script;
+use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
 mod crashes;

@@ -12,7 +12,7 @@ use super::key;
 use crate::agent::copy::{delete, digest};
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::{self, Values};
-use crate::agent::plain::{self, is_file_with_text};
+use crate::agent::plain;
 use crate::agent::steps;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -171,11 +171,26 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
 
 /// Moves a new login of the user to its place. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    let new = folders.sign_in.join(LOGIN);
-    // The program may still be writing it.
-    let is_there = is_file_with_text(&new);
-    if is_there && plain::read(&new).is_ok_and(|logins| key::is_complete(&logins)) {
+    if let Some((new, _)) = new_logins(folders) {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
+}
+
+/// The file of the logins that wait for the next agent, and what is in it.
+fn new_logins(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
+    let new = folders.sign_in.join(LOGIN);
+    let logins = plain::read(&new).ok()?;
+    // The program may still be writing it.
+    key::is_complete(&logins).then_some((new, logins))
+}
+
+/// Whether the next agent would get a key for this service. Nobody has tried whether it works.
+pub(super) fn finds_key(folders: &Folders, service: &str) -> bool {
+    let logins = match new_logins(folders) {
+        Some((_, logins)) => Ok(logins),
+        None => plain::read(&folders.login.join(LOGIN)),
+    };
+    let key = logins.ok().and_then(|logins| key::find(&logins, service));
+    key.is_some_and(|key| leak::one(&key).is_some())
 }

@@ -5,8 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
-    AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, JiraAccount, LocalNote, Price,
-    Reviewer, Snapshot, StoryKey,
+    AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, CopiedFile, JiraAccount,
+    LocalNote, Preparing, Price, Reviewer, Snapshot, StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -1071,7 +1071,132 @@ fn what_an_agent_needs_first_is_said_before_the_start() {
     let mut ui = with_form(offer);
     assert!(!words(&ui).contains("needs a key"), "{}", ui.text());
     ui.click(LIVE);
-    says(&ui, "[31mIt needs a key. Start it,");
+    let how = "Without it, the work stops before the review. To get the command, start Codex in \
+               a terminal.";
+    says(&ui, &format!("[31mIt needs a key. {how}"));
+    assert!(!words(&ui).contains("Start it,"), "{}", ui.text());
+}
+
+fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
+    let mut offer = with_notes(writer, reviewer);
+    for note in &mut offer.notes {
+        let needs = match &*note.agent {
+            "codex" => "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.",
+            "opencode" => "OpenCode needs an API key for anthropic. An account there doesn't work.",
+            _ => "Claude Code needs a login of its own for agents.",
+        };
+        note.needs = Some(needs.into());
+    }
+    offer
+}
+
+/// Below it stands the command, and the user may have run it already.
+#[test]
+fn a_command_for_the_login_replaces_what_the_agent_needs() {
+    for size in [(80, 24), (160, 45)] {
+        let mut ui = with_form(with_missing_keys(CODEX, CLAUDE));
+        ui.size = size;
+        says(&ui, "Codex needs an API key of OpenAI.");
+        let ask = starts(&ui.ctrl('s')).0;
+        let command = "cd '/x' && codex login --with-api-key";
+        let needs = AgentAnswer::NeedsLogin {
+            why: "Codex needs a key for agents.".into(),
+            command: command.into(),
+            notes: Vec::new(),
+        };
+        answer(&mut ui, ask, needs);
+        says(&ui, command);
+        assert!(!words(&ui).contains("needs an API key"), "{}", ui.text());
+        assert!(!words(&ui).contains("shows the command"), "{}", ui.text());
+
+        // That says nothing about the other one.
+        ui.size = (160, 45);
+        ui.click(LIVE);
+        assert!(!words(&ui).contains("needs an API key"), "{}", ui.text());
+        says(
+            &ui,
+            "Claude Code needs a login of its own for agents. Without it,",
+        );
+    }
+}
+
+/// One of them has a key for each service.
+#[test]
+fn the_same_program_can_need_something_else_for_the_review() {
+    let mut offer = with_missing_keys(OPEN_CODE, OPEN_CODE);
+    let Ok(alone) = &mut offer.repos[0].agents[0].by_itself else {
+        panic!("it can work by itself");
+    };
+    alone.reviewer.model = Some("openai/gpt-6-sol".into());
+    offer.notes[1].model.clone_from(&alone.reviewer.model);
+    let for_review = "OpenCode needs an API key for openai.";
+    offer.notes[1].needs = Some(for_review.into());
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, "OpenCode needs an API key for anthropic.");
+    says(&ui, for_review);
+}
+
+const TOO_SMALL: &str = "Make the window larger";
+
+/// They only inform, so nobody has to see all of them to start.
+#[test]
+fn what_an_agent_needs_gives_way_to_the_start() {
+    let setup = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: [("config/local.toml", false), (".env.test", true)]
+            .map(|(path, may_be_secret)| CopiedFile {
+                path: path.into(),
+                may_be_secret,
+            })
+            .into(),
+    };
+    let programs = [CODEX, CLAUDE, OPEN_CODE];
+    let pairs = programs.map(|one| programs.map(|other| (one, other)));
+    let (mut shorter, mut gave_way) = (0, 0);
+    for (writer, reviewer) in pairs.into_iter().flatten() {
+        for (asks_copilot, has_tests, prepare) in [
+            (false, true, None),
+            (true, true, None),
+            (false, false, None),
+            (true, false, None),
+            (false, true, Some(&setup)),
+        ] {
+            let form = |mut offer: AgentOffer, is_alone: bool| {
+                let repo = &mut offer.repos[0];
+                repo.asks_copilot = asks_copilot;
+                repo.has_tests = has_tests;
+                repo.prepare = prepare.cloned().unwrap_or_default();
+                let mut ui = with_form(offer);
+                if is_alone {
+                    ui.size = (200, 60);
+                    ui.click(LIVE);
+                }
+                ui
+            };
+            for is_alone in [false, true] {
+                let mut with = form(with_missing_keys(writer, reviewer), is_alone);
+                for size in [(80, 24), (100, 30), (60, 24)] {
+                    with.size = size;
+                    let seen = words(&with);
+                    let names_it = seen.contains(" needs a");
+                    shorter += usize::from(names_it && !seen.contains("the command"));
+                    gave_way += usize::from(!names_it);
+                    if seen.contains(TOO_SMALL) {
+                        let mut plain = with_notes(writer, reviewer);
+                        plain.notes.clear();
+                        let mut without = form(plain, is_alone);
+                        without.size = size;
+                        assert!(words(&without).contains(TOO_SMALL), "{}", with.text());
+                    }
+                }
+            }
+        }
+    }
+    assert!(shorter > 0, "some windows only have room for what it needs");
+    assert!(gave_way > 0, "some have no room for them");
 }
 
 #[test]

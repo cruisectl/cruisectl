@@ -186,9 +186,24 @@ fn home_in(step: &Path, name: &str, settings: &str, lock: HomeLock) -> io::Resul
 
 /// Moves a new login of the user to its place. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    let new = folders.sign_in.join(key::FILE);
-    if plain::read(&new).is_ok_and(|login| key::find(&login).is_some()) {
+    if let Some((new, _)) = new_key(folders) {
         std::fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
+}
+
+/// The file of a key that waits for the next agent, and the key.
+fn new_key(folders: &Folders) -> Option<(PathBuf, String)> {
+    let new = folders.sign_in.join(key::FILE);
+    let key = key::find(&plain::read(&new).ok()?)?;
+    Some((new, key))
+}
+
+/// Whether the next agent would get a key. Nobody has tried whether it works.
+pub(super) fn finds_key(folders: &Folders) -> bool {
+    let key = new_key(folders).map(|(_, key)| key).or_else(|| {
+        let login = plain::read(&folders.login.join(LOGIN)).ok()?;
+        key::find(&login)
+    });
+    key.is_some_and(|key| leak::one(&key).is_some())
 }

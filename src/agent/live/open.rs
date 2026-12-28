@@ -71,7 +71,8 @@ pub trait LiveAgents: Send + Sync {
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError>;
 
     /// What the user has to get before an agent can use this program with this model, as a
-    /// sentence. `None` if there is a login, though nobody has tried whether it works.
+    /// sentence. `None` if there is a login for it, though nobody has tried whether it works.
+    /// This reads files.
     fn needs(&self, program: Program, model: Option<&str>) -> Option<String>;
 }
 

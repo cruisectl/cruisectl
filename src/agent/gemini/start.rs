@@ -46,12 +46,9 @@ impl Agent for GeminiAgent {
         false
     }
 
-    fn login_file(&self) -> &'static str {
-        key::FILE
-    }
-
-    fn needs(&self, _: Option<&str>) -> Option<String> {
-        Some("Gemini CLI needs an API key of Google. An account of Google doesn't work.".into())
+    fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
+        let needs = "Gemini CLI needs an API key of Google. An account of Google doesn't work.";
+        (!home::finds_key(folders)).then(|| needs.into())
     }
 
     /// It only counts tokens.

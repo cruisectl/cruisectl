@@ -10,7 +10,7 @@ use super::{COMPANY, Claude, command};
 use crate::agent::agents::{Agent, Care, Counted, Running, Step, running};
 use crate::agent::company::Company;
 use crate::agent::follow::Followed;
-use crate::agent::home::{Folders, LOGIN};
+use crate::agent::home::{Folders, finds_login};
 use crate::agent::keeper::Keeper;
 use crate::agent::live::{LiveError, LiveJob};
 use crate::agent::refusal::Refusal;
@@ -39,12 +39,9 @@ impl Agent for ClaudeAgent {
         true
     }
 
-    fn login_file(&self) -> &'static str {
-        LOGIN
-    }
-
-    fn needs(&self, _: Option<&str>) -> Option<String> {
-        Some("Claude Code needs a login of its own for agents.".into())
+    fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
+        let needs = "Claude Code needs a login of its own for agents.";
+        (!finds_login(folders)).then(|| needs.into())
     }
 
     fn price(&self, _: Option<&str>) -> Price {
