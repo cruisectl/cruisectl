@@ -309,6 +309,7 @@ async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_
     let write = |name: &str, text: &str| fs::write(folder.join(name), text).expect("write");
     write("plain.toml", "a = 1");
     write("key.txt", &key);
+    write("other.toml", "a = 1");
     let offer = stage.look().await;
     let repo = &offer.repos[0];
     let order = HandOver {

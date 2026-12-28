@@ -1,6 +1,7 @@
 //! The setup of the work folder, before any agent starts there.
 
 use super::support::*;
+use crate::domain::Sha;
 use crate::domain::work::*;
 
 fn preparing() -> Work {
@@ -171,6 +172,29 @@ fn files_from_before_an_agent_are_older_ones() {
     let sign = Standstill::OldTree;
     let open = Vec::new();
     assert_eq!(need(&work), &Need::NoProgress { sign, open });
+}
+
+/// A damaged work can come back to its setup after agents were there.
+#[test]
+fn once_an_agent_was_there_older_files_are_a_question_again() {
+    let with_commit = |work: Work| Work {
+        head: Some(Sha("a commit".into())),
+        ..work
+    };
+    let in_talk = |work: Work| Work {
+        conversation: until(queued(), Step::Build).conversation,
+        ..work
+    };
+    for work in [with_commit(preparing()), in_talk(preparing())] {
+        let asked = send(&work, &ends(&work, broken(false))).work;
+        let next = goes_on_with(&asked, "with lock");
+        assert_eq!(does(&next), Step::Prepare);
+        let asked = send(&next.work, &ends(&next.work, broken(false))).work;
+        let next = goes_on_with(&asked, "start");
+        let sign = Standstill::OldTree;
+        let open = Vec::new();
+        assert_eq!(need(&next.work), &Need::NoProgress { sign, open });
+    }
 }
 
 #[test]
