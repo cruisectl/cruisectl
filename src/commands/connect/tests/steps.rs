@@ -11,7 +11,7 @@ use super::*;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::{SecretError, SecretStore};
 
-const NEW_LOGIN: &str = "example.atlassian.net\nalex@example.com\n";
+const NEW_LOGIN: &str = "1\nexample.atlassian.net\nalex@example.com\n";
 const AFTER_LOGIN: &str = "Your Jira account is saved, but not your board.";
 
 pub(super) fn make_repo(world: &World, name: &str) {
@@ -460,7 +460,7 @@ fn a_board_that_can_not_be_saved_does_not_hide_what_is_missing() {
 fn a_repo_that_can_not_be_saved_does_not_hide_what_is_missing() {
     let world = known();
     make_repo(&world, "pay");
-    let before = "example.atlassian.net\nalex@example.com\npay\n~/work\n";
+    let before = "1\nexample.atlassian.net\nalex@example.com\npay\n~/work\n";
 
     let error = set_up_with_a_change(&world, before, BROKEN, "PAY\n");
 
@@ -480,7 +480,7 @@ fn settings_that_can_not_be_read_are_not_called_saved() {
     for (text, said) in [(BROKEN, unreadable), ("mouse = false\n", gone), (SAM, gone)] {
         for before in [
             NEW_LOGIN,
-            "example.atlassian.net\nalex@example.com\npay\n~/work\n",
+            "1\nexample.atlassian.net\nalex@example.com\npay\n~/work\n",
         ] {
             let world = known();
             make_repo(&world, "pay");
