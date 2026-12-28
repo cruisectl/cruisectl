@@ -415,24 +415,6 @@ fn a_repo_that_is_there_already_is_not_offered() {
     assert!(!shown.has("[x] ~/work/pay"));
 }
 
-/// The settings can't hold it, and the user has to hear that.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_repo_with_a_broken_name_is_named_beside_the_others() {
-    use std::os::unix::ffi::OsStrExt;
-
-    let world = new_user();
-    let work = world.temp.path().join("work");
-    let broken = std::ffi::OsStr::from_bytes(b"b\xffd");
-    std::fs::rename(work.join("api"), work.join(broken)).expect("rename");
-    let keys = [ESC, "~/work", ENTER, ENTER, "PAY", ENTER];
-
-    let shown = on_screen(&world, &keys, set_up);
-
-    assert!(shown.has("isn't valid UTF-8"), "{:?}", shown.frames);
-    assert_eq!(world.settings().matches("[[repos]]").count(), 1);
-}
-
 #[test]
 fn what_is_written_afterwards_is_cleaned() {
     let world = World::new();

@@ -539,17 +539,19 @@ fn no_size_is_too_small_to_go_on() {
 #[test]
 fn in_a_tiny_window_the_answer_can_be_seen() {
     let long = "Which of all these repos do you want to add?";
-    let person = Person::new((30, 3), [key(KeyCode::Down), key(ENTER)]);
-    let mut guide = person.guide();
-    guide.say(REJECTED).expect("said");
     let options = repos();
-    let asked = Ticks {
-        question: long,
-        ..ticks(&options)
-    };
-    guide.tick_or_name(&asked).expect("answered");
-    let frame = person.frame_with("▌ [x] ~/work/web-shop");
-    assert!(frame.contains("Which of all these"), "{frame}");
+    for height in [3, 2] {
+        let person = Person::new((30, height), [key(KeyCode::Down), key(ENTER)]);
+        let mut guide = person.guide();
+        guide.say(REJECTED).expect("said");
+        let asked = Ticks {
+            question: long,
+            ..ticks(&options)
+        };
+        guide.tick_or_name(&asked).expect("answered");
+        let frame = person.frame_with("▌ [x] ~/work/web-shop");
+        assert!(frame.contains("Which of all these"), "{frame}");
+    }
 
     // A key that is cut off helps nobody.
     let person = Person::new((24, 24), [key(ENTER)]);

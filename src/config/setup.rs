@@ -171,12 +171,13 @@ fn tick_repos(
             },
             ticked => ticked?,
         };
+        // Nobody can take the tick from the others.
         let named_ones = repos.iter_mut().filter(|repo| repo.short.is_some());
         for (at, repo) in named_ones.enumerate() {
             repo.is_wanted = places.contains(&at);
         }
         let Some(folder) = named else {
-            repos.retain(|repo| repo.is_wanted || repo.short.is_none());
+            repos.retain(|repo| repo.is_wanted);
             break;
         };
         typed = match search(&folder, home)? {
