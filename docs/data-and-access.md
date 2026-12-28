@@ -67,7 +67,7 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 
 After you hand over an issue, an agent works on it without asking before each command. Besides reading, cruisectl uses your logins only for this:
 
-- **It moves the issue in Jira** to where work in progress is on your board, once an agent has started. The form says so and lets you turn it off.
+- **It moves the issue in Jira** to where work in progress is on your board, as soon as you have handed it over. The form says so and lets you turn it off.
 - **It pushes** the agent's branch with the login of your Git, never the main branch. With `ask_before_push = true` for the repo, you see the commits first. Before each commit and each push, it looks whether a login of the agents is in there, and stops if it finds one or can't tell.
 - **It opens a pull request**, always as a draft, and keeps its own part of the text up to date. It changes the title at most once, and only if a check refuses it. The text names your login on GitHub, the agent, and what the tests, the reviews and the agent say. If everybody can see the repo, it [leaves out the texts of the issue](reference.md#agents-that-work-by-themselves), unless you set `public_story`.
 - **It starts some checks again**, such as those that GitHub cancelled or that never finished.
@@ -198,6 +198,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve`, `:ready`, looks at pull requests and answers to comments have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - cruisectl looks for the logins of the agents before it pushes, but it only finds one that is written out as it is. An agent could have changed its form. Look at the pull request before you send it to your team.
-- Most changes on GitHub and in Jira have only been tested against mock servers so far. Of the agents that work by themselves, only Claude Code has been tried with a real login, on two small issues in a test repo. With a real Ollama, they have only been tried with small models and small changes.
+- Most changes on GitHub and in Jira have only been tested against mock servers so far. Of the agents, only Claude Code has been tried with a real login: in a terminal, and by itself on two small issues in a test repo. Models on your own computer have only been tried with Ollama, small ones and with small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
