@@ -12,6 +12,7 @@ use ratatui::text::Line;
 use super::fields::{EDIT, Fields, SEND, one_row};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
+use crate::domain::pr_text::span;
 use crate::domain::{
     Content, Deed, LineRemark, Pr, PrId, ReviewDraft, ReviewKind, Sha, Snapshot, Subject, in_quotes,
 };
@@ -81,6 +82,8 @@ struct FromHint {
     given: String,
     /// Whether it stands behind what the user has written before, if there is something.
     is_behind: bool,
+    /// Whether a text that was kept for later is in the form, too.
+    has_kept: bool,
 }
 
 impl FromHint {
@@ -89,7 +92,14 @@ impl FromHint {
             is_older: hint.is_older,
             given: hint.words.clone(),
             is_behind: false,
+            has_kept: false,
         }
+    }
+
+    /// Whether this text can go: it is as the form filled it in, and all of it is still
+    /// somewhere else. A kept text would come back without the hint.
+    fn is_all_of(&self, text: &str) -> bool {
+        !self.has_kept && self.given == text
     }
 
     /// The text with the user's own before it, which must not get lost. `None` if it is
@@ -261,6 +271,9 @@ impl ReviewForm {
     }
 
     fn show_kept(&mut self, own: &str) {
+        if let Some(hint) = &mut self.hint {
+            hint.has_kept = true;
+        }
         let text = self.fields.text(TEXT).trim().to_string();
         let both = self.hint.as_mut().and_then(|hint| hint.behind(own, &text));
         self.fields.set(TEXT, both.as_deref().unwrap_or(own));
@@ -409,8 +422,9 @@ fn parts_of(draft: Option<&ReviewDraft>) -> Option<Parts<'_>> {
     draft.map(|draft| (&draft.head, &draft.lines[..], &draft.lost[..]))
 }
 
+/// The place is as others wrote it, and this is Markdown.
 fn in_words(note: &LineRemark) -> String {
-    format!("{}: {}", note.place(), note.body.trim())
+    format!("{}: {}", span(&note.place()), note.body.trim())
 }
 
 impl Form for ReviewForm {
@@ -497,7 +511,7 @@ impl Form for ReviewForm {
     /// The notes stay anyway, so only the text could be lost.
     fn holds(&self) -> Option<Deed> {
         let text = self.fields.text(TEXT).trim();
-        let is_given = self.hint.as_ref().is_some_and(|hint| hint.given == text);
+        let is_given = self.hint.as_ref().is_some_and(|hint| hint.is_all_of(text));
         (!text.is_empty() && !is_given).then(|| self.deed())
     }
 

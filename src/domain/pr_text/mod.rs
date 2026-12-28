@@ -37,7 +37,7 @@ mod template;
 mod title;
 
 pub use accepted::accepted;
-pub use code::fits_as_reason;
+pub use code::{fits_as_reason, span};
 pub(crate) use confidential::{
     all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
     without_secrets,

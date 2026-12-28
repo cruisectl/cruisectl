@@ -486,12 +486,49 @@ fn no_secret_beside_a_line_is_saved() {
     assert_eq!(hints.places[0].line, None);
 }
 
+/// Such as the end of each line of a file from Windows.
+#[test]
+fn signs_that_nobody_sees_are_no_secret() {
+    for text in ["send(card);\r", "\u{feff}send(card);", "send(card);\u{c}"] {
+        let mut file = card();
+        let ChangeBody::Rows(hunks) = &mut file.body else {
+            panic!("no lines");
+        };
+        hunks[0].lines[0].text = text.into();
+        let hints = read(vec![file], &[place("src/card.rs", "10")]);
+        assert!(hints.places[0].line.is_some(), "{text:?}");
+    }
+}
+
 /// A text that wants to mislead a reviewer can stand there.
 #[test]
 fn a_hint_can_be_about_the_texts_around_the_files() {
-    let hints = read(vec![card()], &[place(" ", ""), place("", "3")]);
-    let wanted = vec![is_at(HintPlace::Texts), is_at(HintPlace::Texts)];
-    assert_eq!((hints.places, hints.made_up), (wanted, 0));
+    for said in [place(" ", ""), place("", "3")] {
+        let hints = read(vec![card()], &[said]);
+        let wanted = vec![is_at(HintPlace::Texts)];
+        assert_eq!((hints.places, hints.made_up), (wanted, 0));
+    }
+}
+
+/// Nobody could tell them apart, or put one of them away.
+#[test]
+fn the_same_hint_is_there_only_once() {
+    let all = [
+        place("src/card.rs", "9998"),
+        place("src/card.rs", "9999"),
+        place("src/card.rs", ""),
+        place("src/card.rs", "10"),
+        place("src/card.rs", "10"),
+    ];
+    let hints = read(vec![card()], &all);
+    let at: Vec<_> = hints.places.into_iter().map(|place| place.at).collect();
+    let path = || "src/card.rs".to_string();
+    assert_eq!(
+        at[..2],
+        [HintPlace::UnknownLine(path()), HintPlace::File(path())]
+    );
+    assert!(matches!(at[2..], [HintPlace::Line(..)]), "{at:?}");
+    assert_eq!(hints.made_up, 0);
 }
 
 #[test]
@@ -1001,8 +1038,12 @@ fn no_hint_calls_somebody_or_hides_something() {
 
 #[test]
 fn only_the_first_places_are_kept() {
-    let places: Vec<_> = (0..16).map(|_| place("src/card.rs", "10")).collect();
-    assert_eq!(read(vec![card()], &places).places.len(), 8);
+    let words: Vec<_> = (0..16).map(|number| format!("Reason {number}.")).collect();
+    let said = |words| json!({"path": "src/card.rs", "line": "10", "words": words});
+    let places: Vec<_> = words.iter().map(said).collect();
+    let kept = read(vec![card()], &places).places;
+    let kept: Vec<_> = kept.into_iter().map(|place| place.words).collect();
+    assert_eq!(kept, words[..8]);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use super::Context;
 use super::changes::ago;
 use super::doc::{About, Doc};
 use super::shorten::Long;
+use crate::domain::pr_text::span;
 use crate::domain::{
     ChangeBody, Changes, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere,
     KnownHints, LineRemark, NoLines, PrId, RiskyPlace, Row, Sha, Side, Subject,
@@ -162,7 +163,7 @@ impl<'a> Hints<'a> {
         changes: &Changes,
     ) -> Option<(Result<LineRemark, &'static str>, SeenHint)> {
         let place = self.known.said.places.get(index)?;
-        let words = one_line(&place.words);
+        let words = one_line(&clean(&place.words));
         let (path, line) = match &place.at {
             HintPlace::Texts => (None, None),
             HintPlace::File(path) | HintPlace::UnknownLine(path) => (Some(path), None),
@@ -176,7 +177,7 @@ impl<'a> Hints<'a> {
             line.remark(files.find(|file| file.path == *path)?)
         });
         let hint = SeenHint {
-            words: path.map_or_else(|| words.clone(), |path| format!("{}: {words}", clean(path))),
+            words: path.map_or_else(|| words.clone(), |path| format!("{}: {words}", span(path))),
             is_for_text: line.is_none(),
             is_older: !self.is_current,
         };

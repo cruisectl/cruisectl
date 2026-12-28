@@ -21,7 +21,7 @@ pub(super) fn line(text: &str) -> String {
 }
 
 /// The text within a sentence. If it is long, it ends with `…`.
-pub(super) fn span(text: &str) -> String {
+pub fn span(text: &str) -> String {
     let text = text.trim();
     // More of a long word isn't even looked at.
     let end = text.char_indices().nth(MAX_SHOWN + 1);
