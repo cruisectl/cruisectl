@@ -196,12 +196,13 @@ mod tests {
         );
         assert!(lines[2].starts_with("bwrap: "), "{lines:?}");
         assert_eq!(
-            lines[3..7],
+            lines[3..8],
             [
                 "claude: there, but it didn't tell its version".to_string(),
                 "copilot: there, but it didn't tell its version".to_string(),
                 "opencode: 1.2.3".to_string(),
                 "codex: not found".to_string(),
+                "gemini: not found".to_string(),
             ]
         );
     }
@@ -229,7 +230,7 @@ mod tests {
     #[test]
     fn programs_of_agents_get_what_keeps_them_quiet() {
         let folder = TempDir::new().expect("temp dir");
-        for name in ["gh", "claude", "copilot", "opencode", "codex"] {
+        for name in ["gh", "claude", "copilot", "opencode", "codex", "gemini"] {
             let file = folder.path().join(format!("{name}.saw"));
             let script = format!("(echo \"$@\"; /usr/bin/env) >'{}'", file.display());
             program(&folder, name, &script);
@@ -259,6 +260,7 @@ mod tests {
             &["--version\n", "OPENCODE_DISABLE_AUTOUPDATE=1"],
         );
         saw("codex", &["--version\n", "RUST_LOG=off"]);
+        saw("gemini", &["--version\n", "GEMINI_CLI_NO_RELAUNCH=true"]);
     }
 
     #[test]

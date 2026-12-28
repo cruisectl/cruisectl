@@ -88,7 +88,8 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
     if let Some(name) = choice.model.as_ref().filter(|name| !is_model(name)) {
         return Err(AiError::BadModel(name.clone()));
     }
-    (choice.program.about().writer)(host, choice)
+    let writer = choice.program.about().writer;
+    writer.ok_or(AiError::NoWriter(choice.program))?(host, choice)
 }
 
 /// The name becomes a part of an argument and of a configuration.

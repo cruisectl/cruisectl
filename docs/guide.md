@@ -210,7 +210,7 @@ leave_terminal = "f9"
 
 ## An agent for a story
 
-`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. This can be Claude Code, OpenCode or Codex. It needs a repo whose settings allow it:
+`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. This can be Claude Code, OpenCode, Codex or Gemini CLI. It needs a repo whose settings allow it:
 
 ```toml
 [[repos]]
@@ -219,9 +219,9 @@ jira_projects = ["PAY"] # these stories find this repo first
 agents = ["claude"] # or "claude: opus" for a model
 ```
 
-OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that.
+OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. It can't work on a story by itself yet. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
 
-An agent finds Codex if it was installed with OpenAI's own installer or with npm. If Codex or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
+An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
 
 To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3:8b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
@@ -231,7 +231,7 @@ If the story isn't where the work is on your board, it moves there once the agen
 
 If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. [Prepare a repo](reference.md#prepare-a-repo) says more.
 
-The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. What it can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
+The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. Gemini CLI asks for every command and every change of a file, each time. It gets no settings, hooks, MCP servers, skills or variables of the repo, and no search on the web. It doesn't start either if it wouldn't ask. What an agent can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
 
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
@@ -257,7 +257,7 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 `x` in `:agents` stops an agent. The question before that says how many changes are not committed, where a new folder counts as one, and how many commits aren't pushed, as far as the last fetch knows. They stay in the work folder. Files that Git ignores don't count, and nobody looks into submodules or further worktrees; the question says if there are any. Only the temporary folder of the agent is deleted at its end, so what it has put there is gone. If cruisectl can't find out what is open, it says so.
 
-`r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. OpenCode and Codex can't go on yet, and of a conversation with Codex nothing is kept. Start a new agent for the story instead, which finds the files as they are.
+`r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. The others can't go on yet, and of a conversation with Codex or Gemini CLI nothing is kept. Start a new agent for the story instead, which finds the files as they are.
 
 ### When an agent needs you
 
@@ -344,7 +344,7 @@ While such an agent waits, its story isn't in **Needs you**. It comes back there
 - The limit is only for one kind of model, such as Opus. Claude Code doesn't always wait for those.
 - cruisectl has heard nothing for more than a day.
 
-cruisectl can't tell when OpenCode or Codex has reached a usage limit, so it can look quiet or stalled then. So does Claude Code if its hooks are off, through your company or through `disableAllHooks` in your settings or those of the repo.
+cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limit, so it can look quiet or stalled then. So does Claude Code if its hooks are off, through your company or through `disableAllHooks` in your settings or those of the repo.
 
 ## Panes and tabs
 

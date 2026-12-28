@@ -5,7 +5,9 @@ use std::fs;
 use crate::agent::agents::{Agent, agent_of};
 use crate::agent::home::{Folders, needs, prepare};
 use crate::agent::live::LiveError;
-use crate::agent::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
+use crate::agent::{
+    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, step_programs,
+};
 use crate::ai::Program;
 use crate::domain::Price;
 
@@ -13,7 +15,10 @@ use crate::domain::Price;
 #[test]
 fn only_programs_with_known_rights_are_agents() {
     let able: Vec<_> = agent_programs().collect();
-    assert_eq!(able, [Program::Claude, Program::OpenCode, Program::Codex]);
+    let (claude, open_code) = (Program::Claude, Program::OpenCode);
+    assert_eq!(able, [claude, open_code, Program::Codex, Program::Gemini]);
+    let alone: Vec<_> = step_programs().collect();
+    assert_eq!(alone, [claude, open_code, Program::Codex]);
     for program in Program::ALL {
         assert_eq!(check_program(program).is_ok(), able.contains(&program));
     }
@@ -56,6 +61,7 @@ fn it_is_known_which_agents_say_what_they_cost() {
     assert_eq!(price(Program::Claude, "opus"), Price::Told);
     assert_eq!(price(Program::Codex, "gpt-6-sol"), Price::Untold);
     assert_eq!(price_of(Program::Codex, None), Price::Untold);
+    assert_eq!(price_of(Program::Gemini, None), Price::Untold);
     let open_code = |model| price(Program::OpenCode, model);
     assert_eq!(open_code("openai/gpt-6-sol"), Price::TellsSome);
     // Nobody pays for that one.
@@ -76,6 +82,11 @@ fn a_missing_login_is_named_before_the_start() {
             Program::Codex,
             None,
             "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.",
+        ),
+        (
+            Program::Gemini,
+            None,
+            "Gemini CLI needs an API key of Google. An account of Google doesn't work.",
         ),
         (
             Program::OpenCode,

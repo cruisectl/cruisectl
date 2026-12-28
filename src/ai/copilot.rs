@@ -52,7 +52,7 @@ pub(super) const ABOUT: About = About {
     usual_place: Some("github.com"),
     if_outdated: UPDATE,
     version,
-    writer: |host, choice| Ok(Arc::new(Copilot::new(host, choice.model.clone())?)),
+    writer: Some(|host, choice| Ok(Arc::new(Copilot::new(host, choice.model.clone())?))),
 };
 const SERVICES: [&str; 3] = [
     "COPILOT_PROVIDER_BASE_URL",

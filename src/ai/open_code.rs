@@ -54,7 +54,7 @@ pub(super) const ABOUT: About = About {
     usual_place: None,
     if_outdated: UPDATE,
     version,
-    writer: |host, choice| Ok(Arc::new(OpenCode::new(host, choice)?)),
+    writer: Some(|host, choice| Ok(Arc::new(OpenCode::new(host, choice)?))),
 };
 const FALLBACK: &str = "Falling back to default agent";
 /// Version 1 finds no settings of the user in there. The login is not in this

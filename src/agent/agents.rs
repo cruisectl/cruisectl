@@ -14,7 +14,7 @@ use super::opencode::Local;
 use super::program::Program;
 use super::refusal::Refusal;
 use super::verdict::Verdict;
-use super::{AgentPlace, Runner, StepJob, claude, codex, copilot, opencode};
+use super::{AgentPlace, Runner, StepJob, claude, codex, copilot, gemini, opencode};
 use crate::ai;
 use crate::domain::Price;
 use crate::domain::work::WorkId;
@@ -34,6 +34,7 @@ pub(super) fn known(program: ai::Program) -> &'static Known {
         ai::Program::Copilot => &copilot::KNOWN,
         ai::Program::OpenCode => &opencode::KNOWN,
         ai::Program::Codex => &codex::KNOWN,
+        ai::Program::Gemini => &gemini::KNOWN,
     }
 }
 
@@ -43,10 +44,15 @@ pub(super) fn agent_of(program: ai::Program) -> Result<&'static dyn Agent, LiveE
     known(program).agent.map_err(|why| why(program))
 }
 
-/// Those that can be agents, in a terminal and by themselves.
+/// Those that can be agents, at least in a terminal.
 pub fn agent_programs() -> impl Iterator<Item = ai::Program> {
     let all = ai::Program::ALL.into_iter();
     all.filter(|program| agent_of(*program).is_ok())
+}
+
+/// Those that can also work on a story by themselves.
+pub fn step_programs() -> impl Iterator<Item = ai::Program> {
+    agent_programs().filter(|program| agent_of(*program).is_ok_and(Agent::works_by_itself))
 }
 
 /// Why no agent may start with this program.
@@ -127,6 +133,10 @@ pub(super) trait Agent: Sync {
 
     fn goes_on_in_terminal(&self) -> bool {
         false
+    }
+
+    fn works_by_itself(&self) -> bool {
+        true
     }
 
     /// Prepares it for a step. The reason has the form of the one in
