@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::contents::{Contents, Mark, mark};
 use super::support::{changed, files, good, last_files, with_answers};
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{CopilotReview, PrId, Readiness, Sha};
@@ -308,6 +309,19 @@ impl World {
                 Yield::Judged(Readiness::Unclear(why).into())
             }
             Step::Plan if rarely => Yield::Outdated,
+            Step::Plan if !self.is_calm && random.bool() => {
+                Yield::PlanWithChecks("First the form".into())
+            }
+            Step::Agree if rarely => {
+                let list = Agreed::of(&["Visa works".into()]);
+                let all = [
+                    ChecksLeft::Plan,
+                    ChecksLeft::Decision(list),
+                    ChecksLeft::Unread,
+                ];
+                Yield::Checks(all[random.usize(..all.len())].clone())
+            }
+            Step::Agree if random.bool() => Yield::Checks(ChecksLeft::Reply),
             Step::MergeMain if rarely => Yield::MergedMain(Merged::Nothing),
             Step::MergeMain if !self.is_calm && random.bool() => {
                 // The same conflict looks the same each time.

@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 use super::criteria_cases::{bold_line, bullets, expand, found, heading, row};
 use super::{node, para, text};
+use crate::adf::{criteria, read};
 use crate::domain::samples;
 use crate::domain::{Block, StoryDetails};
-use crate::jira::adf::{criteria, read};
 
 pub(super) fn bold(words: &str) -> Value {
     json!({"type":"text","text":words,"marks":[{"type":"strong"}]})

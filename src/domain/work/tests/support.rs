@@ -136,6 +136,7 @@ pub fn good(work: &Work) -> Yield {
         },
         Step::Readiness => Yield::Judged(Readiness::Ready.into()),
         Step::Plan => Yield::Plan("First the form".into()),
+        Step::Agree | Step::Reply => Yield::Checks(ChecksLeft::Nothing),
         Step::Build | Step::Fix => {
             let told = &work.step.as_ref().expect("a step").before.told;
             with_answers(tree, told.iter().filter_map(changed).collect())

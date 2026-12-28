@@ -386,6 +386,7 @@ fn line_of(row: &Row, has_cursor: bool, keys: usize, columns: u16, theme: Theme)
 fn other_words(cmd: Cmd) -> &'static [&'static str] {
     match cmd {
         Cmd::Stop => &["Stop an agent", "Cancel a run", "Drop a work"],
+        Cmd::Status => &["Change the status"],
         _ => &[],
     }
 }
@@ -442,7 +443,7 @@ impl App {
     fn rows(&self) -> Vec<Row> {
         let offers = self.offers();
         let entries = entries(self.board()).into_iter();
-        let entries = entries.filter(|entry| !entry.cmd.is_later() && entry.cmd != Cmd::Menu);
+        let entries = entries.filter(|entry| entry.cmd != Cmd::Menu);
         let mut rows: Vec<_> = entries
             .filter_map(|entry| {
                 let row = self.row(&entry, &offers)?;

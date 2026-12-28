@@ -12,6 +12,8 @@ pub enum StopKind {
     StoryNotReady,
     /// Nobody could tell whether the story is ready.
     StoryNotChecked,
+    /// The agents don't agree how to check the criteria.
+    ChecksNotAgreed,
     GaveUp,
     NothingBuilt,
     NoProgress,
@@ -58,6 +60,7 @@ impl StopKind {
             Hold::Needs(need) => match need {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
+                Need::ChecksOpen(_) => Self::ChecksNotAgreed,
                 Need::StepFailed { .. } => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit
@@ -82,7 +85,7 @@ impl StopKind {
                 Need::NotesRefused(_) => Self::NotesRefused,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
                 Need::ForeignCommit | Need::PrClosed(_) => Self::ChangedOutside,
-                Need::NotReadable(_) => Self::NotReadable,
+                Need::NotReadable(_) | Need::ChecksUnread => Self::NotReadable,
             },
         }
     }

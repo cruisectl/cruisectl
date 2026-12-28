@@ -14,6 +14,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::agreed::{AboutChecks, answered, settled};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_text, with_word, without_request,
@@ -22,13 +23,12 @@ use super::look_up::look_up;
 use super::outside::Page;
 use super::record::Change;
 use super::shelf::Hub;
-use crate::agent::PriceBefore;
 use crate::domain::Fingerprint;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Wish, Work,
-    WorkId, after_restart, inspect_anew, next,
+    Event, FACTS_EVERY, Hold, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step, StepRecord,
+    Wish, Work, WorkId, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -75,6 +75,8 @@ pub(super) struct Outcome {
     /// The story as it was looked at to find out whether it is ready.
     pub checked: Option<Fingerprint>,
     pub text: Option<TextNow>,
+    /// What an agent has said about the checks for the criteria.
+    pub about_checks: Option<AboutChecks>,
     pub notes: Vec<(NoteKind, Note)>,
 }
 
@@ -89,6 +91,7 @@ impl From<Event> for Outcome {
             weakened: None,
             checked: None,
             text: None,
+            about_checks: None,
             notes: Vec::new(),
         }
     }
@@ -259,6 +262,10 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
+        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
+            .await?
+            .unzip();
+        let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
             None => {
@@ -293,7 +300,7 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let notes = match news {
+        let mut notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
             News::Mail(mail) => match &mail.said {
                 // Nobody will read it any more.
@@ -307,6 +314,9 @@ impl Driver {
             },
             News::Restart => Vec::new(),
         };
+        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
+        let lists = list.flatten().into_iter().chain(answered);
+        notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
         let has_changed = saved != *before || !lines.is_empty() || !notes.is_empty();
@@ -491,6 +501,24 @@ impl Drop for Watch {
             self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
+    }
+}
+
+/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// have decided something since the agent was asked, so call it only when the end is saved:
+/// nothing else can come in between then.
+async fn about_checks(
+    hub: &Hub,
+    work: &Work,
+    outcome: Option<&Outcome>,
+) -> Result<Option<(Event, Option<Note>)>, StoreError> {
+    match outcome {
+        Some(Outcome {
+            event,
+            about_checks,
+            ..
+        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
+        None => Ok(None),
     }
 }
 
