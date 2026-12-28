@@ -129,6 +129,27 @@ fn another_tab_turns_it_off() {
 }
 
 /// Keys must not go where the user can't see them.
+/// From the list beside them, Esc leads to the screen from before.
+#[test]
+fn another_screen_turns_it_off() {
+    for leave in ["Esc", "gb"] {
+        let mut split = together();
+        split.window("v");
+        split.key(ESC);
+        assert!(!split.ui.shows("1 shown"), "{}", split.ui.text());
+        let badges = split.ui.places_of("TOGETHER ─").len();
+        assert_eq!(badges, 2, "{}", split.ui.text());
+        if leave == "Esc" {
+            split.key(ESC);
+        } else {
+            split.keys(leave);
+        }
+        let text = split.ui.text();
+        assert!(text.contains("Typing together is off."), "{leave}: {text}");
+        assert!(!text.contains("[Agents"), "{leave}: {text}");
+    }
+}
+
 #[test]
 fn it_ends_when_a_chosen_pane_is_out_of_view() {
     let mut split = together();

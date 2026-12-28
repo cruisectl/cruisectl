@@ -123,6 +123,11 @@ pub trait Screen {
         None
     }
 
+    /// Whether `Back` still has something to do on this screen.
+    fn ends_something(&self) -> bool {
+        self.name_of_back().is_some()
+    }
+
     /// Called with every character typed after `/`, and with an empty text to
     /// clear the filter. The screen shows which filter is on.
     fn set_filter(&mut self, filter: &str);

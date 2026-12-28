@@ -2,11 +2,52 @@
 
 use super::App;
 use crate::domain::{ItemRef, Snapshot, StoryKey};
+use crate::ui::ScreenId;
 use crate::ui::screens::detail::Detail;
-use crate::ui::screens::not_loaded;
+use crate::ui::screens::{Page, not_loaded};
 use crate::ui::text::clean;
 
 const MOST_STEPS: usize = 20;
+
+/// Where the user was before.
+#[derive(Default)]
+pub(super) struct WayBack {
+    /// The stories whose links led to the open one, oldest first.
+    pub stories: Vec<Detail>,
+    /// The screens before this one, oldest first.
+    screens: Vec<ScreenStep>,
+}
+
+/// A screen that the user has left.
+struct ScreenStep {
+    /// Its index in the pages.
+    page: usize,
+    /// What was open on it, and before that the stories that led there.
+    stories: Vec<Detail>,
+}
+
+impl ScreenStep {
+    fn item(&self) -> Option<ItemRef> {
+        Some(self.stories.last()?.place().0)
+    }
+}
+
+impl WayBack {
+    /// All that can be opened again.
+    pub fn stories_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let screens = self.screens.iter_mut();
+        let on_screens = screens.flat_map(|step| step.stories.iter_mut());
+        self.stories.iter_mut().chain(on_screens)
+    }
+
+    /// Only the screens stay.
+    pub fn forget_stories(&mut self) {
+        self.stories.clear();
+        for step in &mut self.screens {
+            step.stories.clear();
+        }
+    }
+}
 
 /// What to say if this can't be opened because Jira hasn't answered yet: an agent can
 /// name its story before that. Lists name nothing else that isn't there.
@@ -34,18 +75,18 @@ impl App {
             return true;
         }
         // Two stories that name each other must not make the way longer.
-        let step = self.way.iter().position(|detail| detail.is_about(item));
+        let mut steps = self.way.stories.iter();
+        let step = steps.position(|detail| detail.is_about(item));
         if let Some(step) = step {
-            self.way.truncate(step + 1);
+            self.way.stories.truncate(step + 1);
             self.go_back();
             return true;
         }
         if let Some(mut before) = self.detail.replace(next) {
             before.leave();
-            self.way.push(before);
+            self.way.stories.push(before);
         }
-        let too_many = self.way.len().saturating_sub(MOST_STEPS);
-        self.way.drain(..too_many);
+        shorten(&mut self.way.stories);
         true
     }
 
@@ -53,7 +94,7 @@ impl App {
     /// are gone are skipped.
     pub(super) fn go_back(&mut self) {
         self.detail = None;
-        while let Some(mut detail) = self.way.pop() {
+        while let Some(mut detail) = self.way.stories.pop() {
             let snapshot = self.snapshot.as_ref();
             if snapshot.is_some_and(|snapshot| detail.follow(snapshot).is_ok()) {
                 self.detail = Some(detail);
@@ -65,6 +106,71 @@ impl App {
     /// Closes the open story, and with it the way to it.
     pub(super) fn leave_stories(&mut self) {
         self.detail = None;
-        self.way.clear();
+        self.way.stories.clear();
     }
+
+    /// Before another screen opens: `Esc` leads back to this one and to what is open on it.
+    pub(super) fn remember_screen(&mut self, next: usize) {
+        if self.open == next && self.detail.is_none() {
+            return;
+        }
+        let mut stories = std::mem::take(&mut self.way.stories);
+        if let Some(mut detail) = self.detail.take() {
+            detail.leave();
+            stories.push(detail);
+        }
+        let step = ScreenStep {
+            page: self.open,
+            stories,
+        };
+        // Who goes to and fro between two screens doesn't have to go all of it back.
+        let is_same = |old: &ScreenStep| old.page == step.page && old.item() == step.item();
+        self.way.screens.retain(|old| !is_same(old));
+        self.way.screens.push(step);
+        shorten(&mut self.way.screens);
+    }
+
+    /// Whether `Esc` leads to the screen from before now.
+    pub(super) fn leads_to_screen(&self) -> bool {
+        let page = self.page_in_front();
+        let has_nothing_to_end = page.is_some_and(|page| !page.screen.ends_something());
+        has_nothing_to_end && !self.way.screens.is_empty()
+    }
+
+    /// The open screen, if nothing lies on top of it.
+    fn page_in_front(&self) -> Option<&Page> {
+        let is_free = self.help.is_none()
+            && self.detail.is_none()
+            && self.panes.open().is_none()
+            && !self.awaits_story();
+        self.pages.get(self.open).filter(|_| is_free)
+    }
+
+    pub(super) fn is_in_front(&self, id: ScreenId) -> bool {
+        self.page_in_front().is_some_and(|page| page.id == id)
+    }
+
+    /// Whether something was open there. The tabs at the top don't tell.
+    pub(super) fn leads_to_item(&self) -> bool {
+        let last = self.way.screens.last();
+        self.leads_to_screen() && last.is_some_and(|step| !step.stories.is_empty())
+    }
+
+    pub(super) fn go_back_to_screen(&mut self) {
+        let Some(step) = self.way.screens.pop() else {
+            return;
+        };
+        self.leave_screen();
+        self.enter_screen(step.page);
+        // Beside the agents, the stories are in their panes.
+        if !step.stories.is_empty() {
+            self.way.stories = step.stories;
+            self.go_back();
+        }
+    }
+}
+
+fn shorten<T>(steps: &mut Vec<T>) {
+    let too_many = steps.len().saturating_sub(MOST_STEPS);
+    steps.drain(..too_many);
 }

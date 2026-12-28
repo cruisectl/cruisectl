@@ -23,7 +23,7 @@ fn saying(text: &str) -> StoryDetails {
 }
 
 /// A change of PAY-142 is on its way to Jira.
-fn send_edit(ui: &mut Ui) -> u64 {
+pub fn send_edit(ui: &mut Ui) -> u64 {
     let (ask, _) = asked_form(&ui.keys("e"));
     let page = Box::new(edit_page(&[], false));
     answer_form(ui, ask, StoryAnswer::Page(page));
@@ -31,7 +31,7 @@ fn send_edit(ui: &mut Ui) -> u64 {
     asked_form(&ui.ctrl('s')).0
 }
 
-fn saved() -> StoryAnswer {
+pub fn saved() -> StoryAnswer {
     StoryAnswer::Done("Saved PAY-142.".into())
 }
 

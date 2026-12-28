@@ -50,7 +50,7 @@ impl App {
             return self.on_unseen_key(as_everywhere(event));
         }
         self.unseen = Unseen::default();
-        self.messages.drop_seen();
+        let has_read_failure = self.messages.drop_seen();
         if self.is_typing() {
             return self.type_key(event, now);
         }
@@ -74,6 +74,12 @@ impl App {
         if !self.dialogs.is_empty() {
             self.forget_keys();
             return self.on_dialog_key(sending(event), now);
+        }
+        // Who puts a failure away with Esc doesn't want to leave the screen.
+        let is_back = self.press(&[], event) == Press::Run(Cmd::Back);
+        if has_read_failure && is_back && self.leads_to_screen() {
+            self.forget_keys();
+            return Vec::new();
         }
         self.on_bound_key(event)
     }

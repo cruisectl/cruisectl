@@ -12,6 +12,13 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `gw` | Go to My work |
+| `gb` | Go to the board |
+| `gl` | Go to the backlog |
+| `gp` | Go to the pipelines |
+| `ga` | Go to the agents |
+| `gq` | Go to the queue |
+| `go` | Go to the log |
 | `Enter` | Open what is chosen |
 | `Esc` | Go back |
 | `/` | Filter or search |
@@ -44,6 +51,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `?` | Show all keys |
 
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
+
+After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 

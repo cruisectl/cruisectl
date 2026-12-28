@@ -51,12 +51,18 @@ impl App {
         hints.collect()
     }
 
-    /// After the first key of a sequence for panes: what can follow it.
+    /// After the first key of a sequence: what can follow it.
     pub(super) fn following_hints(&self) -> Option<Vec<Hint>> {
-        if self.pending.is_empty() || !self.panes.is_shown {
+        if self.pending.is_empty() {
             return None;
         }
-        let hints = self.pane_commands().into_iter().filter_map(|(cmds, what)| {
+        let for_panes = if self.panes.is_shown {
+            self.pane_commands()
+        } else {
+            Vec::new()
+        };
+        let all = for_panes.into_iter().chain(self.places_to_go());
+        let hints = all.filter_map(|(cmds, what)| {
             let keys: Vec<_> = cmds.iter().filter_map(|cmd| self.rest_of(*cmd)).collect();
             let target = match cmds[..] {
                 [cmd] => Some(Target::Cmd(cmd)),
@@ -67,6 +73,16 @@ impl App {
         });
         let hints: Vec<_> = hints.collect();
         (!hints.is_empty()).then_some(hints)
+    }
+
+    fn places_to_go(&self) -> Vec<(Vec<Cmd>, &'static str)> {
+        let screens = self.pages.iter();
+        let screens = screens.map(|page| (vec![Cmd::Show(page.id)], page.name));
+        let has_story = self.help.is_none() && self.available_here().contains(&Cmd::Story);
+        let story = has_story.then(|| (vec![Cmd::Story], "Story"));
+        let top = (vec![Cmd::Top], "Top");
+        // All screens have to fit into 80 columns.
+        screens.chain(story).chain([top]).collect()
     }
 
     /// The keys that are left of a sequence that has begun.

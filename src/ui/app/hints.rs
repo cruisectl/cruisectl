@@ -330,6 +330,9 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
+        if self.leads_to_item() && !self.messages.has_failed() {
+            available.insert(0, Cmd::Back);
+        }
         if self.is_stuck_here() {
             // The list of a right click shows only the first ones in a small window.
             let at = usize::from(available.first() == Some(&Cmd::Back));

@@ -24,7 +24,7 @@ impl App {
         self.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
         self.offers.retain(|offer| !offer.is_about_story());
-        self.way.clear();
+        self.way.forget_stories();
         let detail = self.detail.as_ref();
         if detail.is_some_and(|detail| detail.reading().is_some()) {
             self.close_detail(STORY_CLOSED);
