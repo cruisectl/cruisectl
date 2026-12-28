@@ -62,7 +62,7 @@ impl Step {
 
     /// Whether an agent does it that only judges what others write. It gets a conversation
     /// of its own, so that neither of them can talk the other into something.
-    pub(super) fn is_apart(self) -> bool {
+    pub fn is_apart(self) -> bool {
         matches!(self, Self::Readiness | Self::Agree | Self::Review)
     }
 
