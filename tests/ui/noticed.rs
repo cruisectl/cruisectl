@@ -597,9 +597,9 @@ fn an_older_note_still_fits_the_window() {
 #[test]
 fn another_width_needs_other_rows() {
     let all = json!([{ "what": REFUND, "why": "word ".repeat(60) }]);
-    let mut ui = showing(page(step(1, PAY, &all)));
+    let mut ui = opened();
     ui.size = (300, 24);
-    ui.buffer();
+    answer(&mut ui, Ok(page(step(1, PAY, &all))));
     ui.size = (80, 24);
 
     assert!(!ui.shows("too small"), "{}", ui.text());
@@ -650,10 +650,10 @@ fn no_text_in_the_list_can_control_the_terminal() {
 }
 
 #[test]
-fn what_is_missing_has_the_colour_of_a_warning() {
+fn what_is_missing_has_the_color_of_a_warning() {
     let page = NoticedPage::new(four(), &[gap(1, Some(2))], vec!["It is damaged.".into()]);
     let mut ui = in_colors(showing(page));
-    // The chosen row has colours of its own.
+    // The chosen row has colors of its own.
     go_to(&mut ui, "The export has no test");
 
     for text in ["!  PAY-142: 2 more notes", "!  It is damaged."] {
