@@ -43,6 +43,8 @@ const SET_UP_FIRST: &str = "No agent has worked there yet. cruisectl gets the wo
     your setup first. Then an agent plans and builds the story, with all that is in the folder \
     now.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
+const FINDINGS_STAY: &str =
+    "What the reviewer has found in its code stays there too, for about a year.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
@@ -675,11 +677,16 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         clean(&work.repo)
     )];
     if work.has_begun {
-        lines.extend([
+        lines.push(
             "cruisectl takes it off its lists and forgets how far it was. Its steps, with the \
              plan and the words of the agent, stay in the database on this computer. So do the \
              name of the agent, the price and why it stopped."
                 .into(),
+        );
+        if work.pr.is_some() {
+            lines.push(FINDINGS_STAY.into());
+        }
+        lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
             where_it_was(place),

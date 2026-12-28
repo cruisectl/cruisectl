@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
+use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
 use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
 use cruisectl::engine::lifecycle::{EngineError, run_engine};
@@ -473,4 +474,25 @@ async fn no_story_can_be_handed_over_yet() {
     });
     let why = "cruisectl can't hand a story to an agent yet.";
     assert_eq!(outcome.await, ActionOutcome::Failed(why.into()));
+}
+
+#[tokio::test]
+async fn something_that_is_not_there_any_more_is_not_put_back() {
+    let world = World::new(&Profile::default());
+    let mut client = world.connect().await;
+    let id = AsideId {
+        repo: "shop/pay".into(),
+        kind: AsideKind::WorkFolder,
+        folder: "1767225600000~feat~PAY-1".into(),
+    };
+    client
+        .send(ToEngine::PutBack { ask: 7, id })
+        .expect("should send");
+
+    let answer = find(&mut client, |message| match message {
+        ToUi::PutBack { ask: 7, answer } => Some(answer),
+        _ => None,
+    });
+    let why = "It isn't there any more, so look at the list again.";
+    assert_eq!(answer.await, Err(why.into()));
 }

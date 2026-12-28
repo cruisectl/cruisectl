@@ -85,6 +85,7 @@ impl Engine {
         };
         Ok(Box::new(match (&at, content) {
             (Subject::Talk(pr), Content::Talk(talk)) => {
+                self.keep_comments(login, pr, &talk);
                 Content::Talk(self.with_reasons(pr, talk).await)
             }
             (_, content) => content,
