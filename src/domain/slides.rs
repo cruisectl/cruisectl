@@ -8,13 +8,16 @@ use serde::{Deserialize, Serialize};
 use super::PrId;
 use super::report::{Missing, StoryLine, Unread};
 
+mod choice;
 mod deck;
 mod fillers;
 mod markdown;
 mod pick;
 #[cfg(test)]
 mod tests;
+mod text;
 
+pub use choice::SlideChoice;
 pub use deck::{Deck, Slide, deck};
 pub use markdown::AgentsOnSlides;
 pub use pick::{Pick, SlideReason, Suggestion, suggest};
