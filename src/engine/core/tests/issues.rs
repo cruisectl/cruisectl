@@ -390,6 +390,7 @@ async fn a_repo_with_a_new_name_keeps_its_issues_while_the_settings_stay() {
     let _ = engine
         .details(StoryKey("shop/checkout#1".into()), None)
         .await;
+    assert_eq!(keys(&engine), ["shop/checkout#1"]);
     engine.sync().await;
 
     assert_eq!(keys(&engine), ["shop/checkout#1"]);
@@ -463,6 +464,7 @@ async fn what_the_user_does_goes_on_if_another_repo_is_taken_out() {
 async fn an_answer_from_before_the_repo_was_taken_out_does_not_count() {
     let two = Two::of(account_on_github()).await;
     let engine = two.t.engine.clone();
+    engine.lock().forget_answer(); // So it is one with all stories.
     two.t.fake.on_fetch(after(5));
     let sync = tokio::spawn({
         let engine = engine.clone();
