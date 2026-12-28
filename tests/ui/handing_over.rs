@@ -1120,7 +1120,7 @@ fn a_command_for_the_login_replaces_what_the_agent_needs() {
     }
 }
 
-/// OpenCode has a key for each service.
+/// One of them has a key for each service.
 #[test]
 fn the_same_program_can_need_something_else_for_the_review() {
     let mut offer = with_missing_keys(OPEN_CODE, OPEN_CODE);
