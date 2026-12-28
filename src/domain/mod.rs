@@ -75,7 +75,7 @@ pub(crate) mod samples;
 
 pub use cruisectl_weakened as weakened;
 
-pub use account::{BoardId, IssueBoard, JiraAccount};
+pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
