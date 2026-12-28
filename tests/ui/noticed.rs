@@ -31,8 +31,8 @@ fn origin(step: u128, repo: &str) -> Origin {
 }
 
 /// What one step of an agent has noticed.
-fn step(step: u128, repo: &str, all: Value) -> Vec<Noticed> {
-    let claims = Claims::read(&all, str::to_owned);
+fn step(step: u128, repo: &str, all: &Value) -> Vec<Noticed> {
+    let claims = Claims::read(all, str::to_owned);
     claims.keep(&origin(step, repo), |path| match path {
         "src/none.rs" => InCommit::No,
         "src/unread.rs" => InCommit::Unknown,
@@ -48,14 +48,14 @@ fn one(what: &str, file: Option<&str>) -> Value {
 fn four() -> Vec<Noticed> {
     let refund = Some("src/pay/refund.rs");
     [
-        step(1, PAY, json!([one(REFUND, refund)])),
+        step(1, PAY, &json!([one(REFUND, refund)])),
         step(
             2,
             PAY,
-            json!([one("A refund of nothing is accepted", refund)]),
+            &json!([one("A refund of nothing is accepted", refund)]),
         ),
-        step(3, PAY, json!([one("Refunds have no test", refund)])),
-        step(4, "shop/web", json!([one("The export has no test", None)])),
+        step(3, PAY, &json!([one("Refunds have no test", refund)])),
+        step(4, "shop/web", &json!([one("The export has no test", None)])),
     ]
     .concat()
 }
@@ -73,7 +73,7 @@ fn page(noticed: Vec<Noticed>) -> NoticedPage {
 pub fn several() -> NoticedPage {
     let one = |step: u8| {
         let repo = format!("shop/part-{step}");
-        self::step(step.into(), &repo, json!([one(REFUND, None)]))
+        self::step(step.into(), &repo, &json!([one(REFUND, None)]))
     };
     page((1..=4).flat_map(one).collect())
 }
@@ -104,8 +104,8 @@ fn id(step: u128) -> NoticedId {
 }
 
 /// What the engine is told to put away.
-fn put_away(effects: Vec<Effect>) -> NoticedPutAway {
-    match &effects[..] {
+fn put_away(effects: &[Effect]) -> NoticedPutAway {
+    match effects {
         [Effect::Send(ToEngine::Work { request, .. })] => match &**request {
             WorkRequest::PutAway(away) => away.clone(),
             other => panic!("{other:?}"),
@@ -170,7 +170,7 @@ fn a_long_note_is_there_to_its_end() {
     let path = "src/a_long_folder/another_long_folder/a_third_folder/with_a_long_name.rs";
     let all = json!([{ "file": path, "line": 7, "what": what, "why": why }]);
 
-    let ui = showing(page(step(1, PAY, all)));
+    let ui = showing(page(step(1, PAY, &all)));
 
     assert_shows(
         &ui,
@@ -183,7 +183,7 @@ fn a_long_note_is_there_to_its_end() {
 fn what_is_not_known_about_a_file_or_a_reason_is_said() {
     let about = |file: Option<&str>| {
         let all = json!([{ "file": file, "what": REFUND }]);
-        showing(page(step(1, PAY, all)))
+        showing(page(step(1, PAY, &all)))
     };
     for (file, text) in [
         (None, "The agent named no file."),
@@ -204,7 +204,7 @@ fn what_is_not_known_about_a_file_or_a_reason_is_said() {
 /// A path is the real one, whatever its name has in it.
 #[test]
 fn a_path_can_not_control_the_terminal() {
-    let mut all = step(1, PAY, json!([one(REFUND, Some("src/a.rs"))]));
+    let mut all = step(1, PAY, &json!([one(REFUND, Some("src/a.rs"))]));
     let text = serde_json::to_string(&all).expect("json");
     let text = text.replace("src/a.rs", "src/\\u001b[31mred.rs");
     all = serde_json::from_str(&text).expect("json");
@@ -284,7 +284,7 @@ fn a_group_goes_away_only_after_a_yes() {
     assert_shows(&ui, &question);
     assert!(ui.shows("Nothing can bring them back."), "{}", ui.text());
     insta::assert_snapshot!("noticed_question_80x24", ui.text());
-    let away = put_away(ui.keys("y"));
+    let away = put_away(&ui.keys("y"));
     assert_eq!(away.noticed, [id(1), id(2), id(3)]);
     assert_eq!(away.gaps, Vec::<Uuid>::new());
 }
@@ -333,7 +333,7 @@ fn of_an_open_group_a_single_one_goes_away() {
     ui.keys("x");
 
     assert!(ui.shows("Delete this note?"), "{}", ui.text());
-    assert_eq!(put_away(ui.keys("y")).noticed, [id(2)]);
+    assert_eq!(put_away(&ui.keys("y")).noticed, [id(2)]);
 }
 
 /// The question names what was on the screen when the user pressed the key.
@@ -342,7 +342,7 @@ fn what_came_after_the_question_stays() {
     let mut ui = showing(page(four()));
     go_to(&mut ui, REFUND);
     ui.keys("x");
-    let newer = step(5, PAY, json!([one(REFUND, Some("src/pay/refund.rs"))]));
+    let newer = step(5, PAY, &json!([one(REFUND, Some("src/pay/refund.rs"))]));
     let later = now() + jiff::SignedDuration::from_secs(30);
     let (ask, at) = ui.looks_for(later).expect("a question");
     let newer = page([four(), newer].concat());
@@ -354,7 +354,7 @@ fn what_came_after_the_question_stays() {
     };
     ui.app.on_message(answer);
 
-    assert_eq!(put_away(ui.keys("y")).noticed, [id(1), id(2), id(3)]);
+    assert_eq!(put_away(&ui.keys("y")).noticed, [id(1), id(2), id(3)]);
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn a_note_about_what_is_missing_goes_away_too() {
 
     ui.keys("x");
 
-    let away = put_away(ui.keys("y"));
+    let away = put_away(&ui.keys("y"));
     assert_eq!(away.noticed, []);
     assert_eq!(away.gaps, [1, 2].map(Uuid::from_u128));
 }
@@ -435,7 +435,7 @@ fn enter_opens_the_story_of_a_single_note() {
 /// Another site can have a story with the same key.
 #[test]
 fn a_story_of_another_site_does_not_open() {
-    let mut all = step(1, PAY, json!([one(REFUND, None)]));
+    let mut all = step(1, PAY, &json!([one(REFUND, None)]));
     all[0].from.site = Some("other.atlassian.net".into());
     let mut ui = showing(page(all));
     assert!(

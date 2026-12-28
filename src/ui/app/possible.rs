@@ -350,11 +350,11 @@ impl App {
         let is_open = self.detail.is_some();
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
-        if let Some(why) = self.not_in_report(cmd) {
+        let why = self.not_in_report(cmd);
+        if let Some(why) = why.or_else(|| self.not_in_noticed(cmd)) {
             return why;
         }
         match cmd {
-            Cmd::Stop if self.is_on(ScreenId::Noticed) => "there is nothing to put away",
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
             Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
                 if !self.is_on(ScreenId::Board) =>

@@ -12,7 +12,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::list::{Entry, ListState};
+use super::list::ListState;
 use super::queue::NONE_IN_DEMO;
 use super::table::{Column, Group, Table};
 use super::words::notice;

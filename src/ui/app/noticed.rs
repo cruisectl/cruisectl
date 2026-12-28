@@ -24,6 +24,12 @@ impl App {
         self.list_of_noticed()?.name_of(cmd)
     }
 
+    /// Why nothing under the cursor is for the command.
+    pub(super) fn not_in_noticed(&self, cmd: Cmd) -> Option<&'static str> {
+        let is_it = cmd == Cmd::Stop && self.list_of_noticed().is_some();
+        is_it.then_some("there is nothing to put away")
+    }
+
     /// `None` if the command isn't about this list. It deletes something for good, so the user
     /// is asked first.
     pub(super) fn run_on_noticed(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {

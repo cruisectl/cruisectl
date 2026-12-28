@@ -13,18 +13,30 @@ use crate::store::saved_works;
 const REFUND: &str = "The refund rounds to whole francs";
 const EXPORT: &str = "The export has no test";
 
-fn of_step(step: u128, whats: &[&str], left_out: Option<Option<usize>>) -> StepNoticed {
-    let from = Origin {
+fn origin(step: u128) -> Origin {
+    Origin {
         site: Some("example.atlassian.net".into()),
         repo: REPO.into(),
         story: key(STORY),
         step: Uuid::from_u128(step),
         at: Timestamp::from_second(i64::try_from(step).expect("small")).expect("a time"),
-    };
+    }
+}
+
+fn of_step(step: u128, whats: &[&str]) -> StepNoticed {
     let list = whats.iter().map(|what| json!({ "what": what })).collect();
     StepNoticed {
-        noticed: Claims::read(&list, str::to_owned).keep(&from, |_| InCommit::No),
-        gap: left_out.map(|left_out| NoticedGap { from, left_out }),
+        noticed: Claims::read(&list, str::to_owned).keep(&origin(step), |_| InCommit::No),
+        gap: None,
+    }
+}
+
+/// With a word about what isn't there. `None` if nobody knows how much.
+fn incomplete(step: u128, whats: &[&str], left_out: Option<usize>) -> StepNoticed {
+    let from = origin(step);
+    StepNoticed {
+        gap: Some(NoticedGap { from, left_out }),
+        ..of_step(step, whats)
     }
 }
 
@@ -62,8 +74,8 @@ fn whats(page: &NoticedPage) -> Vec<Vec<&str>> {
 #[tokio::test(start_paused = true)]
 async fn what_agents_noticed_is_listed_with_what_is_missing() {
     let steps = vec![
-        of_step(1, &[REFUND, EXPORT], None),
-        of_step(2, &[REFUND], Some(Some(2))),
+        of_step(1, &[REFUND, EXPORT]),
+        incomplete(2, &[REFUND], Some(2)),
     ];
 
     let page = office(steps).await.noticed().await.expect("a page");
@@ -76,9 +88,9 @@ async fn what_agents_noticed_is_listed_with_what_is_missing() {
 #[tokio::test(start_paused = true)]
 async fn what_the_user_puts_away_is_gone_and_the_others_stay() {
     let steps = vec![
-        of_step(1, &[REFUND, EXPORT], None),
-        of_step(2, &[REFUND], Some(Some(2))),
-        of_step(3, &[], Some(None)),
+        of_step(1, &[REFUND, EXPORT]),
+        incomplete(2, &[REFUND], Some(2)),
+        incomplete(3, &[], None),
     ];
     let office = office(steps).await;
     let page = office.noticed().await.expect("a page");
@@ -102,7 +114,7 @@ async fn what_the_user_puts_away_is_gone_and_the_others_stay() {
 /// Or the user would take what is left for all of it.
 #[tokio::test(start_paused = true)]
 async fn what_can_not_be_read_is_told() {
-    let steps = vec![of_step(1, &[REFUND, EXPORT], Some(None))];
+    let steps = vec![incomplete(1, &[REFUND, EXPORT], None)];
     let office = office(steps).await;
     let damage = "UPDATE noticed SET json = 'x' WHERE nth = 1; UPDATE noticed_gaps SET json = 'x'";
     office.database().execute_batch(damage).expect("damage");
@@ -120,7 +132,7 @@ async fn what_can_not_be_read_is_told() {
 /// An empty list would look as if no agent had noticed anything.
 #[tokio::test(start_paused = true)]
 async fn a_database_that_does_not_answer_is_no_empty_list() {
-    let office = office(vec![of_step(1, &[REFUND], None)]).await;
+    let office = office(vec![of_step(1, &[REFUND])]).await;
     let away = NoticedPutAway {
         noticed: vec![office.noticed().await.expect("a page").groups[0][0].id()],
         gaps: Vec::new(),

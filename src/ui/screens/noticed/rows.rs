@@ -276,7 +276,7 @@ pub(super) fn text(
             Style::new(),
         );
         say(
-            &source(&gap.site, &gap.repo, &gap.story.0, gap.at, view),
+            &source(gap.site.as_deref(), &gap.repo, &gap.story.0, gap.at, view),
             dim,
         );
         return lines;
@@ -317,7 +317,7 @@ pub(super) fn text(
         at,
         ..
     } = &one.from;
-    say(&source(site, repo, &story.0, *at, view), dim);
+    say(&source(site.as_deref(), repo, &story.0, *at, view), dim);
     match notes.len() {
         0 | 1 => {}
         2 => say(
@@ -336,8 +336,9 @@ pub(super) fn text(
 }
 
 /// Where it comes from. The site only stands there if it is another one than on the board.
-fn source(site: &Option<String>, repo: &str, story: &str, at: Timestamp, view: &View) -> String {
-    let site = site.as_ref().filter(|_| *site != site_of(view.snapshot));
+fn source(site: Option<&str>, repo: &str, story: &str, at: Timestamp, view: &View) -> String {
+    let here = site_of(view.snapshot);
+    let site = site.filter(|site| Some(*site) != here.as_deref());
     let site = site.map_or_else(String::new, |site| format!(" at {}", clean(site)));
     let ago = match age(view.now, at).as_str() {
         "now" => "just now".into(),
