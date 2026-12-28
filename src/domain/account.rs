@@ -31,7 +31,49 @@ pub struct IssueBoard {
     pub project: Option<String>,
 }
 
+/// The service that has the stories.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StoryService {
+    #[default]
+    Jira,
+    GitHub,
+}
+
+impl StoryService {
+    /// Where nobody is logged in, the stories are from Jira.
+    pub fn of(account: Option<&JiraAccount>) -> Self {
+        account.map_or(Self::Jira, |account| account.board.service())
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Jira => "Jira",
+            Self::GitHub => "GitHub",
+        }
+    }
+
+    /// One of our own texts about Jira, with the name of this service in its place. Nothing
+    /// that somebody else wrote may go through this, since it would change their words.
+    pub fn says(self, text: &'static str) -> String {
+        match self {
+            Self::Jira => text.into(),
+            Self::GitHub => text
+                .replace("in Jira", "on GitHub")
+                .replace("In Jira", "On GitHub")
+                .replace(Self::Jira.name(), self.name()),
+        }
+    }
+}
+
 impl BoardId {
+    /// The service that has the stories of this board.
+    pub fn service(&self) -> StoryService {
+        match self {
+            Self::Jira(_) => StoryService::Jira,
+            Self::Issues(_) => StoryService::GitHub,
+        }
+    }
+
     /// The same Project is the same board, in whatever letters the settings have it.
     pub fn of_issues(project: Option<&str>) -> Self {
         Self::Issues(Box::new(IssueBoard {
@@ -43,7 +85,7 @@ impl BoardId {
 impl JiraAccount {
     /// Whether the stories are issues, which come with the login of GitHub.
     pub fn is_on_github(&self) -> bool {
-        matches!(self.board, BoardId::Issues(_))
+        self.board.service() == StoryService::GitHub
     }
 
     /// On the same site, a key means the same story, whoever is logged in.

@@ -15,6 +15,7 @@ use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
+use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
@@ -26,7 +27,7 @@ use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
-    read_review, shape,
+    read_review, shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
@@ -89,6 +90,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     `still_there` if it isn't. `line` is where it is now, and `words` says why.\n\
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
+
+fn task() -> String {
+    format!("{TASK}\n- {}", noticed::task())
+}
+
+pub(super) fn shape() -> Value {
+    noticed::with_part(review_shape())
+}
 
 /// What the reviewer was given. Its answer can only be read with it: it names things by
 /// their number.
@@ -203,7 +212,7 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (instructions, data) = briefing.end(TASK);
+        let (instructions, data) = briefing.end(&task());
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -306,7 +315,10 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         earlier: &given.earlier,
     };
     let review = match answer {
-        Some(answer) => read_review(answer, &asked).map_err(|why| why.to_string()),
+        Some(answer) => {
+            let review = read_review(&noticed::without_part(answer), &asked);
+            review.map_err(|why| why.to_string())
+        }
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
