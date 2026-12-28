@@ -85,7 +85,7 @@ If you log in to GitHub or Jira as somebody else, the report is gone and is made
 
 `T` on a line with a story enters hours for it. The day of the page is filled in, but never how long it took. `Ctrl+s` logs the time in Jira, after the question that you know from the board. `Ctrl+o` puts it only into this report, and there it says that it isn't logged in Jira. `T` on such a line changes the hours, logs them after all or takes them out with `Ctrl+x`. Once Jira has them, they count only once. For a day without such a line, press `T` on one of another day and change the day in the form.
 
-If Jira's answer gets lost, the line says that it's unclear whether Jira has the hours, and cruisectl looks for them. Press `R` after a moment to read the report again. As long as it's unclear, `T` opens what was sent, so that you don't log it twice.
+If Jira's answer gets lost, the line says that it's unclear whether Jira has the hours, and cruisectl looks for them. Press `R` after a moment to read the report again. As long as it's unclear, `T` opens what was sent, so that you don't log it twice. If no report can tell what became of it, `T` lets you take the hours out.
 
 Hours that aren't in Jira are only in the open window, so save the report before you close it. cruisectl asks before they get lost.
 
