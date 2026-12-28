@@ -189,3 +189,28 @@ fn a_command_without_a_letter_is_none() {
         assert!(!setup.can_be_shown(), "{command:?}");
     }
 }
+
+/// The form shows them as something that they aren't, or as nothing.
+#[test]
+fn a_command_with_more_than_plain_letters_is_not_shown() {
+    let blank = [
+        '\u{a0}', '\u{200a}', '\u{3000}', '\u{2800}', '\u{3164}', '\t', '\n',
+    ];
+    let unknown = [
+        '\u{e000}', '\u{378}', '\u{430}', '\u{301}', '\u{7f}', '\u{202e}',
+    ];
+    for c in blank.into_iter().chain(unknown) {
+        for command in [c.to_string(), format!("npm ci{c}x"), format!("npm ci{c}")] {
+            let setup = SuggestedSetup {
+                file: FILE.into(),
+                command,
+            };
+            assert!(!setup.can_be_shown(), "{setup:?}");
+        }
+    }
+    let setup = SuggestedSetup {
+        file: FILE.into(),
+        command: "make \"a b\" && echo ~/$X | tee 'c' # 100%".into(),
+    };
+    assert!(setup.can_be_shown());
+}

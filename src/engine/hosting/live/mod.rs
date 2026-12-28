@@ -23,7 +23,7 @@ use tokio_util::task::TaskTracker;
 use self::local::add_local_notes;
 use self::offer::Offer;
 pub(super) use self::prepare::preparing;
-pub(super) use self::suggest::{NewSetup, SaveSetup};
+pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;

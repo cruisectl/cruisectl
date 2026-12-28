@@ -13,7 +13,7 @@ use super::support::*;
 use super::works_support::asked_once;
 
 const NOT_NOW: &str = "none, but package-lock.json suggests: npm ci";
-const USE: &str = "as package-lock.json suggests, and saved in your settings";
+const USE: &str = "as package-lock.json suggests, and saved in your settings for all stories";
 const NEVER: &str = "none, and suggest none for this repo again";
 
 fn suggested(command: &str) -> SuggestedSetup {
@@ -221,4 +221,22 @@ fn a_story_can_be_handed_over_with_the_setup_of_the_repo() {
     };
     assert_eq!(order.prepare.setup.as_deref(), Some("npm ci"));
     assert_eq!(order.setup, Some(yes("npm ci", None)));
+}
+
+#[test]
+fn a_yes_says_before_the_start_that_nothing_can_be_downloaded() {
+    let warning = "until you name the servers for that as \"package_servers\"";
+    let mut offer = npm();
+    offer.repos[0].has_servers = false;
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    assert!(!words(&ui).contains("package_servers"), "{}", ui.text());
+    ui.click("none, but package-lock.json");
+    says(&ui, warning);
+    assert_snapshot!("suggested_without_servers", ui.text());
+
+    let mut ui = with_form(npm());
+    ui.click(NOT_NOW);
+    says(&ui, USE);
+    assert!(!words(&ui).contains("package_servers"), "{}", ui.text());
 }

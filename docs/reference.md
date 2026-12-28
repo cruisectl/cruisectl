@@ -346,8 +346,12 @@ If your settings have no `setup` for a repo, the form can suggest one. cruisectl
 Others with access to the repo can change these files, so **nothing of them runs until you choose it**. In the row "Setup", `→` or a click changes the answer:
 
 - **none**: the agent starts without it, and the next form asks again.
-- **as the file suggests**: the form shows the whole command. When you start the agent, cruisectl writes it as `setup` into your settings, and from then on it runs wherever a `setup` runs. If the repo suggests another command later, yours stays until you choose the new one.
+- **as the file suggests**: the form shows the whole command. When you start the agent, cruisectl writes it as `setup` into your settings, and from then on it runs wherever a `setup` runs, so for all stories of the repo. If the repo suggests another command later, yours stays until you choose the new one.
 - **suggest none for this repo again**: to change your mind, write a `setup` yourself.
+
+A setup can only download packages from the servers that you name as `package_servers`, and by default there are none. The form tells you if they are missing. Name them first, because a setup that fails counts like a failed test, also for stories that an agent works on already.
+
+Your choice is for the command, not for what it calls: if it runs a script of the repo or of a package, that script can change later without a question.
 
 A `setup` that you have written yourself always counts, and nothing is suggested in its place. cruisectl suggests nothing for Cargo, Go, Poetry, Bundler and newer versions of Yarn, because their packages are usually in the home folder, and the one of the sandbox is gone after the setup.
 

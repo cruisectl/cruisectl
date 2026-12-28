@@ -4,8 +4,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::clean::in_one_line;
-
 /// In characters. The user has to see all of a command before they agree to it.
 const LONGEST: usize = 200;
 
@@ -86,12 +84,13 @@ pub struct DevContainer {
 }
 
 impl SuggestedSetup {
-    /// Whether the user sees every character of it as it is.
+    /// Whether the user sees every character of it as it is. Beyond ASCII, there are too many
+    /// that are blank or look like another one, and a shell doesn't take them for the other.
     pub fn can_be_shown(&self) -> bool {
         let command = &self.command;
         !command.trim().is_empty()
             && command.chars().count() <= LONGEST
-            && in_one_line(command) == *command
+            && command.chars().all(|c| c == ' ' || c.is_ascii_graphic())
     }
 }
 
@@ -138,7 +137,7 @@ fn of_container(container: &DevContainer) -> Option<SetupIdea> {
     if setup.can_be_shown() {
         Some(SetupIdea::Command(setup))
     } else {
-        unfit("has a setup that is too long or has hidden characters")
+        unfit("has a setup that is too long or not in plain ASCII")
     }
 }
 
