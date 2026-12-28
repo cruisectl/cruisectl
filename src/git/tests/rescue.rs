@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::world::{BRANCH, World, has_sandbox};
-use crate::git::{Commit, GitError, Imported, Kept};
+use crate::git::{Commit, GitError, Imported, Kept, TrashList};
 
 /// The commits that the agent has made on the branch and on another one.
 async fn abandoned(world: &World) -> [Commit; 2] {
@@ -62,13 +62,13 @@ async fn the_folder_of_an_agent_can_be_put_aside_and_back() {
     let [first, _] = abandoned(&world).await;
     world.folders.put_agent_aside(BRANCH).await.expect("aside");
     let folder = world.create().await;
-    let old = world.folders.old_agents().await.expect("list");
+    let old = world.folders.old_agents().await.expect("list").entries;
     assert_eq!(old.len(), 1);
     assert_eq!(old[0].branch, BRANCH);
 
     world.folders.restore_agent(&old[0]).await.expect("restore");
 
-    assert_eq!(world.folders.old_agents().await, Ok(vec![]));
+    assert_eq!(world.folders.old_agents().await, Ok(TrashList::default()));
     fs::write(folder.path().join("round.rs"), "round.rs").expect("write");
     let imported = world.folders.import(&folder).await;
     assert!(matches!(imported, Ok(Imported::Commits { to, .. }) if to == first));
@@ -84,7 +84,13 @@ async fn an_old_folder_of_an_agent_goes_with_a_word_of_the_user() {
     }
     let commits = abandoned(&world).await;
     world.folders.put_agent_aside(BRANCH).await.expect("aside");
-    let old = world.folders.old_agents().await.expect("list").remove(0);
+    let old = world
+        .folders
+        .old_agents()
+        .await
+        .expect("list")
+        .entries
+        .remove(0);
     let delete = async |agreed: &[Commit]| world.folders.delete_old_agent(&old, agreed).await;
     let modules = old.path.join("modules");
     let repos = Kept::Repos(vec![modules.join("lib")]);

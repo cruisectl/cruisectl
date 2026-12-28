@@ -31,6 +31,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `T` | Log time |
 | `B` | Start or end a sprint |
 | `S` | Open a shell |
+| `W` | See why it is stuck |
 | `s` | Start an agent |
 | `a` | Approve or accept |
 | `x` | Stop or reject |
@@ -79,6 +80,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:pipelines` | Runs of GitHub Actions |
 | `:agents` | Coding agents and shells |
 | `:queue` | Stories that agents build by themselves |
+| `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
 | `:new` | Write a new story |
@@ -400,7 +402,7 @@ An agent can't use the local port itself, but it writes the tests, and those can
 
 The connections go straight to the internet and don't use your own proxy.
 
-The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode` or `/etc/codex`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
+The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode`, `/etc/codex` or `/etc/gemini-cli`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. Gemini CLI doesn't take these settings in the sandbox, so an agent only starts with it if they say nothing that cruisectl doesn't set anyway. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
 
 Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
 
@@ -426,7 +428,7 @@ It works without the UI and the engine, and also with `--demo` or `--profile`. I
 
 Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.
 
-The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, where in the code the last errors were, and when and where the window has crashed the last time. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot`, `opencode` and `codex`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, where in the code the last errors were, and when and where the window has crashed the last time. For the versions it starts `git`, `gh`, `bwrap`, `claude`, `copilot`, `opencode`, `codex` and `gemini`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
 ## Updates
 

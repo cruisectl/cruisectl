@@ -144,6 +144,7 @@ mod ui {
     mod unsaved;
     mod way_back;
     mod wheel;
+    mod why;
     mod work;
     mod work_answers;
     mod work_copilot;

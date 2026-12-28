@@ -218,14 +218,19 @@ pub(super) fn hash(text: &str) -> u64 {
 }
 
 /// `names` is the folder where the full names of cut ones are.
-pub(super) fn branch_in(names: &Path, name: &str) -> Option<String> {
+fn branch_in(names: &Path, name: &str) -> Option<String> {
+    read_branch(names, name).ok()?
+}
+
+/// The same, but a full name that is there and can't be read is an error.
+pub(super) fn read_branch(names: &Path, name: &str) -> Result<Option<String>, GitError> {
     let branch = if name.contains(CUT) {
-        String::from_utf8(read_small(&names.join(name)).ok()??).ok()?
+        read_small(&names.join(name))?.and_then(|full| String::from_utf8(full).ok())
     } else {
-        name.replace(SLASH, "/")
+        Some(name.replace(SLASH, "/"))
     };
-    let is_right = check_branch(&branch).is_ok() && name_of(&branch) == name;
-    is_right.then_some(branch)
+    let is_right = |branch: &String| check_branch(branch).is_ok() && name_of(branch) == name;
+    Ok(branch.filter(is_right))
 }
 
 /// Whether this branch belongs to everyone, so that no story may use it.

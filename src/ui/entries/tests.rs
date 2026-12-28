@@ -91,6 +91,7 @@ fn every_cmd() -> Vec<Cmd> {
             EditComment,
             LogTime,
             Unsent,
+            Why,
             Edit,
             Status,
             Rerun,
