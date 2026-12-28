@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
-    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, PostStage, Right,
+    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
     SessionState, Snapshot, StoryAnswer, StoryKey, StoryRequest,
 };
 use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
@@ -363,6 +363,11 @@ const PLACES: &[Place] = &[
     ("an engine that starts", starting),
     ("a late engine", with_a_late_engine),
     ("an agent in the list", on_running_agent),
+    (
+        "a report",
+        || super::report::showing(super::report::facts()),
+    ),
+    ("a report that isn't here yet", || at(":report", data())),
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
@@ -494,7 +499,7 @@ fn every_entry_does_what_its_key_does() {
 
 #[test]
 fn every_possible_entry_does_what_its_key_does_in_lists() {
-    for place in [1, 4, 6, 7, 8, 10] {
+    for place in [1, 4, 6, 7, 8, 10, PLACES.len() - 2] {
         check_like_the_key(&PLACES[place], false);
     }
 }
@@ -862,7 +867,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("2", None),
             ("R", None),
             ("c", None),
-            ("]c", Some("only in the Changes tab")),
+            (")", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
@@ -1495,11 +1500,19 @@ fn your_own_keys_are_shown() {
 }
 
 #[test]
+fn a_report_that_isnt_here_yet_is_no_first_day() {
+    let all = listed(at(":report", data()));
+    for keys in [":report save", "y", "h", "l", "Tab"] {
+        let entry = all.iter().find(|entry| entry.keys == keys);
+        let why = entry.expect("an entry").why.as_deref();
+        assert_eq!(why, Some("the report isn't here yet"), "{keys}");
+    }
+}
+
+#[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    for keys in [":report", ":demo"] {
-        assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
-    }
+    assert!(all.iter().all(|entry| entry.keys != ":demo"));
     // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }
@@ -1912,6 +1925,17 @@ fn an_entry_says_what_it_does_now() {
             &[("r", "Go on")],
         ),
         ("the log", settled, &[("a", "Settled")]),
+        (
+            "without notifications",
+            || {
+                let muted = Snapshot {
+                    mute: Mute::On,
+                    ..data()
+                };
+                at(":board", muted)
+            },
+            &[("Q", "Unmute notifications")],
+        ),
         ("no engine", without_engine, &[("r", "Restart the engine")]),
         (
             "a story that an AI made",
@@ -2019,6 +2043,32 @@ fn a_story_that_an_ai_made_is_taken_back_by_name() {
         request,
         StoryRequest::Ai(AiRequest::TakeBack { id, confirmed })
     );
+}
+
+/// The same key begins it and ends it.
+#[test]
+fn muting_is_never_turned_around_by_another_window() {
+    for (is_muted, name) in [
+        (false, "Mute notifications"),
+        (true, "Unmute notifications"),
+    ] {
+        let with = |is_muted: bool| Snapshot {
+            mute: is_muted.into(),
+            ..data()
+        };
+        for (is_changed, sent) in [(false, 1), (true, 0)] {
+            let mut ui = at(":backlog", with(is_muted));
+            go_to(&mut ui, "PAY-151");
+            ui.key(SPACE);
+            ui.keys("notifications");
+            assert_eq!(chosen(&ui).as_deref(), Some(name));
+            let mut next = with(is_muted != is_changed);
+            // It isn't about that story.
+            next.stories.retain(|story| story.key.0 != "PAY-151");
+            show(&mut ui, next);
+            assert_eq!(ui.blind_key(ENTER).len(), sent, "{name} {is_changed}");
+        }
+    }
 }
 
 /// They are about no item, so nothing about them has changed.

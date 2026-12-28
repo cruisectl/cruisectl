@@ -53,15 +53,25 @@ pub fn page_of_comment(key: &StoryKey, comment: Option<&str>, site: &str) -> Opt
     ))
 }
 
+/// Whether pages of GitHub are there: on its own site or on a company's part of `ghe.com`.
+fn is_github(site: &str) -> bool {
+    site == "github.com" || site.ends_with(".ghe.com")
+}
+
+/// The address in its normal form, if it is a page of GitHub.
+pub fn page_on_github(text: &str) -> Option<String> {
+    let site = Url::parse(text).ok()?.domain()?.to_string();
+    address(text, &site).filter(|_| is_github(&site))
+}
+
 /// Where GitHub shows the pull request or its changes, if the address in it is
 /// that page on `github.com` or on a company's own part of `ghe.com`.
 pub fn page_of_pr(pr: &Pr, has_changes: bool) -> Option<String> {
     let site = Url::parse(&pr.url).ok()?.domain()?.to_string();
-    let is_github = site == "github.com" || site.ends_with(".ghe.com");
     let expected = format!("https://{site}/{}/pull/{}", pr.id.repo, pr.id.number);
     let page = address(&pr.url, &site).filter(|page| {
         // GitHub takes both, and the settings can have either.
-        is_github && page.eq_ignore_ascii_case(&expected)
+        is_github(&site) && page.eq_ignore_ascii_case(&expected)
     })?;
     Some(page + if has_changes { "/files" } else { "" })
 }

@@ -11,14 +11,18 @@ use uuid::Uuid;
 
 use super::editing::EditorFiles;
 use super::order::Order;
-use super::record::write_through;
+use super::record::{version_for, write_through};
 use crate::domain::{Audience, JiraAccount, PostInput, PostKind, PostNotice, StoryKey};
 use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 use crate::ports::OpenedComment;
 
 /// Raise it whenever [`PostDraft`] or a type in it changes.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
+/// Never raise this one. The next `VERSION` is 3, for every file, and this constant goes
+/// away: 2 already stands for a file for GitHub, so a file for Jira with that number would
+/// be opened by a cruisectl that doesn't know what is new in it.
+const VERSION_FOR_JIRA: u64 = 1;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";
 
@@ -170,7 +174,7 @@ impl PostStore {
     /// one of the two.
     pub fn save(&self, post: &PostDraft) -> Result<(), String> {
         let record = Record {
-            version: VERSION,
+            version: version_for(post.account.as_ref(), VERSION, VERSION_FOR_JIRA),
             post: post.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| error.to_string())?;

@@ -144,6 +144,8 @@ pub(super) const META_KIND: &str = "meta";
 /// The account again, in a row that upgrades keep.
 pub(super) const ACCOUNT_KIND: &str = "account";
 const META_ID: &str = "board";
+/// Has a row as long as notifications are muted.
+const MUTED: &str = "muted";
 const INSERT: &str = "INSERT INTO cache (kind, id, json) VALUES (?1, ?2, ?3)";
 
 fn replace<T: Cached>(conn: &Connection, items: &[T]) -> Result<(), StoreError> {
@@ -231,13 +233,26 @@ impl Store {
 
     /// Whose data this is. Known even if an upgrade has just emptied the rest.
     pub fn load_account(&self) -> Result<Option<JiraAccount>, StoreError> {
-        let sql = "SELECT json FROM cache WHERE kind = ?1";
-        let account = self
-            .conn
-            .query_row(sql, [ACCOUNT_KIND], |row| Ok(parse(row.get_ref(0)?)))
-            .optional()?;
+        let account = of_account(&self.conn, |account| account)?;
         // One that cannot be read is nobody's, so the board goes.
         Ok(account.flatten())
+    }
+
+    /// An upgrade that empties this table ends it. The user hears a notification again then,
+    /// and doesn't miss one.
+    pub fn save_muted(&mut self, is_muted: bool) -> Result<(), StoreError> {
+        let sql = if is_muted {
+            "INSERT OR REPLACE INTO cache (kind, id, json) VALUES (?1, ?1, 'true')"
+        } else {
+            "DELETE FROM cache WHERE kind = ?1"
+        };
+        self.conn.execute(sql, [MUTED])?;
+        Ok(())
+    }
+
+    pub fn is_muted(&self) -> Result<bool, StoreError> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind = ?1)";
+        Ok(self.conn.query_row(sql, [MUTED], |row| row.get(0))?)
     }
 
     /// `None` until the first save.
@@ -254,9 +269,21 @@ impl Store {
     }
 }
 
+/// What `find` says about whose board it is, if that is noted. It gets `None` for an
+/// account that can't be read.
+pub(super) fn of_account<T>(
+    conn: &Connection,
+    find: impl FnOnce(Option<JiraAccount>) -> T,
+) -> rusqlite::Result<Option<T>> {
+    let sql = "SELECT json FROM cache WHERE kind = ?1";
+    let found = conn.query_row(sql, [ACCOUNT_KIND], |row| Ok(find(parse(row.get_ref(0)?))));
+    found.optional()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Copies;
     use crate::store::tests::{meta, story, temp_store};
 
     fn keys(stories: &[Story]) -> Vec<&str> {
@@ -358,5 +385,20 @@ mod tests {
                 "{damage}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn muting_is_kept_until_it_ends_and_a_logout_leaves_it() {
+        let (_dir, mut store) = temp_store();
+        assert!(!store.is_muted().expect("read"));
+        store.save_muted(true).expect("save");
+        store.save_muted(true).expect("save again");
+        store.replace(&[story("PAY-1")]).expect("save");
+        store.forget_board(Copies::KeepLog).expect("forget");
+        store.forget_github().expect("forget");
+        assert!(store.is_muted().expect("read"));
+
+        store.save_muted(false).expect("save");
+        assert!(!store.is_muted().expect("read"));
     }
 }

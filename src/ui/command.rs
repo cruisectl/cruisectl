@@ -1,6 +1,9 @@
 //! Commands: what a key or a `:` command asks the UI to do.
 
+use jiff::civil::Date;
+
 use super::layout::{Arrangement, Direction, Flow};
+use super::suggest::meant_by;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenId {
@@ -12,6 +15,8 @@ pub enum ScreenId {
     /// The works of agents that build stories by themselves.
     Queue,
     Log,
+    /// What was done on each day.
+    Report,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -59,6 +64,19 @@ pub enum ReadyCmd {
     Sprint,
     /// Ends all checks.
     Stop,
+}
+
+/// What a typed command does with the report of what was done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportCmd {
+    /// Reads the one about the active sprint.
+    Open,
+    /// Lets the user choose the kind of file.
+    Save,
+    /// Leaves out what a client needn't see.
+    Client,
+    /// Shows everything again.
+    Full,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +152,8 @@ pub enum Cmd {
     Redraw,
     Show(ScreenId),
     Sync,
+    /// No notifications, or notifications again.
+    Mute,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -150,6 +170,7 @@ pub enum Cmd {
     Sprints,
     Sprint(SprintCmd),
     Ready(ReadyCmd),
+    Report(ReportCmd),
     /// Says which story a pull request belongs to.
     Link,
     Merge,
@@ -213,6 +234,7 @@ impl Cmd {
                 | Cmd::Sprints
                 | Cmd::Sprint(_)
                 | Cmd::Sync
+                | Cmd::Report(_)
                 | Cmd::Quit
         )
     }
@@ -266,6 +288,10 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Merge, &["merge"], "Merge a pull request"),
     command(Cmd::StartRun, &["run"], "Start a workflow"),
     command(Cmd::Show(ScreenId::Log), &["log"], "Open the log"),
+    command(Cmd::Report(ReportCmd::Open), &["report"], "Show what was done"),
+    command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
+    command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
+    command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
@@ -282,11 +308,12 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
+    command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
 
 /// Commands that come later. They are known but not offered.
-const LATER: [&str; 2] = ["demo", "report"];
+const LATER: [&str; 1] = ["demo"];
 
 /// How other programs are left. They work but are not offered.
 const OTHER_WAYS_TO_QUIT: [&str; 5] = ["q!", "qa", "wq", "x", "exit"];
@@ -326,6 +353,36 @@ pub fn improve(input: &str) -> Option<String> {
     note_in(after("improve", input)?)
 }
 
+/// `:report` with something behind it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportCommand {
+    /// The first and the last day.
+    Days(Date, Date),
+    /// Into the file with this name, as typed.
+    Save(String),
+}
+
+const A_DAY: &str =
+    "Write a day like 2026-12-01, and the last one behind it: \":report 2026-12-01 2026-12-14\".";
+
+/// Reads `:report` with its days or a file. `None` if this is another command, or one
+/// without them. The error is the message to show.
+pub fn report(input: &str) -> Option<Result<ReportCommand, &'static str>> {
+    let rest = note_in(after("report", input)?)?;
+    if rest.is_empty() || parse(input).is_ok() {
+        return None;
+    }
+    if let Some(file) = rest.strip_prefix("save").and_then(note_in) {
+        return Some(Ok(ReportCommand::Save(file)));
+    }
+    let days: Result<Vec<Date>, _> = rest.split_whitespace().map(str::parse).collect();
+    Some(match days.as_deref() {
+        Ok(&[day]) => Ok(ReportCommand::Days(day, day)),
+        Ok(&[first, last]) => Ok(ReportCommand::Days(first, last)),
+        _ => Err(A_DAY),
+    })
+}
+
 fn after<'a>(name: &str, input: &'a str) -> Option<&'a str> {
     let input = input.trim();
     let input = input.strip_prefix(':').unwrap_or(input).trim_start();
@@ -351,7 +408,21 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
         .iter()
         .find(|command| command.names.contains(&name.as_str()))
         .map(|command| command.cmd)
-        .ok_or_else(|| format!("Unknown command \"{name}\". Press ? for help."))
+        .ok_or_else(|| unknown(&name))
+}
+
+/// The command that a mistyped one is close to.
+pub fn meant(input: &str) -> Option<&'static str> {
+    let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    meant_by(&name_in(input), names)
+}
+
+fn unknown(name: &str) -> String {
+    let help = match meant(name) {
+        Some(meant) => format!("Did you mean \":{meant}\"?"),
+        None => "Press ? for help.".to_string(),
+    };
+    format!("Unknown command \"{name}\". {help}")
 }
 
 /// The usable commands that start with what was typed, sorted by name. Those of
@@ -404,6 +475,10 @@ mod tests {
             (":ready sprint", Cmd::Ready(ReadyCmd::Sprint)),
             (":ready stop", Cmd::Ready(ReadyCmd::Stop)),
             (":ready yes", Cmd::Ready(ReadyCmd::Yes)),
+            (":report", Cmd::Report(ReportCmd::Open)),
+            (":report save", Cmd::Report(ReportCmd::Save)),
+            (":report client", Cmd::Report(ReportCmd::Client)),
+            (":report full", Cmd::Report(ReportCmd::Full)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),
             (":shell", Cmd::Shell),
@@ -470,8 +545,86 @@ mod tests {
     }
 
     #[test]
+    fn a_mistyped_command_gets_the_closest_one_suggested() {
+        for (typed, meant) in [
+            (":pipelne", "pipelines"),
+            (":Board", "board"),
+            (":boadr", "board"),
+            (":qiut", "quit"),
+            (":Q", "q"),
+            (":logtime", "log-time"),
+            (": sprint   satrt", "sprint start"),
+            (":sprintstart", "sprint start"),
+            (":log time", "log-time"),
+            (":emrge", "merge"),
+            (":improev", "improve"),
+            // Two swapped letters are one slip, also at the beginning.
+            (":shlel", "shell"),
+            (":ready eys", "ready yes"),
+        ] {
+            let name = name_in(typed);
+            assert_eq!(
+                parse(typed),
+                Err(format!(
+                    "Unknown command \"{name}\". Did you mean \":{meant}\"?"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_like_no_command_gets_no_suggestion() {
+        for typed in [":foo", ":z", ":", ":board now", ":dmeo"] {
+            let message = parse(typed).expect_err(typed);
+            assert!(message.ends_with("Press ? for help."), "{message}");
+        }
+    }
+
+    #[test]
+    fn another_word_gets_no_suggestion() {
+        for typed in [
+            ":edit",
+            ":approve",
+            ":send",
+            ":sent",
+            ":sort",
+            ":look",
+            ":lock",
+            ":card",
+            ":purge",
+            ":vi",
+            ":hi",
+            ":at",
+            ":reply",
+            ":retry",
+            ":spent",
+            ":split",
+            ":sprint state",
+            ":shelve",
+            ":reader",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+    }
+
+    /// `:ready no` counts at once, and it's the opposite of what somebody may have meant.
+    #[test]
+    fn no_is_never_suggested_for_another_word() {
+        for typed in [
+            ":ready now",
+            ":ready to",
+            ":ready on",
+            ":ready y",
+            ":ready n",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+        assert_eq!(meant(":erady no"), Some("ready no"));
+    }
+
+    #[test]
     fn later_commands_say_they_are_not_available() {
-        for name in ["report", "demo"] {
+        for name in LATER {
             let cmd = Cmd::NotReady(name);
             assert_eq!(parse(&format!(":{name}")), Ok(cmd));
             let notice = format!("\":{name}\" isn't available yet.");
@@ -510,6 +663,7 @@ mod tests {
                 "log-time",
                 "menu",
                 "merge",
+                "mute",
                 "new",
                 "pipelines",
                 "pr",
@@ -517,6 +671,7 @@ mod tests {
                 "queue",
                 "quit",
                 "ready",
+                "report",
                 "run",
                 "shell",
                 "shutdown",
