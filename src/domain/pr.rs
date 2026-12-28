@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::copilot_review::can_hide_approvals;
 use super::{
-    Check, Cleanliness, FilePlace, Flaw, MergeBlock, MergeState, Person, RemarkId, RemarkKind,
-    Repeat, ResolvedThread, Sha, StoryKey, ThreadId,
+    Check, Cleanliness, FilePlace, Flaw, MergeBlock, MergeState, Person, PrIssues, RemarkId,
+    RemarkKind, Repeat, ResolvedThread, Sha, StoryKey, ThreadId,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -37,6 +37,9 @@ pub struct Pr {
     pub link: Link,
     /// Other stories that it names.
     pub also: Vec<StoryKey>,
+    /// Only the engine needs them, and it takes them out before it shows the pull request.
+    #[serde(default, skip_serializing_if = "PrIssues::is_unasked")]
+    pub issues: PrIssues,
     pub title: String,
     pub branch: String,
     /// The newest commit. All that is said about checks and merging is about
@@ -131,11 +134,27 @@ impl PrState {
 pub enum Link {
     /// The user said so, also if it is that there is no story.
     Manual,
+    /// GitHub says that it closes this issue.
+    Closes,
     Branch,
     Title,
+    /// The number of the issue is in its branch, where it can also mean something else.
+    Number,
     /// Only the text names the story.
     Guess,
+    /// It names no story, but GitHub didn't tell all issues that it closes.
+    Unread,
     None,
+}
+
+impl Link {
+    /// Whether nobody has to look before something is done with the story.
+    pub fn is_sure(self) -> bool {
+        matches!(
+            self,
+            Self::Manual | Self::Closes | Self::Branch | Self::Title
+        )
+    }
 }
 
 /// A comment, a remark about a line or the text of a review, without its text.

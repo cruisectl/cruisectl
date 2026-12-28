@@ -8,9 +8,7 @@ use super::place::Place;
 use super::run::writer;
 use super::talk::{Talk, agreed, place};
 use super::version::Version;
-use super::{
-    AiError, Choice, Environment, Host, Launch, Program, claude, codex, copilot, open_code,
-};
+use super::{AiError, Choice, Environment, Host, Launch, Program};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Login {
@@ -45,9 +43,9 @@ pub async fn status(host: &Host, choice: &Choice) -> Status {
         program,
         version: None,
         login: Login::Unknown,
-        login_command: match program {
-            Program::Copilot => copilot::login_command(host),
-            _ => program.login_command().into(),
+        login_command: match program.about().login_for_us {
+            Some(command) => command(host),
+            None => program.login_command().into(),
         },
         problem: None,
         notes: Vec::new(),
@@ -66,12 +64,7 @@ pub(crate) fn version_question(
     program: Program,
     environment: &Environment,
 ) -> (Vec<String>, Vec<(OsString, OsString)>) {
-    let launch = match program {
-        Program::Claude => claude::version(),
-        Program::Copilot => copilot::version(),
-        Program::OpenCode => open_code::version(),
-        Program::Codex => codex::version(),
-    };
+    let launch = (program.about().version)();
     let mut variables = environment.passed(program, &[]);
     let ours = launch.variables.into_iter();
     variables.extend(ours.map(|(name, value)| (name.into(), value)));

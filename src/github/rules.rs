@@ -3,8 +3,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::{Failed, NOT_IN_PLAN, unreadable};
-use super::found::{Found, Missing};
 use super::prs::Answer;
 use super::reader::Reader;
 use crate::domain::{MergeMethod, Required, Rule};
@@ -205,11 +205,11 @@ pub(super) async fn rulesets(on: &Reader, repo: &str, branch: &str) -> Result<Ru
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let parts = ["repos", owner, name, "rules", "branches", branch];
     match on.pages::<Raw>(&parts, &[], MOST_RULES).await {
-        Ok(Found::Whole(rules)) => Ok(Rulesets {
+        Ok(GitHubAnswer::Whole(rules)) => Ok(Rulesets {
             rules,
             not_in_plan: None,
         }),
-        Ok(Found::Part(..)) => Err(unreadable()),
+        Ok(GitHubAnswer::Part(..)) => Err(unreadable()),
         // The older protection can be there all the same.
         Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => Ok(Rulesets {
             rules: Vec::new(),

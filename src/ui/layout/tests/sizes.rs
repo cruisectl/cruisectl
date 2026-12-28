@@ -72,9 +72,7 @@ fn a_resize_never_goes_below_the_minimum() {
 
 fn dragged(tab: &Tab, space: Space, from: (u16, u16), to: (u16, u16)) -> Tab {
     let at = Position::from(from);
-    let Some(Hit::Border(border)) = tab.hit(space, at) else {
-        panic!("no border at {from:?}");
-    };
+    let border = border_at(tab, space, at);
     tab.drag_border(space, &border, Position::from(to))
 }
 
@@ -105,9 +103,7 @@ fn an_inner_border_moves_up_and_down() {
 #[test]
 fn a_border_that_is_gone_changes_nothing() {
     let tab = nested('a');
-    let Some(Hit::Border(border)) = tab.hit(space(7, 7), Position::new(5, 3)) else {
-        panic!("a border");
-    };
+    let border = border_at(&tab, space(7, 7), Position::new(5, 3));
     let to = Position::new(5, 1);
     let one = tab.only();
     assert_eq!(one.drag_border(space(7, 7), &border, to), one);
@@ -121,9 +117,7 @@ fn a_border_that_is_gone_changes_nothing() {
 fn a_border_between_other_panes_than_before_does_not_move() {
     let tab = three('a');
     let space = space(WIDE, 23);
-    let Some(Hit::Border(border)) = tab.hit(space, Position::new(39, 3)) else {
-        panic!("a border");
-    };
+    let border = border_at(&tab, space, Position::new(39, 3));
     let to = Position::new(60, 3);
     let swapped = tab.drop_pane(id('b'), id('c'), Zone::Middle);
     assert_eq!(swapped.drag_border(space, &border, to), swapped);

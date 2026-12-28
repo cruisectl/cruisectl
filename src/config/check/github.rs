@@ -11,7 +11,7 @@ const HOST_MESSAGE: &str = "Write github.com, or an address like example.ghe.com
 const USER_MESSAGE: &str = "Write the name of your GitHub account, like alex, without an @.";
 const LOGIN_MESSAGE: &str = "Write \"gh\" for the login of gh, or \"own\" for the token of \
     cruisectl login github. Remove the line to try both.";
-const REPO_MESSAGE: &str = "Write the owner and the name of the repo, like shop/pay.";
+pub(super) const REPO_MESSAGE: &str = "Write the owner and the name of the repo, like shop/pay.";
 const ENVIRONMENT_MESSAGE: &str = "Write the name of an environment, like staging.";
 
 impl Checker<'_> {
@@ -57,7 +57,7 @@ impl Checker<'_> {
     }
 
     /// What `read` makes of a text, or the message if that is nothing.
-    fn checked<T>(
+    pub(super) fn checked<T>(
         &mut self,
         table: &DeTable<'_>,
         key: &str,

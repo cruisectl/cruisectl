@@ -49,6 +49,14 @@ async fn an_installed_program_shows_its_version_and_login() {
             _ => Login::Yes,
         };
         assert_eq!(status.login, login, "{kind:?}");
+        // The user's own login of Copilot isn't the one that counts here.
+        let is_ours = status.login_command.contains("runs/copilot");
+        assert_eq!(is_ours, matches!(kind, Kind::Copilot), "{kind:?}");
+        assert!(
+            status
+                .login_command
+                .ends_with(kind.program().login_command())
+        );
         assert!(!fake.has("args-1"), "no prompt: {}", fake.get("questions"));
         assert_eq!(fake.folders(), 0);
     }

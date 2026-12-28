@@ -34,6 +34,7 @@ pub mod numbers;
 mod plain;
 mod post;
 mod pr;
+mod pr_issues;
 pub mod pr_text;
 pub mod proof;
 mod quote;
@@ -44,6 +45,7 @@ pub mod report;
 pub mod review;
 pub mod review_column;
 mod rich;
+pub mod rule;
 mod run;
 mod run_index;
 mod running;
@@ -54,6 +56,7 @@ mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
+pub mod stuck;
 mod subject;
 pub mod tidy_up;
 mod to_review;
@@ -71,15 +74,15 @@ pub(crate) mod samples;
 pub use cruisectl_weakened as weakened;
 
 pub use account::{BoardId, IssueBoard, JiraAccount};
-pub(crate) use account::{cloud_site, github_host, is_github_repo};
+pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
     MOST_AI_STORIES, MOST_CHECKS, ManyStories,
 };
 pub use attention::{
-    Call, Caller, CallsNow, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem, WorkList,
-    calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
+    Call, Caller, CallsNow, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason, WorkItem,
+    WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use clean::{
@@ -105,7 +108,8 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
+    RiskyPlace,
 };
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
@@ -123,6 +127,7 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
+pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
@@ -133,7 +138,7 @@ pub use rich::{
     short_address,
 };
 pub use run::{Job, Run, RunState, StepState};
-pub use run_index::RunIndex;
+pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,

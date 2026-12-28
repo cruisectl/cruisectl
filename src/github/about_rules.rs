@@ -9,8 +9,8 @@ mod tests;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::{Failed, unreadable};
-use super::found::{Found, Missing};
 use super::prs::Answer;
 use super::reader::Reader;
 use super::rules::{self, ABOUT_NO_CHECK, Rules, Rulesets};
@@ -167,8 +167,8 @@ async fn shown(on: &Reader, [owner, name]: [&str; 2], branch: &str) -> Result<Sh
         found => found?.into_inner(),
     };
     match &*found {
-        Found::Whole(shown) => Ok(shown.clone()),
-        Found::Part(..) => Err(unreadable()),
+        GitHubAnswer::Whole(shown) => Ok(shown.clone()),
+        GitHubAnswer::Part(..) => Err(unreadable()),
     }
 }
 

@@ -24,8 +24,8 @@ use crate::agent::{Rights, StepJob, start_of};
 use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    AiFinding, Asked, Decision, FindingState, Found as FoundPlace, Place, Reply, Said, read_review,
-    shape,
+    AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
+    read_review, shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
@@ -275,13 +275,13 @@ impl Words {
 }
 
 /// Where a comment on the lines of a file is.
-pub(super) fn place_of(thread: &Thread, hidden: &Hidden) -> Option<Place> {
+pub(super) fn place_of(thread: &Thread, hidden: &Hidden) -> Option<FindingPlace> {
     let place = thread.place.as_ref()?;
-    Some(Place {
+    Some(FindingPlace {
         path: hidden.redact(&clean(&place.path)),
         // The lines have changed since.
         line: place.line.filter(|_| !thread.is_outdated),
-        found: FoundPlace::Unread,
+        found: PlaceFound::Unread,
     })
 }
 
@@ -290,7 +290,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     let Some(given) = given else {
         return no_answer("nobody knows what the reviewer was asked");
     };
-    let asked = Asked {
+    let asked = AskedReview {
         commit: &given.commit,
         criteria: &given.criteria,
         has_description: true,
