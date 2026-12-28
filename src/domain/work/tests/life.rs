@@ -91,6 +91,10 @@ impl Life {
 
     /// What the user allowed changes what the world accepts.
     fn remember(&mut self, wish: &Wish, after: &Work) {
+        // While the work is sent to the team, no answer counts.
+        if self.work.is_sending && *wish == Wish::Go {
+            return;
+        }
         let is_about_files = matches!(
             &self.work.hold,
             Some(Hold::Needs(Need::NoProgress { sign, .. }))
@@ -245,7 +249,12 @@ impl Life {
             nth if nth >= 4 && !self.work.begun.is_empty() || matches!(nth, 4..=6) => {
                 let mut wish = self.random_wish();
                 let has_folder = self.work.hold == Some(Hold::TakenOver);
-                if has_folder && matches!(wish, Wish::HandBack(_) | Wish::Drop) {
+                // Nobody can hand the folder back while the work is sent to the team.
+                let is_over = match wish {
+                    Wish::HandBack(_) => !self.work.is_sending,
+                    _ => wish == Wish::Drop,
+                };
+                if has_folder && is_over {
                     let before = self.world.folder.clone();
                     self.world.work_by_hand(&mut self.random);
                     // Who only looked may not notice what an agent took away.
