@@ -305,7 +305,7 @@ impl App {
         let is_asked = |id| self.dialogs.iter().any(|x| x.is_about_copy_of(id));
         if !is_asked(session) {
             let question = Question::copy(session, name, text);
-            self.dialogs.push_back(question.into());
+            self.ask_later(question);
         }
     }
 }

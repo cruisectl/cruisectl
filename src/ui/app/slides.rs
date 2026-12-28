@@ -467,7 +467,7 @@ fn with_dropped<'a>(said: String, dropped: impl Iterator<Item = &'a StoryKey>) -
 }
 
 /// Such as `PAY-1, PAY-2 and 3 others`.
-fn named(mut names: Vec<String>) -> String {
+pub(super) fn named(mut names: Vec<String>) -> String {
     let others = names.len().saturating_sub(MOST_NAMED);
     if others > 0 {
         // "1 other" is no shorter than its name.

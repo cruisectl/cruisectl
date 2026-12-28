@@ -84,6 +84,7 @@ enum SavedPage {
     Report,
     Slides,
     Noticed,
+    PutAside,
 }
 
 impl Tabs {

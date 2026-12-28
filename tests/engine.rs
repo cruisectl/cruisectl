@@ -463,6 +463,7 @@ async fn a_story_is_handed_over_only_in_a_repo_of_the_settings() {
         asks_copilot: false,
         only_here: false,
         prepare: Preparing::default(),
+        setup: None,
     }));
     let request = Box::new(request);
     client

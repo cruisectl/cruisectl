@@ -19,7 +19,7 @@ use super::{
     repos, talk, texts, workflows, writers,
 };
 use crate::domain::repo_check::BranchRules;
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
     LOOK_LIMIT, LoginProblem, MergedPrs, PortError, PrTexts, Sent, other_login,
@@ -156,6 +156,10 @@ impl GitHub for GitHubCloud {
 
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        Ok(deeds::root::read(&self.reader().for_user(), repo).await?)
     }
 
     async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {

@@ -10,4 +10,5 @@ mod real;
 mod resume;
 mod shells;
 mod stage;
+mod suggested;
 mod together;
