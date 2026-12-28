@@ -164,3 +164,15 @@ fn a_mark_of_several_words_counts_too() {
     // There is always a mark, even without room for it.
     assert_eq!(cut_with("123456789", 3, mark), (mark.into(), true));
 }
+
+#[test]
+fn what_is_left_of_codes_for_colors_goes() {
+    for (text, expected) in [
+        ("a\u{1b}[31mb\u{1b}[0m c", "ab c"),
+        ("a\u{1b}[1;38:5:9m\u{1b}[Kb\u{1b}(B\u{1b}[m", "ab"),
+        // Others can end with the first letter of a word.
+        ("\u{1b}[31ghp (B [", "[31ghp (B ["),
+    ] {
+        assert_eq!(without_colors(&clean(text)), expected);
+    }
+}
