@@ -7,7 +7,6 @@ mod cache;
 mod deeds;
 mod drafts;
 mod go_back;
-mod hints;
 mod last_looks;
 mod links;
 mod log;
@@ -15,6 +14,7 @@ pub(crate) mod look;
 mod noticed;
 mod numbers;
 mod remarks;
+mod said;
 mod sessions;
 mod wipe;
 mod works;
@@ -47,9 +47,9 @@ use crate::files::remove_if_there;
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
-pub use hints::SavedHints;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
+pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
@@ -236,6 +236,15 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE noticed_gaps (
         step TEXT PRIMARY KEY,
         json TEXT NOT NULL
+    );
+",
+    // What an AI prepared for the comments of colleagues. It costs usage to get it again.
+    "
+    CREATE TABLE prepared_replies (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
     );
 ",
 ];

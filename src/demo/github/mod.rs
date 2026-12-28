@@ -154,6 +154,7 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Hints(_)
+        | Subject::Replies(_)
         | Subject::Report(_)
         | Subject::Slides(_)
         | Subject::PutAside
