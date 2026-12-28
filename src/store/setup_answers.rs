@@ -10,6 +10,10 @@ pub struct SavedSetupAnswer {
     repo: String,
     /// The command that they took over. `None` if they want no suggestion.
     pub taken: Option<String>,
+    /// Another one that they took over earlier. It can still be the one in the settings, as
+    /// long as nobody knows that `taken` got there.
+    #[serde(default)]
+    before: Option<String>,
 }
 
 impl SavedSetupAnswer {
@@ -17,7 +21,25 @@ impl SavedSetupAnswer {
         Self {
             repo: repo.to_ascii_lowercase(),
             taken,
+            before: None,
         }
+    }
+
+    /// The same, while the settings still have `now`. Only what the user took over from the
+    /// repo counts, as the answer before this one knows it.
+    #[must_use]
+    pub fn after(self, last: Option<&Self>, now: Option<&str>) -> Self {
+        let now = now.filter(|now| last.is_some_and(|last| last.took_over(now)));
+        Self {
+            before: now.map(Into::into),
+            ..self
+        }
+    }
+
+    /// Whether this command of the settings came from the repo, and not from the user.
+    pub fn took_over(&self, command: &str) -> bool {
+        let mut known = [&self.taken, &self.before].into_iter().flatten();
+        known.any(|known| known == command)
     }
 
     pub fn is_about(&self, repo: &str) -> bool {

@@ -61,6 +61,8 @@ pub struct AgentRepo {
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
     pub prepare: Preparing,
+    /// Whether the settings name servers that a setup may load packages from.
+    pub has_servers: bool,
     /// The setup that the repo suggests, if the user should say something to it.
     pub idea: Option<SetupIdea>,
 }
@@ -87,6 +89,20 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+    }
+
+    /// What will happen once the settings have what the user said yes to. `None` if they have
+    /// another setup by now than the user saw.
+    pub fn after(self, answer: Option<&SetupAnswer>) -> Option<Self> {
+        let Some(SetupAnswer::Use { setup, instead_of }) = answer else {
+            return Some(self);
+        };
+        // It can be there already, from a start that failed later.
+        let is_there = self.setup.as_ref() == Some(&setup.command);
+        (is_there || self.setup == *instead_of).then(|| Self {
+            setup: Some(setup.command.clone()),
+            ..self
+        })
     }
 }
 
@@ -238,10 +254,11 @@ impl AgentOffer {
     pub fn is_as_seen(&self, start: &AgentStart) -> bool {
         let repo = self.repo(&start.repo);
         let agent = repo.and_then(|repo| repo.agent(&start.agent));
+        let prepare = repo.and_then(|repo| repo.prepare.clone().after(start.setup.as_ref()));
         self.story == start.story
             && self.task == start.task
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
-            && repo.is_some_and(|repo| repo.prepare == start.prepare)
+            && prepare.as_ref() == Some(&start.prepare)
             && agent.is_some_and(|agent| agent.model == start.model)
     }
 }

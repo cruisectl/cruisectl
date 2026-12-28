@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{from_github, from_markdown};
-use crate::jira::adf::schema_tests::problems;
+use crate::adf::schema_tests::problems;
 
 fn text(text: &str) -> Value {
     json!({"type":"text","text":text})

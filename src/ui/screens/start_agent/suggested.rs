@@ -8,6 +8,9 @@ use crate::ui::text::{clean, fit};
 /// Of the command, as long as nobody has chosen it. The form shows all of it before a yes.
 const LONGEST_HINT: usize = 40;
 
+/// Otherwise the first setup fails, and with it each run of the tests.
+const NO_SERVERS: &str = ". Add \"package_servers\" there too, or it can't download";
+
 /// What the user wants with the suggestion.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum SetupChoice {
@@ -79,7 +82,8 @@ impl AgentSheet {
                         format!("{now}, but {file} suggests: {command}")
                     }
                     SetupChoice::Use => {
-                        format!("as {file} suggests, and saved in your settings")
+                        let servers = if repo.has_servers { "" } else { NO_SERVERS };
+                        format!("as {file} suggests, and saved in your settings{servers}")
                     }
                     SetupChoice::Never => format!("{now}, and suggest none for this repo again"),
                 }

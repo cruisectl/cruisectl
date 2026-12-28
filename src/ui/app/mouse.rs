@@ -378,7 +378,7 @@ impl App {
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
-            Target::ToSprint(name, plan) => self.move_to_sprint(&name, &plan),
+            Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
                 Vec::new()
@@ -391,8 +391,7 @@ impl App {
 
     /// A change needs a screen to be for something.
     fn say_what_help_is_for(&mut self, cmd: Cmd) {
-        let keys = self.keys_for(cmd).filter(|_| !cmd.is_later());
-        if let Some(keys) = keys {
+        if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),

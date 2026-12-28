@@ -62,12 +62,12 @@ async fn the_price_of_a_conversation_is_unknown_while_it_runs() {
     let saved = stage.saved(ids[0]);
     let conversation = saved.work.conversation.expect("a conversation");
     let price = saved.beside.price_before(&conversation);
-    assert_eq!(price, crate::agent::PriceBefore::Unknown);
+    assert_eq!(price, crate::domain::work::PriceBefore::Unknown);
 
     stage.until_phase(ids[0], Phase::Clean).await;
     let saved = stage.saved(ids[0]);
     let price = saved.beside.price_before(&conversation);
-    assert_eq!(price, crate::agent::PriceBefore::Known(200));
+    assert_eq!(price, crate::domain::work::PriceBefore::Known(200));
     // The check, the plan and the build together, and the review.
     assert_eq!(saved.work.spent.micro_dollars, Some(400));
     assert!(saved.work.spent.is_price_complete);

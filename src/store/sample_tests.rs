@@ -97,9 +97,12 @@ fn current() -> Value {
     })
 }
 
-fn setup_answers() -> [SavedSetupAnswer; 2] {
+fn setup_answers() -> [SavedSetupAnswer; 3] {
     let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
-    [taken, SavedSetupAnswer::new("shop/web", None)]
+    let newer = SavedSetupAnswer::new("shop/api", Some("make".into()));
+    let last = SavedSetupAnswer::new("shop/api", Some("make deps".into()));
+    let newer = newer.after(Some(&last), Some("make deps"));
+    [taken, SavedSetupAnswer::new("shop/web", None), newer]
 }
 
 /// The second one has never had a setup.

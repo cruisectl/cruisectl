@@ -59,6 +59,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
+                has_servers: true,
                 idea: None,
             },
             AgentRepo {
@@ -68,6 +69,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
+                has_servers: true,
                 idea: None,
             },
         ],

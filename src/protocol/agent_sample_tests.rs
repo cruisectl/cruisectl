@@ -63,6 +63,7 @@ fn offer() -> AgentOffer {
         has_tests: true,
         asks_copilot: true,
         prepare: preparing(),
+        has_servers: true,
         idea: Some(idea),
     };
     AgentOffer {

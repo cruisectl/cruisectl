@@ -109,7 +109,9 @@ pub(super) fn create(data: &mut JiraData, new: &NewStory) -> Result<Created, Por
 
 pub(super) fn estimate(data: &mut JiraData, id: &IssueId, points: f32) -> Result<(), PortError> {
     let story = data.stories.iter_mut().find(|story| story.id == *id);
-    let story = story.ok_or_else(|| PortError::Refused(format!("{id} doesn't exist.")))?;
+    let story = story.ok_or_else(|| {
+        PortError::Refused(format!("{id} doesn't exist. Look at the board again."))
+    })?;
     story.points = Some(points);
     Ok(())
 }

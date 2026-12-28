@@ -1,6 +1,7 @@
 //! The setup that a repo suggests: whether the form has to show one, and what the user said to
-//! it. A yes writes the command into the settings, and only what is there ever runs. So nothing
-//! that the repo changes later can run without another yes.
+//! it. A yes writes the command into the settings, and only what is there ever runs. So another
+//! command of the repo needs another yes. What the command itself calls doesn't: a script of the
+//! repo can change without a question, as with a setup that the user wrote.
 
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
@@ -23,6 +24,11 @@ use crate::store::SavedSetupAnswer;
 const PATIENCE: Duration = Duration::from_secs(4);
 
 const SLOW: &str = "GitHub didn't answer in time.";
+/// For the user, behind why nothing has started.
+pub(in crate::engine::hosting) const SAVED: &str = "Your settings have the setup of the repo now, \
+     and it runs for all of its stories. If you don't want that, take it out there.";
+const NOT_REMEMBERED: &str = "The database can't be written, so your settings stay as they were \
+     and nothing has started. Try again in a moment.";
 const CANNOT_SAVE: &str = "The setup can't be saved in your settings here. Add it there yourself.";
 const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
@@ -92,18 +98,21 @@ impl Engine {
         }
     }
 
-    /// Before anything else of a start. After an error, nothing may start.
+    /// The last step before the setup runs or the story is handed over, so that a start that is
+    /// refused for another reason changes no settings. After an error, nothing may start.
+    /// Returns whether the settings have the setup of the answer now.
     pub(in crate::engine::hosting) async fn take_setup_answer(
         &self,
         host: &Host,
         (repo, story): (&str, &StoryKey),
         answer: Option<&SetupAnswer>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let (setup, instead_of) = match answer {
-            None => return Ok(()),
+            None => return Ok(false),
             Some(SetupAnswer::Never) => {
-                self.remember_setup(SavedSetupAnswer::new(repo, None)).await;
-                return Ok(());
+                // If it gets lost, the suggestion just comes again.
+                let _ = self.remember_setup(SavedSetupAnswer::new(repo, None)).await;
+                return Ok(false);
             }
             Some(SetupAnswer::Use { setup, instead_of }) => (setup, instead_of),
         };
@@ -118,30 +127,39 @@ impl Engine {
             command: setup.command.clone(),
         };
         let save = host.save_setup.clone().ok_or(CANNOT_SAVE)?;
-        // Before the settings have it: after a crash in between, the suggestion just comes
-        // again. The other way round, the command would pass for one of the user, and nobody
-        // would tell them about a new one.
-        let taken = Some(setup.command.clone());
-        self.remember_setup(SavedSetupAnswer::new(repo, taken))
-            .await;
+        let answers = self.setup_answers().await;
+        let last = answers.iter().find(|answer| answer.is_about(repo));
+        let taken = SavedSetupAnswer::new(repo, Some(setup.command.clone()));
+        // Whatever ends this in between: either command in the settings is known as one of the
+        // repo. Otherwise it would pass for one of the user, and nobody would tell them about a
+        // new one.
+        let both = taken.clone().after(last, instead_of.as_deref());
+        if !self.remember_setup(both).await {
+            return Err(NOT_REMEMBERED.into());
+        }
         match on_disk(move || save(&new)).await?? {
-            SetupSaved::Yes => Ok(()),
+            SetupSaved::Yes => {
+                self.remember_setup(taken).await;
+                Ok(true)
+            }
             SetupSaved::Changed => Err(OTHER_SETTINGS.into()),
         }
     }
 
-    /// If that doesn't work, nothing runs that shouldn't: only what is in the settings counts.
-    async fn remember_setup(&self, answer: SavedSetupAnswer) {
+    /// Whether that worked.
+    async fn remember_setup(&self, answer: SavedSetupAnswer) -> bool {
         let store = self.lock().store.shared();
         let save = move || {
             let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
             store.save_setup_answer(&answer)
         };
-        match on_disk(save).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::warn!("could not save an answer about a setup: {error}"),
-            Err(why) => tracing::warn!("could not save an answer about a setup: {why}"),
-        }
+        let why = match on_disk(save).await {
+            Ok(Ok(())) => return true,
+            Ok(Err(error)) => error.to_string(),
+            Err(why) => why,
+        };
+        tracing::warn!("could not save an answer about a setup: {why}");
+        false
     }
 }
 
@@ -154,10 +172,9 @@ fn folder_of(config: &Config, repo: &str, story: &StoryKey) -> Result<PathBuf, S
 /// Whether a suggestion could be news. What the user has written into the settings counts,
 /// unless it is what they took over from the repo.
 fn asks(repo: &RepoConfig, answer: Option<&SavedSetupAnswer>) -> bool {
-    let taken = answer.map(|answer| &answer.taken);
     match &repo.prepare.setup {
-        None => taken != Some(&None),
-        now => taken == Some(now),
+        None => answer.is_none_or(|answer| answer.taken.is_some()),
+        Some(now) => answer.is_some_and(|answer| answer.took_over(now)),
     }
 }
 
@@ -169,10 +186,9 @@ async fn idea_for(github: &dyn GitHub, repo: &str, now: Option<&str>) -> Option<
         Ok(Err(error)) => Some(SetupIdea::Unread(error.to_string())),
         Err(_) => Some(SetupIdea::Unread(SLOW.into())),
     };
-    match (&idea, now) {
-        (_, None) => idea,
-        // The user has a setup that works, so only another command is news.
-        (Some(SetupIdea::Command(setup)), Some(now)) if setup.command != now => idea,
-        _ => None,
-    }
+    // What they have taken over is no news.
+    idea.filter(|idea| match idea {
+        SetupIdea::Command(setup) => Some(&*setup.command) != now,
+        SetupIdea::Unfit { .. } | SetupIdea::Unread(_) => true,
+    })
 }

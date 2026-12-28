@@ -67,7 +67,7 @@ mod tests {
             let run = SavedMainRun::new("Shop/Pay", settings.into(), last_run());
             store.save_main_run(&run).expect("save");
             let known: Vec<SavedMainRun> = store.load().expect("load").items;
-            assert_eq!(known, [run.clone(), other.clone()]);
+            assert_eq!(known, [other.clone(), run.clone()]);
             assert!(run.is_about("SHOP/pay") && !run.is_about("shop/web"));
         }
     }

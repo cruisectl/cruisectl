@@ -13,15 +13,15 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
-use crate::agent::{AgentEnd, AgentPlace, PriceBefore, Rights, StepJob};
+use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
 use crate::domain::proof::CriterionId;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
-    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, Refusal, Spent, Step, StepEnd, StepRecord,
-    WorkPlace, Yield,
+    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, PriceBefore, Refusal, Spent, Step,
+    StepEnd, StepRecord, WorkPlace, Yield,
 };
 use crate::domain::{PrState, Sha};
 use crate::ports::PortError;
@@ -270,7 +270,7 @@ impl Task {
                 folders.leave_merge(place, before.head.as_ref()).await?;
                 Yield::MergedMain(folders.merge_main(place, self.since()?).await?)
             }
-            Step::ReadFolder => Yield::Read(folders.tree(place).await?),
+            Step::ReadFolder => Yield::Read(folders.tree_of_agent(place).await?),
             _ => return Err(unknown("step")),
         };
         Ok(Cut::Done(result))
@@ -646,7 +646,7 @@ impl Task {
                 let notes = checks.into_iter().map(|note| (NoteKind::Proof, note));
                 (StepEnd::Done(Yield::Plan(text)), notes.collect())
             }
-            Reading::Built(built) => match outside.folders.tree(place).await {
+            Reading::Built(built) => match outside.folders.tree_of_agent(place).await {
                 Ok(tree) => {
                     let result = Yield::Files {
                         tree,

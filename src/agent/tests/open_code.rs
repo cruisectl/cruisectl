@@ -16,8 +16,8 @@ use crate::pty::network_tests::ask;
 use crate::pty::start_piped;
 use crate::pty::tests::fake::{SECRET, wait_until};
 
-const BUILD: &str = include_str!("../opencode/tests/lines/build.jsonl");
-const KEY: &str = "made-up-key-0123456789";
+pub(super) const BUILD: &str = include_str!("../opencode/tests/lines/build.jsonl");
+pub(super) const KEY: &str = "made-up-key-0123456789";
 /// What it says about its agents. `RULES` are those of our settings for all of them.
 const AGENTS: &str = r#"[{"id":"build","permissions":RULES},{"id":"plan","permissions":RULES}]"#;
 
@@ -29,17 +29,17 @@ const MODELS: &str =
 const EARLY: &str = ": it knows them";
 
 /// The same stage with another program on it.
-struct Open(Stage);
+pub(super) struct Open(pub(super) Stage);
 
 impl Open {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let stage = Self(Stage::new());
         write(&stage.login(), &logins(KEY));
         stage
     }
 
     /// Does this, and then says that everything went well.
-    fn playing(body: &str) -> Self {
+    pub(super) fn playing(body: &str) -> Self {
         let stage = Self::new();
         stage.play(body);
         stage
@@ -51,7 +51,7 @@ impl Open {
 
     /// Without a login and rights in the conversation, unless the agent has put them
     /// there. It has cost what the lines say, unless the agent says something else.
-    fn play_only(&self, body: &str) {
+    pub(super) fn play_only(&self, body: &str) {
         self.answering("2.6.7", &format!("cat >\"$TMPDIR/task\"\n{body}"));
     }
 
@@ -88,7 +88,7 @@ impl Open {
         self.0.data.join("agent-homes/opencode")
     }
 
-    fn login(&self) -> PathBuf {
+    pub(super) fn login(&self) -> PathBuf {
         self.folder().join("login/.credentials.json")
     }
 
@@ -102,15 +102,10 @@ impl Open {
     }
 
     fn holds(&self, text: &str) -> bool {
-        self.search(false, text).expect("can be read")
+        self.0.holds(WORK, text)
     }
 
-    fn search(&self, only_local: bool, text: &str) -> std::io::Result<bool> {
-        let runner = &self.0.runner;
-        runner.holds_login(Program::OpenCode, only_local, &WORK, &[text], &[])
-    }
-
-    async fn run(&self, job: StepJob) -> AgentEnd {
+    pub(super) async fn run(&self, job: StepJob) -> AgentEnd {
         self.0.run(job).await
     }
 }
@@ -121,7 +116,7 @@ fn logins(key: &str) -> String {
     json!([login]).to_string()
 }
 
-fn open_job() -> StepJob {
+pub(super) fn open_job() -> StepJob {
     let mut job = job();
     job.choice.program = Program::OpenCode;
     job.choice.allowed = vec![Program::OpenCode];

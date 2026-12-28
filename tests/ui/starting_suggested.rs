@@ -222,3 +222,45 @@ fn a_story_can_be_handed_over_with_the_setup_of_the_repo() {
     assert_eq!(order.prepare.setup.as_deref(), Some("npm ci"));
     assert_eq!(order.setup, Some(yes("npm ci", None)));
 }
+
+#[test]
+fn a_yes_says_before_the_start_that_nothing_can_be_downloaded() {
+    let warning = "Add \"package_servers\" there too, or it can't download";
+    let mut offer = npm();
+    offer.repos[0].has_servers = false;
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    assert!(!words(&ui).contains("package_servers"), "{}", ui.text());
+    ui.click("none, but package-lock.json");
+    says(&ui, warning);
+    assert_snapshot!("suggested_without_servers", ui.text());
+
+    let mut ui = with_form(npm());
+    ui.click(NOT_NOW);
+    says(&ui, USE);
+    assert!(!words(&ui).contains("package_servers"), "{}", ui.text());
+}
+
+/// The start waits until all of the command is on the screen. With a long one, the user has to
+/// make the window larger.
+#[test]
+fn a_command_of_one_row_fits_beside_the_warning() {
+    let command = format!("make {}", "deps ".repeat(13).trim_end());
+    let idea = SetupIdea::Command(SuggestedSetup {
+        file: ".devcontainer/devcontainer.json".into(),
+        command,
+    });
+    for alone in [false, true] {
+        let mut offer = with_idea(both(), idea.clone());
+        offer.repos[0].has_servers = false;
+        let mut ui = if alone {
+            by_itself(offer)
+        } else {
+            with_form(offer)
+        };
+        ui.size = (80, 24);
+        ui.click("none, but .devcontainer");
+        says(&ui, "package_servers");
+        assert!(!ui.ctrl('s').is_empty(), "{}", ui.text());
+    }
+}

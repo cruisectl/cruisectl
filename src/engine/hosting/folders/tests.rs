@@ -30,6 +30,7 @@ mod crashes;
 mod failures;
 mod leftovers;
 mod live;
+mod logins;
 mod main_tests;
 mod prepare;
 mod reviews;

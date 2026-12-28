@@ -14,7 +14,7 @@ use crate::config::{Config, RepoConfig};
 use crate::domain::Sha;
 use crate::engine::create::on_disk;
 use crate::engine::works::{Cut, Failure, TestRun};
-use crate::git::GitError;
+use crate::git::{GitError, WorkFolders};
 use crate::pty::sandbox_works;
 
 /// The branch in the copy. No remote ever gets it.
@@ -61,24 +61,28 @@ impl MainTests for GitFolders {
         }
         tools_of(&of).await?;
         let temps = self.temps.several().await?;
-        let ran = self.run_on_main(repo, &temps, stop).await;
+        let ran = async {
+            let folders = self.linked.newest(repo).await?;
+            self.run_on_main((&folders, repo), &temps, stop).await
+        };
+        let ran = ran.await;
         self.temps.delete_all(&temps).await;
         ran
     }
 }
 
 impl GitFolders {
-    async fn run_on_main(
+    /// With the newest work folders of the repo.
+    pub(super) async fn run_on_main(
         &self,
-        repo: &str,
+        (folders, repo): (&WorkFolders, &str),
         [apart, copy, git, temp]: &[PathBuf; 4],
         stop: CancellationToken,
     ) -> Result<Cut<MainRan>, Failure> {
-        let folders = self.linked.newest(repo).await?;
         if !folders.store().has_sandbox() {
             return Err(failed(GitError::NoSandbox));
         }
-        let main = main_of(&folders).await?;
+        let main = main_of(folders).await?;
         let folders = folders.apart(apart);
         let made = folders.create(BRANCH, &main).await.map_err(failed)?;
         let folder = made.folder;

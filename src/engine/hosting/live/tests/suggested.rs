@@ -3,12 +3,14 @@
 use std::time::{Duration, Instant};
 
 use super::stage::*;
+use crate::agent::live::NotOpened;
 use crate::config::Prepare;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentStart, DevContainer, Preparing, RepoRoot, SetupAnswer, SetupIdea,
     SuggestedSetup,
 };
+use crate::engine::hosting::folders::{NotOpen, NotReady};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
 
@@ -196,10 +198,7 @@ async fn no_agent_starts_if_the_settings_changed_after_the_form() {
     let start = agreed(&stage.look().await);
     set(&stage, "setup = \"make\"\n");
     let answer = stage.begin_with(start).await;
-    let AgentAnswer::Failed(why) = answer else {
-        panic!("{answer:?}");
-    };
-    assert!(why.starts_with("Your settings changed"), "{why}");
+    assert!(matches!(answer, AgentAnswer::Changed(_)), "{answer:?}");
     assert_eq!(settings(&stage), of_repo("setup = \"make\"\n"));
     assert!(!stage.fake.has_job());
     // The yes wasn't taken, so the user's own setup is no suggestion that they took.
@@ -226,6 +225,10 @@ async fn a_command_that_cannot_be_shown_is_never_saved() {
                 setup,
                 instead_of: None,
             }),
+            prepare: Preparing {
+                setup: Some(command.into()),
+                ..offer.repos[0].prepare.clone()
+            },
             ..yes_to(&offer)
         };
         let answer = stage.begin_with(start).await;
@@ -284,4 +287,181 @@ async fn a_story_that_is_handed_over_can_take_the_setup_along() {
     let done = hand_over(order).await;
     assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
     assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
+}
+
+/// Whatever ends it in the middle, a newer command of the repo is shown again.
+#[tokio::test]
+async fn a_yes_that_was_cut_off_hides_no_newer_command() {
+    for has_one in [false, true] {
+        for fails in [SaveFails::Before, SaveFails::After] {
+            let mut stage = Stage::new().await;
+            if has_one {
+                suggests_command(&stage, "make deps");
+                runs(&stage, agreed(&stage.look().await)).await;
+            }
+            suggests_command(&stage, "make more");
+            let offer = stage.look().await;
+            stage.fake.now().save_fails = Some(fails);
+            let answer = stage.begin_with(agreed(&offer)).await;
+            assert!(matches!(answer, AgentAnswer::Failed(_)), "{answer:?}");
+            stage.fake.now().save_fails = None;
+            stage.next_engine().await;
+
+            let case = format!("{has_one} {fails:?}");
+            let expected = (fails == SaveFails::Before).then_some("make more");
+            assert_eq!(command(&stage).await.as_deref(), expected, "{case}");
+            suggests_command(&stage, "make all");
+            let found = command(&stage).await;
+            assert_eq!(found.as_deref(), Some("make all"), "{case}");
+            runs(&stage, agreed(&stage.look().await)).await;
+            assert_eq!(command(&stage).await, None, "{case}");
+        }
+    }
+}
+
+/// Once the new one is there, the one before is a setup like any other.
+#[tokio::test]
+async fn an_old_command_that_the_user_writes_again_is_their_own() {
+    let stage = Stage::new().await;
+    for command in ["make deps", "make more"] {
+        suggests_command(&stage, command);
+        runs(&stage, agreed(&stage.look().await)).await;
+    }
+    set(&stage, "setup = \"make deps\"\n");
+    assert_eq!(idea(&stage).await, None);
+}
+
+#[tokio::test]
+async fn without_a_note_about_the_yes_the_settings_stay() {
+    let stage = Stage::new().await;
+    suggests(&stage, &["package-lock.json"]);
+    let offer = stage.look().await;
+    let file = rusqlite::Connection::open(stage.dir.path().join("data.db")).expect("open");
+    let full = "CREATE TRIGGER full BEFORE INSERT ON cache WHEN NEW.kind = 'setup_answer'
+        BEGIN SELECT RAISE(FAIL, 'full'); END";
+    file.execute_batch(full).expect("a trigger");
+
+    let answer = stage.begin_with(agreed(&offer)).await;
+
+    let AgentAnswer::Failed(why) = answer else {
+        panic!("{answer:?}");
+    };
+    assert!(why.contains("your settings stay as they were"), "{why}");
+    assert_eq!(settings(&stage), of_repo(""));
+    assert!(!stage.fake.has_job());
+}
+
+/// "Nothing has started" is true then for the settings too.
+#[tokio::test]
+async fn a_start_that_is_refused_leaves_the_settings_alone() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    suggests(&stage, &["package-lock.json"]);
+    let start = agreed(&stage.look().await);
+    let order = HandOver {
+        prepare: start.prepare.clone(),
+        setup: start.setup.clone(),
+        ..stage.handing_over(&start.branch)
+    };
+    let others = [
+        HandOver {
+            asks_copilot: true,
+            ..order.clone()
+        },
+        HandOver {
+            branch: "feat/other".into(),
+            ..order
+        },
+    ];
+    for order in others {
+        let refused = stage.engine.work(WorkRequest::Start(Box::new(order))).await;
+        assert!(matches!(refused, ActionOutcome::Failed(_)), "{refused:?}");
+        assert_eq!(settings(&stage), of_repo(""));
+    }
+
+    let other = AgentStart {
+        task: "Another text".into(),
+        ..start.clone()
+    };
+    let answer = stage.begin_with(other).await;
+    assert!(matches!(answer, AgentAnswer::Changed(_)), "{answer:?}");
+    assert_eq!(settings(&stage), of_repo(""));
+
+    stage.fake.now().opens = Err(NotOpen::NeedsFresh {
+        why: "Its Git folder changed.".into(),
+        instead: "Look at it.".into(),
+    });
+    let answer = stage.begin_with(start.clone()).await;
+    assert!(
+        matches!(answer, AgentAnswer::NeedsFresh { .. }),
+        "{answer:?}"
+    );
+    assert_eq!(settings(&stage), of_repo(""));
+
+    stage.fake.now().opens = Ok(());
+    runs(&stage, start).await;
+    assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
+}
+
+/// Then it stays in the settings, and the user hears that. The same yes goes on with it.
+#[tokio::test]
+async fn after_a_failed_setup_the_user_knows_that_it_is_saved() {
+    let stage = Stage::new().await;
+    suggests(&stage, &["package-lock.json"]);
+    let start = agreed(&stage.look().await);
+    let failed = NotReady::Failed(failure("The setup can't run"));
+    stage.fake.now().not_ready = Some(failed);
+
+    let answer = stage.begin_with(start.clone()).await;
+
+    let AgentAnswer::Failed(why) = answer else {
+        panic!("{answer:?}");
+    };
+    assert!(
+        why.contains("Your settings have the setup of the repo now"),
+        "{why}"
+    );
+    assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
+    stage.fake.now().not_ready = None;
+    // The same after anything else that comes later.
+    stage.fake.now().login_opens = Err(NotOpened::NeedsLogin {
+        why: "Log in first.".into(),
+        command: "claude".into(),
+    });
+    let answer = stage.begin_with(start.clone()).await;
+    let AgentAnswer::NeedsLogin { notes, .. } = answer else {
+        panic!("{answer:?}");
+    };
+    let is_said = |note: &String| note.contains("the setup of the repo now");
+    assert!(notes.iter().any(is_said), "{notes:?}");
+    stage.fake.now().login_opens = Ok(());
+    runs(&stage, start).await;
+}
+
+/// Nothing new and nobody could look aren't the same.
+#[tokio::test]
+async fn with_a_command_that_was_taken_over_nobody_misses_what_could_not_be_read() {
+    let stage = Stage::new().await;
+    suggests_command(&stage, "make deps");
+    runs(&stage, agreed(&stage.look().await)).await;
+    assert_eq!(idea(&stage).await, None);
+
+    suggests_command(&stage, "make \u{2800}");
+    let found = idea(&stage).await;
+    assert!(matches!(found, Some(SetupIdea::Unfit { .. })), "{found:?}");
+    stage.fake.now().root = Some(Err(PortError::Offline));
+    let found = idea(&stage).await;
+    assert!(matches!(found, Some(SetupIdea::Unread(_))), "{found:?}");
+
+    // A setup of their own stays without any of this.
+    set(&stage, "setup = \"make\"\n");
+    assert_eq!(idea(&stage).await, None);
+}
+
+#[tokio::test]
+async fn the_form_knows_whether_a_setup_can_load_something() {
+    let stage = Stage::new().await;
+    assert!(!stage.look().await.repos[0].has_servers);
+    set(&stage, "package_servers = [\"registry.npmjs.org\"]\n");
+    assert!(stage.look().await.repos[0].has_servers);
 }

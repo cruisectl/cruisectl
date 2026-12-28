@@ -163,14 +163,21 @@ async fn without_a_command_nothing_is_copied() {
 /// Without it, the tests would run with all rights of the user.
 #[tokio::test]
 async fn without_a_sandbox_nothing_runs() {
-    let site = Site::with("test = \"echo ran > /tmp/never\"").await;
+    let site = Site::with("test = \"true\"").await;
+    // The engine looks for one again each time, so it would find that of this computer.
     let git = site.world.git.clone().without_sandbox();
-    let folders = folders(&site.world, &site.settings).with_git(git);
+    let newest = site.folders.linked.newest("shop/pay").await;
+    let store = newest.expect("a fetch").store().clone().with_git(git);
+    let folders = WorkFolders::new(store);
+    let temps = site.folders.temps.several().await.expect("temps");
 
-    let why = run_with(&folders).await.map(drop).expect_err("refused").why;
+    let run = site
+        .folders
+        .run_on_main((&folders, "shop/pay"), &temps, CancellationToken::new());
+    let why = run.await.map(drop).expect_err("refused").why;
 
-    assert!(why.contains("sandbox"), "{why}");
-    assert_eq!(site.temps(), 0);
+    assert!(why.contains("bubblewrap"), "{why}");
+    assert!(temps.iter().all(|temp| !temp.join("work").exists()));
 }
 
 #[tokio::test]

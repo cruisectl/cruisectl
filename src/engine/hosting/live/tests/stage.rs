@@ -102,8 +102,16 @@ pub struct Now {
     /// The same for the making of the folder.
     pub opens_slowly: bool,
     pub program: PathBuf,
+    /// The settings can't be written, or the engine ends right after it.
+    pub save_fails: Option<SaveFails>,
     /// Is done while the login is opened.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveFails {
+    Before,
+    After,
 }
 
 pub fn commit() -> Sha {
@@ -146,6 +154,7 @@ impl Fake {
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
+            save_fails: None,
             meanwhile: None,
         };
         Self {
@@ -492,13 +501,21 @@ impl Stage {
     /// Changes the settings as the real one does.
     fn saver(&self) -> SaveSetup {
         let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
+        let fake = self.fake.clone();
         Arc::new(move |new: &NewSetup| {
+            let fails = fake.now().save_fails;
+            if fails == Some(SaveFails::Before) {
+                return Err("The disk is full.".into());
+            }
             let mut text = settings.lock().expect("no panic");
             let file = home.join("config.toml");
             std::fs::write(&file, &*text).expect("write");
             let seen = new.instead_of.as_deref();
             let saved = save_setup(&file, Some(&home), &new.folder, seen, &new.command);
             *text = std::fs::read_to_string(&file).expect("read");
+            if fails == Some(SaveFails::After) {
+                return Err("Nobody knows.".into());
+            }
             saved.map_err(|error| error.to_string())
         })
     }

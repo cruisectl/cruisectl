@@ -105,13 +105,13 @@ fn comments_and_a_last_comma_are_no_mistakes() {
     let written = r#"// "postCreateCommand": "no"
 {
   /* "postCreateCommand": "neither" */
-  "image": "https://example.com/a", // a comment, with a comma,
+  "image": "https://example.com/é", // a comment, with a comma, é
   "features": { "a": [1, 2, ], },
-  "postCreateCommand": "echo \"/* , } \" // é", // ]
+  "postCreateCommand": "echo \"/* , } \" // e", // ]
 }
 "#;
     let found = SetupIdea::of(&root(&[], Some(written)));
-    assert_eq!(found, Some(command(FILE, r#"echo "/* , } " // é"#)));
+    assert_eq!(found, Some(command(FILE, r#"echo "/* , } " // e"#)));
     let marked = "\u{feff}{ \"postCreateCommand\": \"make\" }";
     assert_eq!(
         SetupIdea::of(&root(&[], Some(marked))),
@@ -168,16 +168,16 @@ fn a_command_for_the_container_alone_is_no_suggestion() {
 
 #[test]
 fn a_command_that_cannot_be_shown_as_it_is_is_refused() {
-    let unfit = "has a setup that is too long or has hidden characters";
+    let unfit = "has a setup that is too long or not in plain ASCII";
     // A line of its own, what a terminal obeys, a turned text and an invisible sign.
     for hidden in ["\\n", "\\t", "\\u001b[2K", "\\u202e", "\\u200b", "\\r"] {
         let text = format!(r#"{{ "postCreateCommand": "npm ci{hidden}rm x" }}"#);
         assert_eq!(why(&text), unfit, "{hidden}");
     }
-    let with = |letters: usize| format!(r#"{{ "postCreateCommand": "{}" }}"#, "é".repeat(letters));
+    let with = |letters: usize| format!(r#"{{ "postCreateCommand": "{}" }}"#, "x".repeat(letters));
     assert_eq!(why(&with(201)), unfit);
     let found = SetupIdea::of(&root(&[], Some(&with(200))));
-    assert_eq!(found, Some(command(FILE, &"é".repeat(200))));
+    assert_eq!(found, Some(command(FILE, &"x".repeat(200))));
 }
 
 #[test]
@@ -189,4 +189,29 @@ fn a_command_without_a_letter_is_none() {
         };
         assert!(!setup.can_be_shown(), "{command:?}");
     }
+}
+
+/// The form shows them as something that they aren't, or as nothing.
+#[test]
+fn a_command_with_more_than_plain_letters_is_not_shown() {
+    let blank = [
+        '\u{a0}', '\u{200a}', '\u{3000}', '\u{2800}', '\u{3164}', '\t', '\n',
+    ];
+    let unknown = [
+        '\u{e000}', '\u{378}', '\u{430}', '\u{301}', '\u{7f}', '\u{202e}',
+    ];
+    for c in blank.into_iter().chain(unknown) {
+        for command in [c.to_string(), format!("npm ci{c}x"), format!("npm ci{c}")] {
+            let setup = SuggestedSetup {
+                file: FILE.into(),
+                command,
+            };
+            assert!(!setup.can_be_shown(), "{setup:?}");
+        }
+    }
+    let setup = SuggestedSetup {
+        file: FILE.into(),
+        command: "make \"a b\" && echo ~/$X | tee 'c' # 100%".into(),
+    };
+    assert!(setup.can_be_shown());
 }
