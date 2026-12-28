@@ -2,9 +2,9 @@
 
 use serde_json::{Map, Value, json};
 
-use super::super::adf::{self, Placeholder};
 use super::blocks::{is_same, merge, text};
 use super::now::Now;
+use crate::adf::{self, Placeholder};
 use crate::domain::{Changed, Conflict, ESTIMATE, Landed, StoryChange, StoryValues, TEXT};
 use crate::ports::PortError;
 

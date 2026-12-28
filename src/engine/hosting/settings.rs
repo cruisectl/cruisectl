@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
+use crate::blocking::Repeated;
 use crate::config::Config;
 use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
-use crate::engine::blocking::Repeated;
 use crate::engine::create::{DISK_LIMIT, on_disk};
 use crate::engine::github_account::with_names;
 use crate::engine::text::SLOW_DISK;
