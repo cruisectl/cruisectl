@@ -656,7 +656,10 @@ mod tests {
         assert_eq!(complete(":bo"), ["board"]);
         assert_eq!(complete(":b"), ["backlog", "board"]);
         assert_eq!(complete("  :  b "), ["backlog", "board"]);
-        assert_eq!(complete(":s"), ["saved", "shell", "shutdown", "sprint", "sync"]);
+        assert_eq!(
+            complete(":s"),
+            ["saved", "shell", "shutdown", "sprint", "sync"]
+        );
         assert_eq!(
             complete(":sprint"),
             ["sprint", "sprint close", "sprint create", "sprint start"]
