@@ -14,7 +14,7 @@ use crate::domain::put_aside::{
 };
 use crate::ui::hits::{AsideRow, Spot};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, width, wrap};
+use crate::ui::text::{clean, fit, width, wrap};
 
 pub(super) const GOING_BY: &str = "going by what was last loaded from GitHub";
 const LOOKING: &str = "Looking at what is nowhere else...";
@@ -146,60 +146,86 @@ pub(super) fn groups(list: &AsideList) -> Vec<Group<Row>> {
 /// How many rows the texts need at most.
 pub(super) fn height(list: &AsideList, view: &View, columns: usize) -> usize {
     let entries = list.entries.iter();
-    let entries = entries.map(|entry| about_rows(entry, view, columns).len() + ROOM_FOR_ONLY);
-    let unread = list.unread.iter();
-    let unread = unread.map(|one| about_unread(one, columns).len());
+    let entries = entries.map(|entry| {
+        let about = about(entry, view).into_iter().map(|(text, _)| text);
+        let texts = about.chain([name(entry)]);
+        texts.map(|text| wrap(&text, columns).len()).sum::<usize>() + ROOM_FOR_ONLY
+    });
+    let unread = list.unread.iter().map(|one| {
+        let texts = [clean(&one.path), why_unread(one)];
+        texts.map(|text| wrap(&text, columns).len()).iter().sum()
+    });
     entries.chain(unread).max().unwrap_or(0)
 }
 
 /// All that is known about one of them, for below the list.
 #[derive(Default)]
 pub(super) struct AsideText {
+    name: String,
     about: Vec<Line<'static>>,
     /// What is nowhere else, or why nobody knows.
     only: Vec<Line<'static>>,
+    columns: usize,
 }
 
 impl AsideText {
     pub fn len(&self) -> usize {
-        self.about.len() + self.only.len()
+        self.name_rows().len() + self.about.len() + self.only.len()
     }
 
     pub fn in_order(self) -> Vec<Line<'static>> {
-        [self.about, self.only].concat()
+        [self.name_rows(), self.about, self.only].concat()
     }
 
-    /// For a window without room for all of it: what is lost with it comes right after its name.
-    pub fn most_important(mut self) -> Vec<Line<'static>> {
-        let rest = self.about.split_off(self.about.len().min(1));
-        [self.about, self.only, rest].concat()
+    /// For a window with only `room` rows for it: what is lost with it comes right after its
+    /// name, which is whole or ends with `…`.
+    pub fn most_important(self, room: usize) -> Vec<Line<'static>> {
+        let mut name = self.name_rows();
+        if name.len() + self.only.len() > room {
+            name = vec![Line::styled(fit(&self.name, self.columns), name_style())];
+        }
+        let mut rows = [name, self.only, self.about].concat();
+        rows.truncate(room);
+        rows
+    }
+
+    fn name_rows(&self) -> Vec<Line<'static>> {
+        wrapped(&self.name, self.columns, name_style())
     }
 }
 
+pub(super) fn name_style() -> Style {
+    Style::new().bold()
+}
+
 pub(super) fn text(list: &AsideList, row: &AsideRow, view: &View, columns: usize) -> AsideText {
-    let about = match row {
+    let rows = |texts: Vec<(String, Style)>| -> Vec<Line<'static>> {
+        let texts = texts.into_iter();
+        texts
+            .flat_map(|(text, style)| wrapped(&text, columns, style))
+            .collect()
+    };
+    let text = match row {
         AsideRow::Unread(path, nth) => {
             let mut same = list.unread.iter().filter(|one| one.path == *path);
-            same.nth(*nth).map(|one| about_unread(one, columns))
+            same.nth(*nth).map(|one| AsideText {
+                name: clean(&one.path),
+                about: Vec::new(),
+                only: wrapped(&why_unread(one), columns, Style::new()),
+                columns,
+            })
         }
         AsideRow::One(id) => {
             let entry = list.entries.iter().find(|entry| entry.id == *id);
-            if let Some(entry) = entry {
-                let only = what_is_there(entry, view).into_iter();
-                return AsideText {
-                    about: about_rows(entry, view, columns),
-                    only: only
-                        .flat_map(|(text, style)| wrapped(&text, columns, style))
-                        .collect(),
-                };
-            }
-            None
+            entry.map(|entry| AsideText {
+                name: name(entry),
+                about: rows(about(entry, view)),
+                only: rows(what_is_there(entry, view)),
+                columns,
+            })
         }
     };
-    AsideText {
-        about: about.unwrap_or_default(),
-        only: Vec::new(),
-    }
+    text.unwrap_or_default()
 }
 
 fn wrapped(text: &str, columns: usize, style: Style) -> Vec<Line<'static>> {
@@ -207,25 +233,19 @@ fn wrapped(text: &str, columns: usize, style: Style) -> Vec<Line<'static>> {
     rows.map(|row| Line::styled(row, style)).collect()
 }
 
-fn about_unread(one: &UnreadAside, columns: usize) -> Vec<Line<'static>> {
-    let why = format!(
+fn why_unread(one: &UnreadAside) -> String {
+    format!(
         "{} So nobody knows whether work is in it.",
         clean(&one.why).trim_end()
-    );
-    let path = wrapped(&clean(&one.path), columns, Style::new().bold());
-    [path, wrapped(&why, columns, Style::new())].concat()
+    )
 }
 
-fn about_rows(entry: &AsideEntry, view: &View, columns: usize) -> Vec<Line<'static>> {
-    let texts = about(entry, view).into_iter();
-    texts
-        .flat_map(|(text, style)| wrapped(&text, columns, style))
-        .collect()
+pub(super) fn name(entry: &AsideEntry) -> String {
+    format!("{} in {}", clean(&entry.branch), clean(&entry.id.repo))
 }
 
-/// Its name comes first. All of it is safe to show.
+/// What stands below its name.
 pub(super) fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
-    let name = format!("{} in {}", clean(&entry.branch), clean(&entry.id.repo));
     let ago = match age(view.now, entry.since).as_str() {
         "now" => "just now".into(),
         age => format!("{age} ago"),
@@ -238,7 +258,6 @@ pub(super) fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
         ),
     };
     vec![
-        (name, Style::new().bold()),
         (kind, Style::new()),
         (stays(entry, view), Style::new()),
         (clean(&entry.path), view.theme.dim()),

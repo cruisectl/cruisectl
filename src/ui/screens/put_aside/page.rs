@@ -15,7 +15,7 @@ use super::super::detail::pager::Pager;
 use super::super::detail::shorten::Long;
 use super::super::failure::page::Page;
 use super::super::failure::text::Text;
-use super::rows::{GOING_BY, about, nobody_looked};
+use super::rows::{GOING_BY, about, name, name_style, nobody_looked};
 use crate::domain::Subject;
 use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, OnlyAside};
 use crate::ui::app::{Hint, place};
@@ -87,7 +87,8 @@ impl Form for AsidePage {
         let rows = [Constraint::Fill(1), Constraint::Length(1)];
         let [body, keys] = Layout::vertical(rows).areas(area);
         let width = usize::from(area.width);
-        let about = about(&self.entry, view);
+        let name = (name(&self.entry), name_style());
+        let about = [vec![name], about(&self.entry, view)].concat();
         let basis = Basis {
             width,
             theme: view.theme,
@@ -136,7 +137,7 @@ impl Form for AsidePage {
     }
 }
 
-/// What it is, where it is, and what the user can do with it.
+/// Which one it is, what it is, where it is, and what the user can do with it.
 fn begin(doc: &mut Doc, about: &[(String, Style)], kind: AsideKind) {
     doc.part("about");
     for (text, style) in about {

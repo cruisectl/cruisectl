@@ -92,11 +92,13 @@ impl Screen for PutAsideScreen {
         let head = u16::try_from(state.len()).unwrap_or(u16::MAX);
         let most = area.height.saturating_sub(head).saturating_sub(LEAST_ROWS);
         self.update();
-        let row = self.list.current();
-        let texts = row.map(|row| rows::text(list, &row, view, columns));
-        let texts = texts.unwrap_or_default();
+        let text = || {
+            let row = self.list.current();
+            let text = row.map(|row| rows::text(list, &row, view, columns));
+            text.unwrap_or_default()
+        };
         // With an empty row above it. Only a text that needs more moves the list.
-        let foot = rows::height(list, view, columns).max(texts.len()) + 1;
+        let foot = rows::height(list, view, columns).max(text().len()) + 1;
         let foot = u16::try_from(foot).unwrap_or(u16::MAX).min(most);
         let parts = [
             Constraint::Length(head),
@@ -113,10 +115,11 @@ impl Screen for PutAsideScreen {
             wraps: false,
         };
         table.draw(frame, middle, view, |row| row.cells(view));
+        // The wheel can have moved the cursor along with the table.
+        let texts = text();
         let room = usize::from(below.height).saturating_sub(1);
         let mut lines = if texts.len() > room {
-            let mut lines = texts.most_important();
-            lines.truncate(room.saturating_sub(1));
+            let mut lines = texts.most_important(room.saturating_sub(1));
             lines.extend(say(TOO_SMALL, view.theme.warning()));
             lines
         } else {

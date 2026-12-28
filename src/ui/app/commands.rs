@@ -198,10 +198,7 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        let effects = self
-            .run_on_works(cmd)
-            .or_else(|| self.run_on_noticed(cmd))
-            .or_else(|| self.run_on_put_aside(cmd));
+        let effects = self.run_on_works(cmd).or_else(|| self.run_on_list(cmd));
         if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
@@ -294,6 +291,12 @@ impl App {
             self.messages.inform_with(&text, offer);
         }
         self.dispatch(effects)
+    }
+
+    /// `None` if the command is about nothing that only one list has.
+    fn run_on_list(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let effects = self.run_on_noticed(cmd);
+        effects.or_else(|| self.run_on_put_aside(cmd))
     }
 
     /// What an AI says about a story or a pull request, or has said. `None` if the command is for

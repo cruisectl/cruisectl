@@ -1,6 +1,6 @@
 //! `:saved`, the list of work folders and commits of agents that were put aside.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
     UnreadAside,
@@ -665,4 +665,53 @@ fn a_key_without_a_use_says_so() {
     let mut ui = showing(all());
     ui.key(ENTER);
     assert_says(&ui, "There is nothing to open here");
+}
+
+/// Else the user reads what would be lost with another one.
+#[test]
+fn after_the_wheel_the_text_is_about_the_row_with_the_cursor() {
+    let mut list = three();
+    let more = (0..40).map(|n| entry(AsideKind::AgentGit, &format!("fix/n{n}"), 41 + n));
+    list.entries.extend(more);
+    let mut ui = showing(list);
+    let place = ui.place_of("fix/refund");
+    for _ in 0..8 {
+        ui.mouse(MouseEventKind::ScrollDown, place);
+        // One frame only: the next one would be right in any case.
+        let frame = lines(&ui.buffer());
+        let row = frame.iter().find(|line| line.contains('❯'));
+        let mut words = row.expect("a cursor").split_whitespace();
+        let branch = words.find(|word| word.contains('/')).expect("a branch");
+        let name = format!("{branch} in shop/pay");
+        assert!(frame.iter().any(|line| line.contains(&name)), "{frame:#?}");
+    }
+}
+
+#[test]
+fn a_small_window_shows_a_long_name_whole_or_marks_it_as_cut() {
+    let shown = |times, only| {
+        let long = entry(AsideKind::WorkFolder, &"long-name-".repeat(times), 3);
+        let at = Subject::OnlyAside(long.id.clone());
+        let mut ui = showing(AsideList {
+            entries: vec![long],
+            unread: Vec::new(),
+        });
+        answer(&mut ui, &at, Ok(Content::OnlyAside(Box::new(only))));
+        assert_says(&ui, TOO_SMALL);
+        ui
+    };
+    let ends = |ui: &Ui| {
+        let text = below(ui);
+        let (_, text) = text.split_once("Put aside 1").expect("the list");
+        text.matches("in shop/pay").count()
+    };
+
+    let ui = shown(80, everything());
+    assert_eq!(ends(&ui), 0, "{}", ui.text());
+    assert!(ui.lines().iter().any(|line| {
+        line.trim_start().starts_with("long-name-") && line.trim_end().ends_with('…')
+    }));
+
+    let ui = shown(40, nothing());
+    assert_order(&ui, &["in shop/pay", "Nothing would be lost"]);
 }
