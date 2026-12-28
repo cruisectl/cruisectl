@@ -146,13 +146,17 @@ pub(super) struct Batch {
     pub has_errors: bool,
 }
 
-/// Reads up to [`BATCH`] stories by their IDs. Those that are gone are left out.
-pub(super) async fn read_batch(
+pub(super) fn names(ids: &[IssueId]) -> impl Iterator<Item = &str> {
+    ids.iter().map(|id| id.0.as_str())
+}
+
+/// Reads up to [`BATCH`] stories by their IDs or keys. Those that are gone are left out.
+pub(super) async fn read_batch<'a>(
     client: &Client,
-    ids: &[IssueId],
+    ids: impl Iterator<Item = &'a str>,
     fields: &str,
 ) -> Result<Batch, NotRead> {
-    let ids: Vec<&str> = ids.iter().map(|id| id.0.as_str()).collect();
+    let ids: Vec<&str> = ids.collect();
     let fields: Vec<&str> = fields.split(',').collect();
     let body = json!({ "issueIdsOrKeys": ids, "fields": fields });
     let mut answer: Value = client.read_by_post(Question::STORIES, &body).await?;

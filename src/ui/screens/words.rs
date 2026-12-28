@@ -10,9 +10,8 @@ use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
     Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
-    Verdict, Wants,
+    Verdict, Wants, no_connection,
 };
-use crate::ports::no_connection;
 use crate::ui::Cmd;
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
