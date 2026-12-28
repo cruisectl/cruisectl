@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Asked, ToAnswer};
+use super::{Asked, NoQuestion, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
@@ -73,7 +73,8 @@ impl<'a> Material<'a> {
         let mut threads = Vec::new();
         let mut room = ALL;
         for thread in &about.talk.threads {
-            if !people.is_waiting_in(thread) {
+            let can_wait_unread = thread.unread > 0 && !thread.is_resolved;
+            if !people.is_waiting_in(thread) && !can_wait_unread {
                 continue;
             }
             let gap = |gap| ReplyGap::Thread(thread.id.clone(), gap);
@@ -100,6 +101,19 @@ impl<'a> Material<'a> {
             text,
             threads,
             gaps,
+        }
+    }
+
+    /// Why there is nothing to ask, if it has no threads.
+    pub fn no_question(&self) -> NoQuestion {
+        let is_unread = |gap: &ReplyGap| match gap {
+            ReplyGap::Title | ReplyGap::Text => false,
+            ReplyGap::MoreComments | ReplyGap::Thread(..) => true,
+        };
+        if self.gaps.iter().any(is_unread) {
+            NoQuestion::Unread
+        } else {
+            NoQuestion::NobodyWaits
         }
     }
 

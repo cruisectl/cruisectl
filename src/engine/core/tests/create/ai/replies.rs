@@ -279,6 +279,66 @@ async fn drafts_are_not_shown_to_another_person_on_github() {
     assert_eq!(a.prepared().await, None);
 }
 
+/// The AI would get the same again, but its drafts belong to the comments that are there now.
+#[tokio::test(start_paused = true)]
+async fn drafts_go_on_to_the_same_words_that_are_new_on_github() {
+    let edited = |one: Remark| Remark {
+        edited: Some(jiff::Timestamp::from_second(500).expect("a time")),
+        ..one
+    };
+    let bot = |open| Remark {
+        is_bot: true,
+        open,
+        ..remark("2", "Coverage fell.")
+    };
+    // Longer than what the AI gets of one comment.
+    let long = |end: &str| remark("1", &format!("{}{end}", "word ".repeat(2_000)));
+    let mut again = talk(vec![remark("9", COMMENT)]);
+    again.threads[0].id = ThreadId("PRRT_9".into());
+    let cases = [
+        ("written again", talk(vec![remark("1", COMMENT)]), again),
+        (
+            "edited and taken back",
+            talk(vec![remark("1", COMMENT)]),
+            talk(vec![edited(remark("1", COMMENT))]),
+        ),
+        (
+            "edited behind the cut",
+            talk(vec![long("Shall it stay?")]),
+            talk(vec![edited(long("Shall it go?"))]),
+        ),
+        (
+            "a bot's remark was seen",
+            talk(vec![remark("1", COMMENT), bot(true)]),
+            talk(vec![remark("1", COMMENT), bot(false)]),
+        ),
+    ];
+    for (what, before, now) in cases {
+        let a = commented().await;
+        a.w.t.fake.tell_talk(Ok(before));
+        a.prepares().await;
+        let first = a.prepared().await.expect("answers");
+        a.w.t.fake.tell_talk(Ok(now));
+        let thread = a.thread().await;
+        assert!(!first.said.proposals[0].fits(&thread), "{what}");
+
+        assert_eq!(a.prepares().await, done(KNOWN), "{what}");
+
+        let known = a.prepared().await.expect("answers");
+        assert!(known.said.proposals[0].fits(&thread), "{what}");
+        assert_eq!(known.said.proposals[0].what, first.said.proposals[0].what);
+        let of_thread = |gap: &ReplyGap| match gap {
+            ReplyGap::Thread(id, _) => *id == thread.id,
+            _ => true,
+        };
+        assert!(known.said.gaps.iter().all(of_thread), "{what}");
+        assert_eq!(a.sent().len(), 1, "{what}");
+        let a = a.restarted().await;
+        a.has_text("Adds three attempts.");
+        assert_eq!(a.prepared().await, Some(known), "{what}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_same_comments_are_paid_for_once() {
     let a = commented().await;
@@ -358,6 +418,33 @@ async fn nobody_pays_if_no_comment_waits() {
                sent.";
     assert_eq!(failed(a.prepares().await), why);
     assert!(a.sent().is_empty());
+}
+
+/// What nobody could read may well be a comment that waits.
+#[tokio::test(start_paused = true)]
+async fn comments_that_could_not_be_read_are_not_taken_for_none() {
+    let waits = |open, unread| {
+        let mut talk = talk(vec![Remark {
+            open,
+            ..remark("1", COMMENT)
+        }]);
+        talk.threads[0].unread = unread;
+        talk
+    };
+    let refused = Talk {
+        threads: Vec::new(),
+        is_cut: true,
+        is_refused: true,
+        ..waits(true, 0)
+    };
+    for talk in [waits(true, 3), waits(false, 3), refused] {
+        let a = commented().await;
+        a.w.t.fake.tell_talk(Ok(talk));
+        let why = "cruisectl couldn't read all comments in shop/billing-api#88, so nothing was \
+                   sent. Look at them on GitHub.";
+        assert_eq!(failed(a.prepares().await), why);
+        assert!(a.sent().is_empty());
+    }
 }
 
 /// Nothing of Jira may get into a public answer.

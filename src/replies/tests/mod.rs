@@ -113,7 +113,7 @@ fn with<T>(talk: &Talk, run: impl FnOnce(&ToAnswer) -> T) -> T {
 }
 
 fn question(threads: Vec<Thread>) -> Option<Question> {
-    with(&talk(threads), replies_question)
+    with(&talk(threads), replies_question).ok()
 }
 
 /// What the AI gets about these threads.

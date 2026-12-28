@@ -78,11 +78,13 @@ pub(super) struct Question<T> {
 pub(super) struct Asked<T> {
     job: Job,
     read: Read<T>,
+    renew: Renew<T>,
     /// See [`print`].
     print: String,
 }
 
 type Read<T> = Box<dyn FnOnce(&Value) -> Result<T, String> + Send>;
+type Renew<T> = Box<dyn Fn(&mut T) + Send>;
 
 impl<T> Asked<T> {
     /// This takes a moment for much text.
@@ -91,8 +93,16 @@ impl<T> Asked<T> {
         Self {
             job,
             read: Box::new(read),
+            renew: Box::new(|_| {}),
             print,
         }
+    }
+
+    /// For an answer that also holds what the AI doesn't get, such as IDs. That can change
+    /// while the question stays the same, so `renew` brings a kept answer up to date.
+    pub fn renewed_by(mut self, renew: impl Fn(&mut T) + Send + 'static) -> Self {
+        self.renew = Box::new(renew);
+        self
     }
 }
 
@@ -292,8 +302,10 @@ impl Engine {
             "Nothing has changed since {} looked at {pr}.",
             known.told.by
         );
-        if known.told.head != question.head {
-            known.told.head = question.head.clone();
+        let before = known.told.clone();
+        known.told.head = question.head.clone();
+        (question.asked.renew)(&mut known.told.said);
+        if known.told != before {
             self.keep_what_was_said(account, logins, known).ok()?;
         }
         Some(StoryAnswer::Done(text))

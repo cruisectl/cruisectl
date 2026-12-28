@@ -8,7 +8,7 @@ use super::{Account, Engine, in_background};
 use crate::domain::replies::Replies;
 use crate::domain::{Content, Person, PrId, Sha, StoryKey, Subject};
 use crate::engine::text::REPORT;
-use crate::replies::{BadReplies, ToAnswer, read_replies, replies_question};
+use crate::replies::{BadReplies, NoQuestion, ToAnswer, read_replies, replies_question};
 
 pub(super) struct ForAuthor {
     pub pr: PrId,
@@ -54,16 +54,24 @@ impl Wish for ForAuthor {
                 author: &author,
                 talk: &talk,
             })?;
-            let about = question.asked;
+            let (about, now) = (question.asked.clone(), question.asked);
             let read = move |value: &_| read_replies(value, &about).map_err(|bad| bad.to_string());
-            Some(Asked::new(question.job, read))
+            let asked = Asked::new(question.job, read);
+            Ok(asked.renewed_by(move |replies| now.renew(replies)))
         });
-        let nothing =
-            || format!("No comment of a colleague waits for you in {pr}, so nothing was sent.");
+        let nothing = |why| match why {
+            NoQuestion::NobodyWaits => {
+                format!("No comment of a colleague waits for you in {pr}, so nothing was sent.")
+            }
+            NoQuestion::Unread => format!(
+                "cruisectl couldn't read all comments in {pr}, so nothing was sent. Look at them \
+                 on GitHub."
+            ),
+        };
         Ok(Question {
             keys,
             head,
-            asked: asked.await?.ok_or_else(nothing)?,
+            asked: asked.await?.map_err(nothing)?,
         })
     }
 }

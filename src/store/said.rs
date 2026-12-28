@@ -17,7 +17,7 @@ pub struct SavedSaid<T> {
 }
 
 /// What an AI can say about a pull request.
-pub trait Said: Clone + Serialize + DeserializeOwned + Send + 'static {
+pub trait Said: Clone + PartialEq + Serialize + DeserializeOwned + Send + 'static {
     const TABLE: &'static str;
     /// One of them and several, for a problem.
     const NAMES: [&'static str; 2];
