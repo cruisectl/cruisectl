@@ -889,6 +889,13 @@ mod tests {
                 assert_eq!(texts, ["a (hidden)", "b"], "{sign:?} {at}");
             }
         }
+        // A key can also go through several texts.
+        let line = "a1B2".repeat(16);
+        let edge = |word: &str| format!("-----{word} PRI\u{200b}VATE KEY-----");
+        let of_key = [&edge("BEGIN"), &line, &edge("END"), "b"].map(show_hidden);
+        let (texts, _) = all_without_secrets(&of_key);
+        assert_eq!(texts.last().map(String::as_str), Some("b"));
+        assert!(!texts.concat().contains(&line), "{texts:?}");
         // Without a secret, the names stay.
         let text = "a<U+200B>b <U+001B>[31mc <U+> <U+110000> <U+41";
         assert_eq!(code_without_secrets(text), text);
