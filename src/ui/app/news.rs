@@ -30,7 +30,7 @@ pub(super) struct News {
     waits: VecDeque<One>,
     /// When the first one was drawn.
     shown_at: Cell<Option<Timestamp>>,
-    /// What the last message was about that the user could see.
+    /// What the last message was about that the user could see, or has opened.
     last: Option<About>,
     /// What was on the screen when the user pressed the first key of a sequence.
     meant: Option<About>,
@@ -117,6 +117,12 @@ impl News {
     /// The user goes there, or is there already. So it is no news any more.
     fn drop_about(&mut self, about: &About) {
         self.keep(|other| other != about);
+    }
+
+    /// The user opens it, which is also possible if it came after the first of the keys.
+    fn open(&mut self, about: &About) {
+        self.last = Some(about.clone());
+        self.drop_about(about);
     }
 
     /// Drops those that aren't true any more.
@@ -286,7 +292,7 @@ impl App {
     }
 
     pub(super) fn open_news(&mut self, about: &About) {
-        self.messages.engine.drop_about(about);
+        self.messages.engine.open(about);
         let Some(cause) = about else {
             return self.show(ScreenId::Work);
         };

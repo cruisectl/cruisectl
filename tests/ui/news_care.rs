@@ -124,6 +124,29 @@ fn news_that_came_after_the_menu_opened_open_and_not_older_ones() {
 }
 
 #[test]
+fn news_that_came_between_the_two_keys_can_be_opened_again() {
+    for has_seen_another in [false, true] {
+        let mut ui = Ui::real();
+        if has_seen_another {
+            tell(&mut ui, COMMENT);
+            key_later(&mut ui, KeyCode::Char('j'));
+        }
+        ui.keys("g");
+        tell(&mut ui, RED);
+        says(&ui, RED);
+        ui.keys("m");
+        is_silent(&ui);
+
+        ui.command(":board");
+        ui.keys("gm");
+        // Whoever looks at the pipelines doesn't hear of them.
+        tell(&mut ui, RED);
+        is_silent(&ui);
+        assert!(!ui.shows("Reviewers"), "{}", ui.text());
+    }
+}
+
+#[test]
 fn a_click_in_the_menu_opens_the_news_that_was_there_before_it() {
     let mut ui = Ui::real();
     tell(&mut ui, COMMENT);
