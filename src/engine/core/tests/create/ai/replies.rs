@@ -4,7 +4,9 @@
 use serde_json::json;
 
 use super::consent::consent;
-use super::hints::{after_an_upgrade, delete_copy, done, failed, on_disk, repo};
+use super::hints::{
+    after_an_upgrade, delete_copy, done, elsewhere, failed, here, on_disk, repo, runs_at,
+};
 use super::*;
 use crate::cli::Service;
 use crate::domain::replies::{Proposed, Replies, ReplyGap};
@@ -317,6 +319,21 @@ async fn a_cut_talk_is_said() {
     a.prepares().await;
     let known = a.prepared().await.expect("answers");
     assert!(known.said.gaps.contains(&ReplyGap::MoreComments));
+}
+
+#[tokio::test(start_paused = true)]
+async fn before_answers_the_user_reads_whether_they_cost_usage() {
+    let settings = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n".to_string()
+        + &repo(
+            "/nowhere",
+            "\"opencode: ollama/qwen3:8b\", \"claude\", \"opencode\"",
+        );
+    for (place, is_paid) in [(here(), false), (elsewhere(), true)] {
+        let a = author_with_comment(&settings).await;
+        runs_at(&a, place);
+        let (question, _) = consent(a.prepares().await);
+        assert_eq!(question.contains("usage"), is_paid, "{question}");
+    }
 }
 
 /// There, others wait for somebody else.

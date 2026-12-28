@@ -206,7 +206,7 @@ impl Engine {
         // The settings can have changed meanwhile too.
         let choose = self.choose_checker(account, (project, project), agreed);
         let choice = match unless_stopped(cancel, choose).await? {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;

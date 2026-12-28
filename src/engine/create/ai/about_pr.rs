@@ -165,7 +165,7 @@ impl Engine {
             First::Ask(question) => question,
         };
         let choice = match unless_stopped(cancel, choose(&question.keys)).await? {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
         let Question { head, asked, .. } = *question;
