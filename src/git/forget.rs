@@ -113,7 +113,7 @@ impl WorkFolders {
         let open = self.still_open(&own, folder, &half, tip).await?;
         let is_settled = open.files.is_empty() && open.branch.is_empty();
         if !is_settled && agreed != Some(&open) {
-            return Err(Refused::StillOpen(open).into());
+            return Err(Refused::StillOpen(Box::new(open)).into());
         }
         let taken_back = keep_ours(&own, &half, &open.tip).await?;
         half.taken_back.extend(taken_back);

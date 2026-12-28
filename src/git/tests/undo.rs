@@ -347,7 +347,7 @@ async fn a_commit_that_was_taken_back_is_kept_by_an_undo() {
         let undone = story.undo().await.expect("undone");
 
         assert_eq!(undone.to, story.head());
-        assert_eq!(undone.taken_back, [ours.clone()]);
+        assert_eq!(undone.taken_back, std::slice::from_ref(&ours));
         assert_eq!(story.read("mine.rs"), None);
         let contains = format!("--contains={ours}");
         let names = story.git(&["for-each-ref", &contains]);

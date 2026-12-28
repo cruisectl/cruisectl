@@ -66,7 +66,7 @@ async fn it_asks_again_if_a_file_has_changed_since() {
     assert_eq!(names_of(&open.files.marks), paths(&["total.rs"]));
     assert_eq!(files_of(&open.files.lacking), paths(&["total.rs"]));
     assert_eq!(files_of(&open.branch.lacking), paths(&ALL_OF_MAIN));
-    let text = Refused::StillOpen(open.clone()).to_string();
+    let text = Refused::StillOpen(Box::new(open.clone())).to_string();
     assert!(text.contains("marks of a conflict in total.rs."), "{text}");
     assert!(
         text.contains("may lack what main has changed in total.rs."),
@@ -83,7 +83,7 @@ async fn it_asks_again_if_a_file_has_changed_since() {
     assert_eq!(files_of(&now.branch.lacking), paths(&ALL_OF_MAIN));
     assert_eq!(
         again,
-        Err(GitError::Refused(Refused::StillOpen(now.clone())))
+        Err(GitError::Refused(Refused::StillOpen(Box::new(now.clone()))))
     );
     let status = story.status();
     story.forget(Some(&now)).await.expect("forget");
@@ -125,7 +125,7 @@ async fn a_merge_that_the_user_has_made_well_is_forgotten_at_once() {
 
     let forgotten = story.forget(None).await.expect("forget");
 
-    assert!(forgotten.expect("one was open").taken_back.len() == 1);
+    assert_eq!(forgotten.expect("one was open").taken_back.len(), 1);
     assert_eq!(story.world.push(&story.folder).await, Ok(head));
 }
 
@@ -139,7 +139,7 @@ async fn a_commit_that_was_taken_back_is_kept() {
         let forgotten = story.forget(Some(&open)).await.expect("forget");
 
         let forgotten = forgotten.expect("one was open");
-        assert_eq!(forgotten.taken_back, [ours.clone()], "{how}");
+        assert_eq!(forgotten.taken_back, std::slice::from_ref(&ours), "{how}");
         let contains = format!("--contains={ours}");
         let names = story.git(&["for-each-ref", "--format=%(refname)", &contains]);
         assert_eq!(names, format!("refs/agent/kept/{ours}"));

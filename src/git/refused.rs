@@ -74,7 +74,7 @@ pub enum Refused {
     MergeWaits,
     /// Hand it in to forget the merge all the same.
     #[error("The merge of the main branch isn't sorted out yet.{}", open_in(.0))]
-    StillOpen(StillOpen),
+    StillOpen(Box<StillOpen>),
     #[error("No merge of the main branch is under way here.")]
     NoMerge,
     /// The files are partly those of the main branch.

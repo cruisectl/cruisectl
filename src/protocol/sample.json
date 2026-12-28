@@ -17373,12 +17373,14 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
+                "commits": 2,
                 "files": {
                   "first": [
                     "src/tax.rs"
                   ],
                   "total": 1
                 },
+                "in_the_way": "Another Git works.",
                 "path": "/data/works/shop/pay/feat~card",
                 "stage": "InConflict"
               }
@@ -17398,12 +17400,14 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
+                "commits": 2,
                 "files": {
                   "first": [
                     "src/tax.rs"
                   ],
                   "total": 1
                 },
+                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
                 "stage": "CutOff"
               }
@@ -17423,12 +17427,14 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
+                "commits": 2,
                 "files": {
                   "first": [
                     "src/tax.rs"
                   ],
                   "total": 1
                 },
+                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
                 "stage": "Unchecked"
               }
@@ -17653,7 +17659,11 @@
           "answer": {
             "Ok": {
               "Undone": {
-                "kept": "a1b2c3",
+                "commits": 2,
+                "is_agent_aside": true,
+                "kept": [
+                  "a1b2c3"
+                ],
                 "late": {
                   "rescued": {
                     "first": [
@@ -17661,7 +17671,9 @@
                     ],
                     "total": 1
                   },
-                  "taken_back": "a1b2c3"
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
                 },
                 "left_out": {
                   "first": [
@@ -17682,6 +17694,9 @@
           "answer": {
             "Ok": {
               "Forgotten": {
+                "kept": [
+                  "a1b2c3"
+                ],
                 "late": {
                   "rescued": {
                     "first": [
@@ -17689,7 +17704,9 @@
                     ],
                     "total": 1
                   },
-                  "taken_back": "a1b2c3"
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
                 },
                 "path": "/data/works/shop/pay/feat~card"
               }
@@ -17741,6 +17758,12 @@
                   "marks": {
                     "first": [
                       "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "uncommitted": {
+                    "first": [
+                      "src/total.rs"
                     ],
                     "total": 1
                   }

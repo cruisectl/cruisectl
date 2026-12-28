@@ -198,7 +198,7 @@ impl Story {
     /// What is still open in the merge that waits.
     pub async fn still_open(&self) -> StillOpen {
         match self.forget(None).await {
-            Err(GitError::Refused(Refused::StillOpen(open))) => open,
+            Err(GitError::Refused(Refused::StillOpen(open))) => *open,
             forgotten => panic!("{forgotten:?}"),
         }
     }
