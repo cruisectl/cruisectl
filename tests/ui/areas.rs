@@ -14,6 +14,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use super::lists::with_log;
+use super::noticed::several;
 use super::report::{facts, report, sprint};
 use super::support::*;
 use super::works_support::queue;
@@ -30,11 +31,14 @@ fn screens() -> Vec<Page> {
 }
 
 fn looks() -> Looks {
-    let at = Subject::Report(sprint(42));
+    let report = Content::Report(Box::new(report(facts())));
+    let noticed = Content::Noticed(Box::new(several()));
+    let subjects = [Subject::Report(sprint(42)), Subject::Noticed];
     let mut looks = Looks::default();
-    looks.ask(1, at.clone(), &[at], now());
-    let content = Content::Report(Box::new(report(facts())));
-    looks.answer(1, Ok(Box::new(content)));
+    for (ask, (at, content)) in (1..).zip(subjects.iter().zip([report, noticed])) {
+        looks.ask(ask, at.clone(), &subjects, now());
+        looks.answer(ask, Ok(Box::new(content)));
+    }
     looks
 }
 

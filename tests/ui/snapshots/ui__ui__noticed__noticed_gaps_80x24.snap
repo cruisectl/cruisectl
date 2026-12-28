@@ -1,0 +1,28 @@
+---
+source: tests/ui/noticed.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Noticed]      4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Not complete
+   !  PAY-142: at least 2 more notes are missing                            13h
+   !  4 older notes aren't here. Put others away t…
+   !  Could not read 1 report about what an agent …
+
+ shop/web  1 note
+      The export has no test                                                10h
+
+ shop/pay  3 notes
+   ▸  The refund rounds to whole francs              3 alike  refund.rs:12  11h
+
+
+
+
+
+ PAY-142: at least 2 more notes are missing
+ cruisectl keeps up to five notes of each step, and none that it can't read.
+ From PAY-142 in shop/pay, 13h ago
+
+
+
+ x Put away   / Filter   Space Menu   ? Keys                    synced just now

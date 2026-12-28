@@ -1,0 +1,28 @@
+---
+source: tests/ui/noticed.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Noticed]      4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/web  1 note
+      The export has no test                                    10h
+
+ shop/pay  3 notes
+   ▸  The refund rounds to whole francs  3 alike  refund.rs:12  11h
+
+
+
+
+
+
+
+
+
+
+ The export has no test
+ Why it matters: Customers get too little back.
+ The agent named no file.
+ From PAY-142 in shop/web, 10h ago
+
+
+ Enter Open story   x Put away   / Filter   W Why stuck   Space Menu   ? Keys

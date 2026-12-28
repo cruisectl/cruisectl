@@ -69,6 +69,15 @@ fn page(noticed: Vec<Noticed>) -> NoticedPage {
     NoticedPage::new(noticed, &[], Vec::new())
 }
 
+/// One in each of several repos.
+pub fn several() -> NoticedPage {
+    let one = |step: u8| {
+        let repo = format!("shop/part-{step}");
+        self::step(step.into(), &repo, json!([one(REFUND, None)]))
+    };
+    page((1..=4).flat_map(one).collect())
+}
+
 fn opened() -> Ui {
     open(":noticed", real_snapshot())
 }
@@ -218,13 +227,26 @@ fn what_is_missing_comes_first() {
 
     let rows = [
         "Not complete",
-        "PAY-142: 2 more notes, and perhaps others, are missing",
+        "PAY-142: at least 2 more notes are missing",
         "4 older notes aren't here",
         "Could not read 1 report",
         "shop/web",
     ];
     assert_order(&ui, &rows);
     insta::assert_snapshot!("noticed_gaps_80x24", ui.text());
+}
+
+#[test]
+fn what_is_missing_is_told_in_full_below_the_list() {
+    let problem = "Could not read 1 report about what an agent noticed, so it was skipped.";
+    let page = NoticedPage::new(four(), &[], vec![problem.into()]);
+    let mut ui = showing(NoticedPage { older: 4, ..page });
+
+    go_to(&mut ui, "4 older notes");
+    assert_shows(&ui, &["Put others away to see them."]);
+
+    go_to(&mut ui, "Could not read");
+    assert_shows(&ui, &[problem]);
 }
 
 #[test]
@@ -265,6 +287,32 @@ fn a_group_goes_away_only_after_a_yes() {
     let away = put_away(ui.keys("y"));
     assert_eq!(away.noticed, [id(1), id(2), id(3)]);
     assert_eq!(away.gaps, Vec::<Uuid>::new());
+}
+
+#[test]
+fn a_group_stays_open_without_its_first_one() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    ui.key(KeyCode::Enter);
+
+    let later = now() + jiff::SignedDuration::from_secs(30);
+    let (ask, at) = ui.looks_for(later).expect("a question");
+    let left = Content::Noticed(Box::new(page(four().split_off(1))));
+    let answer = Ok(Box::new(left));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+
+    assert_shows(&ui, &["2 alike", "Refunds have no test"]);
+}
+
+/// What the story needs next has nothing to do with the note.
+#[test]
+fn the_next_step_of_its_story_is_not_offered() {
+    let ui = showing(page(four()));
+    assert!(
+        ui.hints().trim_start().starts_with("Enter Open story"),
+        "{}",
+        ui.hints()
+    );
 }
 
 #[test]

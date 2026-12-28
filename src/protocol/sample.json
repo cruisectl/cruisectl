@@ -15312,10 +15312,89 @@
           "answer": {
             "Ok": {
               "Noticed": {
-                "gaps": [],
-                "groups": [],
+                "gaps": [
+                  {
+                    "at": "1970-01-01T00:00:03Z",
+                    "left_out": 2,
+                    "may_be_more": false,
+                    "repo": "shop/pay",
+                    "site": "example.atlassian.net",
+                    "steps": [
+                      "00000000-0000-0000-0000-000000000005"
+                    ],
+                    "story": "PAY-1"
+                  }
+                ],
+                "groups": [
+                  [
+                    {
+                      "file": {
+                        "There": {
+                          "line": 12,
+                          "path": "src/refund.rs"
+                        }
+                      },
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 0,
+                      "what": "The refund rounds",
+                      "why": "Customers get too little back."
+                    },
+                    {
+                      "file": "NotThere",
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 1,
+                      "what": "The refund rounds",
+                      "why": null
+                    },
+                    {
+                      "file": {
+                        "Unread": {
+                          "line": 12,
+                          "path": "src/unread.rs"
+                        }
+                      },
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 2,
+                      "what": "The refund rounds",
+                      "why": null
+                    },
+                    {
+                      "file": "NotNamed",
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 3,
+                      "what": "The refund rounds",
+                      "why": null
+                    }
+                  ]
+                ],
                 "older": 1,
-                "problems": []
+                "problems": [
+                  "One is damaged."
+                ]
               }
             }
           },

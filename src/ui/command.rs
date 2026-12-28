@@ -674,6 +674,7 @@ mod tests {
                 "merge",
                 "mute",
                 "new",
+                "noticed",
                 "pipelines",
                 "pr",
                 "q",

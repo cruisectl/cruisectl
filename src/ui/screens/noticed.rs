@@ -50,7 +50,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
 struct NoticedScreen {
     list: ListState<NoticedRow>,
     notice: Option<String>,
-    /// The groups that show all that is in them, each by its oldest one.
+    /// All that is in an open group, so that it stays open when one of them goes away.
     open: Vec<NoticedId>,
     /// From the last frame, since commands come without it.
     seen: RefCell<Option<Seen>>,
@@ -104,21 +104,23 @@ impl NoticedScreen {
         tell(&self.seen.borrow().as_ref()?.page, row)
     }
 
-    /// The group under the cursor, if there are several in it.
-    fn several(&self) -> Option<NoticedId> {
+    /// What is in the group under the cursor, if that is more than one.
+    fn several(&self) -> Option<Vec<NoticedId>> {
         self.at_cursor(|page, row| {
-            let NoticedRow::Group(id) = row else {
-                return None;
-            };
-            (rows::notes(page, row).len() > 1).then_some(id)
+            let notes = rows::notes(page, row);
+            (notes.len() > 1).then(|| notes.iter().map(Noticed::id).collect())
         })
     }
 
-    fn turn(&mut self, group: NoticedId) {
-        if self.open.contains(&group) {
-            self.open.retain(|open| *open != group);
+    fn is_open(&self, group: &[NoticedId]) -> bool {
+        group.iter().any(|one| self.open.contains(one))
+    }
+
+    fn turn(&mut self, group: Vec<NoticedId>) {
+        if self.is_open(&group) {
+            self.open.retain(|open| !group.contains(open));
         } else {
-            self.open.push(group);
+            self.open.extend(group);
         }
     }
 
@@ -138,12 +140,12 @@ impl Screen for NoticedScreen {
             let rows = wrap(text, columns).into_iter();
             rows.map(|row| Line::styled(row, style)).collect()
         };
-        if view.snapshot.demo {
-            self.take(None);
+        let page = view.looks.noticed();
+        self.take(page);
+        if view.snapshot.demo && page.is_none() {
             let lines = say(NONE_IN_DEMO, view.theme.dim());
             return frame.render_widget(Paragraph::new(lines), area);
         }
-        self.take(view.looks.noticed());
         let state = view.looks.state(&Subject::Noticed, view.now, view.theme);
         let state = state.map_or_else(Vec::new, |(text, style)| say(&text, style));
         let seen = self.seen.borrow();
@@ -219,8 +221,9 @@ impl Screen for NoticedScreen {
         self.list.name_of_back()
     }
 
-    fn available(&self, _: &Snapshot) -> Vec<Cmd> {
-        let open = self.several().map(|_| Cmd::Open);
+    fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
+        let opens = self.several().is_some() || self.current(snapshot).is_some();
+        let open = opens.then_some(Cmd::Open);
         let away = self.put_away().map(|_| Cmd::Stop);
         let own = [open, away].into_iter().flatten();
         own.chain(self.list.hints()).collect()
@@ -268,7 +271,7 @@ impl Screen for NoticedScreen {
         match cmd {
             Cmd::Stop => Some("Put away"),
             Cmd::Open => Some(match self.several() {
-                Some(group) if self.open.contains(&group) => "Show one",
+                Some(group) if self.is_open(&group) => "Show one",
                 Some(_) => "Show all",
                 None => "Open story",
             }),

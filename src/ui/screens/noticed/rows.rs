@@ -156,7 +156,7 @@ pub(super) fn groups(page: &NoticedPage, open: &[NoticedId]) -> Vec<Group<Row>> 
         let Some(oldest) = group.first() else {
             continue;
         };
-        let is_open = open.contains(&oldest.id());
+        let is_open = group.iter().any(|one| open.contains(&one.id()));
         let repo = oldest.from.repo.as_str();
         let index = repos.iter().position(|(name, ..)| *name == repo);
         let index = index.unwrap_or_else(|| {
@@ -203,14 +203,11 @@ fn what_is_missing(gap: &NoticedStoryGap) -> String {
     let story = clean(&gap.story.0);
     let notes = match gap.left_out {
         0 => return format!("{story}: nobody could read what an agent noticed"),
-        1 => "1 more note",
-        count => &format!("{count} more notes"),
+        1 => "1 more note is",
+        count => &format!("{count} more notes are"),
     };
-    match (gap.may_be_more, gap.left_out) {
-        (true, _) => format!("{story}: {notes}, and perhaps others, are missing"),
-        (false, 1) => format!("{story}: {notes} is missing"),
-        (false, _) => format!("{story}: {notes} are missing"),
-    }
+    let least = if gap.may_be_more { "at least " } else { "" };
+    format!("{story}: {least}{notes} missing")
 }
 
 /// Every row that there can be.
