@@ -382,7 +382,6 @@ impl State {
             let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
             all.any(|its| its.is_same(note))
         };
-        let draft = draft.filter(|draft| notes.iter().any(|note| has(draft, note)));
         let draft = draft.ok_or(GIVEN_OTHERS)?;
         let is_whole = notes.iter().all(|note| has(&draft, note));
         self.keep_review(draft.with_given(notes, Timestamp::now()));

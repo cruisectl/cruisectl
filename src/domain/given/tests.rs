@@ -113,11 +113,55 @@ fn a_message_has_no_token_and_only_the_start_of_long_code() {
         code: code.join("\n"),
         ..note(30, &format!("Not {token}"))
     };
+    let wide = LineRemark {
+        code: format!("{}end", "é".repeat(200)),
+        ..note(32, "Why?")
+    };
     let secret = LineRemark {
         code: format!("let key = \"{token}\";"),
         ..note(31, "Why?")
     };
-    let text = notes_in_words(&[noted(long), noted(secret)]);
+    let text = notes_in_words(&[noted(long), noted(secret), noted(wide)]);
     assert!(!text.contains(&token), "{text}");
     assert!(text.contains("   > line 20\n   > ...\n   Not "), "{text}");
+    assert!(text.contains("é...\n") && !text.contains("éend"), "{text}");
+}
+
+/// Without the lines around it, the same line somewhere else would look like it.
+#[test]
+fn a_note_that_can_not_be_found_again_says_nothing_about_its_lines() {
+    let changes = Changes {
+        head: sha(),
+        files: Vec::new(),
+        is_cut: false,
+    };
+    let says = |note: LineRemark| {
+        let given = GivenNote {
+            note,
+            commit: None,
+            at: at(7),
+        };
+        given.is_unchanged_in(&changes)
+    };
+    let known = LineRemark {
+        near: Some(crate::domain::Near {
+            before: None,
+            after: None,
+            is_alone: true,
+        }),
+        ..note(1, "Why?")
+    };
+    assert_eq!(says(known.clone()), Some(false));
+    let blank = LineRemark {
+        code: " ".into(),
+        ..known.clone()
+    };
+    assert_eq!(says(blank), None);
+    assert_eq!(
+        says(LineRemark {
+            near: None,
+            ..known
+        }),
+        None
+    );
 }

@@ -10,7 +10,7 @@ use cruisectl::ui::app::Effect;
 use super::detail_support::*;
 use super::support::*;
 use super::terminal_support::{ID, room};
-use super::works_support::{draft_ask, has_notes, question};
+use super::works_support::{self, draft_ask, has_notes, question};
 
 const NUMBER: u32 = 85;
 const SIZE: (u16, u16) = (80, 30);
@@ -216,9 +216,68 @@ fn an_agent_that_waits_for_an_answer_gets_no_notes() {
 
 #[test]
 fn an_agent_that_has_ended_gets_no_notes() {
+    assert!(hints(&page(working())).contains("Give notes"));
     let mut ui = page(world(SessionState::Finished));
+    assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());
     assert_eq!(ui.keys("C"), []);
     shows(&ui, &["This agent has ended."]);
+
+    // Its terminal has closed, and the next snapshot isn't here yet.
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    ui.app.on_message(ToUi::SessionEnded { session: ID });
+    assert_eq!(pasted(&ui.keys("y")), None);
+    shows(&ui, &["This agent has ended."]);
+}
+
+/// What it shows can be from before, when nobody saw it.
+#[test]
+fn a_terminal_that_comes_back_has_to_show_its_newest_screen_first() {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    ui.keys("n");
+    ui.command(":board");
+    ui.buffer();
+    ui.app.on_tick(now());
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+    ui.key(ENTER);
+    ui.keys("gs3");
+    let effects = ui.keys("C");
+    has_notes(&mut ui, &effects, Some(draft(vec![note(1, "Rename it")])));
+    ui.ctrl('s');
+    ui.buffer();
+    ui.app.on_tick(now());
+    assert_eq!(pasted(&ui.keys("y")), None);
+    shows(&ui, &["wasn't on the screen yet"]);
+}
+
+#[test]
+fn without_the_engine_nothing_is_asked_or_pasted() {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.app.on_disconnect();
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(!ui.shows("Paste this into"), "{}", ui.text());
+    shows(&ui, &["[x] src/pay.rs:11"]);
+
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    ui.app.on_disconnect();
+    assert!(!ui.shows("Paste this into"), "{}", ui.text());
+    assert_eq!(pasted(&ui.keys("y")), None);
+}
+
+/// An agent without a terminal gets its answer in another way.
+#[test]
+fn a_work_without_a_terminal_is_not_the_agent_in_one() {
+    let mut s = working();
+    s.works = works_support::one(|work| work.story = StoryKey("PAY-151".into())).works;
+    let mut ui = page(s);
+    ui.keys("C");
+    assert!(!ui.shows("Give claude your notes"), "{}", ui.text());
 }
 
 #[test]
@@ -228,6 +287,57 @@ fn a_story_without_an_open_pull_request_has_no_notes() {
     let mut ui = page(s);
     assert_eq!(ui.keys("C"), []);
     shows(&ui, &["this story has no open one"]);
+}
+
+/// One with notes, at best the one that was on the screen last.
+#[test]
+fn the_notes_are_those_of_an_open_pull_request_of_the_story() {
+    let mut s = working();
+    let others: Vec<u32> = s.prs.iter().map(|pr| pr.id.number).collect();
+    let others: Vec<u32> = others.into_iter().filter(|it| *it != NUMBER).collect();
+    let all = [NUMBER, others[0], others[1]];
+    for number in all {
+        let pr = pr_in(&mut s, number);
+        pr.story = Some(StoryKey("PAY-151".into()));
+        pr.state = PrState::Open;
+    }
+    let asked = |ui: &mut Ui| match draft_ask(&ui.keys("C")).1 {
+        DraftRequest::Read(pr) => pr.number,
+        other => panic!("{other:?}"),
+    };
+    let first = asked(&mut page(s.clone()));
+    let rest: Vec<u32> = all.into_iter().filter(|it| *it != first).collect();
+    let with_notes = |numbers: &[u32]| {
+        let review = |number: &u32| ReviewDraft {
+            pr: pr_id(*number),
+            ..draft(vec![note(1, "Rename it")])
+        };
+        Snapshot {
+            reviews: numbers.iter().map(review).collect(),
+            ..s.clone()
+        }
+    };
+    assert_eq!(asked(&mut page(with_notes(&rest[..1]))), rest[0]);
+    assert_eq!(asked(&mut page(with_notes(&rest[1..]))), rest[1]);
+
+    // Only a verdict is no note.
+    let mut judged = with_notes(&[first, rest[1]]);
+    judged.reviews[0].lines.clear();
+    assert_eq!(asked(&mut page(judged)), rest[1]);
+
+    // The one that was shown last goes first, and also if none has any.
+    for s in [with_notes(&all), s.clone()] {
+        let mut ui = page(s);
+        ui.keys("gs4l");
+        let shown = rest.iter().find(|it| ui.shows(&format!("#{it}")));
+        let shown = *shown.unwrap_or_else(|| panic!("{}", ui.text()));
+        ui.keys("gs3");
+        assert_eq!(asked(&mut ui), shown);
+    }
+
+    let mut merged = with_notes(&[first]);
+    pr_in(&mut merged, first).state = PrState::Merged(now());
+    assert_ne!(asked(&mut page(merged)), first);
 }
 
 /// They are at the end of the list, and only go along again if the user wants it.
@@ -277,13 +387,7 @@ fn a_given_note_says_whether_its_lines_have_changed() {
     let effects = ui.keys("C");
     let next = has_notes(&mut ui, &effects, Some(notes));
     shows(&ui, &["[ ] src/pay.rs:12 (given) Why?"]);
-    let mut looks = next.iter().filter_map(|effect| match effect {
-        Effect::Send(ToEngine::Look { ask, at }) => Some((*ask, at.clone())),
-        _ => None,
-    });
-    let (ask, at) = looks.next().expect("a question about the changes");
-    let answer = Ok(Box::new(Content::Changes(only_the_first_line())));
-    ui.app.on_message(ToUi::Look { ask, at, answer });
+    shown_changes(&mut ui, &next);
     shows(
         &ui,
         &[
@@ -291,6 +395,34 @@ fn a_given_note_says_whether_its_lines_have_changed() {
             "[ ] src/pay.rs:11 (given, its lines are the same) Rename it",
         ],
     );
+}
+
+/// Its lines are those of the newest commit, so there is nothing to compare.
+#[test]
+fn a_note_that_was_given_about_the_newest_commit_says_only_that() {
+    let head = draft(Vec::new()).head;
+    let notes = ReviewDraft {
+        given: vec![
+            given(note(1, "Rename it"), Some(head)),
+            given(note(2, "Why?"), Some(Sha("0ld".into()))),
+        ],
+        ..draft(Vec::new())
+    };
+    let mut ui = page(working());
+    let effects = ui.keys("C");
+    let next = has_notes(&mut ui, &effects, Some(notes));
+    shown_changes(&mut ui, &next);
+    shows(&ui, &["src/pay.rs:11 (given) Rename it"]);
+}
+
+fn shown_changes(ui: &mut Ui, effects: &[Effect]) {
+    let mut looks = effects.iter().filter_map(|effect| match effect {
+        Effect::Send(ToEngine::Look { ask, at }) => Some((*ask, at.clone())),
+        _ => None,
+    });
+    let (ask, at) = looks.next().expect("a question about the changes");
+    let answer = Ok(Box::new(Content::Changes(only_the_first_line())));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
 }
 
 fn only_the_first_line() -> Changes {
@@ -353,4 +485,37 @@ fn notes_that_can_not_be_read_are_never_shown_as_none() {
 
     let ui = form(draft(Vec::new()));
     shows(&ui, &["You have no notes here."]);
+}
+
+#[test]
+fn a_message_that_is_too_much_is_refused_in_the_form() {
+    let refused = |notes: Vec<LineRemark>, why: &str| {
+        let mut ui = form(draft(notes));
+        assert_eq!(ui.ctrl('s'), []);
+        assert!(!ui.shows("Paste this into"), "{}", ui.text());
+        shows(&ui, &[why]);
+    };
+    let many = |count: u32| (1..=count).map(|id| note(id, "Why?"));
+    refused(
+        many(31).collect(),
+        "An agent gets at most 30 notes at once.",
+    );
+    let long = "a".repeat(20_001);
+    let long = vec![note(1, &long), note(2, &long)];
+    refused(long, "These notes are too long for one message.");
+    // The code counts for the terminal, too.
+    let code = vec!["é".repeat(200); 20].join("\n");
+    let with_code = many(30).map(|note| LineRemark {
+        code: code.clone(),
+        ..note
+    });
+    refused(
+        with_code.collect(),
+        "These notes are too long for one message.",
+    );
+
+    let mut ui = page(working());
+    ui.keys("C");
+    assert_eq!(ui.ctrl('s'), []);
+    shows(&ui, &["Wait until your notes are here."]);
 }

@@ -111,3 +111,24 @@ async fn the_user_can_forget_a_given_note() {
     forget(last).await.expect("saves");
     assert_eq!(read(&w).await, None);
 }
+
+/// A window looks for the lines of the others meanwhile.
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_note_does_not_come_back_with_new_places() {
+    let w = world().await;
+    let one = write(&w, 5, "One").await;
+    write(&w, 9, "Two").await;
+    give(&w, std::slice::from_ref(&one)).await.expect("saves");
+    let was = Box::new(read(&w).await.expect("a draft"));
+    let forget = DraftRequest::Forget {
+        pr: w.pr().id,
+        note: one.id,
+    };
+    w.t.engine.draft(forget).await.expect("saves");
+    let mut now = was.clone();
+    now.head = Sha("b2".into());
+    let answer = w.t.engine.draft(DraftRequest::Move { was, now }).await;
+    answer.expect("the notes");
+    assert_eq!(given(&w).await, texts(&[]));
+    assert_eq!(left(&w).await.0, texts(&["Two"]));
+}

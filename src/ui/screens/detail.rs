@@ -528,15 +528,21 @@ impl Detail {
         sessions.iter().find(is_at).or(sessions.last()).copied()
     }
 
-    /// The pull request whose notes the agent in this terminal can get: the one that was shown
-    /// last, then one that has any.
+    /// The pull request whose notes the agent in this terminal can get: one that has any, at
+    /// best the one that was shown last.
     pub(in crate::ui) fn pr_to_tell<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
         let prs = Subject::find(&self.item, s)?.prs;
         let open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
-        let has_notes = |pr: &&&Pr| s.reviews.iter().any(|draft| draft.pr == pr.id);
+        let has_notes = |pr: &&&Pr| {
+            let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
+            drafts.any(|draft| {
+                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
+            })
+        };
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
-        let noted = open.iter().find(has_notes);
-        shown.or(noted).or(open.first()).copied()
+        let noted = shown.filter(has_notes);
+        let noted = noted.or_else(|| open.iter().find(has_notes));
+        noted.or(shown).or(open.first()).copied()
     }
 
     /// The pull request whose page the browser opens here. In front of the texts

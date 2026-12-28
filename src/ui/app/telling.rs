@@ -96,16 +96,13 @@ impl App {
         Vec::new()
     }
 
-    /// After a yes. What was true when the question came can be over by now.
+    /// After a yes. What was true when the question came can be over by now. Without the
+    /// engine, there is no question any more.
     pub(super) fn give_notes(&mut self, giving: &Giving) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
-            return Vec::new();
-        }
         let id = giving.session;
         let refused = self.agent(id).map_or(Some(GONE), why_not);
-        let is_seen = self.panes.in_view().iter().any(|(other, _)| *other == id);
-        let pane = self.panes.of(id).filter(|_| is_seen);
+        // The question has brought its pane into view, but the engine may not have answered yet.
+        let pane = self.panes.of(id);
         let pane = pane.filter(|pane| pane.has_view() && !pane.awaits_view());
         let refused = refused.or(match &pane {
             None => Some(NOT_SEEN),
