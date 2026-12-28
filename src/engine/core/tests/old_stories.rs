@@ -30,8 +30,12 @@ async fn a_story_is_read_with_the_login_that_counts() {
 async fn nothing_of_a_story_is_told_after_a_new_login() {
     let changes: [fn(&Two); 3] = [
         Two::change,
-        |two| two.t.engine.logged_out(Service::Jira),
-        |two| two.t.engine.login_changed(Service::Jira),
+        |two| {
+            two.t.engine.logged_out(Service::Jira);
+        },
+        |two| {
+            two.t.engine.login_changed(Service::Jira);
+        },
     ];
     for change in changes {
         let two = Two::new().await;

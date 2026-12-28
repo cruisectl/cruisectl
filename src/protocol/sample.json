@@ -1008,7 +1008,10 @@
           "ask": 1,
           "at": {
             "Report": {
-              "Sprint": 42
+              "Sprint": [
+                42,
+                "UTC"
+              ]
             }
           }
         }
@@ -7597,10 +7600,7 @@
           {
             "account": {
               "board": {
-                "project": "shop/7",
-                "repos": [
-                  "shop/pay"
-                ]
+                "project": "shop/7"
               },
               "email": "alex",
               "site": "github.com"
@@ -16397,6 +16397,29 @@
                   "warning": "It keeps too little in mind."
                 }
               ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -16488,6 +16511,29 @@
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
+                }
+              ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
                 }
               ],
               "repos": [

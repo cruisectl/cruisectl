@@ -50,6 +50,8 @@ pub(super) struct Writing {
     edits: Option<StoryKey>,
     /// `None` until Jira has said what it wants.
     form: Option<Form>,
+    /// The work type that the form began with. Another one alone makes no draft.
+    first_kind: Option<String>,
     /// The question whose answer the user has to wait for.
     waits_for: Option<u64>,
     /// The last save on its way.
@@ -155,6 +157,7 @@ impl Writing {
             account,
             edits,
             form: None,
+            first_kind: None,
             waits_for: Some(ask),
             keeping: None,
             seen: Vec::new(),
@@ -391,6 +394,7 @@ impl App {
             Wish::Send => self.send_story(false),
             Wish::Browse(url) => self.open_edited_page(&url),
             Wish::Close => self.leave_story(),
+            Wish::Drop if self.is_untouched() => self.throw_away(),
             Wish::Drop => {
                 let text = self.drop_question();
                 let question = Question::story(&text, Yes::ThrowAway);

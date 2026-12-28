@@ -24,28 +24,28 @@ pub enum BoardId {
     Issues(Box<IssueBoard>),
 }
 
-/// The issues of these repos on GitHub, on the board of a Project if there is one.
+/// Issues on GitHub, on the board of a Project if there is one. Which repos they are from is
+/// no part of it: their keys say it, and one repo more must not take away the user's work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
 pub struct IssueBoard {
-    pub repos: Vec<String>,
     pub project: Option<String>,
 }
 
 impl BoardId {
-    /// The same repos are the same board, in whatever order and letters the settings
-    /// have them.
-    pub fn of_issues(repos: &[String], project: Option<&str>) -> Self {
-        let mut repos: Vec<_> = repos.iter().map(|repo| repo.to_lowercase()).collect();
-        repos.sort_unstable();
-        repos.dedup();
+    /// The same Project is the same board, in whatever letters the settings have it.
+    pub fn of_issues(project: Option<&str>) -> Self {
         Self::Issues(Box::new(IssueBoard {
-            repos,
             project: project.map(str::to_lowercase),
         }))
     }
 }
 
 impl JiraAccount {
+    /// Whether the stories are issues, which come with the login of GitHub.
+    pub fn is_on_github(&self) -> bool {
+        matches!(self.board, BoardId::Issues(_))
+    }
+
     /// On the same site, a key means the same story, whoever is logged in.
     pub fn has_same_site(&self, other: &Self) -> bool {
         self.site.eq_ignore_ascii_case(&other.site)
