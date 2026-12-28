@@ -4,7 +4,8 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::report::{Facts, Hours, HoursSource, Missing, Period, Report, Unread};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ToEngine, ToUi};
-use cruisectl::ui::app::{Effect, NewFile, SavedFile};
+use cruisectl::ui::app::{App, Effect, NewFile, SavedFile};
+use cruisectl::ui::keymap::KeyMap;
 use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
@@ -724,14 +725,18 @@ fn done(text: &str) -> PostAnswer {
 /// 2h that stood in the report before, and whose answer got lost.
 fn with_unclear_hours() -> Ui {
     let mut ui = showing(facts());
-    ui.size = (120, 40);
-    keep(&mut ui, "2h");
-    enter(&mut ui, "of work, not logged", form());
-    let ask = log(&mut ui);
-    answer(&mut ui, ask, lost());
-    receive(&mut ui, with_unsent("2h"));
-    assert_shows(&ui, &[UNCLEAR, "3h 30m of work"]);
+    lose_hours(&mut ui);
     ui
+}
+
+fn lose_hours(ui: &mut Ui) {
+    ui.size = (120, 40);
+    keep(ui, "2h");
+    enter(ui, "of work, not logged", form());
+    let ask = log(ui);
+    answer(ui, ask, lost());
+    receive(ui, with_unsent("2h"));
+    assert_shows(ui, &[UNCLEAR, "3h 30m of work"]);
 }
 
 /// Opens the draft of the unclear hours.
@@ -973,7 +978,7 @@ fn an_open_form_knows_that_its_hours_were_sent() {
 
     let mut ui = sent(false);
     ui.ctrl('x');
-    assert_shows(&ui, &["Take 2h on PAY-142 out of the report?"]);
+    assert_shows(&ui, &["Jira may have 2h on PAY-142 already"]);
     ui.keys("y");
     assert_shows(&ui, &["1h 30m of work"]);
     assert!(!ui.shows("unclear"), "{}", ui.text());
@@ -1303,4 +1308,274 @@ fn a_page_without_stories_says_where_to_enter_hours() {
     ui.keys("h");
     assert_eq!(ui.keys("T"), []);
     assert_shows(&ui, &["Go to one on another day, press T there"]);
+
+    let mut ui = open(":report", real_snapshot());
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(&ui, &["The report isn't here yet."]);
+}
+
+/// Messages name the keys that the user has chosen.
+#[test]
+fn hours_name_the_keys_of_the_user() {
+    let own = [("log_time", ["alt+y", "T"]), ("reload", ["alt+u", "R"])];
+    let own = own.map(|(name, keys)| (name.to_string(), keys.map(String::from).to_vec()));
+    let keymap = KeyMap::with(&own.into()).expect("valid keys");
+    let mut ui = Ui::with(App::new(keymap));
+    ui.app.on_message(same_version());
+    receive(&mut ui, real_snapshot());
+    ui.command(":report");
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Ok(Box::new(Content::Report(Box::new(report(facts())))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui.keys("h");
+    ui.keys("T");
+    assert_shows(&ui, &["press Alt+y there"]);
+
+    ui.keys("l");
+    lose_hours(&mut ui);
+    receive(&mut ui, real_snapshot());
+    go_to(&mut ui, UNCLEAR);
+    ui.keys("T");
+    assert_shows(&ui, &["with Alt+u."]);
+}
+
+/// Jira can take a while to answer, and a second form would log them twice.
+#[test]
+fn hours_on_their_way_open_no_second_form() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    let ask = log(&mut ui);
+    ui.key(ESC);
+    go_to(&mut ui, "of work, not logged");
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(&ui, &["This is on its way to Jira."]);
+
+    // Another entry has nothing to do with them.
+    let id = Uuid::from_u128(6);
+    enter(&mut ui, "Merged", PostPage { id, ..form() });
+    ui.key(ESC);
+    answer(&mut ui, ask, lost());
+    receive(&mut ui, with_unsent("2h"));
+
+    // The same if they are sent once more.
+    open_unclear(
+        &mut ui,
+        PostAnswer::Page(Box::new(draft_that_jira_may_have())),
+    );
+    log(&mut ui);
+    ui.key(ESC);
+    go_to(&mut ui, UNCLEAR);
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(&ui, &["This is on its way to Jira."]);
+}
+
+/// The user hasn't agreed to anything yet, so nothing is on its way.
+#[test]
+fn hours_before_the_question_can_be_opened_again() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    keep(&mut ui, "2h");
+    enter(&mut ui, "of work, not logged", form());
+    asked(&ui.ctrl('s'));
+    ui.key(ESC);
+    enter(&mut ui, "of work, not logged", form());
+    assert_shows(&ui, &["Time spent"]);
+}
+
+#[test]
+fn taking_out_unclear_hours_says_that_jira_may_have_them() {
+    let mut ui = with_unclear_hours();
+    let page = || PostAnswer::Page(Box::new(draft_that_jira_may_have()));
+    open_unclear(&mut ui, page());
+    ui.ctrl('x');
+    assert_shows(
+        &ui,
+        &["Jira may have 2h on PAY-142 already", "out of the report"],
+    );
+    dropped(&ui.keys("y"));
+    assert_shows(&ui, &["1h 30m of work"]);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+
+    // Those that were in no report can't be taken out of it.
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    enter(&mut ui, "Merged", form());
+    ui.keys("2h");
+    let ask = log(&mut ui);
+    answer(&mut ui, ask, lost());
+    receive(&mut ui, with_unsent("2h"));
+    enter(&mut ui, "Merged", draft_that_jira_may_have());
+    ui.ctrl('x');
+    assert_shows(&ui, &["Jira may have this already"]);
+    assert!(!ui.shows("out of the report"), "{}", ui.text());
+}
+
+/// The form can be older than what is known now.
+#[test]
+fn throwing_a_sent_text_away_says_that_jira_may_have_it() {
+    let mut ui = showing(facts());
+    ui.size = (120, 40);
+    enter(&mut ui, "Merged", form());
+    ui.keys("2h");
+    log(&mut ui);
+    ui.app.on_disconnect();
+    ui.app.on_message(same_version());
+    receive(&mut ui, with_unsent("2h"));
+    ui.ctrl('x');
+    assert_shows(&ui, &["Jira may have this already"]);
+}
+
+/// A client reads the same in all of these rows.
+#[test]
+fn the_row_with_the_cursor_counts_for_a_client_too() {
+    let of_client = |row: usize| {
+        let mut ui = showing(facts());
+        ui.size = (120, 40);
+        log_new(&mut ui, 6, "2h");
+        keep(&mut ui, "2h");
+        ui.command(":report client");
+        go_to(&mut ui, " 2h of work");
+        for _ in 0..row {
+            ui.keys("j");
+        }
+        let (ask, _) = asked(&ui.keys("T"));
+        answer(&mut ui, ask, PostAnswer::Page(Box::new(form())));
+        super::posts_support::typed(&ui.ctrl('s')).input.spent
+    };
+    let mut both = [of_client(0), of_client(1)];
+    both.sort();
+    assert_eq!(both, ["", "2h"], "only one of them is the user's");
+}
+
+/// The engine goes on with the old draft, whatever row the form was opened in.
+#[test]
+fn hours_that_another_row_finds_are_clear() {
+    let mut ui = with_unclear_hours();
+    // Other drafts can go at the same time, and they have nothing to do with it.
+    let mut data = with_unsent("2h");
+    let draft = data.posts[0].clone();
+    data.posts.push(UnsentPost {
+        id: Uuid::from_u128(6),
+        kind: PostKind::Comment,
+        ..draft.clone()
+    });
+    data.posts.push(UnsentPost {
+        id: Uuid::from_u128(7),
+        key: story_key("OLD-7"),
+        ..draft
+    });
+    receive(&mut ui, data);
+    go_to(&mut ui, "Merged");
+    let (ask, _) = asked(&ui.keys("T"));
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, done("PAY-142 has your logged time."));
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+
+    // An answer with a form has found nothing.
+    let mut ui = with_unclear_hours();
+    go_to(&mut ui, "Merged");
+    let (ask, _) = asked(&ui.keys("T"));
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, PostAnswer::Page(Box::new(form())));
+    ui.key(ESC);
+    assert_shows(&ui, &[UNCLEAR]);
+}
+
+/// The oldest one is found, and nobody says which one that is.
+#[test]
+fn of_two_drafts_only_the_one_that_is_gone_was_found() {
+    let other = Uuid::from_u128(6);
+    let two = || {
+        let mut ui = with_unclear_hours();
+        enter(
+            &mut ui,
+            "Merged",
+            PostPage {
+                id: other,
+                ..form()
+            },
+        );
+        ui.keys("1h");
+        ui.ctrl('o');
+        enter(
+            &mut ui,
+            "1h of work, not logged",
+            PostPage {
+                id: other,
+                ..form()
+            },
+        );
+        let ask = log_as(&mut ui, other);
+        answer(&mut ui, ask, lost());
+        let mut data = with_unsent("2h");
+        let post = UnsentPost {
+            id: other,
+            ..data.posts[0].clone()
+        };
+        data.posts.push(post);
+        receive(&mut ui, data);
+        assert_shows(&ui, &[UNCLEAR, "1h of work, unclear"]);
+        go_to(&mut ui, "Merged");
+        let (ask, _) = asked(&ui.keys("T"));
+        (ui, ask)
+    };
+    let (mut ui, ask) = two();
+    let mut data = with_unsent("1h");
+    data.posts[0].id = other;
+    receive(&mut ui, data);
+    answer(&mut ui, ask, done("PAY-142 has your logged time."));
+    assert_shows(&ui, &["Logged 2h", "1h of work, unclear"]);
+
+    // Somebody has thrown the other one away meanwhile, so it could be either.
+    let (mut ui, ask) = two();
+    receive(&mut ui, real_snapshot());
+    answer(&mut ui, ask, done("PAY-142 has your logged time."));
+    assert_shows(&ui, &[UNCLEAR, "1h of work, unclear"]);
+}
+
+/// Jira has the time, and the new words are a draft of their own.
+#[test]
+fn hours_with_another_comment_are_found_too() {
+    let mut ui = with_unclear_hours();
+    let page = PostAnswer::Page(Box::new(draft_that_jira_may_have()));
+    open_unclear(&mut ui, page);
+    ui.key(TAB);
+    ui.key(TAB);
+    ui.keys("Pair work");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    receive(&mut ui, with_unsent("2h"));
+    answer(
+        &mut ui,
+        ask,
+        done("PAY-142 has your logged time. What you changed since is kept on its own."),
+    );
+    assert!(!ui.shows("unclear"), "{}", ui.text());
+    assert_shows(&ui, &["Logged 2h", "3h 30m of work"]);
+}
+
+/// Reading it again would change nothing, so the user decides.
+#[test]
+fn hours_that_no_report_can_clear_up_can_be_taken_out() {
+    let mut ui = with_unclear_hours();
+    receive(&mut ui, real_snapshot());
+    read_again(&mut ui, 1, without_logged_time());
+    go_to(&mut ui, UNCLEAR);
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(&ui, &["Read the report again"]);
+
+    read_again(&mut ui, 10, without_logged_time());
+    go_to(&mut ui, UNCLEAR);
+    assert_eq!(ui.keys("T"), []);
+    assert_shows(
+        &ui,
+        &["the report can't tell", "Take it out of the report?"],
+    );
+    ui.keys("n");
+    assert_shows(&ui, &[UNCLEAR]);
+    ui.keys("T");
+    assert_eq!(ui.keys("y"), []);
+    assert!(!ui.shows("unclear"), "{}", ui.text());
 }

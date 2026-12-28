@@ -96,8 +96,8 @@ struct Asked {
     what: What,
     /// The draft that it saves or sends.
     draft: Option<Uuid>,
-    /// The draft that it opens.
-    opens: Option<Uuid>,
+    /// The drafts of which it opens one.
+    opens: Vec<Uuid>,
     /// What to say once the text is saved, if its form has closed meanwhile.
     kept: Option<String>,
 }
@@ -282,8 +282,14 @@ impl App {
             _ => None,
         };
         let opens = match &request {
-            PostRequest::Open { id } => Some(*id),
-            _ => None,
+            PostRequest::Open { id } => vec![*id],
+            // The engine goes on with an old one, if there is one.
+            PostRequest::Start { key, kind } => {
+                let posts = self.snapshot.iter().flat_map(|s| &s.posts);
+                let same = posts.filter(|post| post.key == *key && post.kind == *kind);
+                same.map(|post| post.id).collect()
+            }
+            _ => Vec::new(),
         };
         self.posts.asked.push(Asked {
             draft,

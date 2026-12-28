@@ -147,8 +147,21 @@ impl EnteredHours {
         }
     }
 
-    fn is_shown(&self) -> bool {
+    /// Whether the report has them.
+    pub fn is_shown(&self) -> bool {
         !matches!(self.state, EnteredState::Sent { is_new: true, .. })
+    }
+
+    /// Whether another report wouldn't tell either what became of them, since this one was
+    /// asked for so late.
+    pub fn stays_unclear(&self, asked: Timestamp) -> bool {
+        let EnteredState::Sent {
+            gone: Some(gone), ..
+        } = self.state
+        else {
+            return false;
+        };
+        asked > gone + SEARCH_IS_LATE
     }
 }
 
@@ -186,6 +199,12 @@ impl HoursByHand {
         self.entries.iter().find(is_it)
     }
 
+    /// Whether Jira gets this entry right now.
+    pub fn is_on_the_way(&self, id: Uuid) -> bool {
+        let mut on_the_way = self.on_the_way.iter();
+        on_the_way.any(|sent| sent.is_agreed && sent.entry == Some(id))
+    }
+
     /// Adds them, or changes the entry with this ID. Jira doesn't get them.
     pub fn keep_here(&mut self, typed: TypedHours, id: Option<Uuid>) {
         self.write(typed, EnteredState::Here, id);
@@ -221,7 +240,11 @@ impl HoursByHand {
         self.version += 1;
         let sent = self.on_the_way.remove(at);
         let entry = sent.entry.and_then(|id| self.get(id));
-        let is_same = entry.is_some_and(|entry| entry.typed.looks_like(&sent.typed));
+        let says_the_same = |entry: &EnteredHours| {
+            let (before, now) = (&entry.typed.input, &sent.typed.input);
+            before.says_the_same(now)
+        };
+        let is_same = entry.is_some_and(says_the_same);
         let is_new = entry.is_none_or(|entry| !entry.is_shown());
         let others = sent.others;
         match end {
@@ -234,6 +257,7 @@ impl HoursByHand {
                 None
             }
             HoursEnd::OlderLogged => {
+                // Jira has other words than these, so it's an even older try.
                 if !is_same {
                     self.note_logged(sent.post, now);
                 }
@@ -413,7 +437,7 @@ impl HoursByHand {
         entries.filter(is_on).map(|entry| entry.version).collect()
     }
 
-    /// The ones in this row, which is number `nth` of those that look the same.
+    /// The ones in this row, which is number `nth` of those with the same hours.
     pub fn find(&self, row: &Hours, nth: usize) -> Option<&EnteredHours> {
         let is_ours = row.source != HoursSource::Jira;
         let shown = self.entries.iter().filter(|entry| entry.is_shown());

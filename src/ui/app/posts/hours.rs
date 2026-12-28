@@ -11,15 +11,16 @@ use crate::domain::{
 };
 use crate::ui::app::kept::Rest;
 use crate::ui::app::slides::named;
-use crate::ui::screens::report::ReportScreen;
 use crate::ui::screens::report::hours::{
     EnteredHours, EnteredState, HoursEnd, HoursOnTheWay, TypedHours,
 };
+use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::clean;
 
 const NO_STORY: &str = "Go to a story first, and then enter its hours.";
-const EMPTY_PAGE: &str = "There is no story on this page. Go to one on another day, press T there, \
-    and change the day in the form.";
+const EMPTY_PAGE: &str = "There is no story on this page. Go to one on another day, press \
+    {log_time} there, and change the day in the form.";
+const ON_THE_WAY: &str = "This is on its way to Jira.";
 const FROM_BEFORE: &str = "You began this before, so check the day and the time.";
 const LOGIN_CHANGED: &str = "The login changed, so your hours in the report are gone.";
 
@@ -70,27 +71,30 @@ impl App {
     pub(in crate::ui::app) fn enter_hours(&mut self) -> Option<Vec<Effect>> {
         let report = self.open_report()?;
         let Some((story, day, entered)) = report.form_for_hours() else {
-            let why = if report.has_story() {
-                NO_STORY
-            } else {
-                EMPTY_PAGE
+            let why = match report.has_story() {
+                None => NOT_HERE,
+                Some(true) => NO_STORY,
+                Some(false) => EMPTY_PAGE,
             };
-            self.messages.inform(why);
+            let why = self.with_keys(why.into());
+            self.messages.inform(&why);
             return Some(Vec::new());
         };
-        if let Some(entered) = entered
-            && let EnteredState::Sent { post, gone, .. } = entered.state
-        {
-            if gone.is_some() {
-                let what = entered.typed.name();
-                self.messages.inform(&format!(
-                    "{what}: Jira has it by now, or it was thrown away. Read the report again \
-                     first, with R."
-                ));
+        if let Some(entered) = entered {
+            if report.hours.is_on_the_way(entered.id) {
+                let why = self.says(ON_THE_WAY);
+                self.messages.inform(&why);
                 return Some(Vec::new());
             }
-            // Its form knows whether Jira may have it.
-            return Some(self.open_unsent(post));
+            if let EnteredState::Sent { post, gone, .. } = entered.state {
+                if gone.is_some() {
+                    let entered = entered.clone();
+                    self.say_draft_is_gone(&entered);
+                    return Some(Vec::new());
+                }
+                // Its form knows whether Jira may have it.
+                return Some(self.open_unsent(post));
+            }
         }
         let form = HoursForm {
             story,
@@ -105,6 +109,28 @@ impl App {
             posting.hours = Some(form);
         }
         Some(effects)
+    }
+
+    /// Only a report can tell what became of these. If it can't, the user decides.
+    fn say_draft_is_gone(&mut self, entered: &EnteredHours) {
+        let what = entered.typed.name();
+        let why = format!("{what}: Jira has it by now, or it was thrown away");
+        let asked = self.read_report_now().map(|(_, asked)| asked);
+        if asked.is_some_and(|asked| entered.stays_unclear(asked)) {
+            let text = format!("{why}, and the report can't tell.\nTake it out of the report?");
+            let question = Question::post(&text, PostYes::TakeOut(entered.id));
+            self.dialogs.push_front(question.into());
+        } else {
+            let text = format!("{why}. Read the report again first, with {{reload}}.");
+            let text = self.with_keys(text);
+            self.messages.inform(&text);
+        }
+    }
+
+    /// Whether nobody knows if Jira has the hours in this draft.
+    pub(super) fn has_sent_hours(&mut self, post: Uuid) -> bool {
+        let screen = self.report_screen();
+        screen.is_some_and(|screen| screen.hours.sent_as(post).is_some())
     }
 
     /// What the form with this page is about, if that is hours in the report.
@@ -170,7 +196,20 @@ impl App {
     pub(super) fn question_to_take_out(&mut self) -> Option<Question> {
         let id = self.posting()?.hours.as_ref()?.entered?;
         let entered = self.report_screen()?.hours.get(id)?;
-        let text = format!("Take {} out of the report?", entered.typed.name());
+        // The report doesn't have them, so only their text can be thrown away.
+        if !entered.is_shown() {
+            return None;
+        }
+        let what = entered.typed.name();
+        let text = match entered.state {
+            EnteredState::Sent { .. } => format!(
+                "Jira may have {what} already, because its answer got lost. Then it stays \
+                 there.\nTake it out of the report here?"
+            ),
+            EnteredState::Here | EnteredState::Logged { .. } => {
+                format!("Take {what} out of the report?")
+            }
+        };
         Some(Question::post(&text, PostYes::TakeOut(id)))
     }
 
@@ -207,8 +246,8 @@ impl App {
 
     /// `answer` is `None` if none will come any more.
     pub(super) fn follow_hours(&mut self, asked: &Asked, answer: Option<&PostAnswer>) {
-        let Some(post) = asked.draft.or(asked.opens) else {
-            return;
+        let Some(post) = asked.draft else {
+            return self.follow_opened_hours(asked, answer);
         };
         let end = match answer {
             // The engine shows what became of a draft before it answers.
@@ -240,6 +279,31 @@ impl App {
             }
         }
         self.follow_hours_in_report();
+    }
+
+    /// Instead of a form, the engine can say that Jira has what an old draft was about. It
+    /// doesn't say which one, but then that one is gone.
+    fn follow_opened_hours(&mut self, asked: &Asked, answer: Option<&PostAnswer>) {
+        if !matches!(answer, Some(PostAnswer::Done(_) | PostAnswer::Careful(_))) {
+            return;
+        }
+        let is_left = |id: &Uuid| {
+            let rest = self.rest_of_post(asked.account.as_ref(), *id);
+            matches!(rest, Rest::OnDisk | Rest::InMemory | Rest::OnItsWay)
+        };
+        let gone: Vec<Uuid> = asked
+            .opens
+            .iter()
+            .copied()
+            .filter(|x| !is_left(x))
+            .collect();
+        let now = self.drawn_at.get();
+        if let [found] = gone[..]
+            && let Some(screen) = self.report_screen()
+        {
+            screen.hours.note_logged(found, now);
+            self.follow_hours_in_report();
+        }
     }
 
     /// The report that is chosen, and when it was asked for.

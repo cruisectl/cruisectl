@@ -32,6 +32,9 @@ pub(super) struct Row {
     pub day: Option<Date>,
     /// If it is about time of work.
     pub hours: Option<Hours>,
+    /// How many rows before this one have the same hours. A client reads the same in others
+    /// too.
+    pub nth_hours: usize,
     title: String,
     pub pr: Option<PrId>,
     pub link: Option<String>,
@@ -83,6 +86,7 @@ impl Row {
             story: None,
             day: None,
             hours: None,
+            nth_hours: 0,
             title: String::new(),
             pr: None,
             link: None,
@@ -124,6 +128,7 @@ pub(super) fn groups(page: &Page, detail: Detail, zone: &TimeZone, room: usize) 
 /// The same thing can be there twice, and the cursor has to know which one it is on.
 fn number(groups: &mut [Group<Row>]) {
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
+    let mut before: Vec<Hours> = Vec::new();
     for row in groups.iter_mut().flat_map(|group| &mut group.entries) {
         let part = row
             .story
@@ -137,6 +142,10 @@ fn number(groups: &mut [Group<Row>]) {
             text,
         };
         *count += 1;
+        if let Some(hours) = &row.hours {
+            row.nth_hours = before.iter().filter(|other| *other == hours).count();
+            before.push(hours.clone());
+        }
     }
 }
 

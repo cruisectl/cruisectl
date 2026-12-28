@@ -194,7 +194,7 @@ impl ReportScreen {
     /// in this row if the user has entered them.
     pub fn form_for_hours(&self) -> Option<(StoryLine, Option<Date>, Option<&EnteredHours>)> {
         let row = self.at_cursor()?;
-        let nth = row.id().offset;
+        let nth = row.nth_hours;
         let key = row.story?;
         let entered = row.hours.and_then(|hours| self.hours.find(&hours, nth));
         let (story, of_page) = self.with_page(|_, page| {
@@ -208,10 +208,11 @@ impl ReportScreen {
         Some((story, of_page.or(row.day), entered))
     }
 
-    /// Whether the page has a story whose hours could be entered.
-    pub fn has_story(&self) -> bool {
+    /// Whether the page has a story whose hours could be entered. `None` as long as there is
+    /// no report.
+    pub fn has_story(&self) -> Option<bool> {
         let has_one = |_: &Seen, page: &Page| page.stories.iter().any(|part| part.story.is_some());
-        self.with_page(has_one).unwrap_or(false)
+        self.with_page(has_one)
     }
 
     pub fn has_day(&self, day: Date) -> bool {
