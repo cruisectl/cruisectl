@@ -278,7 +278,7 @@ impl Screen for NoticedScreen {
 
     fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
         match cmd {
-            Cmd::NewStory if !self.noticed().is_empty() => Some("Make a story"),
+            Cmd::NewStory => Some("Make a story"),
             Cmd::Stop => Some("Put away"),
             Cmd::Open => Some(match self.several() {
                 Some(group) if self.is_open(&group) => "Show one",
