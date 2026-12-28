@@ -8,10 +8,10 @@ use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
-use super::cache::{ACCOUNT_KIND, META_KIND, account_in};
+use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
-use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
+use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
 
 /// What to do with the copies that upgrades left.
@@ -282,8 +282,8 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
 /// Whether GitHub told the board too. One of an account that can't be read is from a newer
 /// version, so nobody knows.
 fn has_issues(conn: &Connection) -> rusqlite::Result<bool> {
-    let account = account_in(conn)?;
-    Ok(account.is_some_and(|account| account.is_none_or(|account| account.is_on_github())))
+    let is_on_github = |account: Option<JiraAccount>| account.is_none_or(|x| x.is_on_github());
+    Ok(of_account(conn, is_on_github)?.unwrap_or(false))
 }
 
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone

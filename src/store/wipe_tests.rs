@@ -5,6 +5,7 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use super::cache::ACCOUNT_KIND;
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::{Person, Pr, Repo, Run, Story, samples};
@@ -458,6 +459,28 @@ fn with_what_github_told_the_issues_in_a_copy_go() {
         );
         assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
     }
+}
+
+/// It is from a version that nobody here knows.
+#[test]
+fn a_copy_that_does_not_say_whose_board_it_has_keeps_none_after_a_logout() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let one = Story {
+        title: TITLE.into(),
+        ..story("PAY-1")
+    };
+    let mut old = Store::open(&path).expect("open");
+    old.save_board(&meta(), &[], &[one]).expect("save");
+    let sql = "UPDATE cache SET json = '{}' WHERE kind = ?1";
+    assert_eq!(old.conn.execute(sql, [ACCOUNT_KIND]).expect("edit"), 1);
+    drop(old);
+    let mut store = open_next(&path);
+
+    store.forget_github().expect("forget");
+
+    let copy = Store::open(&copy_of(&path)).expect("open the copy");
+    assert!(copy.load::<Story>().expect("load").items.is_empty());
 }
 
 fn person(id: &str) -> Person {
