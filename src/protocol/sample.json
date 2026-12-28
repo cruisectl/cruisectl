@@ -2669,21 +2669,26 @@
             "Give": {
               "notes": [
                 {
-                  "body": "Why twice?",
-                  "code": "pay();",
-                  "from": null,
-                  "id": "00000000-0000-0000-0000-000000000001",
-                  "line": 3,
-                  "near": null,
-                  "path": "src/card.rs",
-                  "side": "New",
-                  "written_at": null
+                  "commit": "a1b2c3",
+                  "may_not_fit": true,
+                  "note": {
+                    "body": "Why twice?",
+                    "code": "pay();",
+                    "from": null,
+                    "id": "00000000-0000-0000-0000-000000000001",
+                    "line": 3,
+                    "near": null,
+                    "path": "src/card.rs",
+                    "side": "New",
+                    "written_at": null
+                  }
                 }
               ],
               "pr": {
                 "number": 12,
                 "repo": "shop/pay"
-              }
+              },
+              "session": "00000000-0000-0000-0000-000000000000"
             }
           }
         }
@@ -15259,7 +15264,8 @@
                     "path": "src/card.rs",
                     "side": "New",
                     "written_at": 2
-                  }
+                  },
+                  "session": "00000000-0000-0000-0000-000000000000"
                 },
                 {
                   "at": "1970-01-01T00:00:07Z",
@@ -15274,7 +15280,8 @@
                     "path": "src/card.rs",
                     "side": "Old",
                     "written_at": null
-                  }
+                  },
+                  "session": null
                 }
               ],
               "head": "a1b2c3",

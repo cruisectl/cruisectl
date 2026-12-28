@@ -67,6 +67,15 @@ use tab::first_place;
 pub use doc::Link;
 pub use tab::Tab;
 
+/// Why an agent in a terminal can't get notes on lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum NotTold {
+    /// The story has no open pull request.
+    NoPr,
+    /// It has some, but the agent works in another repo.
+    OtherRepo,
+}
+
 /// What the texts of the tabs depend on besides the item.
 #[derive(Clone, Copy)]
 pub(super) struct Context {
@@ -424,9 +433,9 @@ impl Detail {
             (Cmd::Answer, on_work(Cmd::Answer)),
             (
                 Cmd::Answer,
-                self.session(s)
-                    .is_some_and(|session| !session.state.is_over())
-                    && self.pr_to_tell(s).is_some(),
+                self.session(s).is_some_and(|session| {
+                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
+                }),
             ),
             (
                 Cmd::Rerun,
@@ -528,11 +537,19 @@ impl Detail {
         sessions.iter().find(is_at).or(sessions.last()).copied()
     }
 
-    /// The pull request whose notes the agent in this terminal can get: one that has any, at
-    /// best the one that was shown last.
-    pub(in crate::ui) fn pr_to_tell<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
-        let prs = Subject::find(&self.item, s)?.prs;
-        let open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
+    /// The pull request whose notes the agent in this terminal can get: one of its repo that has
+    /// any, at best the one that was shown last.
+    pub(in crate::ui) fn pr_to_tell<'a>(
+        &self,
+        s: &'a Snapshot,
+        session: &Session,
+    ) -> Result<&'a Pr, NotTold> {
+        let prs = Subject::find(&self.item, s).map_or_else(Vec::new, |subject| subject.prs);
+        let mut open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
+        if open.is_empty() {
+            return Err(NotTold::NoPr);
+        }
+        open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
             let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
             drafts.any(|draft| {
@@ -542,7 +559,8 @@ impl Detail {
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
         let noted = shown.filter(has_notes);
         let noted = noted.or_else(|| open.iter().find(has_notes));
-        noted.or(shown).or(open.first()).copied()
+        let found = noted.or(shown).or(open.first()).copied();
+        found.ok_or(NotTold::OtherRepo)
     }
 
     /// The pull request whose page the browser opens here. In front of the texts

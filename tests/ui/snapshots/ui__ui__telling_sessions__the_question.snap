@@ -11,7 +11,8 @@ expression: ui.text()
 
 
           ┌ Please confirm ──────────────────────────────────────────┐
-          │ Paste this into claude on PAY-151? It gets it once you   │
+          │ Paste this into claude on PAY-151? It goes behind what   │
+          │ is typed there already, and the agent gets it once you   │
           │ press Enter there.                                       │
           │                                                          │
           │ Here are my notes on lines of your changes. Do what each │

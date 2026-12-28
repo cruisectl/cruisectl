@@ -9,6 +9,8 @@ use uuid::Uuid;
 /// let the user paste again.
 const MOST: usize = 8;
 
+pub(super) const STILL_LISTED: &str = "C lists your notes as given.";
+
 /// A text that the user is asked about.
 #[derive(Debug, Clone)]
 pub(super) struct Texts {
@@ -17,6 +19,8 @@ pub(super) struct Texts {
     pub sessions: Vec<Uuid>,
     /// If it was on its way already.
     pub number: Option<u64>,
+    /// Notes on lines, which count as given since they were on their way.
+    pub are_notes: bool,
 }
 
 impl Texts {
@@ -25,6 +29,16 @@ impl Texts {
             text: text.into(),
             sessions,
             number: None,
+            are_notes: false,
+        }
+    }
+
+    /// `why` it isn't there, and where the notes are, which have left the review by then.
+    pub fn not_there(&self, why: &str) -> String {
+        if self.are_notes {
+            format!("{why} {STILL_LISTED}")
+        } else {
+            why.into()
         }
     }
 }
@@ -35,6 +49,7 @@ struct Sent {
     text: String,
     /// Who got it and has not asked about it. Empty if the shell had no ID yet.
     sessions: Vec<Uuid>,
+    are_notes: bool,
 }
 
 #[derive(Debug, Default)]
@@ -51,6 +66,7 @@ impl Pasted {
             number: self.last,
             text: text.into(),
             sessions,
+            are_notes: false,
         });
         if self.texts.len() > MOST {
             self.texts.pop_front();
@@ -58,18 +74,42 @@ impl Pasted {
         self.last
     }
 
+    /// The same for notes on lines.
+    pub fn add_notes(&mut self, text: &str, session: Uuid) -> u64 {
+        let number = self.add(text, vec![session]);
+        if let Some(sent) = self.texts.back_mut() {
+            sent.are_notes = true;
+        }
+        number
+    }
+
     /// Several programs can ask about the same text, but each only once.
-    pub fn take(&mut self, number: u64, session: Uuid) -> Option<String> {
+    pub fn take(&mut self, number: u64, session: Uuid) -> Option<Texts> {
         let place = self.texts.iter().position(|x| x.number == number)?;
         let sent = &mut self.texts[place];
         if !sent.sessions.is_empty() {
             let asks = sent.sessions.iter().position(|id| *id == session)?;
             sent.sessions.remove(asks);
         }
+        let texts = Texts {
+            text: sent.text.clone(),
+            sessions: Vec::new(),
+            number: Some(number),
+            are_notes: sent.are_notes,
+        };
         if sent.sessions.is_empty() {
-            return self.texts.remove(place).map(|sent| sent.text);
+            self.texts.remove(place);
         }
-        Some(sent.text.clone())
+        Some(texts)
+    }
+
+    /// Whether this program refuses something that can be notes. It doesn't say which text it
+    /// means, so this is said once for all of them.
+    pub fn take_notes(&mut self, session: Uuid) -> bool {
+        let is_it = |sent: &Sent| sent.are_notes && sent.sessions == [session];
+        let count = self.texts.len();
+        self.texts.retain(|sent| !is_it(sent));
+        self.texts.len() < count
     }
 
     pub fn forget(&mut self) {

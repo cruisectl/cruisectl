@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::FormStep;
 use super::fields::one_row;
 use crate::domain::work::Noted;
-use crate::domain::{Changes, GivenNote, PrId, ReviewDraft, Sha, Subject};
+use crate::domain::{Changes, GivenNote, LinesSince, PrId, ReviewDraft, Sha, Subject};
 use crate::protocol::DraftRequest;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -39,15 +39,14 @@ pub struct NoteList {
     choices: HashMap<Uuid, bool>,
     cursor: usize,
     top: Cell<usize>,
-    /// Whether it is for an agent in a terminal: it also has those that one got, and all the
-    /// room.
-    is_for_terminal: bool,
+    /// If it is for an agent in a terminal: it also has those that one got, and all the room.
+    terminal: Option<Uuid>,
 }
 
 struct Entry {
     one: Noted,
     /// What is known about a note that an agent got already.
-    given: Option<&'static str>,
+    given: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -73,9 +72,9 @@ impl NoteList {
     }
 
     /// With those that an agent in a terminal got already.
-    pub fn for_terminal(pr: &PrId, head: Option<&Sha>) -> Self {
+    pub fn for_terminal(session: Uuid, pr: &PrId, head: Option<&Sha>) -> Self {
         Self {
-            is_for_terminal: true,
+            terminal: Some(session),
             ..Self::new(Some(pr), head)
         }
     }
@@ -140,28 +139,42 @@ impl NoteList {
     /// Only the newest changes can tell what became of their lines.
     fn has_older_given(&self) -> bool {
         let given = self.draft().map_or(&[][..], |draft| &draft.given);
-        self.is_for_terminal && given.iter().any(|given| given.commit != self.head)
+        self.terminal.is_some() && given.iter().any(|given| given.commit != self.head)
     }
 
     /// The newest first.
     fn given(&self) -> Vec<Entry> {
-        let given = self.draft().filter(|_| self.is_for_terminal);
+        let given = self.draft().filter(|_| self.terminal.is_some());
         let given = given.map_or(&[][..], |draft| &draft.given);
         let entry = |given: &GivenNote| {
             let is_here = given.commit.is_some() && given.commit == self.head;
             let changes = self.changes.as_ref().filter(|_| !is_here);
-            let is_unchanged = changes.and_then(|changes| given.is_unchanged_in(changes));
-            Entry {
-                one: Noted {
+            let since = changes.and_then(|changes| given.since(changes));
+            let lines = match since {
+                None => "",
+                Some(LinesSince::Same(_)) => ", lines the same",
+                Some(LinesSince::Changed) => ", lines changed",
+                Some(LinesSince::NotInChange) => ", lines not in the change",
+                Some(LinesSince::FileNotInChange) => ", file not in the change",
+            };
+            let is_its = given.session == self.terminal;
+            let to = if is_its { "" } else { " to an earlier session" };
+            let one = match (since, changes) {
+                // It goes with the place that its lines have now.
+                (Some(LinesSince::Same(note)), Some(changes)) => Noted {
+                    note: *note,
+                    commit: Some(changes.head.clone()),
+                    may_not_fit: false,
+                },
+                _ => Noted {
                     note: given.note.clone(),
                     commit: given.commit.clone(),
                     may_not_fit: !is_here,
                 },
-                given: Some(match is_unchanged {
-                    None => " (given)",
-                    Some(true) => " (given, its lines are the same)",
-                    Some(false) => " (given, its lines have changed)",
-                }),
+            };
+            Entry {
+                one,
+                given: Some(format!(" (given{to}{lines})")),
             }
         };
         given.iter().rev().map(entry).collect()
@@ -259,7 +272,7 @@ impl NoteList {
         match (&self.state, self.all().len()) {
             (State::Unread, _) => 2,
             (_, 0) => 0,
-            (_, count) if self.is_for_terminal => count + 2,
+            (_, count) if self.terminal.is_some() => count + 2,
             (_, count) => count.min(MOST_ROWS) + 2,
         }
     }
@@ -283,7 +296,7 @@ impl NoteList {
         let count = all.iter().filter(|one| self.goes(one)).count();
         let title = format!("Your notes on lines, {count} of {} go along:", all.len());
         next(Line::styled(fit(&title, columns), view.theme.dim()));
-        let most = if self.is_for_terminal {
+        let most = if self.terminal.is_some() {
             usize::from(area.height).saturating_sub(1).max(1)
         } else {
             MOST_ROWS
@@ -314,7 +327,7 @@ impl NoteList {
         let mark = if self.goes(entry) { "[x]" } else { "[ ]" };
         let room = columns.saturating_sub(mark.len() + 1);
         let body = one_row(&one.note.body, room);
-        let doubt = entry.given.unwrap_or_else(|| one.doubt());
+        let doubt = entry.given.as_deref().unwrap_or_else(|| one.doubt());
         let place = one.note.place();
         let (path, line) = place.rsplit_once(':').unwrap_or((&place, ""));
         // The end of a path tells more than its start.

@@ -6,11 +6,11 @@ expression: ui.text()
  My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
  Enter Open   S New shell   gs Story   …   : Type a command   ? All keys
 ────────────────────────────────────────────────────────────────────────────────
-   ●  copilot  PAY-148  Fix date parsing       billing-api  working         4m
+   ●  copilot  PAY-148  Fix date parsing   shop/billing-api  working         4m
 
  Ended  2
-   ✓  claude   PAY-142  Retry failed webhooks  billing-api  finished       35m
-   ✗  claude   PAY-155  Cache customer lookup  billing-api  failed · note  12m
+   ✓  claude   PAY-142  Retry failed web…  shop/billing-api  finished       35m
+   ✗  claude   PAY-155  Cache customer l…  shop/billing-api  failed · note  12m
                                                                          4 of 4
 
  Another branch or commit was checked out in its folder, so cruisectl stopped

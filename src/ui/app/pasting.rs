@@ -98,17 +98,12 @@ impl App {
     pub(super) fn on_ask_paste(&mut self, session: Uuid, number: u64) {
         let in_view = self.panes.in_view();
         let is_seen = in_view.iter().any(|(id, _)| *id == session);
-        let text = self.panes.pasted.take(number, session);
-        // A question about something else comes too late to matter.
-        if text.is_none() && !is_seen {
-            return;
-        }
-        let Some(text) = text.filter(|_| is_seen) else {
-            return self.messages.fail(NOT_PASTED);
-        };
-        let mut texts = Texts {
-            number: Some(number),
-            ..Texts::new(&text, Vec::new())
+        let mut texts = match self.panes.pasted.take(number, session) {
+            Some(texts) if is_seen => texts,
+            Some(texts) => return self.messages.fail(&texts.not_there(NOT_PASTED)),
+            None if is_seen => return self.messages.fail(NOT_PASTED),
+            // A question about something else comes too late to matter.
+            None => return,
         };
         let is_it = |x: &Dialog| x.pasted().is_some_and(|x| x.number == Some(number));
         if let Some(place) = self.dialogs.iter().position(is_it) {
@@ -125,7 +120,7 @@ impl App {
     /// Only for those that the question has named, and that are still there.
     pub(super) fn paste_confirmed(&mut self, texts: &Texts) -> Vec<Effect> {
         if self.engine != Engine::Connected {
-            self.messages.inform(DEAD);
+            self.messages.inform(&texts.not_there(DEAD));
             return Vec::new();
         }
         let text = &texts.text;
@@ -142,7 +137,7 @@ impl App {
         if let Some(id) = gone.first() {
             let name = self.name_of(*id);
             let text = format!("{name} is out of view or has ended, so it got no text.");
-            self.messages.fail(&text);
+            self.messages.fail(&texts.not_there(&text));
         }
         let mut told = Vec::new();
         for session in there {

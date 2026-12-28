@@ -51,7 +51,7 @@ pub fn open(session: &Session, pr: &Pr, story: &str) -> Box<dyn Form> {
         pr: pr.id.clone(),
         title: format!("Give {} your notes on {story}", clean(&session.agent)),
         about: vec![format!("Your notes on lines of {place}. {HOW}")],
-        notes: NoteList::for_terminal(&pr.id, Some(&pr.head)),
+        notes: NoteList::for_terminal(session.id, &pr.id, Some(&pr.head)),
         problem: None,
     })
 }

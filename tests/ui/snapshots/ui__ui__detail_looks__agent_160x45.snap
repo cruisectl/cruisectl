@@ -9,7 +9,7 @@ expression: ui.text()
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
- claude   ✓ finished   35m   billing-api
+ claude   ✓ finished   35m   shop/billing-api
  Recorded output. Live terminals are in :agents.
 
  I found an existing alert channel in alerts.rs and

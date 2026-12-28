@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::unchanged;
+use crate::domain::work::Noted;
 use crate::domain::{
     Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
 };
@@ -204,8 +205,8 @@ impl Engine {
                     state.move_notes(&was, *now);
                     was.pr
                 }
-                DraftRequest::Give { pr, notes } => {
-                    state.give_notes(&pr, &notes)?;
+                DraftRequest::Give { pr, session, notes } => {
+                    state.give_notes(&pr, session, &notes)?;
                     pr
                 }
                 DraftRequest::Forget { pr, note } => {
@@ -324,7 +325,8 @@ impl State {
                 if !draft.lines.iter().any(is_it) {
                     // It stays the same note, so that its old text is known if that went out.
                     let old = was.map(|was| was.id).filter(|id| !id.is_nil());
-                    let mut all = draft.lines.iter().chain(&draft.lost);
+                    let given = draft.given.iter().map(|given| &given.note);
+                    let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
                     let is_free = |id: &Uuid| !all.any(|note| note.id == *id);
                     let id = old.filter(is_free).unwrap_or_else(Uuid::new_v4);
                     let now = LineRemark { id, ..now };
@@ -375,7 +377,12 @@ impl State {
     }
 
     /// An agent has these in its terminal now. They leave the review, but not the computer.
-    fn give_notes(&mut self, pr: &PrId, notes: &[LineRemark]) -> Result<(), &'static str> {
+    fn give_notes(
+        &mut self,
+        pr: &PrId,
+        session: Uuid,
+        notes: &[Noted],
+    ) -> Result<(), &'static str> {
         let draft = self.reviews.of(pr).cloned();
         let has = |draft: &ReviewDraft, note: &LineRemark| {
             let given = draft.given.iter().map(|given| &given.note);
@@ -383,8 +390,8 @@ impl State {
             all.any(|its| its.is_same(note))
         };
         let draft = draft.ok_or(GIVEN_OTHERS)?;
-        let is_whole = notes.iter().all(|note| has(&draft, note));
-        self.keep_review(draft.with_given(notes, Timestamp::now()));
+        let is_whole = notes.iter().all(|one| has(&draft, &one.note));
+        self.keep_review(draft.with_given(notes, session, Timestamp::now()));
         if is_whole { Ok(()) } else { Err(GIVEN_OTHERS) }
     }
 

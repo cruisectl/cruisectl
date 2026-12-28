@@ -407,6 +407,8 @@ pub fn given_draft() -> ReviewDraft {
     let notes = [(1, Some(sha())), (0, None)];
     let given = notes.map(|(nth, commit)| GivenNote {
         note: draft.lines[nth].clone(),
+        // Nobody knows either of an old one.
+        session: commit.as_ref().map(|_| Uuid::nil()),
         commit,
         at: at(7),
     });

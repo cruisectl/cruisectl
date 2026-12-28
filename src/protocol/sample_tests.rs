@@ -681,7 +681,12 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
         DraftRequest::DropText(Uuid::nil().into()),
         DraftRequest::Give {
             pr: pr_id(),
-            notes: review_draft().lost,
+            session: Uuid::nil(),
+            notes: vec![work::Noted {
+                note: review_draft().lost.remove(0),
+                commit: Some(sha()),
+                may_not_fit: true,
+            }],
         },
         DraftRequest::Forget {
             pr: pr_id(),

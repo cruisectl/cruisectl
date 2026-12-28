@@ -3,10 +3,11 @@
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use super::pr_text::code_without_secrets;
 use super::work::Noted;
-use super::{Changes, LineRemark, ReviewDraft, Sha, Side};
+use super::{ChangeBody, Changes, LineRemark, ReviewDraft, RowKind, Sha, Side};
 
 #[cfg(test)]
 mod tests;
@@ -25,42 +26,84 @@ pub struct GivenNote {
     pub note: LineRemark,
     /// The commit in which its lines have their numbers. `None` if nobody knows it any more.
     pub commit: Option<Sha>,
+    /// Whose terminal it was. `None` if nobody knows it any more.
+    #[serde(default)]
+    pub session: Option<Uuid>,
     pub at: Timestamp,
 }
 
+/// What newer changes say about the lines of a given note. They only have the parts of a file
+/// around a change, so a line that isn't there can still be in the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinesSince {
+    /// They read the same. The note comes with the place where they are now.
+    Same(Box<LineRemark>),
+    /// Something else stands between the lines around them.
+    Changed,
+    NotInChange,
+    FileNotInChange,
+}
+
 impl GivenNote {
-    /// Whether its lines still read as they did then. `None` if these changes can't tell.
-    pub fn is_unchanged_in(&self, changes: &Changes) -> Option<bool> {
-        let is_known = self.note.near.is_some() && !self.note.code.trim().is_empty();
-        is_known.then(|| self.note.found_in(changes).is_some())
+    /// `None` if these changes can't tell.
+    pub fn since(&self, changes: &Changes) -> Option<LinesSince> {
+        let note = &self.note;
+        if note.near.is_none() || note.code.trim().is_empty() {
+            return None;
+        }
+        if let Some(found) = note.found_in(changes) {
+            return Some(LinesSince::Same(Box::new(found)));
+        }
+        let Some(file) = note.file_in(changes) else {
+            return (!changes.is_cut).then_some(LinesSince::FileNotInChange);
+        };
+        let is_whole = match &file.body {
+            ChangeBody::Rows(hunks) => {
+                let mut rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+                rows.all(|row| row.kind != RowKind::Cut)
+            }
+            ChangeBody::OnlyRenamed => true,
+            ChangeBody::TooLarge
+            | ChangeBody::Binary
+            | ChangeBody::NoPatch
+            | ChangeBody::Unreadable => false,
+        };
+        // The same code is there, but nobody can say whether it is this one.
+        if note.is_somewhere_in(file) {
+            None
+        } else if note.has_both_ends_in(file) {
+            Some(LinesSince::Changed)
+        } else {
+            is_whole.then_some(LinesSince::NotInChange)
+        }
     }
 }
 
 impl ReviewDraft {
-    /// The same after an agent got these notes. One that it got before counts from now on.
+    /// The same after the agent in this terminal got these notes. One that it got before counts
+    /// from now on.
     #[must_use]
-    pub fn with_given(mut self, notes: &[LineRemark], now: Timestamp) -> Self {
-        let is_it = |note: &LineRemark| notes.iter().any(|given| given.is_same(note));
-        let (given, lines) = self.lines.into_iter().partition(is_it);
-        let (lost, others) = self.lost.into_iter().partition(is_it);
-        let (again, earlier) = self.given.into_iter().partition(|old| is_it(&old.note));
-        let (given, lost): (Vec<LineRemark>, Vec<LineRemark>) = (given, lost);
-        let again: Vec<GivenNote> = again;
-        let head = &self.head;
-        let given = given.into_iter().map(|note| (note, Some(head.clone())));
-        let given = given.chain(lost.into_iter().map(|note| (note, None)));
-        let given = given.chain(again.into_iter().map(|old| (old.note, old.commit)));
-        let given = given.map(|(note, commit)| GivenNote {
-            note,
-            commit,
+    pub fn with_given(mut self, notes: &[Noted], session: Uuid, now: Timestamp) -> Self {
+        let is_it = |note: &LineRemark| notes.iter().any(|given| given.note.is_same(note));
+        let is_here = |given: &&Noted| {
+            let earlier = self.given.iter().map(|given| &given.note);
+            let mut all = self.lines.iter().chain(&self.lost).chain(earlier);
+            all.any(|note| note.is_same(&given.note))
+        };
+        let given = notes.iter().filter(is_here).map(|given| GivenNote {
+            note: given.note.clone(),
+            commit: given.commit.clone(),
+            session: Some(session),
             at: now,
         });
-        let mut all: Vec<GivenNote> = earlier;
+        let given: Vec<GivenNote> = given.collect();
+        self.lines.retain(|note| !is_it(note));
+        self.lost.retain(|note| !is_it(note));
+        let mut all = self.given;
+        all.retain(|old| !is_it(&old.note));
         all.extend(given);
         let too_many = all.len().saturating_sub(MOST_GIVEN);
         all.drain(..too_many);
-        self.lines = lines;
-        self.lost = others;
         self.given = all;
         self
     }

@@ -22,9 +22,14 @@ impl Question {
     /// is no doubt about the program.
     pub fn paste(texts: Texts, names: &[String]) -> Self {
         let (paragraphs, is_odd) = about_paste(&texts, names);
+        let after_no = if texts.are_notes {
+            "Nothing was pasted. C lists your notes as given."
+        } else {
+            "Nothing was pasted."
+        };
         Self::new(paragraphs, Answer::Paste(texts))
             .needs_reading(is_odd)
-            .after_no("Nothing was pasted.")
+            .after_no(after_no)
     }
 
     pub fn copy(session: Uuid, name: &str, text: String) -> Self {

@@ -62,8 +62,9 @@ pub(super) enum Answer {
     Sprint(sprints::Yes),
     /// Give this text to the programs that the question names.
     Paste(Texts),
-    /// Give these notes to the agent in this terminal.
-    Give(Box<Giving>),
+    /// Give these notes to the agent in this terminal, with the doubt about it that the
+    /// question names.
+    Give(Box<Giving>, Option<&'static str>),
     /// Let this session copy, from now on without a question. The text is the
     /// first one.
     Copy(Uuid, String),

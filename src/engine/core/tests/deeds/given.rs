@@ -5,13 +5,23 @@ use uuid::Uuid;
 use super::notes::{change, left, move_to, note, read, review, texts, write};
 use super::texts::{restarted, world};
 use super::*;
+use crate::domain::work::Noted;
 use crate::domain::{LineRemark, Sha};
 use crate::protocol::DraftRequest;
 
+const SESSION: Uuid = Uuid::from_u128(77);
+
 async fn give(w: &World, notes: &[LineRemark]) -> Result<(), String> {
+    let commit = read(w).await.map(|draft| draft.head);
+    let notes = notes.iter().map(|note| Noted {
+        note: note.clone(),
+        commit: commit.clone(),
+        may_not_fit: false,
+    });
     let request = DraftRequest::Give {
         pr: w.pr().id,
-        notes: notes.to_vec(),
+        session: SESSION,
+        notes: notes.collect(),
     };
     w.t.engine.draft(request).await.map(|_| ())
 }
@@ -35,6 +45,20 @@ async fn given_notes_leave_the_review_and_stay_after_a_restart() {
     let w = restarted(w).await;
     assert_eq!(left(&w).await.0, texts(&["Two"]));
     assert_eq!(given(&w).await, texts(&["One"]));
+    let draft = read(&w).await.expect("a draft");
+    assert_eq!(draft.given[0].session, Some(SESSION));
+}
+
+/// Another window still had the note open when the agent got it.
+#[tokio::test(start_paused = true)]
+async fn a_changed_note_does_not_share_its_id_with_the_given_one() {
+    let w = world().await;
+    let one = write(&w, 5, "One").await;
+    give(&w, std::slice::from_ref(&one)).await.expect("saves");
+    let changed = change(&w, Some(&one), Some(&note(5, "Another"))).await;
+    changed.expect("saves");
+    let draft = read(&w).await.expect("a draft");
+    assert_ne!(draft.lines[0].id, draft.given[0].note.id);
 }
 
 /// The user or another window has changed it while the question was open.

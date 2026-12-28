@@ -4843,7 +4843,8 @@
             "path": "src/card.rs",
             "side": "New",
             "written_at": 2
-          }
+          },
+          "session": "00000000-0000-0000-0000-000000000000"
         },
         {
           "at": "1970-01-01T00:00:07Z",
@@ -4858,7 +4859,8 @@
             "path": "src/card.rs",
             "side": "Old",
             "written_at": null
-          }
+          },
+          "session": null
         }
       ],
       "head": "a1b2c3",

@@ -4,7 +4,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
-use cruisectl::terminal::{Screen, View};
+use cruisectl::terminal::{Modes, Paste, Screen, View, encode_paste};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
@@ -66,6 +66,7 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
     GivenNote {
         note,
         commit,
+        session: Some(ID),
         at: ago(5),
     }
 }
@@ -103,18 +104,24 @@ fn terminal_shows(ui: &mut Ui, output: &str) {
 }
 
 /// The text that went into the terminal, and the notes that the engine should keep as given.
+/// No yes here is one to lines as Enter.
 fn pasted(effects: &[Effect]) -> Option<(String, Vec<LineRemark>)> {
     let text = effects.iter().find_map(|effect| match effect {
         Effect::Send(ToEngine::Input {
             session: ID,
-            input: Input::Paste { text, .. },
-        }) => Some(text.clone()),
+            input: Input::Paste {
+                text, confirmed, ..
+            },
+        }) => {
+            assert!(!confirmed, "{text}");
+            Some(text.clone())
+        }
         _ => None,
     })?;
     match draft_ask(effects).1 {
-        DraftRequest::Give { pr, notes } => {
-            assert_eq!(pr, pr_id(NUMBER));
-            Some((text, notes))
+        DraftRequest::Give { pr, session, notes } => {
+            assert_eq!((pr, session), (pr_id(NUMBER), ID));
+            Some((text, notes.into_iter().map(|one| one.note).collect()))
         }
         other => panic!("{other:?}"),
     }
@@ -136,6 +143,8 @@ fn notes_go_into_the_terminal_after_a_yes() {
     assert_eq!(ui.ctrl('s'), []);
     terminal_shows(&mut ui, MARKS);
     insta::assert_snapshot!("the_question", ui.text());
+    // The user can have typed something there and left it.
+    assert!(question(&ui).contains("behind what is typed there already"));
 
     let effects = ui.keys("y");
     let (text, kept) = pasted(&effects).expect("a paste");
@@ -143,7 +152,7 @@ fn notes_go_into_the_terminal_after_a_yes() {
     for part in ["1. src/pay.rs:11", "> let x1 = pay();", "Rename it", "Why?"] {
         assert!(text.contains(part), "{text}");
     }
-    shows(&ui, &["Press Enter there to send it."]);
+    shows(&ui, &["If nothing stands before it, press Enter there"]);
 }
 
 #[test]
@@ -192,7 +201,12 @@ fn nothing_is_pasted_into_a_terminal_that_nobody_has_seen() {
 /// A pasted text could choose one of its answers.
 #[test]
 fn an_agent_that_waits_for_an_answer_gets_no_notes() {
-    for wants in [Wants::Permission, Wants::Answer, Wants::Login] {
+    for wants in [
+        Wants::Permission,
+        Wants::Answer,
+        Wants::Login,
+        Wants::Unknown,
+    ] {
         let mut ui = page(world(waiting(wants)));
         assert_eq!(ui.keys("C"), []);
         shows(&ui, &["It waits for an answer in its terminal."]);
@@ -212,6 +226,122 @@ fn an_agent_that_waits_for_an_answer_gets_no_notes() {
     }
     let mut ui = page(world(waiting(Wants::Turn)));
     draft_ask(&ui.keys("C"));
+}
+
+/// What the question says besides the text, and what a yes pastes.
+fn asked_about(state: SessionState) -> (String, bool) {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    show(&mut ui, world(state));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    let asked = question(&ui);
+    (asked, pasted(&ui.keys("y")).is_some())
+}
+
+#[test]
+fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
+    let may_ask = "can't see whether it is asking you something";
+    let menu = "If its terminal shows a menu, say no and close that first.";
+    let states = [
+        (SessionState::Running { quiet_since: None }, Some(may_ask)),
+        (SessionState::Stalled, Some(may_ask)),
+        (limited(false), Some(menu)),
+        (limited(true), Some(menu)),
+        (waiting(Wants::GoOn), Some(menu)),
+        (waiting(Wants::Turn), None),
+        (SessionState::Working, None),
+    ];
+    for (state, doubt) in states {
+        let (asked, is_pasted) = asked_about(state.clone());
+        for known in [may_ask, menu] {
+            let is_named = asked.contains(known);
+            assert_eq!(is_named, doubt == Some(known), "{state:?}\n{asked}");
+        }
+        assert!(is_pasted, "{state:?}");
+    }
+}
+
+/// The limit came while the question was open.
+#[test]
+fn a_doubt_that_came_later_is_asked_about_before_anything_is_pasted() {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    show(&mut ui, world(limited(false)));
+    assert_eq!(pasted(&ui.keys("y")), None);
+    assert!(question(&ui).contains("If its terminal shows a menu"));
+    ui.buffer();
+    ui.app.on_tick(now());
+    assert!(pasted(&ui.keys("y")).is_some(), "{}", ui.text());
+
+    // One that is over needs no second yes.
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    show(&mut ui, world(limited(false)));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    show(&mut ui, working());
+    assert!(pasted(&ui.keys("y")).is_some());
+}
+
+/// A yes to the notes, and what the engine says about them then.
+fn given_and_then(answer: impl Fn(u64) -> ToUi) -> Ui {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    let effects = ui.keys("y");
+    let number = effects.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Input {
+            input: Input::Paste { number, .. },
+            ..
+        }) => Some(*number),
+        _ => None,
+    });
+    ui.app.on_message(answer(number.expect("a paste")));
+    ui
+}
+
+/// They have left the review by then, so they won't reach GitHub with it.
+#[test]
+fn notes_that_did_not_get_there_are_said_to_be_on_the_list() {
+    let asks = |number| ToUi::AskPaste {
+        session: ID,
+        number,
+    };
+    let mut ui = given_and_then(asks);
+    assert!(question(&ui).contains("may run each of them"));
+    ui.keys("n");
+    shows(&ui, &["Nothing was pasted. C lists your notes as given."]);
+
+    // The program can't be reached any more. That is said once.
+    let refused = |_| ToUi::Refused {
+        session: ID,
+        why: "Broken pipe.".into(),
+    };
+    let mut ui = given_and_then(refused);
+    shows(&ui, &["Broken pipe. C lists your notes as given."]);
+    ui.app.on_message(refused(0));
+    assert!(!ui.shows("lists your notes"), "{}", ui.text());
+
+    // The terminal has ended or is out of view after a yes to the lines.
+    let mut ui = given_and_then(asks);
+    ui.app.on_message(ToUi::SessionEnded { session: ID });
+    ui.keys("y");
+    shows(&ui, &["it got no text. C lists your"]);
+}
+
+/// Whether the engine asks or refuses, a text of the user is none of their notes.
+#[test]
+fn another_text_is_not_called_notes() {
+    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    ui.keys("n");
+    ui.app.on_message(ToUi::Refused {
+        session: ID,
+        why: "Broken pipe.".into(),
+    });
+    shows(&ui, &["Broken pipe."]);
+    assert!(!ui.shows("lists your notes"), "{}", ui.text());
 }
 
 #[test]
@@ -287,6 +417,27 @@ fn a_story_without_an_open_pull_request_has_no_notes() {
     let mut ui = page(s);
     assert_eq!(ui.keys("C"), []);
     shows(&ui, &["this story has no open one"]);
+}
+
+/// The notes are about files that this agent doesn't have.
+#[test]
+fn an_agent_in_another_repo_is_not_offered_these_notes() {
+    let mut s = working();
+    session_in(&mut s, 151).repo = "shop/web".into();
+    s.reviews = vec![draft(vec![note(1, "Rename it")])];
+    let mut ui = page(s.clone());
+    assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());
+    assert_eq!(ui.keys("C"), []);
+    shows(&ui, &["This agent works in another repo"]);
+
+    // It gets those of its own one, even if only the other has any.
+    pr_in(&mut s, 88).story = Some(StoryKey("PAY-151".into()));
+    pr_in(&mut s, 88).state = PrState::Open;
+    pr_in(&mut s, 88).id.repo = "Shop/Web".into();
+    match draft_ask(&page(s).keys("C")).1 {
+        DraftRequest::Read(pr) => assert_eq!((&*pr.repo, pr.number), ("Shop/Web", 88)),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// One with notes, at best the one that was on the screen last.
@@ -387,14 +538,119 @@ fn a_given_note_says_whether_its_lines_have_changed() {
     let effects = ui.keys("C");
     let next = has_notes(&mut ui, &effects, Some(notes));
     shows(&ui, &["[ ] src/pay.rs:12 (given) Why?"]);
-    shown_changes(&mut ui, &next);
+    shown_changes(&mut ui, &next, only_the_first_line());
+    // The first one has moved.
+    let about = [
+        "[ ] src/pay.rs:12 (given, lines not in the change) Why?",
+        "[ ] src/pay.rs:41 (given, lines the same) Rename it",
+    ];
+    shows(&ui, &about);
+}
+
+fn says_about_given(changes: Changes) -> Ui {
+    let near = Near {
+        before: Some("fn pay() {".into()),
+        after: Some("done();".into()),
+        is_alone: true,
+    };
+    let note = LineRemark {
+        near: Some(near),
+        ..note(2, "Why?")
+    };
+    let notes = ReviewDraft {
+        given: vec![given(note, Some(Sha("0ld".into())))],
+        ..draft(Vec::new())
+    };
+    let mut ui = page(working());
+    let effects = ui.keys("C");
+    let next = has_notes(&mut ui, &effects, Some(notes));
+    shown_changes(&mut ui, &next, changes);
+    ui
+}
+
+#[test]
+fn a_given_note_says_no_more_about_its_lines_than_the_change_shows() {
+    let rows = |last: &str| {
+        let mut changes = only_the_first_line();
+        if let ChangeBody::Rows(hunks) = &mut changes.files[0].body {
+            hunks[0].lines[1].text = "let x9 = pay();".into();
+            hunks[0].lines.push(Row {
+                kind: RowKind::Added,
+                old: None,
+                new: Some(42),
+                text: last.into(),
+            });
+        }
+        changes
+    };
+    let changed = says_about_given(rows("done();"));
+    shows(&changed, &["src/pay.rs:12 (given, lines changed) Why?"]);
+    let elsewhere = says_about_given(rows("other();"));
+    shows(&elsewhere, &["(given, lines not in the change) Why?"]);
+
+    let mut too_large = only_the_first_line();
+    too_large.files[0].body = ChangeBody::TooLarge;
     shows(
-        &ui,
-        &[
-            "[ ] src/pay.rs:12 (given, its lines have changed) Why?",
-            "[ ] src/pay.rs:11 (given, its lines are the same) Rename it",
-        ],
+        &says_about_given(too_large),
+        &["src/pay.rs:12 (given) Why?"],
     );
+
+    let mut without = only_the_first_line();
+    without.files.clear();
+    let gone = says_about_given(without.clone());
+    shows(&gone, &["(given, file not in the change) Why?"]);
+    without.is_cut = true;
+    shows(&says_about_given(without), &["src/pay.rs:12 (given) Why?"]);
+}
+
+/// The agent reads where the lines are now, in the commit that has them there.
+#[test]
+fn a_given_note_goes_again_with_the_place_that_its_lines_have_now() {
+    let notes = ReviewDraft {
+        given: vec![given(note(1, "Rename it"), Some(Sha("0ld".into())))],
+        ..draft(Vec::new())
+    };
+    let mut ui = page(working());
+    let effects = ui.keys("C");
+    let next = has_notes(&mut ui, &effects, Some(notes));
+    shown_changes(&mut ui, &next, only_the_first_line());
+    ui.keys(" ");
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    let effects = ui.keys("y");
+    let head = draft(Vec::new()).head;
+    let (text, kept) = pasted(&effects).expect("a paste");
+    let place = format!("1. src/pay.rs:41, in {}\n", head.short());
+    assert!(text.contains(&place), "{text}");
+    assert_eq!(kept[0].line, 41);
+    match draft_ask(&effects).1 {
+        DraftRequest::Give { notes, .. } => assert_eq!(notes[0].commit, Some(head)),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Another agent of the story, or the same one before it was resumed.
+#[test]
+fn a_note_that_went_to_an_earlier_session_says_so() {
+    let head = Some(draft(Vec::new()).head);
+    let earlier = |id, session| GivenNote {
+        session,
+        ..given(note(id, "Why?"), head.clone())
+    };
+    let ui = form(ReviewDraft {
+        given: vec![
+            earlier(1, Some(uuid::Uuid::from_u128(5))),
+            earlier(2, None),
+            earlier(3, Some(ID)),
+        ],
+        ..draft(Vec::new())
+    });
+    let about = [
+        "[ ] src/pay.rs:11 (given to an earlier session) Why?",
+        "[ ] src/pay.rs:12 (given to an earlier session) Why?",
+        "[ ] src/pay.rs:13 (given) Why?",
+    ];
+    shows(&ui, &about);
 }
 
 /// Its lines are those of the newest commit, so there is nothing to compare.
@@ -411,17 +667,17 @@ fn a_note_that_was_given_about_the_newest_commit_says_only_that() {
     let mut ui = page(working());
     let effects = ui.keys("C");
     let next = has_notes(&mut ui, &effects, Some(notes));
-    shown_changes(&mut ui, &next);
+    shown_changes(&mut ui, &next, only_the_first_line());
     shows(&ui, &["src/pay.rs:11 (given) Rename it"]);
 }
 
-fn shown_changes(ui: &mut Ui, effects: &[Effect]) {
+fn shown_changes(ui: &mut Ui, effects: &[Effect], changes: Changes) {
     let mut looks = effects.iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Look { ask, at }) => Some((*ask, at.clone())),
         _ => None,
     });
     let (ask, at) = looks.next().expect("a question about the changes");
-    let answer = Ok(Box::new(Content::Changes(only_the_first_line())));
+    let answer = Ok(Box::new(Content::Changes(changes)));
     ui.app.on_message(ToUi::Look { ask, at, answer });
 }
 
@@ -459,20 +715,15 @@ fn hidden_signs_in_a_note_are_shown_before_the_yes() {
     terminal_shows(&mut ui, MARKS);
     assert!(question(&ui).contains("safe<U+202E>evil"), "{}", ui.text());
     assert!(question(&ui).contains("hidden signs"), "{}", ui.text());
-    let effects = ui.keys("y");
-    let is_confirmed = effects.iter().any(|effect| {
-        matches!(
-            effect,
-            Effect::Send(ToEngine::Input {
-                input: Input::Paste {
-                    confirmed: true,
-                    ..
-                },
-                ..
-            })
-        )
-    });
-    assert!(is_confirmed, "{effects:?}");
+    // Then nothing is hidden any more, so the engine only asks about lines as Enter.
+    let (text, kept) = pasted(&ui.keys("y")).expect("a paste");
+    assert!(text.contains("safe<U+202E>evil"), "{text}");
+    let modes = Modes {
+        paste_marks: true,
+        ..Modes::default()
+    };
+    assert!(matches!(encode_paste(&text, modes), Paste::Ready(_)));
+    assert_eq!(kept, [note(1, "safe\u{202e}evil")]);
 }
 
 #[test]
