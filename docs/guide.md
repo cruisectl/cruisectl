@@ -219,11 +219,9 @@ What it says then stands below each comment, and only you see it. Nothing goes t
 - That only you can answer, and why.
 - That nobody waits for an answer there, for example after thanks.
 
-`x` puts what is under the cursor away, and one row stays. `x` on that row brings it back. Once you have answered on GitHub, what the AI said about the comment is gone.
+`x` puts what is under the cursor away, and one row stays. `x` on that row brings it back. Once you have answered on GitHub, what the AI said about the comment is gone. General comments share one place there, so after an answer to one of them, what the AI said about the others stays under "Answered" until you have answered them too or put it away.
 
 If somebody has written there since, or the pull request has new commits, the page and the form say so, and `:answers` asks again. What the AI didn't get, such as lines that look like a key, is named too. It doesn't get comments of other AIs and of bots to answer.
-
-Once you have answered a comment, its prepared answer is gone. General comments share one place on GitHub, so the prepared answers for the others stay under "Answered" until you use them or put them away.
 
 ## From a branch to a merge
 
