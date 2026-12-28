@@ -35,6 +35,15 @@ pub struct AgreedLoss {
     pub seal: LostSeal,
 }
 
+/// A file that a commit has without something of the main branch, because the user has agreed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOut {
+    /// Its path, safe to show.
+    pub name: String,
+    /// How many lines of main's changes that are. `None` if nobody can tell.
+    pub lines: Option<usize>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LostFile {
     pub id: LostId,

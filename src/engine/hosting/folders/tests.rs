@@ -18,7 +18,9 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{AgreedLoss, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace};
+use crate::domain::work::{
+    AgreedLoss, LeftOut, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace,
+};
 use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
@@ -40,6 +42,7 @@ const BRANCH: &str = "feat/PAY-142-round-totals";
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
     match committed.expect("commit") {
         LoopCommit::Made(commit) => commit,
+        LoopCommit::MadeWithout { left_out, .. } => panic!("it was made without {left_out:?}"),
         LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
     }
 }
@@ -448,7 +451,14 @@ async fn a_merge_may_lack_what_the_user_agreed_to() {
         .commit(&place(), &head, &tree, "Round", &agreed)
         .await;
 
-    assert!(matches!(commit, Ok(LoopCommit::Made(Some(_)))));
+    let Ok(LoopCommit::MadeWithout { left_out, .. }) = commit else {
+        panic!("{commit:?}");
+    };
+    let expected = LeftOut {
+        name: "total.rs".into(),
+        lines: Some(1),
+    };
+    assert_eq!(left_out, [expected]);
 }
 
 /// The user has only seen that one.

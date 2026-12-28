@@ -120,6 +120,7 @@ impl Reader {
             next_order: self.or("next_order", OrderId(0)),
             rejected: self.list_or_none("rejected"),
             agreed_losses: self.list_or_none("agreed_losses"),
+            left_out: self.list_or_none("left_out"),
             past: self.list_or_none("past"),
             reruns: self.list_or_none("reruns"),
             refused: self.list_or_none("refused"),

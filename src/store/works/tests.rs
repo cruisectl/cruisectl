@@ -365,6 +365,10 @@ fn with_agreed_loss() -> SavedWork {
             phase: Phase::Doing(Step::Fix),
             open: vec![Open::Lost(lost_file())],
             agreed_losses: vec![agreed],
+            left_out: vec![LeftOut {
+                name: "c.rs".into(),
+                lines: Some(2),
+            }],
             ..queued(118)
         },
         beside: Beside::default(),
@@ -642,7 +646,15 @@ pub fn step_lines() -> Vec<StepLine> {
         files: vec![lost_file()],
         main: sha(),
     };
-    let later = later.chain([told_fix(), (Step::Commit, lacks)]);
+    let without = Yield::CommitWithout {
+        commit: sha(),
+        left_out: vec![LeftOut {
+            name: "c.rs".into(),
+            lines: None,
+        }],
+    };
+    let new = [told_fix(), (Step::Commit, lacks), (Step::Commit, without)];
+    let later = later.chain(new);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

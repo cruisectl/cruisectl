@@ -145,6 +145,65 @@ async fn what_the_user_agrees_to_is_committed_without_it() {
         remote.contains("+main") && !remote.contains(TAX),
         "{remote}"
     );
+    let left_out = |lines: &str| {
+        format!("{lines} of its changes may have been left out, in `a.rs`. The person who started")
+    };
+    let body = stage.world.truth().prs[0].body.clone();
+    assert!(body.contains(&left_out("1 line")), "{body}");
+    let pr = stage.work(id).pr.expect("a pull request");
+    let (_, about) = stage.works.left_as_it_is(&pr).await.expect("a work");
+    let expected = LeftOut {
+        name: "a.rs".into(),
+        lines: Some(1),
+    };
+    assert_eq!(about.left_out, [expected]);
+}
+
+/// Then nobody knows any more how much it is, but colleagues still hear of it.
+#[tokio::test(start_paused = true)]
+async fn after_a_crash_the_pull_request_still_says_what_was_left_out() {
+    let mut uncounted = 0;
+    for point in 1.. {
+        let nothing = std::iter::repeat_with(finds_nothing).take(4);
+        let turns = [finds_nothing(), solves(), rejects(MEANT)];
+        let (mut stage, id) = office_in(conflicted(), turns.into_iter().chain(nothing)).await;
+        stage.until_held(id).await;
+        let its_yes = yes(&stage, id).await;
+        let points = stage.world.points();
+        stage.world.die_at(Some(points + point));
+        let has_died = tokio::select! {
+            () = async {
+                stage.wish(id, its_yes.clone()).await;
+                stage.until_phase(id, Phase::Clean).await;
+            } => false,
+            () = stage.world.died.notified() => true,
+        };
+        if has_died {
+            stage.world.die_at(None);
+            stage.restart().await;
+            if stage.work(id).hold.is_some() {
+                stage.wish(id, its_yes).await;
+            }
+            let is_there = |state: &WorkState| {
+                let work = &state.saved.work;
+                work.phase == Phase::Clean || work.asks_about_copilot()
+            };
+            stage.until(id, "clean", is_there).await;
+            if stage.work(id).asks_about_copilot() {
+                stage.wish(id, Wish::AskCopilot).await;
+                stage.until_phase(id, Phase::Clean).await;
+            }
+        }
+
+        let body = stage.world.truth().prs[0].body.clone();
+        let is_named = body.contains("of its changes may have been left out, in `a.rs`.");
+        assert!(is_named, "after a crash at point {point}: {body}");
+        uncounted += usize::from(body.contains("some of its changes"));
+        if !has_died {
+            break;
+        }
+    }
+    assert!(uncounted > 0, "no crash was right after the commit");
 }
 
 #[tokio::test(start_paused = true)]

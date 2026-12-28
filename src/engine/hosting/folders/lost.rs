@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 use crate::clean::clean;
 use crate::domain::work::{
-    AgreedLoss, LOST_FILES, LostChange, LostFile, LostId, LostPlace, LostSeal, LostWhat,
+    AgreedLoss, LOST_FILES, LeftOut, LostChange, LostFile, LostId, LostPlace, LostSeal, LostWhat,
 };
 use crate::git::{LONGEST_LINE, Missing, MissingChange, MissingLines};
 
@@ -22,6 +22,23 @@ pub(super) fn by_yes(
         agreed.iter().any(|yes| yes.seal == seal)
     };
     missing.into_iter().partition(is_agreed)
+}
+
+/// What colleagues have to know of what the user has agreed to. Where only something else was
+/// added, nothing of the main branch is left out.
+pub(super) fn left_out(missing: &[MissingChange]) -> Vec<LeftOut> {
+    let of_main = |change: &&MissingChange| !matches!(change.what, Missing::Besides { .. });
+    let left = missing.iter().filter(of_main).map(|change| LeftOut {
+        name: file(change).name,
+        lines: match &change.what {
+            Missing::Lines { places, more, .. } => {
+                let shown = places.iter().map(|at| at.added.len() + at.removed.len());
+                Some(shown.sum::<usize>() + more)
+            }
+            _ => None,
+        },
+    });
+    left.collect()
 }
 
 pub(super) fn changes(missing: &[MissingChange]) -> Vec<LostChange> {
@@ -123,6 +140,45 @@ fn digest(parts: &[impl AsRef<[u8]>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_is_gone_of_the_main_branch_counts_as_left_out() {
+        let places = vec![MissingLines {
+            added: vec!["theirs".into()],
+            removed: vec!["ours".into(), "old".into()],
+            ..MissingLines::default()
+        }];
+        let digest = String::new();
+        let change = |name: &str, what| MissingChange {
+            path: name.into(),
+            id: None,
+            main: None,
+            what,
+            moved_to: Vec::new(),
+        };
+        let lines = Missing::Lines {
+            places: places.clone(),
+            more: 4,
+            digest: digest.clone(),
+        };
+        let more = 0;
+        let besides = Missing::Besides {
+            places,
+            more,
+            digest,
+        };
+        let all = [
+            change("a.rs", lines),
+            change("b.rs", besides),
+            change("c.png", Missing::Content),
+        ];
+
+        let left_out = left_out(&all);
+
+        let left_out = left_out.iter().map(|file| (file.name.as_str(), file.lines));
+        let expected = [("a.rs", Some(7)), ("c.png", None)];
+        assert_eq!(left_out.collect::<Vec<_>>(), expected);
+    }
 
     #[test]
     fn no_half_of_a_login_is_left_at_the_end_of_a_long_line() {

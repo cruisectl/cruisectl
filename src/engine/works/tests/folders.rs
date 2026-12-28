@@ -373,9 +373,9 @@ impl Folders for World {
     ) -> Result<LoopCommit, Failure> {
         let lost = self.lost_now(work).await;
         let is_agreed = |lost: &LostChange| agreed.iter().any(|yes| yes.seal == lost.seal);
-        if let Some(lost) = lost.filter(|lost| !is_agreed(lost)) {
+        if let Some(lost) = lost.as_ref().filter(|lost| !is_agreed(lost)) {
             return Ok(LoopCommit::Lacks {
-                files: vec![lost.file],
+                files: vec![lost.file.clone()],
                 main: main_branch(),
             });
         }
@@ -403,7 +403,16 @@ impl Folders for World {
         // As in Git, the merge is only over some steps after its commit.
         self.in_folder(work, |truth| truth.folder(work).half_merge = None)
             .await;
-        Ok(LoopCommit::Made(commit))
+        Ok(match (commit, lost) {
+            (Some(commit), Some(lost)) => LoopCommit::MadeWithout {
+                commit,
+                left_out: vec![LeftOut {
+                    name: lost.file.name,
+                    lines: Some(1),
+                }],
+            },
+            (commit, _) => LoopCommit::Made(commit),
+        })
     }
 
     async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {

@@ -208,6 +208,9 @@ impl Task {
                     .await?
                 {
                     LoopCommit::Made(commit) => Yield::Commit(commit),
+                    LoopCommit::MadeWithout { commit, left_out } => {
+                        Yield::CommitWithout { commit, left_out }
+                    }
                     LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
                 }
             }

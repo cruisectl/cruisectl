@@ -551,6 +551,7 @@ impl Facts<'_> {
             template,
             summary: &summary,
             accepted: accepted(seen.as_deref()).as_deref(),
+            left_out: &work.left_out,
         });
         Ok(self.words.hidden.redact(&part))
     }

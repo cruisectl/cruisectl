@@ -125,6 +125,7 @@ impl Works {
             match result {
                 StepResult::Said(StepEnd::Done(given)) | StepResult::Seen(given) => match given {
                     Yield::Commit(Some(commit))
+                    | Yield::CommitWithout { commit, .. }
                     | Yield::MergedMain(Merged::Done { commit, .. }) => {
                         trace.commits.insert(commit.clone());
                     }

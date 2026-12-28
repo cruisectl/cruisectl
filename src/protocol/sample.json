@@ -2014,6 +2014,12 @@
                     "what": "The amount can be negative."
                   }
                 ],
+                "left_out": [
+                  {
+                    "lines": 2,
+                    "name": "a.rs"
+                  }
+                ],
                 "notes": [
                   "Some of what the review has said can't be read any more."
                 ],
@@ -15486,6 +15492,12 @@
                       },
                       "reason": null,
                       "what": "The amount can be negative."
+                    }
+                  ],
+                  "left_out": [
+                    {
+                      "lines": 2,
+                      "name": "a.rs"
                     }
                   ],
                   "notes": [

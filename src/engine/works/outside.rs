@@ -17,8 +17,8 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    AgreedLoss, Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step,
-    StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
+    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -66,6 +66,8 @@ pub struct Failure {
 pub enum LoopCommit {
     /// `None` if there is nothing new.
     Made(Option<Sha>),
+    /// The merge is committed without this, because the user has agreed to that.
+    MadeWithout { commit: Sha, left_out: Vec<LeftOut> },
     /// Nothing was committed: the merge that waits lacks something of the main branch in these
     /// files. See [`Folders::lost`].
     Lacks { files: Vec<LostFile>, main: Sha },

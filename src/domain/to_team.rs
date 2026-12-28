@@ -4,9 +4,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::pr_text::left_out;
 use super::proof::{ProofPage, ProofState, SeenProof, Why};
 use super::quote::without_quotes;
-use super::work::Open;
+use super::work::{LeftOut, Open};
 
 const PROOFS_UNREAD: &str = "cruisectl couldn't read which criteria have a proof.";
 
@@ -32,6 +33,9 @@ pub struct Owners {
 pub struct AboutWork {
     /// The weakened checks that the user has accepted.
     pub accepted: Vec<Left>,
+    /// What the merges of the main branch may lack, because the user has agreed to it.
+    #[serde(default)]
+    pub left_out: Vec<LeftOut>,
     /// Comments and findings that somebody has rejected.
     pub rejected: Vec<Left>,
     /// What our reviewer has found and nobody has fixed or rejected.
@@ -73,6 +77,7 @@ impl fmt::Debug for AboutWork {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AboutWork")
             .field("accepted", &self.accepted)
+            .field("left_out", &self.left_out.len())
             .field("rejected", &self.rejected)
             .field("findings", &self.findings)
             .field("unproven", &self.unproven)
@@ -161,7 +166,14 @@ impl AboutWork {
         let unproven = self.unproven.iter().map(Unproven::line);
         let title = (!self.unproven.is_empty()).then(|| "These criteria have no proof:".into());
         let unproven = title.into_iter().chain(unproven);
-        unproven.chain(parts).chain(unread).chain(notes).collect()
+        let lost = left_out(&self.left_out, whole);
+        let lost = lost.map(|text| text + " You have kept the merge as it is.");
+        unproven
+            .chain(lost)
+            .chain(parts)
+            .chain(unread)
+            .chain(notes)
+            .collect()
     }
 
     /// All that the user has read about. It is no news for them afterwards.

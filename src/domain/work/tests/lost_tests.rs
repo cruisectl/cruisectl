@@ -279,9 +279,24 @@ fn a_yes_of_the_user_needs_no_agent() {
     };
     let commit = until(next, Step::Commit);
     assert_eq!(commit.agreed_losses, [yes]);
-    let done = Yield::Commit(Some(Sha("merge".into())));
-    let done = send(&commit, &ends(&commit, StepEnd::Done(done))).work;
+    let left_out = |name: &str| LeftOut {
+        name: name.into(),
+        lines: Some(2),
+    };
+    let before = Work {
+        left_out: vec![left_out("earlier.rs")],
+        ..commit
+    };
+    let done = Yield::CommitWithout {
+        commit: Sha("merge".into()),
+        left_out: vec![left_out("a.rs")],
+    };
+    let done = send(&before, &ends(&before, StepEnd::Done(done))).work;
     assert_eq!(done.agreed_losses, [], "it was about this merge");
+    assert_eq!(done.head, Some(Sha("merge".into())));
+    assert_eq!(done.phase, Phase::Doing(Step::Inspect));
+    // Colleagues read about all merges of the branch.
+    assert_eq!(done.left_out, [left_out("earlier.rs"), left_out("a.rs")]);
 }
 
 #[test]

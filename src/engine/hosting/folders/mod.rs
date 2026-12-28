@@ -367,6 +367,7 @@ impl Folders for GitFolders {
             files: lost::files(missing),
             main: sha(&half.main),
         };
+        let mut left_out = Vec::new();
         let mut committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
         if let Err(GitError::Refused(Refused::Dropped(missing))) = committed {
             let (known, new) = lost::by_yes(missing, agreed);
@@ -374,11 +375,17 @@ impl Folders for GitFolders {
                 return Ok(lacks(&new));
             }
             // It looks once more, so nothing that changes meanwhile gets in.
+            left_out = lost::left_out(&known);
             allowed.missing = known;
             committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
         }
         match committed {
-            Ok(committed) => Ok(made(committed)),
+            Ok(committed) => Ok(match committed.commit.as_ref().map(sha) {
+                Some(commit) if !left_out.is_empty() => {
+                    LoopCommit::MadeWithout { commit, left_out }
+                }
+                commit => LoopCommit::Made(commit),
+            }),
             Err(GitError::Refused(Refused::Dropped(missing))) => Ok(lacks(&missing)),
             Err(error) => Err(failed(error)),
         }
