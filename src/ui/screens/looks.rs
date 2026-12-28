@@ -13,8 +13,8 @@ use crate::domain::report::Report;
 use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
-    Person, PrId, Run, Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, KnownSplit, Log,
+    NoJobs, NoLog, Person, PrId, Run, Since, Subject, Talk,
 };
 use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
@@ -270,6 +270,14 @@ impl Looks {
     pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
         match self.content(&Subject::Hints(pr.clone()))? {
             Content::Hints(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn split(&self, pr: &PrId) -> Option<&KnownSplit> {
+        match self.content(&Subject::Split(pr.clone()))? {
+            Content::Split(known) => known.as_deref(),
             _ => None,
         }
     }

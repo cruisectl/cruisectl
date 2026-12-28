@@ -95,6 +95,7 @@ mod ui {
     mod posts_support;
     mod prompt;
     mod proofs;
+    mod proposed_split;
     mod pull_requests;
     mod questions;
     mod read_after_change;

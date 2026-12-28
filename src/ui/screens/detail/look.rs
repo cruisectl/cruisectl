@@ -41,6 +41,7 @@ impl Detail {
                     [
                         domain::Subject::Talk(pr.clone()),
                         domain::Subject::Hints(pr.clone()),
+                        domain::Subject::Split(pr.clone()),
                     ]
                 });
                 let all = [all].into_iter().chain(self.wants_since());
@@ -73,7 +74,7 @@ impl Detail {
         };
         let is_beside = matches!(
             self.looks.awaited(),
-            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_))
+            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_) | domain::Subject::Split(_))
         );
         let head = |looks: &Looks| {
             let changes = looks.changes(pr.as_ref()?)?;

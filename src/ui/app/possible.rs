@@ -151,7 +151,7 @@ impl App {
             .chain(self.run_entries())
             .chain(self.pr_entries())
             .chain(self.improve_entry())
-            .chain(self.hints_entry())
+            .chain(self.advice_entries())
             .chain(self.ready_entries());
         for (label, target) in entries {
             let Some(cmd) = cmd_of(&target) else { continue };
@@ -271,6 +271,7 @@ impl App {
             | Cmd::Improve
             | Cmd::Ready(_)
             | Cmd::Hints
+            | Cmd::ProposeSplit
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
@@ -433,7 +434,7 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
-            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
+            Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",

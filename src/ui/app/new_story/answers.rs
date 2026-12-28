@@ -105,8 +105,8 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                match ai.as_ref().and_then(Request::pr_for_hints) {
-                    Some(pr) => self.on_hints(pr, &text),
+                match ai.as_ref().and_then(Request::shown_at) {
+                    Some(at) => self.on_advice(&at, &text),
                     None => self.messages.inform(&text),
                 }
             }
