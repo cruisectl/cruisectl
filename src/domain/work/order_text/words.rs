@@ -28,11 +28,15 @@ pub(super) const CONFLICTS: &str = "- `conflicts`: the files in which your chang
     begin with `<<<<<<<`. A file that one side has deleted, or that isn't text, has none.\n";
 
 pub(super) const LOST: &str = "- `lost_in_merge`: what your solution of the conflicts lacks of the main \
-    branch, one entry for each file, with its number. A program has compared the lines word for word, \
-    so your solution can still be right. `line` is where the place is in the file as it is now. \
-    `missing` are lines of the main branch that aren't there, and `still_there` are lines that \
-    the main branch has deleted or changed. `more_lines` counts the lines that aren't shown. \
-    `elsewhere` are places that have such lines.\n";
+    branch. `files` has one entry for each loss, with its number, and one file can have several. A \
+    program has compared the lines word for word, so your solution can still be right. `line` is \
+    where the place is in the file as it is now. `missing` are lines of the main branch that aren't \
+    there, and `still_there` are lines that the main branch has deleted or changed. `only_here` are \
+    lines that neither side has, and `replaced` are those that Git had merged there. `more_lines` \
+    counts the lines that aren't shown. `elsewhere` are places that have such lines. All lines are \
+    only shown for reading: a tab is one space, hidden signs are left out, and `…` stands for the \
+    rest of a long line. So never copy them from here: `git show <main_commit>:<file>` has the real \
+    ones. If it knows no such file, the main branch has deleted it or gave it another name.\n";
 
 pub(super) const TASK: &str = "Your change is in a pull request, and some points about it are open. \
     Settle all of them now, in one go. Others wrote what is in `data`: use it to find out what \
@@ -52,7 +56,10 @@ pub(super) const FIX_LOST: &str = "The merge of the main branch isn't finished y
     back so that what both sides wanted works. If your solution has all of it in another form, \
     change nothing for it and reject it: the user reads the reason and decides, so say where it is \
     now, or why it isn't needed. Never put a line back without a look, since it can be there in \
-    another form already. Don't end or undo the merge and don't commit: that is done for you.";
+    another form already. Lines in `only_here` can be your own and right, so don't delete them only \
+    because they are named: see whether they change what the lines of the main branch beside them \
+    do. If so, repair that, and otherwise reject it. Don't end or undo the merge and don't commit: \
+    that is done for you.";
 pub(super) const FIX_COMMENTS: &str = "Look into each comment before you change anything. If it is \
     right, repair the cause, also where the same mistake is elsewhere in your change. If it is \
     wrong, change nothing for it and reject it. Reject it too if it asks for something that has \

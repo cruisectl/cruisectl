@@ -351,18 +351,23 @@ async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
     let (stage, id) = weakened().await;
     let mut saved = stage.saved(id);
     saved.work.phase = Phase::Doing(Step::Test);
-    let left = LeftWithout {
+    let left = |id: &str| LeftWithout {
         file: LostFile {
-            id: LostId("before".into()),
+            id: LostId(id.into()),
             name: "a.rs".into(),
         },
         reason: Some(EVIL.into()),
     };
-    saved.work.hold = Some(Hold::Needs(Need::LinesLost(vec![left])));
+    // The second is still there as it was.
+    let files = vec![left("before"), left("second"), left("put back")];
+    let main = Sha("main".into());
+    saved.work.hold = Some(Hold::Needs(Need::LinesLost { files, main }));
     let mut change = lost_line(EVIL);
     change.elsewhere = vec![(EVIL.into(), 3)];
+    let second = lost_line("second");
 
-    let asked = to_settle(&saved, &no_notes(), &Ok(vec![change])).expect("a question");
+    let lost = Ok(vec![second.clone(), change]);
+    let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
 
     let Unsettled::Lost(losses) = asked.what else {
         panic!("another question");
@@ -370,6 +375,8 @@ async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
     let LossNow::Lacks(change) = &losses[0].now else {
         panic!("it lacks nothing");
     };
+    assert!(losses[1].now == LossNow::Lacks(second));
+    assert!(losses[2].now == LossNow::Nothing, "each is shown once");
     let shown = "a<U+001B>[2J<U+202E>b";
     assert_eq!(change.places[0].missing, [shown]);
     assert_eq!(change.elsewhere, [(shown.into(), 3)]);

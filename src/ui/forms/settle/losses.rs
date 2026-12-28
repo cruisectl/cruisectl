@@ -2,6 +2,7 @@
 
 use super::words::{Text, code, ours, quoted};
 use crate::clean::clean_code;
+use crate::domain::Sha;
 use crate::domain::work::{AskedLoss, LossNow, LostChange, LostPlace, LostWhat};
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
@@ -9,11 +10,17 @@ use crate::ui::text::clean;
 const MOST_ELSEWHERE: usize = 10;
 
 /// `folder` is the work folder, if it is known, and `writer` the name of the agent.
-pub fn of_loss(asked: &AskedLoss, folder: Option<&str>, writer: &str) -> Vec<Text> {
+/// `main` is the commit that is being merged.
+pub fn of_loss(
+    asked: &AskedLoss,
+    folder: Option<&str>,
+    writer: &str,
+    main: Option<&Sha>,
+) -> Vec<Text> {
     let name = Text::Code(clean_code(&asked.file.name));
     let mut texts = match &asked.now {
         LossNow::Nothing => vec![
-            ours("This file lacks nothing of the main branch any more:"),
+            ours("This file doesn't lack it any more:"),
             name,
             Text::Gap,
             ours("If you go on, the tests run, and then the merge is committed."),
@@ -39,12 +46,18 @@ pub fn of_loss(asked: &AskedLoss, folder: Option<&str>, writer: &str) -> Vec<Tex
              work folder first{place}"
         );
         texts.extend([Text::Gap, ours(text)]);
+        if let Some(main) = main {
+            let main: String = clean(&main.0).chars().take(12).collect();
+            texts.push(ours(format!(
+                "The main branch is merged as of commit {main}."
+            )));
+        }
     }
     if let Some(reason) = &asked.reason {
         texts.extend([Text::Gap, ours(format!("{writer} says why it is so:"))]);
         texts.extend(quoted(reason));
     } else if matches!(asked.now, LossNow::Lacks(_)) {
-        texts.extend([Text::Gap, ours(format!("{writer} gave no reason for it."))]);
+        texts.extend([Text::Gap, ours("No reason for it is known.")]);
     }
     if matches!(asked.now, LossNow::Lacks(_)) {
         let doubt = "cruisectl only compares lines, so the merge can be right all the same.";
@@ -58,7 +71,10 @@ pub fn is_whole(now: &LossNow) -> bool {
     match now {
         LossNow::Lacks(change) => {
             let is_shown = !matches!(change.what, LostWhat::Content | LostWhat::TooLong);
-            is_shown && change.more == 0 && change.elsewhere.len() <= MOST_ELSEWHERE
+            let lines = change.places.iter();
+            let mut lines = lines.flat_map(|place| place.missing.iter().chain(&place.still_there));
+            let is_cut = lines.any(|line| line.ends_with('…'));
+            is_shown && !is_cut && change.more == 0 && change.elsewhere.len() <= MOST_ELSEWHERE
         }
         LossNow::Nothing | LossNow::Unread(_) => true,
     }

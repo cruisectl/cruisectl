@@ -192,7 +192,11 @@ pub enum Yield {
     Commit(Option<Sha>),
     /// There is no commit yet, since the merge of the main branch lacks something of it in
     /// these files.
-    Lacks(Vec<LostFile>),
+    Lacks {
+        files: Vec<LostFile>,
+        /// The commit of the main branch.
+        main: Sha,
+    },
     /// The weakened checks that nobody has accepted.
     Inspected(Vec<WeakId>),
     Pushed(Sha),

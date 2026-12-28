@@ -34,7 +34,7 @@ struct Case {
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
     criteria: Vec<String>,
-    lost: Vec<LostChange>,
+    lost: LostInMerge,
 }
 
 impl Case {
@@ -48,7 +48,7 @@ impl Case {
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
-            lost: Vec::new(),
+            lost: LostInMerge::default(),
         }
     }
 
@@ -417,7 +417,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 17;
+const PLACES: usize = 18;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {
@@ -463,11 +463,14 @@ fn with_everywhere(text: &str) -> Case {
         review: Some(review(vec![finding])),
         wanted: Vec::new(),
         criteria: vec![text.into()],
-        lost: vec![LostChange {
-            places: vec![place],
-            elsewhere: vec![(text.into(), 1)],
-            ..lost
-        }],
+        lost: LostInMerge {
+            main: Some(Sha(text.into())),
+            changes: vec![LostChange {
+                places: vec![place],
+                elsewhere: vec![(text.into(), 1)],
+                ..lost
+            }],
+        },
     }
 }
 

@@ -19,6 +19,7 @@ use self::words::{Agents, Text, is_answered, last_words, of_change, of_point, of
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
+use crate::domain::Sha;
 use crate::domain::pr_text::fits_as_reason;
 use crate::domain::weakened::WeakChange;
 use crate::domain::work::{
@@ -65,7 +66,7 @@ const SURE_PUT_BACK_LATER: &str = "Have it put back? The agent starts once all f
 const SURE_FINE: &str = "Commit the merge with this file as it is?";
 const SURE_FINE_UNSEEN: &str = "Not all of it is shown here. Commit it as it is all the same?";
 const SURE_GO: &str = "Run the tests and commit the merge? What is still missing is asked again.";
-const NOTHING_MISSING: &str = "This file lacks nothing any more, so just go on.";
+const NOTHING_MISSING: &str = "This isn't missing any more, so just go on.";
 const FILE_CHANGED: &str = "The file is another one now. Look at it again.";
 const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
 
@@ -127,6 +128,8 @@ struct SettleForm {
     is_over: bool,
     asked: Option<ToSettle>,
     folder: Option<String>,
+    /// The commit of the main branch that a merge may lack something of.
+    main: Option<Sha>,
     /// What there is to read about the current point.
     texts: Vec<Text>,
     /// Which content of the file that is. Not all of a change can be seen in the texts.
@@ -167,6 +170,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         is_over: false,
         asked: None,
         folder: None,
+        main: None,
         texts: Vec::new(),
         seal: None,
         top: Cell::default(),
@@ -193,7 +197,7 @@ fn points(work: &WorkView) -> Vec<Point> {
         Some(Hold::Needs(Need::Disputed(open))) => {
             open.iter().cloned().map(Point::Dispute).collect()
         }
-        Some(Hold::Needs(Need::LinesLost(files))) => files
+        Some(Hold::Needs(Need::LinesLost { files, .. })) => files
             .iter()
             .map(|left| Point::Loss(left.file.clone()))
             .collect(),
@@ -207,6 +211,10 @@ impl SettleForm {
         self.writer.clone_from(&work.agent);
         let said = work.last_run.as_ref().map(|run| run.words.clone());
         self.said = said.unwrap_or_default();
+        self.main = match &work.hold {
+            Some(Hold::Needs(Need::LinesLost { main, .. })) => Some(main.clone()),
+            _ => None,
+        };
     }
 
     fn point(&self) -> &Point {
@@ -280,7 +288,7 @@ impl SettleForm {
             }
             Known::Loss(asked) => {
                 let writer = self.writer.as_deref().map_or("The agent".into(), clean);
-                of_loss(asked, self.folder.as_deref(), &writer)
+                of_loss(asked, self.folder.as_deref(), &writer, self.main.as_ref())
             }
         }
     }

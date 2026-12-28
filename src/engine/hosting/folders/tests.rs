@@ -40,7 +40,7 @@ const BRANCH: &str = "feat/PAY-142-round-totals";
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
     match committed.expect("commit") {
         LoopCommit::Made(commit) => commit,
-        LoopCommit::Lacks(files) => panic!("it lacks {files:?}"),
+        LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
     }
 }
 
@@ -398,18 +398,24 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
         .commit(&place(), &head, &tree, "Round", &[])
         .await;
 
-    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
-    let [lost] = &lost[..] else {
-        panic!("{lost:?}");
+    let seen = site.folders.lost(&place(), &[]).await.expect("a look");
+    let [lost] = &seen.changes[..] else {
+        panic!("{seen:?}");
     };
-    assert_eq!(committed, Ok(LoopCommit::Lacks(vec![lost.file.clone()])));
+    let main = site.on_github("main").expect("the main branch");
+    assert_eq!(seen.main.as_ref(), Some(&main));
+    let files = vec![lost.file.clone()];
+    assert_eq!(committed, Ok(LoopCommit::Lacks { files, main }));
     assert_eq!((&*lost.file.name, lost.what), ("total.rs", LostWhat::Lines));
     assert_eq!(lost.places[0].missing, ["theirs"]);
     assert!(lost.places[0].was_in_conflict);
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!(newest.commit, head);
     let again = site.folders.lost(&place(), &[]).await.expect("a look");
-    assert_eq!(again[0].file, lost.file, "an answer to it has to fit later");
+    assert_eq!(
+        again.changes[0].file, lost.file,
+        "an answer to it has to fit later"
+    );
 }
 
 /// Or a reason for one line would count for the next one too.
@@ -419,8 +425,8 @@ async fn an_answer_to_one_missing_line_does_not_fit_another() {
     let first = site.folders.lost(&place(), &[]).await.expect("a look");
     site.write("total.rs", "ours\ntheirs\n").await;
     let second = site.folders.lost(&place(), &[]).await.expect("a look");
-    assert_eq!(first[0].file.name, second[0].file.name);
-    assert_ne!(first[0].file.id, second[0].file.id);
+    assert_eq!(first.changes[0].file.name, second.changes[0].file.name);
+    assert_ne!(first.changes[0].file.id, second.changes[0].file.id);
 }
 
 fn yes_to(lost: &LostChange) -> AgreedLoss {
@@ -435,7 +441,7 @@ async fn a_merge_may_lack_what_the_user_agreed_to() {
     let (site, head) = solved("ours\n").await;
     let lost = site.folders.lost(&place(), &[]).await.expect("a look");
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let agreed = [yes_to(&lost[0])];
+    let agreed = [yes_to(&lost.changes[0])];
 
     let commit = site
         .folders
@@ -460,21 +466,30 @@ async fn a_yes_to_one_file_is_none_to_another() {
     let seen = site.folders.lost(&place(), &[]).await.expect("a look");
     site.write("b.rs", "").await;
     let now = site.folders.lost(&place(), &[]).await.expect("a look");
-    let others = now.iter().filter(|lost| lost.file.name != "total.rs");
+    let others = now
+        .changes
+        .iter()
+        .filter(|lost| lost.file.name != "total.rs");
     let others: Vec<LostFile> = others.map(|lost| lost.file.clone()).collect();
-    assert_eq!((others.len(), now.len()), (1, 2), "{now:?}");
+    assert_eq!((others.len(), now.changes.len()), (1, 2), "{now:?}");
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let agreed = [yes_to(&seen[0])];
+    let agreed = [yes_to(&seen.changes[0])];
 
     let commit = site
         .folders
         .commit(&place(), &head, &tree, "Round", &agreed)
         .await;
 
-    assert_eq!(commit, Ok(LoopCommit::Lacks(others.clone())));
+    assert_eq!(
+        commit,
+        Ok(LoopCommit::Lacks {
+            files: others.clone(),
+            main: now.main.expect("a commit"),
+        })
+    );
     // Only so many are named at once, so what is settled must not take their place.
     let left = site.folders.lost(&place(), &agreed).await.expect("a look");
-    let left: Vec<LostFile> = left.into_iter().map(|lost| lost.file).collect();
+    let left: Vec<LostFile> = left.changes.into_iter().map(|lost| lost.file).collect();
     assert_eq!(left, others);
 }
 
@@ -485,27 +500,75 @@ async fn a_yes_is_not_for_what_the_file_has_later() {
     let seen = site.folders.lost(&place(), &[]).await.expect("a look");
     site.write("total.rs", "ours\nlast\n").await;
     let now = site.folders.lost(&place(), &[]).await.expect("a look");
-    assert_eq!(seen[0].file, now[0].file);
-    assert_ne!(seen[0].seal, now[0].seal);
+    assert_eq!(seen.changes[0].file, now.changes[0].file);
+    assert_ne!(seen.changes[0].seal, now.changes[0].seal);
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let agreed = [yes_to(&seen[0])];
+    let agreed = [yes_to(&seen.changes[0])];
 
     let commit = site
         .folders
         .commit(&place(), &head, &tree, "Round", &agreed)
         .await;
 
-    let lost = vec![now[0].file.clone()];
-    assert_eq!(commit, Ok(LoopCommit::Lacks(lost)));
+    let lost = vec![now.changes[0].file.clone()];
+    assert_eq!(
+        commit,
+        Ok(LoopCommit::Lacks {
+            files: lost,
+            main: now.main.expect("a commit"),
+        })
+    );
 }
 
 #[tokio::test]
 async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
     let (site, head) = solved("ours\n").await;
     site.write("total.rs", "ours\ntheirs\n").await;
-    assert_eq!(site.folders.lost(&place(), &[]).await, Ok(vec![]));
+    let put_back = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(put_back.changes, []);
     site.commit(&head).await;
-    assert_eq!(site.folders.lost(&place(), &[]).await, Ok(vec![]));
+    let over = site.folders.lost(&place(), &[]).await;
+    assert_eq!(over, Ok(LostInMerge::default()));
+}
+
+/// The order has them only for reading: without their tabs, and the long ones cut off.
+#[tokio::test]
+async fn the_agent_can_read_the_real_lines_of_main() {
+    let real = format!("\tlet total = \"{}\";\n", "x".repeat(260));
+    let (site, _) = solved_against(&real, "ours\n").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let agent = site.folders.agent_place(&place()).await.expect("a place");
+
+    let git = agent.git.to_str().expect("text");
+    let file = format!("{}:total.rs", lost.main.expect("a commit").0);
+    let shown = site
+        .world
+        .git_in(&agent.folder, &["--git-dir", git, "show", &file]);
+
+    assert_eq!(shown.trim(), real.trim());
+}
+
+/// Git knows of no merge there. The question says how to end it by hand, and that has to work.
+#[tokio::test]
+async fn a_merge_that_is_right_can_be_ended_by_hand() {
+    let (site, head) = solved("both in one line\n").await;
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let main = lost.main.expect("a commit").0;
+    site.main_moves("later.rs", "after the merge\n");
+    let folder = site.folder().await;
+    let git = |words: &[&str]| site.world.git_in(&folder, words);
+
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "Merge"]);
+    git(&["merge", "--quiet", "-s", "ours", "-m", "Merge", &main[..12]]);
+
+    assert_eq!(git(&["show", "HEAD:total.rs"]), "both in one line");
+    let parents = git(&["log", "-1", "--format=%P"]);
+    assert!(parents.ends_with(&main), "{parents}");
+    assert_eq!(git(&["log", "-1", "--format=%P", "HEAD^1"]), head.0);
 }
 
 #[tokio::test]

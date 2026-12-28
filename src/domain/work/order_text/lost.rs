@@ -3,38 +3,68 @@
 use serde_json::{Value, json};
 
 use super::Texts;
-use crate::domain::work::{LostChange, LostPlace, LostWhat, Open};
+use crate::domain::Sha;
+use crate::domain::work::{LostChange, LostFile, LostPlace, LostWhat, Open, loss_of};
 
 /// In one file. The rest is found with the next look.
 const MOST_ELSEWHERE: usize = 10;
 
+/// What the file lacks now, if nothing else in the order is about that.
+pub(super) fn of<'a>(
+    file: &LostFile,
+    told: &[Open],
+    taken: &[(Open, &LostChange)],
+    now: &'a [LostChange],
+) -> Option<&'a LostChange> {
+    loss_of(file, now, |other| {
+        let point = Open::Lost(other.clone());
+        told.contains(&point) || taken.iter().any(|(taken, _)| *taken == point)
+    })
+}
+
 /// Their numbers go on after those of the comments.
-pub(super) fn all(comments: usize, lost: &[(Open, &LostChange)], texts: &Texts) -> Vec<Value> {
+pub(super) fn all(
+    comments: usize,
+    lost: &[(Open, &LostChange)],
+    main: Option<&Sha>,
+    texts: &Texts,
+) -> Value {
     let numbered = (1 + comments as u64..).zip(lost);
-    let all = numbered.map(|(number, (_, change))| told(number, change, texts));
-    all.collect()
+    let files = numbered.map(|(number, (_, change))| told(number, change, texts));
+    json!({
+        "main_commit": main.map(|main| texts.line(&main.0)),
+        "files": files.collect::<Vec<_>>(),
+    })
 }
 
 fn told(number: u64, change: &LostChange, texts: &Texts) -> Value {
     let elsewhere = change.elsewhere.iter().take(MOST_ELSEWHERE);
     let elsewhere = elsewhere.map(|(path, line)| format!("{}:{line}", texts.line(path)));
+    let places = change.places.iter();
+    let places = places.map(|one| place(one, change.what, texts));
     json!({
         "number": number,
         "file": texts.line(&change.file.name),
         "what": what(change.what),
-        "places": change.places.iter().map(|one| place(one, texts)).collect::<Vec<_>>(),
+        "places": places.collect::<Vec<_>>(),
         "more_lines": change.more,
         "elsewhere": elsewhere.collect::<Vec<_>>(),
     })
 }
 
-fn place(place: &LostPlace, texts: &Texts) -> Value {
+fn place(place: &LostPlace, what: LostWhat, texts: &Texts) -> Value {
     let lines = |all: &[String]| all.iter().map(|line| texts.whole(line)).collect::<Vec<_>>();
+    // These lines are from nobody but the agent, so it must not take them for old ones of main.
+    let [gone, there] = if what == LostWhat::Besides {
+        ["replaced", "only_here"]
+    } else {
+        ["missing", "still_there"]
+    };
     json!({
         "line": place.line,
         "was_in_conflict": place.was_in_conflict,
-        "missing": lines(&place.missing),
-        "still_there": lines(&place.still_there),
+        gone: lines(&place.missing),
+        there: lines(&place.still_there),
     })
 }
 

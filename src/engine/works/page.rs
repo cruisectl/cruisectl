@@ -53,12 +53,13 @@ impl Works {
         let findings = findings.map_err(|error| error.to_string())?;
         let mut page = page(&saved.beside, steps, &notes);
         let lost = match &saved.work.hold {
-            Some(Hold::Needs(Need::LinesLost(_))) => {
+            Some(Hold::Needs(Need::LinesLost { .. })) => {
                 let look = timeout(
                     LONGEST_COMPARISON,
                     folders.lost(&place, &saved.work.agreed_losses),
                 );
-                look.await.unwrap_or_else(|_| Err(slow()))
+                let look = look.await.unwrap_or_else(|_| Err(slow()));
+                look.map(|lost| lost.changes)
             }
             _ => Ok(Vec::new()),
         };
@@ -307,8 +308,14 @@ fn what_it_found(what: &Yield) -> HowEnded {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
         }
-        Yield::Lacks(files) => {
-            let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        Yield::Lacks { files, .. } => {
+            let mut names: Vec<&str> = Vec::new();
+            for file in files {
+                // One file can have two losses.
+                if !names.contains(&file.name.as_str()) {
+                    names.push(&file.name);
+                }
+            }
             let names = clean(&names.join(", "));
             let text = format!("the merge may lack what main has changed in {names}");
             HowEnded::Found(start_of(&text, MOST_WORDS))

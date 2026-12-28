@@ -29,7 +29,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
-use super::{LostChange, Open};
+use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_lines};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
@@ -76,7 +76,7 @@ pub struct PointFacts<'a> {
     /// The criteria that the reviewer got.
     pub criteria: &'a [String],
     /// What the merge in the folder lacks of the main branch now.
-    pub lost: &'a [LostChange],
+    pub lost: &'a LostInMerge,
     /// Blanks the secrets that cruisectl knows. Every text goes through it
     /// before it is cut here, so that no half of one is left. Whoever has cut a
     /// text before has to do the same.
@@ -173,8 +173,8 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
             }
             Open::Lost(_) if lost.len() == MOST_LOST => Err(NotTold::TooMany),
             Open::Lost(file) => {
-                if let Some(change) = known.lost.iter().find(|lost| lost.file == *file) {
-                    lost.push((point.clone(), change));
+                if let Some(change) = lost::of(file, told, &lost, &known.lost.changes) {
+                    lost.push((Open::Lost(change.file.clone()), change));
                     continue;
                 }
                 Err(NotTold::Settled)
@@ -222,7 +222,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         not_told.push((point.clone(), NotTold::NotMerged));
     }
     if !lost.is_empty() {
-        let all = lost::all(comments.len(), &lost, &texts);
+        let all = lost::all(comments.len(), &lost, known.lost.main.as_ref(), &texts);
         order.add("lost_in_merge", all, words::LOST, words::FIX_LOST);
     }
     let comments = comments.into_iter().map(|(point, _)| point);

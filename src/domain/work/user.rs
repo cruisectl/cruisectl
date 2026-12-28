@@ -5,6 +5,7 @@ use super::files::see_theirs;
 use super::finishing::needs_a_word;
 use super::next::after_that;
 use super::readiness;
+use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{
     Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
@@ -195,11 +196,19 @@ impl Turn<'_> {
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
         let work = add(work);
+        let open = work.open.clone();
+        let work = start_afresh(work);
         let work = Work {
             is_finishing,
             round: 0,
             past: Vec::new(),
-            ..start_afresh(work)
+            // It may look once more at what the merge lacks.
+            open,
+            counts: Counts {
+                lost: 0,
+                ..work.counts
+            },
+            ..work
         };
         match work.step.clone() {
             // First it has to be clear what this step did.
@@ -433,6 +442,9 @@ fn is_about_files(hold: &Hold) -> bool {
 
 /// Free of its hold and of the tries before it. Whoever goes on after a question
 /// has read it.
+///
+/// What a merge still lacks then, the user can have left out on purpose. So an agent only hears
+/// of it after an order of the user, see [`Turn::begin_with`]. The next commit finds it again.
 pub(super) fn start_afresh(work: Work) -> Work {
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
@@ -444,9 +456,11 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
-        lost: 0,
+        lost: LOST_TRIES,
         ..work.counts
     };
+    let is_other = |open: &&Open| !matches!(open, Open::Lost(_));
+    let open = work.open.iter().filter(is_other).cloned().collect();
     Work {
         hold: None,
         wait: None,
@@ -454,6 +468,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         described: None,
         files,
         counts,
+        open,
         ..work
     }
 }

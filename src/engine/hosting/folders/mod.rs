@@ -41,14 +41,14 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{AgreedLoss, LostChange, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, MainMerged, Refused, Taken,
-    WorkFolder, WorkFolders,
+    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, MainMerged, MissingChange,
+    Refused, Taken, WorkFolder, WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -363,11 +363,15 @@ impl Folders for GitFolders {
             let commit = folders.commit_all(&folder, &since, message, &allowed);
             return commit.await.map(made).map_err(failed);
         };
+        let lacks = |missing: &[MissingChange]| LoopCommit::Lacks {
+            files: lost::files(missing),
+            main: sha(&half.main),
+        };
         let mut committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
         if let Err(GitError::Refused(Refused::Dropped(missing))) = committed {
             let (known, new) = lost::by_yes(missing, agreed);
             if !new.is_empty() {
-                return Ok(LoopCommit::Lacks(lost::files(&new)));
+                return Ok(lacks(&new));
             }
             // It looks once more, so nothing that changes meanwhile gets in.
             allowed.missing = known;
@@ -375,22 +379,20 @@ impl Folders for GitFolders {
         }
         match committed {
             Ok(committed) => Ok(made(committed)),
-            Err(GitError::Refused(Refused::Dropped(missing))) => {
-                Ok(LoopCommit::Lacks(lost::files(&missing)))
-            }
+            Err(GitError::Refused(Refused::Dropped(missing))) => Ok(lacks(&missing)),
             Err(error) => Err(failed(error)),
         }
     }
 
-    async fn lost(
-        &self,
-        work: &WorkPlace,
-        agreed: &[AgreedLoss],
-    ) -> Result<Vec<LostChange>, Failure> {
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
         let (folders, folder) = self.open(work).await?;
+        let half = folders.half_merge(&folder).await.map_err(failed)?;
         let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
         let (_, new) = lost::by_yes(missing, agreed);
-        Ok(lost::changes(&new))
+        Ok(LostInMerge {
+            main: half.map(|half| sha(&half.main)),
+            changes: lost::changes(&new),
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {

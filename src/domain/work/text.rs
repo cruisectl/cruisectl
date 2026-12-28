@@ -3,6 +3,7 @@
 use std::fmt;
 
 use super::copilot::unclear_review;
+use super::whole::by_file;
 use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
     RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
@@ -211,30 +212,40 @@ fn question(need: &Need) -> String {
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
-        Need::LinesLost(files) => lines_lost(files),
+        Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
 }
 
 /// Git only compares lines, so nobody says here that something is lost for sure.
-fn lines_lost(files: &[LeftWithout]) -> String {
-    let named: Vec<String> = files.iter().map(|left| quoted(&left.file.name)).collect();
+fn lines_lost(left: &[LeftWithout]) -> String {
+    let files = by_file(left);
+    let named: Vec<String> = files.iter().map(|(name, _)| quoted(name)).collect();
     let more = files.len().saturating_sub(3);
     let named = match more {
         0 => joined(&named),
         // There can be even more, see `LOST_FILES`.
-        _ if files.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
+        _ if left.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
         1 => format!("{} and 1 more file", named[..3].join(", ")),
         _ => format!("{} and {more} more files", named[..3].join(", ")),
     };
-    let reasons: Vec<&str> = (files.iter())
-        .filter_map(|left| left.reason.as_deref())
-        .collect();
-    let says = match (&reasons[..], files.len()) {
-        ([], _) => "The agent gave no reason.".into(),
-        ([reason], 1) => format!("The agent left it so and says: {}.", quoted(reason)),
+    let has_all = |name: &str| {
+        let mut its = left.iter().filter(|one| one.file.name == name);
+        its.all(|one| one.reason.is_some())
+    };
+    let explained = files.iter().filter(|(name, _)| has_all(name)).count();
+    let has_some = left.iter().any(|one| one.reason.is_some());
+    let says = match (&files[..], explained) {
+        // Nobody may have asked it, for example after the user has changed the merge.
+        _ if !has_some => "No reason is known.".into(),
+        ([(_, reasons)], 1) if reasons.len() == 1 => {
+            format!("The agent left it so and says: {}.", quoted(reasons[0]))
+        }
+        ([_], 1) => "The agent left it so for more than one reason.".into(),
+        ([_], _) => "The agent gave a reason for a part of it.".into(),
         (all, many) if all.len() == many => "The agent left all of them so for a reason.".into(),
-        (all, _) => format!("The agent gave a reason for {} of them.", all.len()),
+        (_, 0) => "The agent gave a reason for a part of them.".into(),
+        (_, many) => format!("The agent gave a reason for {many} of them."),
     };
     let look = if files.len() == 1 {
         "that file"

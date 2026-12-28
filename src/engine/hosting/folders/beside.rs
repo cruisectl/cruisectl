@@ -14,7 +14,7 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{AgreedLoss, LostChange, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
@@ -228,11 +228,7 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         .await
     }
 
-    async fn lost(
-        &self,
-        work: &WorkPlace,
-        agreed: &[AgreedLoss],
-    ) -> Result<Vec<LostChange>, Failure> {
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
         let (work, agreed) = (work.clone(), agreed.to_vec());
         self.run(|inner| async move { inner.lost(&work, &agreed).await })
             .await

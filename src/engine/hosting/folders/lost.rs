@@ -6,7 +6,7 @@ use crate::clean::clean;
 use crate::domain::work::{
     AgreedLoss, LOST_FILES, LostChange, LostFile, LostId, LostPlace, LostSeal, LostWhat,
 };
-use crate::git::{Missing, MissingChange, MissingLines};
+use crate::git::{LONGEST_LINE, Missing, MissingChange, MissingLines};
 
 pub(super) fn files(missing: &[MissingChange]) -> Vec<LostFile> {
     missing.iter().take(LOST_FILES).map(file).collect()
@@ -55,9 +55,20 @@ fn place(lines: &MissingLines) -> LostPlace {
     LostPlace {
         line: lines.line,
         was_in_conflict: lines.was_in_conflict,
-        missing: lines.added.clone(),
-        still_there: lines.removed.clone(),
+        missing: lines.added.iter().map(|line| whole_words(line)).collect(),
+        still_there: lines.removed.iter().map(|line| whole_words(line)).collect(),
     }
+}
+
+/// An agent gets these lines, and logins are blanked in them later. Half of one would stay.
+fn whole_words(line: &str) -> String {
+    let start = line.strip_suffix('…');
+    let start = start.filter(|_| line.chars().count() == LONGEST_LINE);
+    let Some(start) = start else {
+        return line.to_owned();
+    };
+    let end = start.trim_end_matches(|char: char| !char.is_whitespace());
+    format!("{end}…")
 }
 
 fn file(missing: &MissingChange) -> LostFile {
@@ -107,4 +118,24 @@ fn digest(parts: &[impl AsRef<[u8]>]) -> String {
     }
     let bytes = all.finalize();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_half_of_a_login_is_left_at_the_end_of_a_long_line() {
+        let start = "let token = ";
+        let cut = |text: &str| crate::clean::cut_to(text, LONGEST_LINE);
+        let secret = "ghp_".to_owned() + &"0".repeat(300);
+        assert_eq!(
+            whole_words(&cut(&format!("{start}{secret}"))),
+            "let token = …"
+        );
+        assert_eq!(whole_words(&cut(&secret)), "…");
+        for whole in ["let short = 1;", "// and so on…"] {
+            assert_eq!(whole_words(&cut(whole)), whole);
+        }
+    }
 }

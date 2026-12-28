@@ -1,11 +1,11 @@
 //! Files in which a merge may lack something of the main branch.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::Snapshot;
 use cruisectl::domain::work::{
     AskedLoss, Hold, LeftWithout, LossNow, LostChange, LostFile, LostId, LostPlace, LostSeal,
     LostWhat, Need, Phase, Step, Unsettled, UserWish, WorkPage,
 };
+use cruisectl::domain::{Sha, Snapshot};
 use cruisectl::protocol::ActionOutcome;
 
 use super::settling::{all_of, asking, look_again, page, settling, told};
@@ -54,7 +54,10 @@ fn held(names: &[&str]) -> Snapshot {
         file: file(name),
         reason: Some(MEANT.into()),
     });
-    let mut snapshot = asking(Hold::Needs(Need::LinesLost(left.collect())));
+    let mut snapshot = asking(Hold::Needs(Need::LinesLost {
+        files: left.collect(),
+        main: Sha("0123456789abcdef".into()),
+    }));
     works_in(&mut snapshot)[0].phase = Phase::Doing(Step::Test);
     snapshot
 }

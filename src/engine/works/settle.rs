@@ -7,7 +7,7 @@ use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
-    Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId,
+    LostFile, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -32,8 +32,8 @@ pub(super) fn to_settle(
             Unsettled::Weakened(asked.collect())
         }
         Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
-        Some(Hold::Needs(Need::LinesLost(files))) => {
-            Unsettled::Lost(files.iter().map(|left| asked_loss(left, lost)).collect())
+        Some(Hold::Needs(Need::LinesLost { files, .. })) => {
+            Unsettled::Lost(asked_losses(files, lost))
         }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
@@ -44,22 +44,27 @@ pub(super) fn to_settle(
     })
 }
 
-/// A line above can have moved the place since. Then it is still the same file that is asked.
-fn asked_loss(left: &LeftWithout, lost: &Result<Vec<LostChange>, Failure>) -> AskedLoss {
-    let file = &left.file;
-    let now = match lost {
-        Err(failure) => LossNow::Unread(clean(&failure.why)),
-        Ok(all) => {
-            let same = all.iter().find(|change| change.file.id == file.id);
-            let same = same.or_else(|| all.iter().find(|change| change.file.name == file.name));
-            same.map_or(LossNow::Nothing, |change| LossNow::Lacks(safe_loss(change)))
-        }
-    };
-    AskedLoss {
-        file: file.clone(),
-        now,
-        reason: left.reason.as_deref().map(clean),
+fn asked_losses(all: &[LeftWithout], lost: &Result<Vec<LostChange>, Failure>) -> Vec<AskedLoss> {
+    let mut taken: Vec<&LostFile> = all.iter().map(|left| &left.file).collect();
+    let mut asked = Vec::new();
+    for left in all {
+        let now = match lost {
+            Err(failure) => LossNow::Unread(clean(&failure.why)),
+            Ok(now) => {
+                let its = loss_of(&left.file, now, |other| taken.contains(&other));
+                its.map_or(LossNow::Nothing, |change| {
+                    taken.push(&change.file);
+                    LossNow::Lacks(safe_loss(change))
+                })
+            }
+        };
+        asked.push(AskedLoss {
+            file: left.file.clone(),
+            now,
+            reason: left.reason.as_deref().map(clean),
+        });
     }
+    asked
 }
 
 fn safe_loss(change: &LostChange) -> LostChange {
