@@ -144,10 +144,13 @@ async fn fits(criteria: &[&str], answers: &[Value], run: CheckState) -> Vec<Opti
     stage.until_phase(id, Phase::Clean).await;
     save(&stage, id, note_of(&list()));
     let runs = vec![job("Unit tests", run, 1)];
-    let checks = checks(page(&stage, id, around(&stage, id, runs)).await);
+    let page = page(&stage, id, around(&stage, id, runs)).await;
+    let proofs = page.criteria.as_ref().expect("criteria");
+    assert!(proofs[0].holds(), "{proofs:?}");
+    let checks = checks(page);
     let fit = |check| match check {
         Some(SeenCheck::Planned { fit, .. }) => fit,
-        other => panic!("{other:?}"),
+        _ => None,
     };
     checks.into_iter().map(fit).collect()
 }
@@ -161,8 +164,15 @@ async fn the_planned_proof_counts_for_a_criterion_that_is_there_twice() {
         let shown = fits(&twice, &answers, CheckState::Passed).await;
         assert_eq!(shown, [Some(Fit::Fits); 2], "{first}");
     }
-    // That one shows nothing.
+    // As long as it runs, it shows nothing.
     let answers = [answer(1, "met", &a_test()), answer(2, "met", &a_run())];
-    let shown = fits(&twice, &answers, CheckState::Failed).await;
+    let shown = fits(&twice, &answers, CheckState::Running).await;
     assert_eq!(shown, [Some(Fit::OtherKind); 2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_planned_run_beside_another_criterion_does_not_count() {
+    let answers = [answer(1, "met", &a_test()), answer(2, "met", &a_run())];
+    let shown = fits(&[VISA, AMEX], &answers, CheckState::Passed).await;
+    assert_eq!(shown, [Some(Fit::OtherKind), None]);
 }
