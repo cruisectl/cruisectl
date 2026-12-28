@@ -12,8 +12,10 @@ pub(super) mod doc;
 mod facts;
 mod flow;
 pub(super) mod frame;
+mod hints;
 mod look;
 mod mouse;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;
@@ -590,10 +592,20 @@ impl Detail {
                     || self.seen_before(subject.snapshot).is_some();
                 let since = self.wants_since();
                 let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
-                let states = [of(domain::Subject::Changes), of(domain::Subject::Talk)];
+                let states = [
+                    of(domain::Subject::Changes),
+                    of(domain::Subject::Talk),
+                    of(domain::Subject::Hints),
+                ];
+                let hints = self.pr.as_ref().and_then(|pr| self.looks.hints(pr));
+                let hints = hints.map(|known| words::age(context.now, known.at));
                 states
                     .into_iter()
-                    .chain([since.map(|(text, _)| text), has_ages.then_some(minute)])
+                    .chain([
+                        since.map(|(text, _)| text),
+                        has_ages.then_some(minute),
+                        hints,
+                    ])
                     .flatten()
                     .collect()
             }

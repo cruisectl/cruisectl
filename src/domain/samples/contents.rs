@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, key, known_hints, place, pr_id, report, settling, sha, spent,
-    to_review, to_team,
+    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, settling, sha,
+    spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -14,8 +14,8 @@ use crate::domain::put_aside::{
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, Tried, WorkId,
-    WorkPage,
+    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd, ToSettle,
+    Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::tz::TimeZone;
@@ -38,6 +38,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proofs(_)
         | Subject::Proof(..)
         | Subject::Hints(_)
+        | Subject::Replies(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Slides(_)
@@ -63,6 +64,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proofs(_)
         | Content::Proof(_)
         | Content::Hints(_)
+        | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Slides(_)
@@ -175,6 +177,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proofs(WorkId(Uuid::from_u128(1))),
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
+        Subject::Replies(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -234,6 +237,7 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
@@ -442,6 +446,8 @@ fn work_pages() -> Vec<WorkPage> {
             is_old: true,
         }),
         tests: Some(tests(TestsEnd::Code(1))),
+        notes: seen_notes(),
+        earlier_notes: 4,
         folder: Some("/home/alex/work/feat-pay-1".into()),
         is_folder_unread: true,
         unread: vec!["Something is missing.".into()],
@@ -461,6 +467,30 @@ fn work_pages() -> Vec<WorkPage> {
         ..WorkPage::default()
     });
     [first].into_iter().chain(others).chain(asking).collect()
+}
+
+/// With every end that a note can have.
+fn seen_notes() -> Vec<SeenNote> {
+    let words = || Some("Named after the card.".to_owned());
+    let changed = |commit: Option<&str>| NoteEnd::Changed {
+        words: words(),
+        commit: commit.map(str::to_owned),
+    };
+    let ends = [
+        NoteEnd::Open,
+        NoteEnd::Refused(words()),
+        NoteEnd::Refused(None),
+        NoteEnd::Left(words()),
+        changed(Some("1a2b3c4")),
+        changed(None),
+        NoteEnd::Dropped,
+    ];
+    let note = |end| SeenNote {
+        place: "src/card.rs:3".into(),
+        text: "Rename it.".into(),
+        end,
+    };
+    ends.map(note).into()
 }
 
 fn rows() -> Vec<Row> {
@@ -509,7 +539,7 @@ fn changes() -> Changes {
     }
 }
 
-fn talk() -> Talk {
+pub fn talk() -> Talk {
     let answers = [
         None,
         Some(Answered::Resolved),

@@ -7,7 +7,7 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, issues_in_branch};
+use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, StoryService, issues_in_branch};
 use crate::github::{Mention, Place, mentions};
 use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
@@ -52,25 +52,26 @@ fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), St
 /// The stories that there are, to find them by what a pull request names.
 #[derive(Default)]
 pub struct LinkStories {
+    /// From where they are.
+    service: StoryService,
     keys: HashSet<StoryKey>,
     /// Those that are issues on GitHub, by their keys in small letters. A repo can be written
     /// in another way than GitHub does.
     issues: HashMap<String, StoryKey>,
 }
 
-impl FromIterator<StoryKey> for LinkStories {
-    fn from_iter<T: IntoIterator<Item = StoryKey>>(keys: T) -> Self {
+impl LinkStories {
+    pub fn of(service: StoryService, keys: impl IntoIterator<Item = StoryKey>) -> Self {
         let keys: HashSet<StoryKey> = keys.into_iter().collect();
         let issues = keys.iter().filter(|key| key.issue().is_some());
         let issues = issues.map(|key| (key.0.to_ascii_lowercase(), key.clone()));
         Self {
+            service,
             issues: issues.collect(),
             keys,
         }
     }
-}
 
-impl LinkStories {
     /// The story with this key, as its source writes it.
     fn find(&self, key: &StoryKey) -> Option<&StoryKey> {
         let issue = || self.issues.get(&key.0.to_ascii_lowercase());
@@ -123,6 +124,13 @@ fn reason(place: Place) -> Link {
     }
 }
 
+fn service_of(key: &StoryKey) -> StoryService {
+    match key.issue() {
+        Some(_) => StoryService::GitHub,
+        None => StoryService::Jira,
+    }
+}
+
 /// What the user said about pull requests.
 #[derive(Default)]
 pub struct Links {
@@ -135,6 +143,14 @@ impl Links {
     pub fn load(&mut self, links: impl IntoIterator<Item = PrLink>) {
         let links = links.into_iter().map(|link| (link.pr, link.story));
         self.said.extend(links);
+    }
+
+    /// A story of the other service can't be on this board, so what the user said there doesn't
+    /// count here. It stays saved, for the way back.
+    fn said_with(&self, pr: &PrId, service: StoryService) -> Option<&Option<StoryKey>> {
+        let is_here = |key: &StoryKey| service_of(key) == service;
+        let said = self.said.get(pr)?;
+        said.as_ref().is_none_or(is_here).then_some(said)
     }
 
     /// `None` if the branch and the title decide again. Returns all that has to be
@@ -185,7 +201,7 @@ impl Links {
     ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
         let named = named.into_iter().map(|x| (x.key, reason(x.place)));
         let named: Vec<_> = named.chain(issues.named.iter().cloned()).collect();
-        let (link, story, also) = link(&named, stories, self.said.get(pr));
+        let (link, story, also) = link(&named, stories, self.said_with(pr, stories.service));
         let is_unread = link == Link::None && !stories.issues.is_empty() && !issues.knows_closed;
         (if is_unread { Link::Unread } else { link }, story, also)
     }
@@ -233,9 +249,11 @@ impl State {
     pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
         let mut prs = self.github.shown_prs().into_iter();
         let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
-        let said = self.links.said.get(id);
+        let said = self.links.said_with(id, self.service());
         let mut keys = Vec::new();
-        for Mention { key, .. } in named(&pr.branch, &pr.title, &pr.also) {
+        let texts = named(&pr.branch, &pr.title, &pr.also).into_iter();
+        let issues = pr.issues.named.iter().map(|(key, _)| key.clone());
+        for key in texts.map(|mention| mention.key).chain(issues) {
             if !keys.contains(&key) {
                 keys.push(key);
             }
@@ -251,20 +269,33 @@ impl State {
         } else {
             self.story_among(pr, &keys)
         };
+        // The board can write the repo of an issue in another way.
+        if let StoryOfPr::Known(story) = &story
+            && !keys.contains(story)
+        {
+            keys.push(story.clone());
+        }
         Some(NamedByPr { story, keys })
     }
 
     fn story_among(&self, pr: Pr, keys: &[StoryKey]) -> StoryOfPr {
         let stories = self.shown_stories();
-        let on_board = stories.iter().map(|story| story.key.clone()).collect();
+        let on_board = stories.iter().map(|story| story.key.clone());
+        let on_board = LinkStories::of(self.service(), on_board);
         if let Some(key) = self.links.linked(pr.clone(), &on_board).story {
             return StoryOfPr::Known(key);
         }
         let is_like_one = |key: &&StoryKey| {
-            let project = key.project();
-            stories.iter().any(|story| story.key.project() == project)
+            let of_key = key.project().unwrap_or_default();
+            let mut projects = stories.iter().filter_map(|story| story.key.project());
+            // The number of an issue can also be a pull request, or mean something else.
+            let mut issues = pr.issues.named.iter();
+            let is_guess = key.issue().is_some()
+                && !issues.any(|(issue, link)| issue == *key && link.is_sure());
+            !is_guess && projects.any(|project| project.eq_ignore_ascii_case(of_key))
         };
-        let likely = keys.iter().filter(is_like_one).cloned().collect();
+        let likely = keys.iter().filter(is_like_one).cloned();
+        let likely = LinkStories::of(self.service(), likely);
         match self.links.linked(pr, &likely).story {
             Some(key) => StoryOfPr::Elsewhere(key),
             None if keys.is_empty() => StoryOfPr::None,

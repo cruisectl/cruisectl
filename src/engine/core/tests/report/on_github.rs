@@ -1,6 +1,8 @@
 //! What the user did on GitHub, from here or elsewhere.
 
 use super::*;
+use crate::domain::samples::account_on_github;
+use crate::engine::core::tests::login::Two;
 
 #[tokio::test(start_paused = true)]
 async fn deeds_from_here_count_once() {
@@ -74,6 +76,25 @@ async fn the_user_knows_best_which_story_it_is() {
     }
 
     assert_eq!(found, [Some(key(STORY)), Some(key("PAY-160")), None]);
+}
+
+/// The link is from the time in which the stories came from Jira.
+#[tokio::test(start_paused = true)]
+async fn with_issues_a_link_to_a_story_of_jira_does_not_count() {
+    let t = Two::of(account_on_github()).await.t;
+    let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("PAY-155")];
+    t.fake.did_on_github(did);
+    t.engine.change(|state| {
+        state.links.load([PrLink {
+            pr: pr_of(REPO),
+            story: Some(key("PAY-160")),
+        }]);
+    });
+
+    let facts = t.report().await;
+
+    assert_eq!(stories(&facts), [Some(key("PAY-155"))]);
 }
 
 /// Such as one in its description.

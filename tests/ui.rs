@@ -55,6 +55,7 @@ mod ui {
     mod handing_over;
     mod held_keys;
     mod help;
+    mod hints;
     mod improve;
     mod issue_texts;
     mod issues;
@@ -75,6 +76,7 @@ mod ui {
     mod new_story_support;
     mod news;
     mod news_care;
+    mod note_answers;
     mod older_engine;
     mod on_screen;
     mod opening;

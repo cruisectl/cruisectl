@@ -25,7 +25,7 @@ fn old() -> SeenCommit {
 }
 
 /// The user has seen an older commit of #88.
-fn known() -> Snapshot {
+pub fn known() -> Snapshot {
     with(|s| {
         s.last_looks = vec![LastLook {
             pr: pr_id(88),
@@ -45,7 +45,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
 }
 
 /// One line of the first file is new, and a merge brought another file.
-fn added() -> Since {
+pub fn added() -> Since {
     let lines = vec![
         row(RowKind::Removed, Some(44), None, "        self.log(&hook);"),
         row(
@@ -82,7 +82,7 @@ fn added() -> Since {
     })
 }
 
-fn head() -> Sha {
+pub fn head() -> Sha {
     pr_in(&mut snapshot(), 88).head.clone()
 }
 
@@ -92,18 +92,17 @@ fn read(ui: &mut Ui, since: &Result<Since, String>) -> Vec<Subject> {
 }
 
 /// The same with other changes or comments than in the demo.
-fn read_with(
+pub fn read_with(
     ui: &mut Ui,
     since: &Result<Since, String>,
     change: impl Fn(&mut Content),
 ) -> Vec<Subject> {
-    let github = cruisectl::demo::ports(now()).github;
     let mut asked = Vec::new();
     while let Some((ask, at)) = ui.looks_for(now()) {
         let answer = match &at {
             Subject::Since { .. } => since.clone().map(|x| Box::new(Content::Since(x))),
             at => {
-                let answer = wait(github.look(at)).map(|mut content| {
+                let answer = look_in_demo(at).map(|mut content| {
                     change(&mut content);
                     Box::new(content)
                 });
@@ -150,7 +149,7 @@ fn the_engine_hears_once_which_commit_was_seen() {
     ui.app.on_disconnect();
     ui.app.on_message(same_version());
     let (ask, at) = ui.looks_for(now()).expect("a question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at)).map(Box::new);
+    let answer = look_in_demo(&at).map(Box::new);
     let answer = answer.map_err(|error| error.to_string());
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.blind_key(KeyCode::Char('j'));
@@ -188,7 +187,6 @@ fn what_was_read_counts_as_seen_at_the_end_too() {
 /// Returns what the engine hears.
 fn push(ui: &mut Ui, seconds: i64, head: &str, since: &Result<Since, String>) -> Vec<(PrId, Sha)> {
     let at = now() + SignedDuration::from_secs(seconds);
-    let github = cruisectl::demo::ports(now()).github;
     let mut told = Vec::new();
     loop {
         ui.buffer();
@@ -204,7 +202,7 @@ fn push(ui: &mut Ui, seconds: i64, head: &str, since: &Result<Since, String>) ->
         let answer = match &about {
             Subject::Since { .. } => since.clone().map(|x| Box::new(Content::Since(x))),
             about => {
-                let mut content = wait(github.look(about)).expect("the demo has it");
+                let mut content = look_in_demo(about).expect("the demo has it");
                 if let Content::Changes(changes) = &mut content {
                     changes.head = Sha(head.into());
                 }
@@ -710,7 +708,7 @@ fn what_is_new_goes_on_from_the_same_commit() {
     let at: Timestamp = now() + SignedDuration::from_secs(20);
     let (ask, about) = ui.looks_for(at).expect("a question");
     assert_eq!(about, Subject::Changes(pr_id(88)));
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+    let answer = look_in_demo(&about);
     let Ok(Content::Changes(mut changes)) = answer else {
         panic!("no changes");
     };

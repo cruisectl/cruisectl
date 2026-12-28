@@ -28,14 +28,14 @@ pub(super) fn of<'a>(
     its.find(|change| !is_told(&change.file))
 }
 
-/// Their numbers go on after those of the comments.
+/// Their numbers go on after the `others`, which are the comments and notes.
 pub(super) fn all(
-    comments: usize,
+    others: usize,
     lost: &[(Open, &LostChange)],
     main: Option<&Sha>,
     texts: &Texts,
 ) -> Value {
-    let numbered = (1 + comments as u64..).zip(lost);
+    let numbered = (1 + others as u64..).zip(lost);
     let files = numbered.map(|(number, (_, change))| told(number, change, texts));
     json!({
         "main_commit": main.map(|main| texts.line(&main.0)),
