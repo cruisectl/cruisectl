@@ -226,6 +226,7 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
+            behind.clone().for_each(Dialog::step_back);
             let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);

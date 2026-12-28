@@ -315,6 +315,10 @@ impl SprintBox {
         }
     }
 
+    pub fn least(&self, width: u16) -> u16 {
+        self.open_page().map_or(0, |page| page.least(width))
+    }
+
     /// Draws it into `area`, over the whole width.
     pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         let Some(page) = self.open_page() else {

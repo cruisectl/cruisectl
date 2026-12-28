@@ -40,10 +40,11 @@ pub fn all(window: Rect, body: Rect, bottom: Rect) -> Rect {
     }
 }
 
-/// The same for a list, which can move. The row or the card that it is about stays above it.
-pub fn list(window: Rect, body: Rect, bottom: Rect) -> Rect {
+/// The same for a list, which can move. The row or the card that it is about stays above it,
+/// unless a long message leaves less than these `least` rows.
+pub fn list(window: Rect, body: Rect, bottom: Rect, least: u16) -> Rect {
     let all = all(window, body, bottom);
-    lowest(all, all.height.saturating_sub(ABOVE_LIST))
+    lowest(all, all.height.saturating_sub(ABOVE_LIST).max(least))
 }
 
 /// The columns for text and answers in a window of this width.

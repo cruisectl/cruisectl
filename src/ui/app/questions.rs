@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -17,7 +17,7 @@ use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
-use super::shown::{Shown, is_right_after};
+use super::shown::{Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
 use super::{Leaving, unheard};
@@ -39,6 +39,9 @@ const NO_TEXT: &str = "This needs your OK. Go ahead?";
 pub(super) const SIGNS: usize = 2;
 /// The rows for the title, the word about a key and the keys.
 const FIXED: usize = 3;
+/// A key that is held down on the last row of the text comes again within this time. Some
+/// keyboards wait much longer before the first repeat than between the others.
+const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
 
 /// What a yes leads to.
 #[derive(Debug, Clone)]
@@ -121,10 +124,16 @@ pub(super) struct Question {
     last_offset: Cell<Option<usize>>,
     /// Whether the end of the text was drawn.
     read: Cell<bool>,
-    /// When a key moved the text last, or did nothing at its end.
-    scrolled: Option<Timestamp>,
+    /// Until when `Down` belongs to the text that it has moved to its end.
+    rests_until: Option<Timestamp>,
     /// The key of the answer that the user has moved to.
-    cursor: Option<KeyCode>,
+    cursor: Cell<Option<KeyCode>>,
+    /// Whether the last key moved the text and not the cursor.
+    is_reading: bool,
+    /// Where the answers were drawn, and since when they are there. A message below
+    /// pushes them up.
+    place: Cell<Option<Rect>>,
+    in_place: Shown,
     /// Why the last key or click did nothing.
     unheard: Option<Unheard>,
     shown: Shown,
@@ -191,6 +200,13 @@ enum Unheard {
     Other,
 }
 
+fn too_soon(event: KeyEvent) -> Unheard {
+    Unheard::TooSoon {
+        why: unheard::too_soon(event),
+        needs_reading: false,
+    }
+}
+
 impl Question {
     pub fn new(paragraphs: Vec<String>, yes: Answer) -> Self {
         Self {
@@ -203,8 +219,11 @@ impl Question {
             offset: 0,
             last_offset: Cell::new(None),
             read: Cell::new(false),
-            scrolled: None,
-            cursor: None,
+            rests_until: None,
+            cursor: Cell::new(None),
+            is_reading: false,
+            place: Cell::new(None),
+            in_place: Shown::default(),
             unheard: None,
             shown: Shown::default(),
         }
@@ -395,10 +414,16 @@ impl Question {
         self.offset = 0;
         self.last_offset.set(None);
         self.read.set(false);
-        self.scrolled = None;
-        self.cursor = None;
+        self.rests_until = None;
         self.unheard = None;
-        self.shown = Shown::default();
+        self.step_back();
+    }
+
+    /// Another one is in front of it. What was read stays read, but the next key can still
+    /// be meant for that one.
+    pub fn step_back(&self) {
+        self.cursor.set(None);
+        self.shown.forget();
     }
 
     pub fn was_drawn(&self) -> bool {
@@ -407,6 +432,11 @@ impl Question {
 
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         self.shown.takes_answers(now)
+    }
+
+    /// Whether a click can be meant for the answer that is there now.
+    pub fn takes_clicks(&self, now: Timestamp) -> bool {
+        self.takes_answers(now) && self.in_place.takes_answers(now)
     }
 
     pub fn takes_yes(&self, now: Timestamp) -> bool {
@@ -445,39 +475,59 @@ impl Question {
     /// Any key that is no answer, or none yet: it moves, or the question says why it did
     /// nothing.
     pub fn on_other_key(&mut self, event: KeyEvent, now: Timestamp) {
-        let is_known = self.last_offset.get().is_some();
-        match event.code {
-            KeyCode::Down if is_known => self.move_down(now),
-            KeyCode::Up if is_known => self.move_up(),
-            _ if is_known && is_plain(event, 'j') => self.move_down(now),
-            _ if is_known && is_plain(event, 'k') => self.move_up(),
-            _ => self.unheard = Some(self.why_not(event, now)),
+        let is_down = event.code == KeyCode::Down || is_plain(event, 'j');
+        let is_up = event.code == KeyCode::Up || is_plain(event, 'k');
+        if !self.takes_answers(now) {
+            let why = if is_down || is_up {
+                too_soon(event)
+            } else {
+                self.why_not(event, now)
+            };
+            // Whoever goes on with what they did before never gets to a yes. The letter of
+            // an answer is meant for this question more often.
+            let is_letter = event.code != KeyCode::Enter && self.is_answer(event);
+            if !is_letter {
+                self.shown.wait_again(now);
+            }
+            self.unheard = Some(why);
+        } else if is_down {
+            self.move_down(event, now);
+        } else if is_up {
+            self.move_up();
+        } else {
+            self.unheard = Some(self.why_not(event, now));
         }
     }
 
     /// Reads on, and then goes to the next answer. A key that is held down stops at the end
     /// of the text, so that it doesn't choose a yes.
-    fn move_down(&mut self, now: Timestamp) {
+    fn move_down(&mut self, event: KeyEvent, now: Timestamp) {
         if self.offset < self.last_offset.get().unwrap_or(0) {
-            self.scrolled = Some(now);
+            self.rests_until = Some(now + FIRST_REPEAT);
             return self.scroll_down();
         }
-        self.unheard = None;
-        if self.scrolled.is_some_and(|at| is_right_after(now, at)) {
-            self.scrolled = Some(now);
+        let rest = self.rests_until.map(|until| until.duration_since(now));
+        // More than that is left only if the clock was set back.
+        if rest.is_some_and(|rest| rest.is_positive() && rest <= FIRST_REPEAT) {
+            self.rests_until = self.rests_until.max(Some(now + TOO_SOON));
+            self.unheard = Some(too_soon(event));
             return;
         }
         let replies = self.replies();
-        let next = replies.get(self.chosen(&replies) + 1);
-        self.cursor = next.map(|reply| reply.code).or(self.cursor);
+        if let Some(next) = replies.get(self.chosen(&replies) + 1) {
+            self.cursor.set(Some(next.code));
+        }
+        self.is_reading = false;
+        self.unheard = None;
     }
 
     fn move_up(&mut self) {
         let replies = self.replies();
         match self.chosen(&replies).checked_sub(1) {
             Some(above) => {
+                self.cursor.set(Some(replies[above].code));
+                self.is_reading = false;
                 self.unheard = None;
-                self.cursor = Some(replies[above].code);
             }
             None => self.scroll_up(),
         }
@@ -504,15 +554,19 @@ impl Question {
         let is_yes = is_plain(meant, 'y');
         // Esc is a no too.
         let is_no = is_plain(meant, 'n') || meant.code == KeyCode::Esc;
-        let is_other = |reply: &Reply| KeyEvent::from(reply.code) == meant;
-        let is_answer = is_yes || is_no || self.replies().iter().any(is_other);
-        if !is_answer || self.takes_answers(now) {
+        if !self.is_answer(meant) || self.takes_answers(now) {
             return Unheard::Other;
         }
         Unheard::TooSoon {
             why: unheard::too_soon(event),
             needs_reading: is_yes || is_no && self.notice.is_some(),
         }
+    }
+
+    /// Whether it gives one of the answers, also of those that don't count yet.
+    fn is_answer(&self, event: KeyEvent) -> bool {
+        let is_it = |reply: &Reply| reply.code == event.code && event.modifiers.is_empty();
+        event.code == KeyCode::Esc || self.all_replies().any(|(_, reply)| is_it(&reply))
     }
 
     fn read_first(&self) -> &'static str {
@@ -524,12 +578,14 @@ impl Question {
     }
 
     pub fn scroll_down(&mut self) {
+        self.is_reading = true;
         self.unheard = None;
         let last = self.last_offset.get().unwrap_or(0);
         self.offset = (self.offset + 1).min(last);
     }
 
     pub fn scroll_up(&mut self) {
+        self.is_reading = true;
         self.unheard = None;
         // The window may have grown since the last key.
         let last = self.last_offset.get().unwrap_or(0);
@@ -585,12 +641,13 @@ impl Question {
         let chosen = self.chosen(&replies);
         let first = lines.len();
         let columns = below::columns(area.width);
-        let line = |(at, reply)| line_of(reply, at == chosen, columns, theme);
-        lines.extend(replies.iter().enumerate().map(line));
+        let is_chosen = |reply: &Reply| replies.get(chosen).is_some_and(|it| it.code == reply.code);
         // The place of those that have to wait stays free, so that nothing moves then.
-        let missing = self.all_replies().count() - replies.len();
-        let blank = missing + usize::from(room.has_gap);
-        lines.extend(std::iter::repeat_n(Line::default(), blank));
+        lines.extend(self.all_replies().map(|(counts, reply)| {
+            let line = counts.then(|| line_of(&reply, is_chosen(&reply), columns, theme));
+            line.unwrap_or_default()
+        }));
+        lines.extend(room.has_gap.then(Line::default));
         let hints = self.hints(offset, last, &replies);
         lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
         let keys = lines.len() - 1;
@@ -602,11 +659,25 @@ impl Question {
         let inside = below::draw_lines(frame, area, &title, theme.warning(), lines);
         hits.add(area, Target::Pane(Pane::Dialog));
         hits.choose(inside);
-        for (at, (reply, row)) in replies.iter().zip(inside.rows().skip(first)).enumerate() {
-            hits.add(row, Target::key(reply.code));
+        let mut rows = inside.rows().skip(first).peekable();
+        let top = rows.peek().copied();
+        if self.place.replace(top) != top {
+            self.in_place.forget();
+        }
+        self.in_place.note(now);
+        for ((_, reply), row) in self
+            .all_replies()
+            .zip(rows)
+            .filter(|((counts, _), _)| *counts)
+        {
+            // The row between them is too large for a click that means nothing.
+            let ends = [SIGNS + width(reply.what), width(&reply.key)];
+            let gap = columns.saturating_sub(ends.iter().sum());
+            let answer = || Some(Target::key(reply.code));
+            hits.add_row(row, [(ends[0], answer()), (gap, None), (ends[1], answer())]);
             // A screen reader begins with the question, and reads the answers with the
             // arrows.
-            if at == chosen && self.cursor.is_some() {
+            if is_chosen(&reply) && self.cursor.get().is_some() && !self.is_reading {
                 hits.choose(row);
             }
         }
@@ -691,7 +762,7 @@ impl Question {
 
     /// Which one of these has the cursor.
     fn chosen(&self, replies: &[Reply]) -> usize {
-        let is_it = |reply: &Reply| Some(reply.code) == self.cursor;
+        let is_it = |reply: &Reply| Some(reply.code) == self.cursor.get();
         replies.iter().position(is_it).unwrap_or(0)
     }
 

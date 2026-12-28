@@ -1,11 +1,12 @@
 //! Questions and menus lie below the content, over the whole width.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::protocol::ActionOutcome;
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
+use std::time::Duration;
 
-use super::choosing::{TWO, moved, ways};
+use super::choosing::{TWO, field, moved, needs, ways};
 use super::support::*;
 use super::{lists, new_story_support};
 
@@ -95,16 +96,85 @@ fn the_arrows_choose_an_answer_and_enter_gives_it() {
     assert_eq!(ui.key(ENTER).len(), 1);
 }
 
+/// Whoever still moves in the list behind it means nothing here.
 #[test]
-fn enter_counts_only_after_a_moment() {
-    let mut ui = asking();
-    for moves in 0..2 {
-        assert_eq!(ui.key_after(399, ENTER), []);
-        let says = "! That key came too soon. Press Enter again.";
-        assert!(ui.shows(says), "{moves}\n{}", ui.text());
-        ui.key_after(399, DOWN);
+fn keys_for_the_list_behind_a_new_question_give_no_yes() {
+    for down in [DOWN, KeyCode::Char('j')] {
+        let mut ui = asking();
+        for at in [50, 200, 350] {
+            ui.key_after(at, down);
+            assert!(ui.shows("❯ No"), "{}", ui.text());
+            assert!(ui.shows("! That key came too soon."), "{}", ui.text());
+        }
+        // Each of them starts the wait again.
+        assert_eq!(ui.key_after(500, ENTER), []);
+        assert!(ui.shows("Press Enter again."), "{}", ui.text());
+        assert_eq!(ui.key_after(899, ENTER), []);
+        ui.key_after(1299, down);
+        assert_eq!(ui.key_after(1300, ENTER), yes());
     }
-    assert_eq!(ui.key_after(400, ENTER), yes());
+}
+
+#[test]
+fn a_held_enter_does_not_close_a_question_that_nobody_has_read() {
+    let mut ui = asking();
+    for at in (0..=3000).step_by(30) {
+        ui.key_after(at, ENTER);
+    }
+    assert!(ui.shows("Question 1?"), "{}", ui.text());
+    ui.key_after(3400, ENTER);
+    assert!(!ui.shows("Question 1?"), "{}", ui.text());
+}
+
+/// Its answers stand below each other, and a message pushes them up.
+#[test]
+fn a_click_waits_when_the_answers_have_just_moved() {
+    for words in [1, 20, 30] {
+        let mut ui = asking();
+        let no = ui.place_of("❯ No");
+        let first = ui.place_of("Yes");
+        ui.app.on_message(failed(2, &"word ".repeat(words)));
+        ui.buffer_at(now() + Duration::from_millis(1950));
+        let has_moved = ui.place_of("Yes") != first;
+        assert_eq!(ui.blind_mouse(LEFT, no, 2000), []);
+        assert_eq!(ui.shows("Question 1?"), has_moved, "{}", ui.text());
+        if has_moved {
+            assert!(ui.shows("! That click came too soon."), "{}", ui.text());
+            let place = ui.place_of("Yes");
+            assert_eq!(ui.blind_mouse(LEFT, place, 2350), yes());
+        }
+    }
+}
+
+#[test]
+fn only_the_word_and_the_key_of_an_answer_can_be_clicked() {
+    let mut ui = asking();
+    ui.size = (160, 45);
+    let (x, y) = ui.place_of("Yes");
+    for column in [x + 3, 40, 87, 90, 150] {
+        assert_eq!(ui.mouse(LEFT, (column, y)), [], "{column}");
+    }
+    let key = ui.lines()[usize::from(y)].rfind('y').expect("its key");
+    let key = u16::try_from(key).expect("a column");
+    assert_eq!(ui.mouse(LEFT, (key, y)), yes());
+
+    let mut ui = asking();
+    let (x, y) = ui.place_of("Yes");
+    assert_eq!(ui.mouse(LEFT, (x + 2, y)), yes());
+}
+
+/// Otherwise a click on the one gives the other.
+#[test]
+fn no_answer_takes_the_place_of_another_once_all_was_read() {
+    let mut ui = long(2, 40);
+    let place = |ui: &Ui, text: &str| ui.place_of(text);
+    let before = [place(&ui, "No "), place(&ui, "Skip")];
+    for _ in 0..40 {
+        ui.blind_mouse(MouseEventKind::ScrollDown, before[0], 1000);
+        ui.buffer();
+    }
+    assert!(ui.shows("Yes"), "{}", ui.text());
+    assert_eq!([place(&ui, "No "), place(&ui, "Skip")], before);
 }
 
 #[test]
@@ -142,6 +212,7 @@ fn a_long_question_is_read_to_its_end_before_the_arrows_choose() {
     }
     assert!(ui.shows("Row 40."), "{}", ui.text());
     assert!(ui.shows("❯ No"), "it went on: {}", ui.text());
+    assert!(ui.shows("Press Down again."), "{}", ui.text());
     ui.key_after(at + 400, DOWN);
     assert!(ui.shows("❯ Yes"), "{}", ui.text());
 
@@ -151,6 +222,65 @@ fn a_long_question_is_read_to_its_end_before_the_arrows_choose() {
     ui.key_after(at + 600, UP);
     assert!(!ui.shows("Row 40."), "{}", ui.text());
     assert_eq!(ui.key_after(at + 700, KeyCode::Char('y')), yes());
+}
+
+/// Keyboards wait longer before the first repeat than between the others.
+#[test]
+fn a_key_held_down_on_the_last_row_does_not_go_on_to_a_yes() {
+    let mut ui = long(1, 40);
+    while !ui.shows("Row 39.") {
+        ui.key_after(1000, DOWN);
+    }
+    for at in [5000, 5600, 5630, 5660, 6050] {
+        ui.key_after(at, DOWN);
+        assert!(ui.shows("Row 40.") && ui.shows("❯ No"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_screen_reader_goes_back_to_the_text_when_that_moves() {
+    let mut ui = long(1, 40);
+    for at in 0..40 {
+        ui.key_after(1000 + at * 30, DOWN);
+    }
+    let place = |ui: &Ui| {
+        ui.buffer();
+        ui.app.chosen_place().map(|place| place.y)
+    };
+    for (at, key, text) in [
+        (10_000, DOWN, "❯ Yes"),
+        (11_000, UP, "❯ No"),
+        (12_000, UP, "Row 2"),
+    ] {
+        ui.key_after(at, key);
+        assert_eq!(place(&ui), Some(row_of(&ui, text)), "{}", ui.text());
+    }
+}
+
+/// What the user types would count, although nobody saw it.
+#[test]
+fn a_long_message_leaves_the_field_and_the_entries_in_view() {
+    let question = "Which one of these should it be? ".repeat(12);
+    for options in [&[][..], &["One", "Two"]] {
+        for words in [100, 160, 400] {
+            let mut ui = two_on_their_way();
+            let message = needs(1, vec![field(&question, options)]);
+            ui.app.on_message(message);
+            ui.app.on_message(failed(2, &"word ".repeat(words)));
+            let entry = if options.is_empty() { "\n >" } else { "1  One" };
+            for text in ["Which one", entry, "Esc Cancel"] {
+                assert!(ui.text().contains(text), "{words} {text}\n{}", ui.text());
+            }
+            if options.is_empty() {
+                ui.key(ENTER);
+                let text = ui.text();
+                assert!(
+                    text.contains("Please type") && text.contains("Esc Cancel"),
+                    "{text}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

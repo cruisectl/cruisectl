@@ -319,3 +319,22 @@ fn a_late_change_is_told_in_a_small_window() {
     assert!(!ui.shows("stays as it is"), "{}", ui.text());
     assert!(ui.shows("An older one of PAY-142 can"), "{}", ui.text());
 }
+
+/// The second press of a double `Enter` was meant for the question before it.
+#[test]
+fn a_question_that_comes_back_starts_again() {
+    let (mut ui, ask) = sent();
+    ui.key(KeyCode::Esc);
+    ui.key(KeyCode::Esc);
+    let id = undo_on_its_way(&mut ui);
+    ui.app.on_message(asks(id));
+    ui.key(KeyCode::Down);
+    assert!(ui.shows("❯ Yes"), "{}", ui.text());
+    answer(&mut ui, ask, replaced("Theirs"));
+    assert!(ui.shows("Theirs"), "{}", ui.text());
+    ui.key_after(5000, KeyCode::Enter);
+    ui.buffer_at(now() + std::time::Duration::from_millis(5010));
+    assert!(ui.shows("Question") && ui.shows("❯ No"), "{}", ui.text());
+    assert_eq!(ui.key_after(5100, KeyCode::Enter), []);
+    assert!(ui.shows("❯ No"), "{}", ui.text());
+}

@@ -60,6 +60,10 @@ impl TypedWord {
             .map_or(Word::Open, Word::Typed)
     }
 
+    pub fn step_back(&self) {
+        self.page.shown.forget();
+    }
+
     pub fn on_early_click(&mut self) {
         self.page.on_early_click();
     }

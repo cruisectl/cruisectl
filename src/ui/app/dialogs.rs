@@ -131,7 +131,9 @@ impl Dialog {
     pub fn area(&self, window: Rect, body: Rect, bottom: Rect) -> Option<Rect> {
         let area = match self {
             Self::All(_) | Self::Why(_) => below::area(window, body, bottom),
-            Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => below::list(window, body, bottom),
+            Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => {
+                below::list(window, body, bottom, self.least(window.width))
+            }
             Self::Question(_) | Self::Address(_) | Self::Ideas(_) | Self::Typed(_) => {
                 below::all(window, body, bottom)
             }
@@ -152,10 +154,33 @@ impl Dialog {
         Some(below::lowest(area, height))
     }
 
+    /// The rows without which nobody can answer it, for a list.
+    fn least(&self, width: u16) -> u16 {
+        match self {
+            Self::Choices(choices) => choices.least(width),
+            Self::Sprint(sprint) => sprint.least(width),
+            Self::Menu(menu) => menu.least(),
+            _ => 0,
+        }
+    }
+
+    /// Another one is in front of it. Then the next key or click can still be meant for
+    /// that one.
+    pub fn step_back(&self) {
+        match self {
+            Self::Question(question) => question.step_back(),
+            Self::Choices(choices) => choices.step_back(),
+            Self::Address(address) => address.step_back(),
+            Self::Typed(typed) => typed.step_back(),
+            // They only wait when they come, and nobody confirms anything there by accident.
+            _ => {}
+        }
+    }
+
     /// Whether it was there long enough for a click to be meant for it.
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         match self {
-            Self::Question(question) => question.takes_answers(now),
+            Self::Question(question) => question.takes_clicks(now),
             Self::Choices(choices) => choices.takes_answers(now),
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),

@@ -77,7 +77,7 @@ fn no_story_stays_marked_as_changing_without_an_engine() {
 }
 
 #[test]
-fn only_y_confirms_an_action() {
+fn no_other_key_confirms_an_action() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
     assert!(ui.shows("Question 1?"));

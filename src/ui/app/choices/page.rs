@@ -185,6 +185,12 @@ impl Page {
         below::height(lines).min(most)
     }
 
+    /// The rows for the question, one entry and all around them.
+    pub fn least(&self, width: u16) -> u16 {
+        let entry = 1 + self.problem_rows(width).len();
+        below::height(self.question_rows(width, u16::MAX).len() + 1 + entry + 2)
+    }
+
     /// Draws it into `area`, over the whole width.
     pub fn draw(
         &self,
@@ -263,16 +269,16 @@ impl Page {
         let columns = below::columns(width).saturating_sub(SIGNS);
         let question = self.question.iter();
         let mut rows: Vec<_> = question.flat_map(|line| rows_of(line, columns)).collect();
+        let around = AROUND + self.problem_rows(width).len();
+        let room = usize::from(height).saturating_sub(around).max(1);
         if self.is_whole {
-            let around = AROUND + self.problem_rows(width).len();
-            let room = usize::from(height).saturating_sub(around);
-            let visible = rows.len().min(room.max(1));
+            let visible = rows.len().min(room);
             let last = rows.len() - visible;
             self.last_offset.set(last);
             let from = self.offset.min(last);
             rows = rows[from..from + visible].to_vec();
-        } else if rows.len() > MOST_ROWS {
-            rows.truncate(MOST_ROWS - 1);
+        } else if rows.len() > MOST_ROWS.min(room) {
+            rows.truncate(MOST_ROWS.min(room) - 1);
             rows.push("…".into());
         }
         rows

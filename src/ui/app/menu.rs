@@ -98,6 +98,11 @@ impl Menu {
         below::height(self.list.len() + 2).min(most)
     }
 
+    /// The title, one entry and the keys.
+    pub fn least(&self) -> u16 {
+        below::height(2)
+    }
+
     /// Draws it into `area`, over the whole width.
     pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.shown.note(now);
