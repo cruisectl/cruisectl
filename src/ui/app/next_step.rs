@@ -70,6 +70,10 @@ struct About<'a> {
 impl App {
     /// `None` if nothing is to do, or nothing of it is possible now.
     pub(super) fn next_step(&self) -> Option<Suggestion> {
+        if self.is_on(ScreenId::Noticed) {
+            // It is about the note, and the story under the cursor may be long finished.
+            return None;
+        }
         let is_free =
             !self.shows_no_item() && !self.panes.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;

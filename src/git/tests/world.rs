@@ -278,7 +278,7 @@ fn try_git(root: &Path, folder: impl AsRef<Path>, words: &[impl AsRef<OsStr>]) -
     command.output().expect("git")
 }
 
-fn git_in(root: &Path, folder: impl AsRef<Path>, words: &[&str]) -> String {
+pub fn git_in(root: &Path, folder: impl AsRef<Path>, words: &[&str]) -> String {
     let output = try_git(root, folder, words);
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{words:?}: {errors}");

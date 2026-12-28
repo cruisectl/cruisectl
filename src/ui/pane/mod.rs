@@ -5,6 +5,7 @@
 //! can be several. It has two modes, as in Neovim: while typing, each key goes to
 //! the program, and otherwise the keys move through its text.
 
+mod addresses;
 pub mod cells;
 mod draw;
 pub mod look;
@@ -339,8 +340,10 @@ impl Pane {
             }
             Cmd::Browser => {
                 let cursor = reader.cursor();
-                let link = reader.link_at(cursor).or(reader.link_in(cursor.line));
-                let wish = link.map_or(Wish::Say(NO_LINK), |link| Wish::Link(link.into()));
+                let link = reader
+                    .link_at(cursor)
+                    .or_else(|| reader.link_in(cursor.line));
+                let wish = link.map_or(Wish::Say(NO_LINK), Wish::Link);
                 return (wish, false);
             }
             _ => {}
