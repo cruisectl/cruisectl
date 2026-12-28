@@ -158,7 +158,7 @@ impl SlidesScreen {
         let choice = self.choice.borrow();
         let others = others.filter(|(index, usual)| *index == 0 || choice.is_own_for(&usual.of));
         let named = others.map(|(_, usual)| {
-            let name = days_of(&usual.of, zone).unwrap_or_else(|| clean(&usual.name));
+            let name = days_of(&usual.of, zone).unwrap_or_else(|| usual.name.clone());
             let ended = usual.ended.map_or("", |_| " (has ended)");
             (format!("{name}{ended}"), usual.of.clone())
         });

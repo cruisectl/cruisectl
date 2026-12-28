@@ -74,7 +74,7 @@ impl App {
         let Some(usual) = usual.filter(|_| !before.is_empty()) else {
             return self.read_slides(self.usual_report());
         };
-        let name = clean(&self.name_of_usual(&usual));
+        let name = self.name_of_usual(&usual);
         let all = before.into_iter().chain([(name, usual)]);
         let entries = all.map(|(name, of)| (name, Target::OpenSlides(of)));
         self.list_choices("Which slides?", entries.collect());

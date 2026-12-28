@@ -132,6 +132,21 @@ fn another_login_forgets_the_old_sprints_too() {
     assert_shows(&ui, &["1  Sprint 43 (has ended)", "2  The last 14 days"]);
 }
 
+#[test]
+fn another_login_on_another_page_forgets_them_too() {
+    let mut ui = showing(material());
+    ui.command(":board");
+    receive(&mut ui, after_the_end(Some(43)));
+    let other = Snapshot {
+        me: other_login().me,
+        ..after_the_end(Some(43))
+    };
+    receive(&mut ui, other);
+    ui.command(":demo");
+    assert!(!ui.shows("Which slides?"), "{}", ui.text());
+    assert_eq!(answer(&mut ui, Ok(material())), sprint(43));
+}
+
 /// The names come from Jira, and new data can come while the list is open.
 #[test]
 fn the_list_of_slides_is_safe_and_stays_as_it_is() {

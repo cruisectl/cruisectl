@@ -1,5 +1,7 @@
 //! What is easy to miss: other days, other stories and little room.
 
+use crossterm::event::KeyCode;
+
 use super::*;
 
 fn open_story(name: &str, title: &str) -> DemoStory {
@@ -385,6 +387,7 @@ fn another_login_on_github_keeps_the_choice_and_the_texts() {
     other.github_me.as_mut().expect("a login").id = "U_somebody".into();
     receive(&mut ui, other);
     // The pull requests were those that the other one may see.
+    assert_eq!(ui.blind_key(KeyCode::Char('y')), []);
     assert!(!ui.shows("OLD-1"), "{}", ui.text());
     ui.app.on_edited_text(Edited {
         text: Some(text.replace("Tidy the logs", "Quiet logs")),
