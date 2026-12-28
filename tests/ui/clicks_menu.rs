@@ -29,6 +29,7 @@ fn a_right_click_lists_the_actions_of_the_header() {
             offers.retain(|offer| offer == "Enter Open" || !offer.starts_with("Enter "));
             for offer in &offers {
                 let (_, what) = split(offer);
+                bring_up(&mut ui, what);
                 assert!(ui.shows(&format!("{what} (")), "{what}\n{}", ui.text());
             }
 
@@ -36,10 +37,20 @@ fn a_right_click_lists_the_actions_of_the_header() {
                 let (mut clicked, mut pressed) = (start(), start());
                 clicked.mouse(RIGHT, place);
                 let (_, what) = split(offer);
+                bring_up(&mut clicked, what);
                 let effects = clicked.click(&format!("{what} ("));
                 assert_eq!(effects, press(&mut pressed, offer), "{offer}");
                 assert_eq!(clicked.text(), pressed.text(), "{offer}");
             }
+        }
+    }
+}
+
+/// A small window has no room for the last ones.
+fn bring_up(ui: &mut Ui, what: &str) {
+    for key in ["G", "g"] {
+        if !ui.shows(&format!("{what} (")) {
+            ui.keys(key);
         }
     }
 }

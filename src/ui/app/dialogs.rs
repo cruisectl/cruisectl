@@ -130,10 +130,8 @@ impl Dialog {
     /// Where it lies below the content. `None` for a form, which takes the whole place.
     pub fn area(&self, window: Rect, body: Rect, bottom: Rect) -> Option<Rect> {
         let area = match self {
-            // A long list can move, so what it is about stays in view.
-            Self::All(_) | Self::Why(_) | Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => {
-                below::area(window, body, bottom)
-            }
+            Self::All(_) | Self::Why(_) => below::area(window, body, bottom),
+            Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => below::list(window, body, bottom),
             Self::Question(_) | Self::Address(_) | Self::Ideas(_) | Self::Typed(_) => {
                 below::all(window, body, bottom)
             }

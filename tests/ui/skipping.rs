@@ -66,7 +66,10 @@ fn a_move_has_nothing_to_skip() {
     for question in [ways(1, &TWO), asks(1), needs(1, vec![field("Why", &[])])] {
         let mut ui = two_on_their_way();
         ui.app.on_message(question);
-        assert!(!ui.shows("Skip"), "{}", ui.text());
+        // One of the ways has a name like that.
+        let rows = ui.below().into_iter();
+        let mut rows = rows.filter(|row| !row.contains(TWO[1]));
+        assert!(!rows.any(|row| row.contains("Skip")), "{}", ui.text());
         assert_eq!(ui.keys("u"), []);
         assert_eq!(ui.ctrl('u'), []);
         assert!(ui.shows("Cancel") || ui.shows("❯ No"), "{}", ui.text());

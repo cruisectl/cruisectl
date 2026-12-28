@@ -4,14 +4,9 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- [To Do 3]  In Progress 3   In Review 3   Done 1
 
    ○ PAY-155  Cache customer lookup                                       3 pts
               ready
-
-   ! PAY-157  Improve errors                                              5 pts
-              unclear
-
 ━ PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    1  Card right (L)
    2  Filter (/)
@@ -23,6 +18,11 @@ expression: ui.text()
    8  Log time (T)
    9  Start an agent (s)
       Undo: PAY-158 to In Progress (u)
- 1-9 Choose   Up Down Move   Esc Close                               1-10 of 18
+      Move to a column (m)
+      Open a pull request (:pr)
+      Menu (Space)
+      Keys (?)
+      Let an AI improve it (:improve)
+ 1-9 Choose   Up Down Move   Esc Close                               1-15 of 18
 
                                                                 synced just now

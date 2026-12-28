@@ -6,8 +6,8 @@ use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::*;
 use super::support::*;
-use super::works_support::*;
 use super::works_support::question;
+use super::works_support::*;
 
 const TEXT: &str = "Finance imports the old name";
 

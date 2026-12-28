@@ -12,6 +12,8 @@ use super::text::{fit, width};
 const LINE: &str = "━";
 /// Longer rows are hard to read, and a key far from its answer is hard to find.
 const READING: usize = 88;
+/// A card has up to three rows.
+const ABOVE_LIST: u16 = 3;
 
 /// The rows for it in a window: at most three fifths of that, counted from the last row,
 /// so that a long message below it takes nothing from the content. `bottom` is where that
@@ -36,6 +38,12 @@ pub fn all(window: Rect, body: Rect, bottom: Rect) -> Rect {
         height: bottom.y.saturating_sub(body.y),
         ..window
     }
+}
+
+/// The same for a list, which can move. The row or the card that it is about stays above it.
+pub fn list(window: Rect, body: Rect, bottom: Rect) -> Rect {
+    let all = all(window, body, bottom);
+    lowest(all, all.height.saturating_sub(ABOVE_LIST))
 }
 
 /// The columns for text and answers in a window of this width.

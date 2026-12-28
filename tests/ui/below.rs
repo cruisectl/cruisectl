@@ -208,6 +208,32 @@ fn the_menu_of_a_click_lies_below_what_was_clicked() {
     }
 }
 
+/// The list is longer than the room beside it.
+#[test]
+fn a_long_list_leaves_in_view_what_it_is_about() {
+    let mut ui = lists::open(":backlog", snapshot());
+    for _ in 0..9 {
+        ui.keys("j");
+    }
+    let story = lists::cursor_row(&ui).replace('❯', " ");
+    let name = story.split_whitespace().next().expect("a name").to_owned();
+    ui.right_click(&name);
+    let title = usize::from(row_of(&ui, &format!("━ {name} ━")));
+    let lines = ui.lines();
+    assert!(ui.shows("1-15 of"), "{}", ui.text());
+    let mut above = lines[..title].iter();
+    assert!(
+        above.any(|line| line.trim() == story.trim()),
+        "{}",
+        ui.text()
+    );
+
+    // The rest comes with the arrows.
+    ui.keys("G");
+    assert!(!ui.shows("1  "), "{}", ui.text());
+    assert!(ui.below().iter().any(|line| line.starts_with(" ❯ ")));
+}
+
 #[test]
 fn an_address_and_a_question_of_a_sprint_lie_below() {
     let mut ui = Ui::demo();
@@ -227,7 +253,7 @@ fn a_list_over_a_form_has_the_only_cursor() {
     ui.click("Priority");
     ui.key(ENTER);
     assert!(
-        ui.shows("━ Priority* ━") && ui.shows("1  High"),
+        ui.shows("━ Priority ━") && ui.shows("1  High"),
         "{}",
         ui.text()
     );
