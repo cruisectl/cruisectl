@@ -281,7 +281,9 @@ fn page_of((answer, missing): (Answer<WithPage>, Option<Missing>)) -> Result<Fou
     let has_all = match missing {
         None => true,
         Some(Missing::Items) => false,
-        Some(Missing::Denied(all)) => all.len() == denied(missing, COMMENTS).len(),
+        Some(Missing::Denied { parts, and_items }) => {
+            !and_items && parts.len() == denied(missing, COMMENTS).len()
+        }
     };
     Ok(Found {
         first: page.whole.map(|issue| First {

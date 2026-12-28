@@ -76,6 +76,8 @@ const HAS_NO_FOLDER: &str = "It has no work folder.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
+const NOTES_UNKNOWN: &str = "The engine stopped before it answered, so the notes may still be \
+    there. Look at :noticed again.";
 
 /// What this window knows about where a work was.
 enum Place<'a> {
@@ -444,6 +446,9 @@ impl App {
             leaves_team,
             ..
         } = self.works_asked.remove(index);
+        if matches!(request, WorkRequest::PutAway(_)) {
+            self.read_noticed_again();
+        }
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }
@@ -546,6 +551,10 @@ impl App {
         for asked in std::mem::take(&mut self.works_asked) {
             match asked.request {
                 WorkRequest::Start(order) => self.messages.fail(&unclear_work(&order.story)),
+                WorkRequest::PutAway(_) => {
+                    self.read_noticed_again();
+                    self.messages.fail(NOTES_UNKNOWN);
+                }
                 _ => self.messages.fail(UNKNOWN_RESULT),
             }
         }

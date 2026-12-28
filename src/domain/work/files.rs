@@ -183,6 +183,41 @@ impl Files {
         }
     }
 
+    /// After a merge has ended that the work doesn't need any more. Its files were in the
+    /// folder, so nobody may bring them back unnoticed.
+    pub(super) fn with_late(self, merged: &Tree) -> Self {
+        let folder = match &self.folder {
+            Folder::Known => return self.with_earlier(merged),
+            Folder::Theirs { .. } => Folder::Theirs { was_known: true },
+            Folder::Unread { .. } => self.folder.clone(),
+        };
+        Self {
+            folder,
+            ..self.with(merged)
+        }
+    }
+
+    /// With files that were there right before the newest ones, which may be there twice for
+    /// an answer. The first ones stay the first.
+    fn with_earlier(self, tree: &Tree) -> Self {
+        if self.trees.contains(tree) {
+            return self;
+        }
+        let newest = self.trees.last().cloned();
+        let is_newest = |one: &&Tree| Some(*one) == newest.as_ref();
+        let answers = self.trees.iter().rev().take_while(is_newest).count();
+        let mut before = self.trees.clone();
+        let newest = before.split_off(before.len().saturating_sub(answers));
+        let first = before.is_empty().then(|| newest.first().cloned()).flatten();
+        let trees = (before.into_iter().chain(first))
+            .chain([tree.clone()])
+            .chain(newest);
+        Self {
+            trees: trees.collect(),
+            ..self
+        }
+    }
+
     /// After this step has begun to change them.
     pub(super) fn begun(self, record: &StepRecord) -> Self {
         let told = &record.before.told;

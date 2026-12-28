@@ -13,7 +13,7 @@ mod windows;
 
 use super::fake::{Reply, after, failing};
 use super::*;
-use crate::domain::{EditStage, StoryAnswer, StoryKey, TITLE};
+use crate::domain::{EditStage, StoryAnswer, StoryKey, StoryRequest, TITLE};
 use crate::story_draft::EditState;
 
 use self::support::done;
@@ -284,7 +284,7 @@ async fn throwing_away_a_change_leaves_jira_alone() {
     let e = editor().await;
     let page = e.titled("Refunds").await;
     e.ask(keep(&page)).await;
-    let request = |seen| crate::domain::StoryRequest::Drop {
+    let request = |seen| StoryRequest::Drop {
         id: page.id,
         seen: Some(seen),
         known: None,
@@ -329,4 +329,23 @@ async fn each_story_with_a_change_is_told_once() {
     let edits = e.t.now().edits.clone();
     let keys: Vec<_> = edits.iter().map(|edit| key_of(edit).0.as_str()).collect();
     assert_eq!(keys, [KEY, "PAY-160"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn it_says_why_the_form_does_not_open() {
+    let e = editor().await;
+    for (error, why) in [
+        (
+            PortError::Offline,
+            "The form needs Jira, but you're offline. Check your connection and try again.",
+        ),
+        (
+            PortError::NoAnswer("Jira didn't answer in time.".into()),
+            "The form didn't open. Jira didn't answer in time.",
+        ),
+    ] {
+        e.t.fake.on_story(failing(error));
+        let answer = e.ask(StoryRequest::Edit { key: key(KEY) }).await;
+        assert_eq!(answer, StoryAnswer::Failed(why.into()));
+    }
 }
