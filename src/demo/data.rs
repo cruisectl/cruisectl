@@ -12,7 +12,7 @@ pub(super) use sessions::sessions;
 use crate::domain::{BoardKind, Column, Limits, Person, Sprint, Status, StatusId, StoryKey};
 use crate::ports::JiraData;
 
-const REPO: &str = "billing-api";
+const REPO: &str = "shop/billing-api";
 const TO_DO: &str = "To Do";
 const IN_PROGRESS: &str = "In Progress";
 const IN_REVIEW: &str = "In Review";

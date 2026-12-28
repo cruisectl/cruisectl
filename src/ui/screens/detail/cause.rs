@@ -26,13 +26,11 @@ impl Detail {
                 let pr = reason.pr.as_ref();
                 (Tab::Overview, pr.map(|id| format!("pr {id}")))
             }
-            StuckPlace::Checks => {
-                let never_started = matches!(reason.why, StuckBy::Check { state: None, .. });
-                let part = if never_started { "missing" } else { "others" };
-                (Tab::Checks, Some(part.into()))
+            StuckPlace::Checks | StuckPlace::Web(_) => (Tab::Checks, part_of_check(&reason.why)),
+            StuckPlace::Run { run, job } => {
+                let part = job.map(|job| checks::part_of_job(*run, job));
+                (Tab::Checks, part.or_else(|| Some(checks::part(*run))))
             }
-            StuckPlace::Run { run, .. } => (Tab::Checks, Some(checks::part(*run))),
-            StuckPlace::Web(_) => (Tab::Checks, Some("others".into())),
             StuckPlace::Talk(remark) => {
                 let part = remark.as_ref().map(review::part_of_id);
                 (Tab::Review, part)
@@ -44,5 +42,16 @@ impl Detail {
         }
         self.tab = tab;
         self.pagers[tab.index()] = part.map(Pager::at_part).unwrap_or_default();
+    }
+}
+
+/// Of one that nobody knows a run of.
+fn part_of_check(why: &StuckBy) -> Option<String> {
+    match why {
+        StuckBy::Check {
+            name, state: None, ..
+        } => Some(checks::part_of_missing(name)),
+        StuckBy::Check { name, .. } => Some(checks::part_of_other(name)),
+        _ => None,
     }
 }

@@ -170,7 +170,11 @@ impl StuckAgent {
             Self::Ended(How::Stopped) => "was stopped by you",
             Self::Ended(How::EngineStopped | How::EngineLost) => "ended with cruisectl",
             Self::Stopped(kind) => stopped(*kind),
-            Self::Trouble(why) => return format!("{agent} can't go on: {}", quoted(why)),
+            Self::Trouble(why) => {
+                // The sentence around it has its own end.
+                let why = quoted(why.trim_end().trim_end_matches('.'));
+                return format!("{agent} can't go on: {why}");
+            }
             Self::IsClean => "is done, and its work can go to the team",
             Self::WaitsToBegin(None | Some(0)) => "waits to begin",
             Self::WaitsToBegin(Some(1)) => "waits to begin after 1 other story",
@@ -297,6 +301,18 @@ impl fmt::Display for StuckUnread {
             ),
             Self::Cut => f.write_str(
                 "Some data is too large to show, so a reason can be missing. Look on GitHub.",
+            ),
+            Self::NoGitHub(advice) => {
+                let advice = clean(advice);
+                let next = match advice.trim() {
+                    "" => "Connect it first.",
+                    advice => advice,
+                };
+                let missing = "GitHub isn't connected, so pull requests can be missing.";
+                write!(f, "{missing} {next}")
+            }
+            Self::Engine => f.write_str(
+                "The engine isn't connected, so this can be old. Wait for it, or restart it.",
             ),
         }
     }
