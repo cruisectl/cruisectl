@@ -70,7 +70,7 @@ fn a_reviewer_of_two_prs_is_named_once() {
 
     let card = alone(Snapshot { prs, ..snapshot }, "PAY-133", 160);
     assert!(
-        card.ends_with("waits too long: 5d / not proven: checks missing / waiting for Lena"),
+        card.ends_with("late: 5d / not proven: checks missing / waiting for Lena"),
         "{card}"
     );
 }

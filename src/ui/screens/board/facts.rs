@@ -45,7 +45,7 @@ impl Fact {
     }
 }
 
-pub(in crate::ui::screens) struct Facts<'a> {
+pub(super) struct Facts<'a> {
     /// The open pull requests of each story.
     prs: HashMap<&'a StoryKey, Vec<&'a Pr>>,
     snapshot: &'a Snapshot,
@@ -94,7 +94,7 @@ impl<'a> Facts<'a> {
         Span::styled(format!("{sign} "), theme.sign(tone))
     }
 
-    pub fn turn(&self, story: &Story, theme: Theme) -> (&'static str, Tone) {
+    fn turn(&self, story: &Story, theme: Theme) -> (&'static str, Tone) {
         let key = &story.key;
         if let Some(unsaved) = behind(key, self.snapshot) {
             return match unsaved.stage {
@@ -145,7 +145,7 @@ impl<'a> Facts<'a> {
     }
 
     /// The status, then the most important first.
-    pub(super) fn about(&self, story: &Story, theme: Theme) -> Vec<Fact> {
+    pub fn about(&self, story: &Story, theme: Theme) -> Vec<Fact> {
         let key = &story.key;
         let fact = |text: String, style, needs_attention| Fact {
             text: clean(&text),
@@ -167,7 +167,7 @@ impl<'a> Facts<'a> {
             .filter(|since| *since < self.too_long_ago)
             // The reason says it already.
             .filter(|since| reasons.iter().all(|work| work.since != *since));
-        let late = late.map(|since| format!("waits too long: {}", age(self.now, since)));
+        let late = late.map(|since| format!("late: {}", age(self.now, since)));
         let failed = self.checks_failed(key) && !is_said(CHECKS_FAILED);
         let failed = failed.then(|| CHECKS_FAILED.into());
         let status = self.status(story).map(String::from);

@@ -24,7 +24,7 @@ const COLUMNS: [Column; 6] = [
     Column::Sign,
     Column::Name,
     Column::Title,
-    Column::Left,
+    Column::Extra,
     Column::Reason,
     Column::Right,
 ];
@@ -93,7 +93,7 @@ impl Entry for Row<'_> {
     }
 
     fn is_over(&self) -> bool {
-        self.work.phase.is_over()
+        self.work.phase.is_over() && self.work.left.is_none()
     }
 }
 
@@ -303,7 +303,7 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
     ended.sort_by_key(|work| Reverse(work.since));
     let needs_user = works().filter(|work| work.needs_user()).collect();
     vec![
-        group(s, "Needs you", "Nothing waits for you.", needs_user),
+        group(s, "Needs you", "No agent waits for you.", needs_user),
         group(
             s,
             "At work",

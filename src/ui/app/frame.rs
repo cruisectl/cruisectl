@@ -252,8 +252,8 @@ impl App {
         self.remember_frame();
     }
 
-    /// Takes the sign of the cursor away, because the keys go to something else now.
-    fn hide_cursor(&self, frame: &mut Frame) {
+    /// Takes the sign of the cursor away, because the keys go to something else.
+    pub(super) fn hide_cursor(&self, frame: &mut Frame) {
         let place = self.hits.chosen().map(Rect::as_position);
         if let Some(cell) = place.and_then(|place| frame.buffer_mut().cell_mut(place))
             && cell.symbol() == signs::CURSOR

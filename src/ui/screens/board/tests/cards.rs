@@ -32,7 +32,7 @@ fn a_card_shows_what_matters_now() {
         ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
             "PAY-133",
-            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d / not proven: checks missing / waiting for Lena",
+            "○ PAY-133 #83 5 pts / Audit log endpoint / late: 5d / not proven: checks missing / waiting for Lena",
         ),
         (
             "PAY-129",
