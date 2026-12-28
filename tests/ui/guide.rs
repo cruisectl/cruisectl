@@ -251,7 +251,7 @@ fn a_text_without_room_shows_that_it_goes_on() {
     guide.tick_or_name(&ticks(&options)).expect("answered");
     let frame = person.frame_with("Which repos");
     assert!(
-        frame.contains("! Jira     connected as Alexandra…"),
+        frame.contains("! Jira     connected as Alexandra L…"),
         "{frame}"
     );
     // Folders differ at their end.
