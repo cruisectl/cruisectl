@@ -47,9 +47,9 @@ impl StoryKey {
     /// stories have the same, and that of an issue doesn't look like a key of Jira.
     pub fn in_branch(&self, repo: &str) -> String {
         let Some((home, number)) = self.issue() else {
-            // Git allows no colon.
+            // Git allows no colon, and with a hyphen some programs would read `TIDY-3`.
             return match self.own_task() {
-                Some(_) => self.0.replace(':', "-"),
+                Some(_) => self.0.replace(':', "."),
                 None => self.0.clone(),
             };
         };

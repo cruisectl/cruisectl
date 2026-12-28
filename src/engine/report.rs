@@ -203,7 +203,8 @@ struct Parts {
 }
 
 impl Parts {
-    /// Stories of our log that neither Jira nor the board has under this key.
+    /// Stories of our log that neither Jira nor the board has under this key. A work without a
+    /// story has a key that Jira can't know.
     fn unknown_keys(&self) -> BTreeSet<StoryKey> {
         let Ok(in_jira) = &self.in_jira else {
             return BTreeSet::new();
@@ -213,7 +214,8 @@ impl Parts {
         let items = self.logged.items.iter().chain(&self.logged.undone);
         let items = items.filter_map(|item| item.story.as_ref());
         let times = self.works.agent_time.iter().map(|time| &time.story);
-        let all = items.chain(times).filter(|key| !known.contains(key));
+        let all = items.chain(times).filter(|key| key.own_task().is_none());
+        let all = all.filter(|key| !known.contains(key));
         all.cloned().collect()
     }
 

@@ -16,6 +16,12 @@ impl Snapshot {
         }
     }
 
+    /// Whether the work belongs on the screen. One without a story belongs to no site, so it does
+    /// with every login.
+    pub fn shows_work(&self, work: &WorkView) -> bool {
+        work.story.own_task().is_some() || self.is_same_site(work.account.as_ref())
+    }
+
     /// The key, with the site and the login of the session if others are shown.
     pub fn story_of(&self, session: &Session) -> String {
         self.name_of(&session.story, session.account.as_ref())

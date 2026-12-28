@@ -1,14 +1,14 @@
-//! What the works of the automatic loop say. None of another site counts here.
+//! What the works of the automatic loop say. No story of another site counts here.
 
 use super::index::Index;
 use super::{WorkItem, item_of_pr, work_item};
 use crate::domain::work::{Phase, WorkView};
 use crate::domain::{ItemRef, Snapshot};
 
-/// The works of the site that is shown and that aren't over.
+/// The works that belong on the screen and aren't over.
 pub(super) fn open_works(s: &Snapshot) -> impl Iterator<Item = &WorkView> {
     let works = s.works.iter().flatten();
-    works.filter(|work| !work.phase.is_over() && s.is_same_site(work.account.as_ref()))
+    works.filter(|work| !work.phase.is_over() && s.shows_work(work))
 }
 
 /// Works that do nothing until the user acts.

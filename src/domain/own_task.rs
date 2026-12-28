@@ -45,9 +45,8 @@ impl OwnTaskKind {
         }
     }
 
-    /// For a new work, from a random ID. In a branch it is `tidy-3f2a9c0b`. The digit in front and
-    /// the letter at the end keep that from naming a story of Jira, whatever stands behind it:
-    /// `TIDY-12` could be one, and so could `A3-2`.
+    /// For a new work, from a random ID. In a branch it is `tidy.3f2a9c0b`. The digit in front and
+    /// the letter at the end keep what follows from making it a story of Jira, such as `A3-2`.
     pub fn key(self, id: Uuid) -> StoryKey {
         let [first, second, third, .., letter, digit] = *id.as_bytes();
         let digit = digit % 10;
