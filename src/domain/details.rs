@@ -142,6 +142,15 @@ pub struct Linked {
     pub status: String,
 }
 
+impl Linked {
+    /// Such as `this story blocks PAY-2`. The relation alone can be read from either side.
+    /// `None` for a subtask.
+    pub fn how(&self) -> Option<String> {
+        let relation = self.relation.trim();
+        (!relation.is_empty()).then(|| format!("this story {relation} {}", self.key.0))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attachment {
     pub name: String,

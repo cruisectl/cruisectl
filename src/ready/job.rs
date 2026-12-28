@@ -42,8 +42,8 @@ and `[unknown content]` stand for something you can't see. Where a text ends wit
 the rest was too long to include. `(hidden)` stands for something that looks like a secret, and \
 isn't missing. `left_out` names what you didn't get, also the files that are \
 attached to the story. If something you can't see could change your answer, don't choose `ready`.
-`subtasks` and `links` are other stories, and `relation` says how each of `links` stands to this \
-one. They help you to see whether it is too big, or has to wait for another one.
+`subtasks` and `links` are other stories, and `relation` says how this one stands to each of \
+`links`. They help you to see whether it is too big, or has to wait for another one.
 `not_read_as_criteria` names parts of the description near the criteria that may be more than a \
 remark. If one of them asks for something that no criterion has, choose `unclear` and ask whether \
 it is a requirement.
@@ -213,8 +213,8 @@ fn told(story: &Linked) -> Value {
         "title": short(&story.title),
         "status": short(&story.status),
     });
-    if !story.relation.is_empty() {
-        told["relation"] = short(&story.relation).into();
+    if let Some(how) = story.how() {
+        told["relation"] = short(&how).into();
     }
     told
 }

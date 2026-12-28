@@ -1,10 +1,12 @@
 //! The template of a repository for the text of a pull request.
 //!
 //! An agent only gives words for its headings. They are put below these headings here, and
-//! all else stays as the repository has it. So nothing of the template can get lost, and no
-//! agent can tick a box: that is for a person to do.
+//! all else stays as the repository has it, apart from the hints below a heading that has got
+//! its words. So nothing that counts can get lost, and no agent can tick a box: that is for a
+//! person to do.
 
 use std::fmt;
+use std::ops::Range;
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
@@ -181,6 +183,8 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     }
     let Read {
         headings,
+        starts,
+        hints,
         has_boxes,
     } = Read::new(&text);
     let mut sections: Vec<Option<&Section>> = sections.iter().map(Some).collect();
@@ -206,8 +210,16 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
         let words = words.split_once('\n').map_or("", |(_, words)| words);
         left = left.saturating_sub(words.chars().count());
         filled += &text[done..end];
-        filled += &below(words, &filled, &text[end..]);
-        done = end;
+        let next = starts.iter().find(|start| **start >= end);
+        let section = &text[end..next.map_or(text.len(), |next| *next)];
+        let rest = without_hints(section, end, &hints);
+        filled += &below(
+            words,
+            &filled,
+            &format!("{rest}{}", &text[end + section.len()..]),
+        );
+        filled += &rest;
+        done = end + section.len();
     }
     filled += &text[done..];
     let state = if empty.len() == count {
@@ -241,6 +253,39 @@ fn below(words: &str, before: &str, after: &str) -> String {
         ""
     };
     format!("{start}\n{words}\n{stop}{end}")
+}
+
+/// What the template has below a heading, without the hints for whoever fills it in. `start` is
+/// where it begins in the template.
+fn without_hints(section: &str, start: usize, hints: &[Range<usize>]) -> String {
+    let end = start + section.len();
+    let here = hints
+        .iter()
+        .filter(|hint| start <= hint.start && hint.end <= end);
+    let mut rest = String::new();
+    let mut done = 0;
+    for hint in here {
+        rest += &section[done..hint.start - start];
+        done = hint.start - start;
+        // Else two paragraphs could become one.
+        if rest.trim_matches('\n').is_empty() || rest.ends_with("\n\n") {
+            let after = &section[hint.end - start..];
+            done = section.len() - after.trim_start_matches('\n').len();
+        }
+    }
+    rest + &section[done..]
+}
+
+/// Whether it is only a comment for people. Tools find their place in a description by one such
+/// as `<!-- release-notes -->` or `<!-- bot:start -->`.
+fn is_hint(html: &str) -> bool {
+    let comment = html.trim().strip_prefix("<!--");
+    let Some(words) = comment.and_then(|html| html.strip_suffix("-->")) else {
+        return false;
+    };
+    let first = words.split_whitespace().next().unwrap_or_default();
+    let first = first.strip_suffix(':').unwrap_or(first);
+    !words.contains("-->") && !first.contains(['-', '_', ':', '/', '[', '=', '@'])
 }
 
 /// The template, but it notifies nobody, closes nothing, and hides no signs and none of our
@@ -284,6 +329,10 @@ fn comparable(heading: &str) -> String {
 struct Read {
     /// Each with the place after its line.
     headings: Vec<(String, usize)>,
+    /// Where each heading begins, also one without a name.
+    starts: Vec<usize>,
+    /// Where the hints are that stand on lines of their own.
+    hints: Vec<Range<usize>>,
     has_boxes: bool,
 }
 
@@ -291,6 +340,8 @@ impl Read {
     fn new(text: &str) -> Self {
         let mut read = Self {
             headings: Vec::new(),
+            starts: Vec::new(),
+            hints: Vec::new(),
             has_boxes: false,
         };
         let mut depth = 0_usize;
@@ -300,6 +351,11 @@ impl Read {
                 Event::Start(tag) => {
                     if matches!(tag, Tag::Heading { .. }) {
                         name = (depth == 0).then(String::new);
+                        read.starts.extend((depth == 0).then_some(range.start));
+                    }
+                    if matches!(tag, Tag::HtmlBlock) && depth == 0 && is_hint(&text[range.clone()])
+                    {
+                        read.hints.push(range);
                     }
                     depth += 1;
                 }

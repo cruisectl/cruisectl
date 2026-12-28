@@ -75,7 +75,12 @@ const EMPTY: [&str; 11] = [
 const FIXED: [(&str, &str); 6] = [
     ("CLAUDE.md", ""),
     ("keybindings.json", "{}"),
-    ("settings.json", "{}"),
+    // Else the program tells its model to sign each commit and pull request with a line about
+    // the program. The settings of a repo can still ask for one.
+    (
+        "settings.json",
+        r#"{"attribution":{"commit":"","pr":"","sessionUrl":false}}"#,
+    ),
     ("settings.local.json", "{}"),
     ("remote-settings.json", "{}"),
     ("policy-limits.json", "{}"),

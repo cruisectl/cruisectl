@@ -12,6 +12,7 @@ use super::confidential::{without_homes, without_secrets, without_tokens};
 use super::part::without_marks;
 use super::private::{Private, shows_key};
 use super::quiet::quiet;
+use super::signature::without_signatures;
 use crate::clean::clean_lines;
 
 const CUT: &str = "The rest is too long to show here.";
@@ -49,6 +50,7 @@ pub(super) fn said(text: &str, most: usize, private: &Private<'_>) -> Said {
         &text[..end.unwrap_or_default()]
     });
     let text = clean_lines(&without_secrets(&private.without_folders(text)).replace('\t', "    "));
+    let text = without_signatures(&text);
     let options = Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES;
     for event in Parser::new_ext(&text, options) {
         writer.take(event);

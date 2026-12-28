@@ -55,8 +55,6 @@ fn the_words_of_the_agent_stand_below_their_headings() {
 
 Cards are checked.
 
-<!-- What changes, and why? -->
-
 ## Type of change
 
 - [ ] Bug fix
@@ -151,7 +149,8 @@ fn the_rest_of_the_template_stays() {
     let filled = filled(USUAL, &sections);
     assert_eq!(headings(&filled.text), headings(USUAL));
     let mut lines = filled.text.lines();
-    for line in USUAL.lines() {
+    let hint = "<!-- What changes, and why? -->";
+    for line in USUAL.lines().filter(|line| *line != hint) {
         assert!(
             lines.any(|other| other == line),
             "{line} is gone from {}",
@@ -193,6 +192,51 @@ fn a_template_notifies_nobody_and_closes_nothing() {
         ("a\r\nb\rc\u{202e}\td", "a\nb\nc    d"),
     ] {
         assert_eq!(text(template), expected);
+    }
+}
+
+/// Whoever reads the description, or the commit that a merge makes of it, needs no hints.
+#[test]
+fn the_words_of_the_agent_take_the_place_of_the_hints() {
+    for (below, expected) in [
+        ("\n<!-- What changes? -->\n\n## B\n", "\nyes\n\n## B\n"),
+        ("<!-- What changes? -->\n## B\n", "\nyes\n\n## B\n"),
+        ("\n<!-- What\n\nchanges? -->\n\nMore\n", "\nyes\n\nMore\n"),
+        (
+            "\n<!-- What? -->\n<!-- Why? -->\n\nMore\n",
+            "\nyes\n\nMore\n",
+        ),
+        (
+            "\nMore\n\n<!-- Note: why? -->\n\n- [ ] Bug",
+            "\nyes\n\nMore\n\n- [ ] Bug",
+        ),
+        ("\n<!-- What changes? -->", "\nyes\n\n"),
+    ] {
+        let filled = filled(&format!("# A\n{below}"), &[section("A", "yes")]);
+        assert_eq!(filled.text, format!("# A\n{expected}"), "{below}");
+    }
+}
+
+#[test]
+fn what_may_be_no_hint_for_these_words_stays() {
+    for below in [
+        // For tools.
+        "\n<!-- release-notes -->\n\n## B\n",
+        "\n<!-- bot:start -->\n\n## B\n",
+        // They belong to a text of the template.
+        "\nMore\n<!-- What? -->\neven more\n",
+        "\nMore <!-- What? -->\n",
+        "\n- one\n  <!-- What? -->\n",
+        "\n<!-- What? --> More\n",
+        "\n```\n<!-- What? -->\n```\n",
+        // Nobody has written anything there.
+        "\n## B <!-- b -->\n\n<!-- What? -->\n",
+        "\n##\n\n<!-- What? -->\n",
+    ] {
+        let template = format!("<!-- The title is short -->\n\n# A\n{below}");
+        let filled = filled(&template, &[section("A", "yes")]);
+        let expected = template.replacen("# A\n", "# A\n\nyes\n", 1);
+        assert_eq!(filled.text, expected);
     }
 }
 
