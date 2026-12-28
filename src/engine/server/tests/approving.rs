@@ -26,7 +26,7 @@ const PRODUCTION: u64 = 5;
 const QUESTION: &str = "production to go on.";
 const QUICK: &str = "quick_environments = [\"production\"]";
 /// The field for the word, still empty.
-const NO_WORD: &str = "\u{2502} >  ";
+const NO_WORD: &str = "\n >  ";
 
 /// The run 9 as the list of runs has it.
 fn listed(status: &str) -> Value {
