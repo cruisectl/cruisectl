@@ -3,10 +3,10 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::Line;
 
-use super::posting::names_another;
+use super::posting::{ToPost, names_another};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -45,6 +45,8 @@ const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes be
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
 const TO_POST: &str =
     "An agent fixed this. Change the text as you like. It gets public under your name.";
+const REASON_TO_POST: &str = "An agent wrote why. Check that everybody may read it, and change \
+    it as you like. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -70,8 +72,8 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
-    /// That an agent has fixed it, if the user can post that.
-    pub to_post: Option<String>,
+    /// How an agent has settled it, if the user can post that.
+    pub to_post: Option<ToPost>,
 }
 
 /// What a wish means for this remark.
@@ -283,12 +285,17 @@ impl TextForm {
         Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
     }
 
-    /// With the answer that an agent has fixed it, for the user to post.
+    /// With how an agent has settled it, for the user to post.
     fn with_answer(mut self, said: Option<&Said>) -> Self {
-        if let Some(answer) = said.and_then(|said| said.to_post.as_ref()) {
-            self.about.push(TO_POST.into());
-            self.text = Area::new(answer.clone());
-            self.was = Some(answer.clone());
+        if let Some(ToPost { text, is_reason }) = said.and_then(|said| said.to_post.as_ref()) {
+            let note = if *is_reason { REASON_TO_POST } else { TO_POST };
+            self.about.push(note.into());
+            self.text = Area::new(text.clone());
+            if *is_reason {
+                // The user doesn't know it yet, so they read it from its start.
+                self.text.point(0, 0);
+            }
+            self.was = Some(text.clone());
         }
         self
     }
@@ -427,6 +434,25 @@ pub(super) fn draw_text(
     frame.set_cursor_position(Position::new(x, y));
 }
 
+/// The same, and says if there is more below. Some of these texts are from others, and nobody
+/// should send what they haven't seen.
+fn draw_long_text(frame: &mut Frame, area: Rect, text: &Area, empty: &'static str, view: &View) {
+    let columns = usize::from(area.width).saturating_sub(1);
+    let all = text.count_rows(columns);
+    if all <= usize::from(area.height) || area.height < 2 {
+        return draw_text(frame, area, text, empty, true, view);
+    }
+    let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+    draw_text(frame, area, text, empty, true, view);
+    let below = all - text.view(columns, usize::from(area.height)).end;
+    let more = match below {
+        0 => return,
+        1 => "1 more row below".into(),
+        _ => format!("{below} more rows below"),
+    };
+    frame.render_widget(Line::styled(fit(&more, columns), view.theme.dim()), last);
+}
+
 impl Form for TextForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let page = Page {
@@ -440,7 +466,7 @@ impl Form for TextForm {
             To::Remark { .. } => "Say why it is wrong.",
             To::PullRequest | To::Thread(_) => "Markdown.",
         };
-        draw_text(frame, area, &self.text, empty, true, view);
+        draw_long_text(frame, area, &self.text, empty, view);
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
@@ -510,7 +536,8 @@ impl Form for TextForm {
             _ => return false,
         };
         self.text = Area::new(text.clone());
-        self.about.retain(|line| line != TO_POST);
+        let is_note = |line: &String| line == TO_POST || line == REASON_TO_POST;
+        self.about.retain(|line| !is_note(line));
         true
     }
 }

@@ -6,8 +6,11 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use super::{AgentTime, Day, Hours, Item, Report, StoryLine, Unread, Who};
+use super::{AgentTime, Day, Detail, Hours, Item, Missing, Report, StoryLine, Unread, Who};
 use crate::domain::StoryKey;
+
+const OTHER_ZONE: &str = "The engine has another time zone than this window, so the first and the \
+    last day can lack some hours.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Span {
@@ -23,6 +26,8 @@ pub struct Page {
     pub stories: Vec<StoryPart>,
     /// What is missing in the report. Nobody knows on which days.
     pub unread: Vec<Unread>,
+    /// Whether the first day of it had come when the report was made.
+    pub has_come: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -39,6 +44,18 @@ pub struct StoryPart {
 impl Page {
     pub fn minutes(&self) -> u32 {
         sum(self.stories.iter().map(StoryPart::minutes))
+    }
+
+    /// What to say if there is no story in it.
+    pub fn nothing(&self, detail: Detail) -> &'static str {
+        match self.span {
+            Span::Day(_) if !self.has_come => "This day hadn't come yet when the report was made.",
+            Span::Whole { .. } if !self.has_come => {
+                "These days hadn't come yet when the report was made."
+            }
+            _ if self.gaps(detail).is_empty() => "Nothing was found.",
+            _ => "Nothing was found in what could be read.",
+        }
     }
 }
 
@@ -83,18 +100,18 @@ pub(super) fn day_of(at: Timestamp, zone: &TimeZone) -> Date {
 
 impl Report {
     /// The whole period, and then each day in it, the newest one first. A day without
-    /// anything has a page too.
-    pub fn pages(&self, zone: &TimeZone) -> Vec<Page> {
+    /// anything has a page too. `made` is the day on which the sources were read.
+    pub fn pages(&self, zone: &TimeZone, made: Date) -> Vec<Page> {
         let days = self.period.days(zone);
         let whole = days.first().zip(days.last());
         let whole = whole.map(|(&first, &last)| Span::Whole { first, last });
         let spans = whole
             .into_iter()
             .chain(days.into_iter().rev().map(Span::Day));
-        spans.map(|span| self.page(span, zone)).collect()
+        spans.map(|span| self.page(span, zone, made)).collect()
     }
 
-    fn page(&self, span: Span, zone: &TimeZone) -> Page {
+    fn page(&self, span: Span, zone: &TimeZone, made: Date) -> Page {
         let facts = &self.facts;
         let mut parts: BTreeMap<Option<&StoryKey>, StoryPart> = BTreeMap::new();
         for item in facts.items.iter().filter(|item| span.has(item.day(zone))) {
@@ -136,10 +153,17 @@ impl Report {
             ..part
         }));
         stories.extend(without_story);
+        let (Span::Whole { first, .. } | Span::Day(first)) = span;
+        let other_zone = (!self.period.is_whole(zone)).then(|| Unread {
+            what: Missing::Something,
+            place: None,
+            why: OTHER_ZONE.into(),
+        });
         Page {
             span,
             stories,
-            unread: facts.unread.clone(),
+            unread: facts.unread.iter().cloned().chain(other_zone).collect(),
+            has_come: first <= made,
         }
     }
 }

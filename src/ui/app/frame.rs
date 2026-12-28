@@ -9,8 +9,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
+use super::header::{self, MUTED};
 use super::pane_frame::HELD;
-use super::{App, Engine, Note, header};
+use super::{App, Engine, Note};
 use crate::cli::report_command;
 use crate::domain::{BoardKind, ItemRef, work_list};
 use crate::ui::forms::SEND;
@@ -227,7 +228,7 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
-            let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
+            let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             let body = match dialog {
@@ -289,8 +290,18 @@ impl App {
         };
         // One column stays free on both sides.
         let room = usize::from(area.width).saturating_sub(taken + 2);
-        let sprint = header::sprint_in(view, room).right_aligned();
-        frame.render_widget(sprint, area.inner(Margin::new(1, 0)));
+        let (right, is_muted) = header::right_side(view, room);
+        let area = area.inner(Margin::new(1, 0));
+        if is_muted {
+            let columns = |columns| u16::try_from(columns).unwrap_or(area.width);
+            let word = Rect {
+                x: area.right().saturating_sub(columns(right.width())),
+                width: columns(MUTED.len()),
+                ..area
+            };
+            self.hits.add(word, Target::Unmute);
+        }
+        frame.render_widget(right.right_aligned(), area);
     }
 
     /// The keys that work now, and the age of the data or what an AI is doing.
@@ -404,9 +415,12 @@ impl App {
         };
         let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
         let has_works = works.is_some_and(|works| !works.is_empty());
-        // Most of the time, nobody has to know that this one exists.
-        let is_shown = |(index, page): &(usize, &Page)| {
-            page.id != ScreenId::Queue || has_works || *index == self.open
+        // Most of the time, nobody has to know that these exist.
+        let is_shown = |(index, page): &(usize, &Page)| match page.id {
+            _ if *index == self.open => true,
+            ScreenId::Queue => has_works,
+            ScreenId::Report => false,
+            _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
         let names: Vec<Vec<Span>> = pages().map(tab).collect();

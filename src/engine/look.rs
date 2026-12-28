@@ -52,14 +52,22 @@ impl Engine {
         let since = self.lock().github.begins_look();
         let ask = async move { github.look(&asked).await };
         let content = self.ask_github_for_user(login, ask).await?;
-        let mut state = self.lock();
-        let is_same_login = *self.github_logins().borrow() == login;
-        if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
-            && is_same_login
-        {
-            state.github.keep_plan(id, plan, since);
-        }
-        Ok(Box::new(state.github.with_answers(&at, content)))
+        let content = {
+            let mut state = self.lock();
+            let is_same_login = *self.github_logins().borrow() == login;
+            if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
+                && is_same_login
+            {
+                state.github.keep_plan(id, plan, since);
+            }
+            state.github.with_answers(&at, content)
+        };
+        Ok(Box::new(match (&at, content) {
+            (Subject::Talk(pr), Content::Talk(talk)) => {
+                Content::Talk(self.with_reasons(pr, talk).await)
+            }
+            (_, content) => content,
+        }))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.

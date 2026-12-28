@@ -27,6 +27,7 @@ use crate::agent::task::task;
 use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai;
+use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
 
@@ -47,6 +48,16 @@ impl Agent for CodexAgent {
 
     fn renews_login(&self) -> bool {
         false
+    }
+
+    fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
+        let needs = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
+        (!home::finds_key(folders)).then(|| needs.into())
+    }
+
+    /// It only counts tokens.
+    fn price(&self, _: Option<&str>) -> Price {
+        Price::Untold
     }
 
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {

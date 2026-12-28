@@ -5,6 +5,7 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use super::cache::ACCOUNT_KIND;
 use super::sample_tests::saved_hints;
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
@@ -422,6 +423,65 @@ fn of_a_copy_only_what_github_told_can_go() {
     assert_eq!(copy.load::<Story>().expect("load").items, [story("PAY-1")]);
     assert_eq!(copy.links().expect("links").items, [link]);
     assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
+}
+
+/// An upgrade empties the database, and then only the copy knows that they were issues.
+#[test]
+fn with_what_github_told_the_issues_in_a_copy_go() {
+    for (account, goes) in [
+        (Some(samples::account_on_github()), true),
+        (Some(samples::account()), false),
+        (None, false),
+    ] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let board = Meta { account, ..meta() };
+        let one = Story {
+            title: TITLE.into(),
+            ..story("PAY-1")
+        };
+        let mut old = Store::open(&path).expect("open");
+        old.save_board(&board, &[], &[one]).expect("save");
+        old.append_log(&entry("moved")).expect("log");
+        drop(old);
+        let mut store = open_next(&path);
+        store.conn.execute("DELETE FROM cache", []).expect("empty");
+        store.empty_wal().expect("empty");
+
+        store.forget_github().expect("forget");
+
+        assert_eq!(files_hold(dir.path(), TITLE), !goes);
+        let copy = Store::open(&copy_of(&path)).expect("open the copy");
+        let stories = copy.load::<Story>().expect("load").items;
+        assert_eq!(stories.is_empty(), goes);
+        assert_eq!(
+            copy.load_account().expect("load").is_none(),
+            goes || board.account.is_none()
+        );
+        assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
+    }
+}
+
+/// It is from a version that nobody here knows.
+#[test]
+fn a_copy_that_does_not_say_whose_board_it_has_keeps_none_after_a_logout() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let one = Story {
+        title: TITLE.into(),
+        ..story("PAY-1")
+    };
+    let mut old = Store::open(&path).expect("open");
+    old.save_board(&meta(), &[], &[one]).expect("save");
+    let sql = "UPDATE cache SET json = '{}' WHERE kind = ?1";
+    assert_eq!(old.conn.execute(sql, [ACCOUNT_KIND]).expect("edit"), 1);
+    drop(old);
+    let mut store = open_next(&path);
+
+    store.forget_github().expect("forget");
+
+    let copy = Store::open(&copy_of(&path)).expect("open the copy");
+    assert!(copy.load::<Story>().expect("load").items.is_empty());
 }
 
 fn person(id: &str) -> Person {

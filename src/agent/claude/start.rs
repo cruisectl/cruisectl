@@ -10,12 +10,13 @@ use super::{COMPANY, Claude, command};
 use crate::agent::agents::{Agent, Care, Counted, Running, Step, running};
 use crate::agent::company::Company;
 use crate::agent::follow::Followed;
-use crate::agent::home::Folders;
+use crate::agent::home::{Folders, finds_login};
 use crate::agent::keeper::Keeper;
 use crate::agent::live::{LiveError, LiveJob};
 use crate::agent::refusal::Refusal;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai;
+use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
 
@@ -36,6 +37,15 @@ impl Agent for ClaudeAgent {
 
     fn renews_login(&self) -> bool {
         true
+    }
+
+    fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
+        let needs = "Claude Code needs a login of its own for agents.";
+        (!finds_login(folders)).then(|| needs.into())
+    }
+
+    fn price(&self, _: Option<&str>) -> Price {
+        Price::Told
     }
 
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {
