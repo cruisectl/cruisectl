@@ -1,7 +1,7 @@
 //! What was put aside, as a window sees it.
 
 use super::*;
-use crate::domain::put_aside::{AsideId, AsideList, OnlyAside, PutBack};
+use crate::domain::put_aside::{AsideDeletion, AsideId, AsideList, AsideMark, OnlyAside, PutBack};
 use crate::domain::{Content, Subject, samples};
 use crate::engine::hosting::AsideFolders;
 use crate::engine::works::Failure;
@@ -47,6 +47,14 @@ impl AsideFolders for FakeAside {
     }
 
     async fn put_back(&self, _: &AsideId) -> Result<PutBack, Failure> {
+        unreachable!("nobody asks for it here")
+    }
+
+    async fn delete_aside(
+        &self,
+        _: &AsideId,
+        _: Option<&AsideMark>,
+    ) -> Result<AsideDeletion, Failure> {
         unreachable!("nobody asks for it here")
     }
 }
@@ -103,6 +111,8 @@ async fn an_engine_without_folders_has_put_nothing_aside() {
 async fn an_engine_without_folders_puts_nothing_back() {
     let t = synced_engine().await;
     let id = sample().0.entries[0].id.clone();
-    let answer = t.engine.put_back(&id).await;
-    assert_eq!(answer, Err("The demo puts nothing aside.".into()));
+    let nothing = "The demo puts nothing aside.";
+    assert_eq!(t.engine.put_back(&id).await, Err(nothing.into()));
+    let deleted = t.engine.delete_aside(&id, None).await;
+    assert_eq!(deleted, Err(nothing.into()));
 }

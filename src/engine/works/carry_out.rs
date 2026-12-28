@@ -180,6 +180,30 @@ impl Task {
         head.ok_or_else(|| unknown("commit"))
     }
 
+    async fn commit(&self, place: &WorkPlace) -> Result<Cut<Yield>, Failure> {
+        let outside = &self.hub.outside;
+        let files = self.record.before.tree.as_ref();
+        let files = files.ok_or_else(|| unknown("files"))?;
+        let message = tokio::select! {
+            biased;
+            () = self.stop.cancelled() => return Ok(Cut::Stopped),
+            message = outside.script.message(&self.saved) => message?,
+        };
+        let since = self.since()?;
+        let agreed = &self.saved.work.agreed_losses;
+        let made = outside
+            .folders
+            .commit(place, since, files, &message, agreed)
+            .await?;
+        Ok(Cut::Done(match made {
+            LoopCommit::Made(commit) => Yield::Commit(commit),
+            LoopCommit::MadeWithout { commit, left_out } => {
+                Yield::CommitWithout { commit, left_out }
+            }
+            LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
+        }))
+    }
+
     async fn in_folder(&self, place: &WorkPlace, extra: &mut Extra) -> Result<Cut<Yield>, Failure> {
         let folders = &self.hub.outside.folders;
         let before = &self.record.before;
@@ -247,19 +271,7 @@ impl Task {
                 let tree = tested.tree;
                 Yield::Tested { tree, passed }
             }
-            Step::Commit => {
-                let files = before.tree.as_ref().ok_or_else(|| unknown("files"))?;
-                let message = tokio::select! {
-                    biased;
-                    () = self.stop.cancelled() => return Ok(Cut::Stopped),
-                    message = self.hub.outside.script.message(&self.saved) => message?,
-                };
-                let since = self.since()?;
-                match folders.commit(place, since, files, &message).await? {
-                    LoopCommit::Made(commit) => Yield::Commit(commit),
-                    LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
-                }
-            }
+            Step::Commit => return self.commit(place).await,
             Step::Push => {
                 let commit = before.head.clone().ok_or_else(|| unknown("commit"))?;
                 extra.story = tokio::select! {

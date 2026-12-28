@@ -589,6 +589,7 @@ impl Facts<'_> {
             template,
             summary: &summary,
             accepted: accepted(seen.as_deref()).as_deref(),
+            left_out: &work.left_out,
         });
         Ok(self.without_logins(&part))
     }

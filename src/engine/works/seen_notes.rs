@@ -135,7 +135,7 @@ fn told_in(lines: &[StepLine]) -> BTreeMap<OrderId, Told<'_>> {
             StepResult::Said(StepEnd::Done(what)) | StepResult::Seen(what) => Some(what),
             _ => None,
         };
-        if let Some(Yield::Commit(Some(sha))) = what {
+        if let Some(Yield::Commit(Some(sha)) | Yield::CommitWithout { commit: sha, .. }) = what {
             commit(&mut notes, sha);
         }
         if let (Some(record), Some(what)) = (steps.get(&line.step), what) {

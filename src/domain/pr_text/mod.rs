@@ -21,6 +21,7 @@ mod accepted;
 mod code;
 mod confidential;
 mod keyless;
+mod left_out;
 mod naming;
 mod ours;
 mod part;
@@ -42,6 +43,7 @@ pub(crate) use confidential::{
     all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
     without_secrets,
 };
+pub use left_out::left_out;
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
 pub use ours::{PartFacts, our_part};

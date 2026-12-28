@@ -206,7 +206,7 @@ fn way(story: &Story, column: &Column) -> String {
 }
 
 /// `None` if the story is done by now or its work goes on, or if nobody knows where it
-/// would go. An issue can't be moved.
+/// would go. Not for issues, since GitHub closes them itself with a merge that names them.
 fn finish(key: &StoryKey, merged: &PrId, s: &Snapshot) -> Option<Question> {
     let story = s.stories.iter().find(|story| story.key == *key)?;
     if s.service == StoryService::GitHub || is_done(s, story) || !ends_with(key, merged, s) {

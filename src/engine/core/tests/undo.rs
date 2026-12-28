@@ -254,6 +254,23 @@ async fn a_refused_undo_can_be_tried_again() {
     assert_eq!(t.undo().await, done(BACK));
 }
 
+/// Otherwise nobody could undo the changes before it any more.
+#[tokio::test(start_paused = true)]
+async fn an_undo_that_can_never_work_makes_way_for_the_one_before() {
+    let t = synced_engine().await;
+    t.act(move_to("PAY-142", "Done")).await;
+    t.act(move_to("PAY-155", "In Progress")).await;
+    let why = "There is no way back.";
+    t.fake.on_change(failing(PortError::Never(why.into())));
+
+    assert_eq!(t.undo().await, failed(why));
+
+    assert_eq!(t.column("PAY-155"), "In Progress");
+    t.fake.on_change(Reply::default());
+    assert_eq!(t.undo().await, done(BACK));
+    assert_eq!(t.offer(), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_half_finished_undo_shows_what_jira_took() {
     let t = synced_engine().await;

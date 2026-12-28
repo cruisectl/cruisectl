@@ -98,13 +98,14 @@ pub(super) fn replace_bytes(file: &Path, bytes: &[u8]) -> io::Result<()> {
 
 pub(super) async fn rename(from: &Path, to: &Path) -> Result<(), GitError> {
     let (from, to) = (from.to_path_buf(), to.to_path_buf());
-    on_disk(move || {
-        if let Some(folder) = to.parent() {
-            private_folder(folder)?;
-        }
-        fs::rename(&from, &to).map_err(|error| GitError::file(&from, &error))
-    })
-    .await
+    on_disk(move || rename_now(&from, &to)).await
+}
+
+pub(super) fn rename_now(from: &Path, to: &Path) -> Result<(), GitError> {
+    if let Some(folder) = to.parent() {
+        private_folder(folder)?;
+    }
+    fs::rename(from, to).map_err(|error| GitError::file(from, &error))
 }
 
 /// Runs calls to the disk where they hold up nothing else.

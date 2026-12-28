@@ -115,6 +115,7 @@ mod ui {
     mod services;
     mod session_notes;
     mod settling;
+    mod settling_losses;
     mod shell;
     mod signs;
     mod since;

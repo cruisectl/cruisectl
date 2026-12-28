@@ -365,6 +365,30 @@ fn without_lost_lines() -> SavedWork {
     }
 }
 
+/// The user has agreed to one file and wants the other one back.
+fn with_agreed_loss() -> SavedWork {
+    let agreed = AgreedLoss {
+        file: LostFile {
+            id: LostId("l2".into()),
+            name: "b.rs".into(),
+        },
+        seal: LostSeal("s2".into()),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Fix),
+            open: vec![Open::Lost(lost_file())],
+            agreed_losses: vec![agreed],
+            left_out: vec![LeftOut {
+                name: "c.rs".into(),
+                lines: Some(2),
+            }],
+            ..queued(130)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
@@ -475,6 +499,14 @@ fn work_with_rounds() -> SavedWork {
     }
 }
 
+/// One that says that the user never had the folder.
+fn never_taken() -> SavedWork {
+    SavedWork {
+        work: queued(118),
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -567,11 +599,19 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_note(),
         work_with_rounds(),
     ];
+    // These rows are from before a work said whether the user had the folder.
     let works = works.chain(last).chain(works_about_checks());
-    works
+    let works = works
         .chain([without_lost_lines(), with_refused_notes()])
-        .chain([with_known_secrets()])
-        .collect()
+        .chain([with_known_secrets()]);
+    let works = works.map(|saved| SavedWork {
+        work: Work {
+            was_taken: true,
+            ..saved.work
+        },
+        ..saved
+    });
+    works.chain([never_taken(), with_agreed_loss()]).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -652,6 +692,27 @@ fn told_setup() -> (Step, Yield) {
     (Step::Prepare, prepared)
 }
 
+/// A commit that would have lost lines of the main branch.
+fn lacks() -> (Step, Yield) {
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
+    (Step::Commit, lacks)
+}
+
+/// A commit without lines that the user has agreed to lose.
+fn without() -> (Step, Yield) {
+    let without = Yield::CommitWithout {
+        commit: sha(),
+        left_out: vec![LeftOut {
+            name: "c.rs".into(),
+            lines: None,
+        }],
+    };
+    (Step::Commit, without)
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -725,12 +786,8 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let lacks = Yield::Lacks {
-        files: vec![lost_file()],
-        main: sha(),
-    };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
-    let later = later.chain([(Step::Commit, lacks), noted_fix(), told_setup()]);
+    let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
