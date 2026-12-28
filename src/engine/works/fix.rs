@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::build::{self, RULES, Undo};
+use super::noticed;
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
@@ -322,11 +323,15 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     } else {
         format!("{RULES}\n\n")
     };
-    format!("{task}\n\n{rules}{}{CANNOT}{undo}", saying::TASK)
+    format!(
+        "{task}\n\n{rules}{}{}\n\n{CANNOT}{undo}",
+        saying::TASK,
+        noticed::task()
+    )
 }
 
 pub(super) fn shape() -> Value {
-    json!({
+    noticed::with_part(json!({
         "type": "object",
         "properties": {
             "answers": answers_shape(),
@@ -335,5 +340,5 @@ pub(super) fn shape() -> Value {
         },
         "required": ["answers", "pull_request", "cannot"],
         "additionalProperties": false,
-    })
+    }))
 }

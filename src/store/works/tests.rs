@@ -2,6 +2,7 @@ use rusqlite::ErrorCode;
 use serde_json::json;
 
 use super::*;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
@@ -1043,7 +1044,7 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
 
     let lines = &step_lines()[..2];
     store
-        .save_work_with(&saved, lines, &both, None)
+        .save_work_with(&saved, lines, &both, None, &StepNoticed::default())
         .expect("save");
 
     let id = saved.work.id;

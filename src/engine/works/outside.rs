@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -14,6 +14,7 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
@@ -477,6 +478,12 @@ pub trait Script: Judge {
         Vec::new()
     }
 
+    /// What an agent has noticed outside of its story, before anybody has looked for the files.
+    /// The agent has worked in `folder`. `None` without an answer.
+    fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
+        None
+    }
+
     /// What to remember if the story has changed since an agent has read it last. Nobody
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
@@ -582,6 +589,7 @@ pub struct Page {
     pub notes: Vec<(NoteKind, Note)>,
     /// How it went so far. `None` before its first step.
     pub record: Option<WorkRecord>,
+    pub noticed: StepNoticed,
 }
 
 /// What the user set.
