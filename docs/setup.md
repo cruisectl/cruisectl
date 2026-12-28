@@ -10,7 +10,7 @@ You need a site in Jira Cloud, whose address ends with `.atlassian.net`, and an 
 cruisectl setup
 ```
 
-It asks for your site, your email, the token and your project, tests them, and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
+It shows its steps and asks one question at a time: for your site, your email, the token and your project. It tests them and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [jira]
@@ -19,7 +19,11 @@ email = "alex@example.com"
 board = 42
 ```
 
-Then you can name a folder, and it adds the repos in it that are on GitHub. No agent may see their code until you allow it.
+Then you can name a folder, and it adds the repos in it that you tick, if they are on GitHub. No agent may see their code until you allow it.
+
+`Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
+
+If the window is smaller than 40 columns and 12 rows, or your terminal calls itself `dumb`, the setup asks the same with lines of text. To get those anywhere, run `TERM=dumb cruisectl setup`.
 
 Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them.
 

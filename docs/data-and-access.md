@@ -84,6 +84,7 @@ These are the services that agents reach:
 - OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
 - OpenCode with a model of Ollama: only this model, on your computer
 - Codex: `api.openai.com`
+- Gemini CLI: `generativelanguage.googleapis.com`
 
 `:report` asks Jira and GitHub what you did on some days when you open it or press `R`. While it is open, it asks again by itself if somebody else logs in, or if the connection to the engine broke before the answer came. For that, Jira gets the ID of your account and the dates. cruisectl looks through the stories of your board's projects that changed since then, with their history, comments and logged time, also those of other people, and shows only what is yours. On GitHub it does the same with the pull requests, commits and deployments of the repos in your settings. The report isn't stored and goes to nobody, unless you copy it or save it in a file.
 
@@ -98,7 +99,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 - **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, for `:report` the history and the logged time of issues in its projects, and for `:demo` the stories of a sprint with changes of their status. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
-- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode and Codex an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode, Codex and Gemini CLI an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
 [Setup](setup.md) names the scopes for tokens.
 

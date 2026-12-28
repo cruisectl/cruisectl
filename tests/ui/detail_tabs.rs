@@ -97,7 +97,7 @@ fn parts_that_were_not_read_as_criteria_are_named_below_them() {
 fn the_agent_tab_shows_the_recorded_output() {
     let ui = tab(snapshot(), story(151), "3");
 
-    assert!(ui.shows("claude   ● working   12m   billing-api"));
+    assert!(ui.shows("claude   ● working   12m   shop/billing-api"));
     assert!(ui.shows("Recorded output. Live terminals are in :agents."));
     // The space at the start of a line is kept.
     assert!(ui.shows("  +     per_minute: u32,"), "{}", ui.text());

@@ -20,7 +20,7 @@ const NAMES: [&str; 3] = ["token", "key", "secret"];
 /// No real value is shorter, in bytes, or has fewer different characters. An agent
 /// could put a word or a line of dashes there, and then every harmless text would
 /// seem to hold the login.
-const SHORTEST: usize = 20;
+pub(super) const SHORTEST: usize = 20;
 const FEWEST_KINDS: usize = 8;
 /// A real login has far less, in bytes and in values. Each value is searched for
 /// alone, so many of them would hold up the search.

@@ -232,8 +232,12 @@ impl App {
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             let body = match dialog {
-                Dialog::All(_) => {
+                Dialog::All(_) | Dialog::Why(_) => {
                     let area = below::area(window, body, bottom);
+                    let area = match dialog {
+                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
+                        _ => area,
+                    };
                     self.make_room(frame, body, area);
                     area
                 }
