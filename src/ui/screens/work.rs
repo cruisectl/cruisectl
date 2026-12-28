@@ -196,8 +196,8 @@ impl Screen for Work {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && no_stories(snapshot).is_some()
+        self.list
+            .says_not_connected(snapshot, snapshot.service.name())
     }
 
     fn take_notice(&mut self) -> Option<String> {

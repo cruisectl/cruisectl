@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
-    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, PostStage, Right,
+    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
     SessionState, Snapshot, StoryAnswer, StoryKey, StoryRequest,
 };
 use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
@@ -770,6 +770,7 @@ fn each_impossible_entry_says_why_in_lists() {
         &[
             (":improve", Some("only for one story at a time")),
             (":ready yes", Some("only for one story at a time")),
+            ("W", Some("only for one story at a time")),
             (":ready", None),
         ],
     );
@@ -951,6 +952,7 @@ fn each_impossible_entry_says_why_in_panes() {
         },
         &[
             ("c", Some("the story isn't here yet")),
+            ("W", Some("the story isn't here yet")),
             ("Esc", None),
             (":unsent", None),
         ],
@@ -963,6 +965,7 @@ fn each_impossible_entry_says_why_in_panes() {
             ("i", None),
             ("Enter", None),
             ("c", Some(NO_STORY)),
+            ("W", Some(NO_STORY)),
             ("u", Some("close the terminal first")),
             ("n", Some("search for something first")),
             ("r", Some("it still runs")),
@@ -1925,6 +1928,17 @@ fn an_entry_says_what_it_does_now() {
             &[("r", "Go on")],
         ),
         ("the log", settled, &[("a", "Settled")]),
+        (
+            "without notifications",
+            || {
+                let muted = Snapshot {
+                    mute: Mute::On,
+                    ..data()
+                };
+                at(":board", muted)
+            },
+            &[("Q", "Unmute notifications")],
+        ),
         ("no engine", without_engine, &[("r", "Restart the engine")]),
         (
             "a story that an AI made",
@@ -2032,6 +2046,32 @@ fn a_story_that_an_ai_made_is_taken_back_by_name() {
         request,
         StoryRequest::Ai(AiRequest::TakeBack { id, confirmed })
     );
+}
+
+/// The same key begins it and ends it.
+#[test]
+fn muting_is_never_turned_around_by_another_window() {
+    for (is_muted, name) in [
+        (false, "Mute notifications"),
+        (true, "Unmute notifications"),
+    ] {
+        let with = |is_muted: bool| Snapshot {
+            mute: is_muted.into(),
+            ..data()
+        };
+        for (is_changed, sent) in [(false, 1), (true, 0)] {
+            let mut ui = at(":backlog", with(is_muted));
+            go_to(&mut ui, "PAY-151");
+            ui.key(SPACE);
+            ui.keys("notifications");
+            assert_eq!(chosen(&ui).as_deref(), Some(name));
+            let mut next = with(is_muted != is_changed);
+            // It isn't about that story.
+            next.stories.retain(|story| story.key.0 != "PAY-151");
+            show(&mut ui, next);
+            assert_eq!(ui.blind_key(ENTER).len(), sent, "{name} {is_changed}");
+        }
+    }
 }
 
 /// They are about no item, so nothing about them has changed.

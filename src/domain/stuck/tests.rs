@@ -225,3 +225,84 @@ fn a_pull_request_that_only_an_agent_knows_belongs_to_the_story() {
     }]);
     assert_eq!(texts(&why(&s)), ["still a draft"]);
 }
+
+#[test]
+fn an_unclear_story_is_only_free_once_it_has_begun() {
+    let doubt = |readiness, status: fn(&str) -> Story, prs: Vec<Pr>| {
+        let why = why(&Snapshot {
+            stories: vec![Story {
+                readiness,
+                ..status("PAY-1")
+            }],
+            prs,
+            ..known()
+        });
+        assert_eq!(why.is_free(), why.doubt.is_none());
+        why.doubt
+    };
+    let unclear = || Readiness::Unclear("Who pays?".into());
+    assert_eq!(doubt(unclear(), story, vec![]), Some(StuckDoubt::Unclear));
+    let too_big = Readiness::TooBig("Split it.".into());
+    assert_eq!(doubt(too_big, story, vec![]), Some(StuckDoubt::TooBig));
+    assert_eq!(doubt(unclear(), started, vec![]), None);
+    assert_eq!(doubt(unclear(), story, vec![fine()]), None);
+    for fine in [Readiness::Ready, Readiness::Unknown] {
+        assert_eq!(doubt(fine, story, vec![]), None);
+    }
+}
+
+#[test]
+fn a_reason_is_about_the_same_whatever_its_state() {
+    let of = |why, number| StuckReason {
+        why,
+        turn: StuckTurn::You,
+        since: None,
+        pr: Some(pr_id(number)),
+        opens: StuckPlace::Checks,
+    };
+    let check = |name: &str, state| StuckBy::Check {
+        name: name.into(),
+        workflow: None,
+        state,
+        need: Need::Required,
+        waits_for: Vec::new(),
+    };
+    let comments = |by: &str, count| StuckBy::Comments {
+        by: by.into(),
+        count,
+    };
+    let threads = |count| StuckBy::Merge(MergeBlock::OpenThreads(count));
+    let agent = |stands| StuckBy::Agent {
+        name: Some("claude".into()),
+        stands,
+    };
+    let same = [
+        (check("a", None), check("a", Some(RunState::Failed))),
+        (comments("Lena", 1), comments("Lena", 2)),
+        (threads(1), threads(2)),
+        (StuckBy::UnreadThreads(1), threads(1)),
+        (StuckBy::AiComments(1), StuckBy::AiComments(2)),
+        (StuckBy::Weakened(1), StuckBy::Weakened(2)),
+        (agent(StuckAgent::Failed), agent(StuckAgent::Finished)),
+    ];
+    for (one, other) in same {
+        assert_eq!(of(one.clone(), 1).topic(), of(other, 1).topic());
+        assert_ne!(of(one.clone(), 1).topic(), of(one, 2).topic());
+    }
+    let others = [
+        check("a", None),
+        check("b", None),
+        comments("Lena", 1),
+        comments("Jonas", 1),
+        StuckBy::ReviewOf("Lena".into()),
+        StuckBy::ReviewOf("Jonas".into()),
+        StuckBy::ChangesWanted("Lena".into()),
+        StuckBy::AiComments(1),
+        StuckBy::Merge(MergeBlock::Conflict),
+        StuckBy::Merge(MergeBlock::Draft),
+        threads(1),
+        agent(StuckAgent::Failed),
+    ];
+    let topics: std::collections::BTreeSet<_> = others.map(|why| of(why, 1).topic()).into();
+    assert_eq!(topics.len(), 12, "{topics:?}");
+}

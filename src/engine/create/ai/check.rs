@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::consent::{AskFirst, Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine};
 use crate::ai::{AiError, Answer, Choice};
@@ -181,7 +182,9 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let rules = desk.rules(project).await?;
-        ai.choose(account, (named, Purpose::Check), &rules, agreed)
+        // The question hides them.
+        let none = ShownSecrets::default();
+        ai.choose(account, (named, Purpose::Check), &rules, agreed, &none)
             .await
     }
 

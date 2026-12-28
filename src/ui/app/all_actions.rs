@@ -496,7 +496,8 @@ impl App {
         let is_other = self.offers().name_here(cmd) != name_here.as_deref();
         // A shell can be for the folder of a work, and has another name then.
         let is_any_shell = cmd == Cmd::Shell && !is_other && !self.is_for_work(cmd);
-        if is_for_no_item(cmd) || is_any_shell {
+        let is_mute = cmd == Cmd::Mute && !is_other;
+        if is_for_no_item(cmd) || is_any_shell || is_mute {
             return match target {
                 Target::Typed(text) => self.run_or_fill_in(text),
                 _ => self.run(cmd),

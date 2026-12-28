@@ -81,6 +81,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 

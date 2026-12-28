@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use crate::clean::clean_lines;
 use crate::cli::{Cli, Command, Service};
-use crate::config::setup::{Lines, Talk};
+use crate::config::Config;
+use crate::config::setup::{Lines, SetupError, Talk};
 use crate::files::is_missing;
 use crate::github::{Connecting, Wanted, connect as connect_to_github};
 use crate::jira::Web;
@@ -23,6 +24,8 @@ use crate::ports::PortError;
 use crate::secrets::{
     KEYRING_LIMIT, Keyring, SecretError, SecretStore, from_env, variable, within,
 };
+use crate::ui::guide::{Guide, GuideWindow};
+use crate::ui::terminal::{can_ask, end_on_panic, for_questions};
 use background::Told;
 
 const DEMO_NEEDS_NOTHING: &str = "Demo mode needs no setup or login. Run: cruisectl --demo";
@@ -69,6 +72,41 @@ impl Context<'_> {
             }),
         }
     }
+
+    /// Gives the terminal back if something else than lines of text had it, and writes
+    /// there what the user may not have seen. It is an error if the user wanted to stop
+    /// after the last answer.
+    fn end_talk(&mut self) -> Result<(), String> {
+        let left = self.other_talk.as_mut().map(|talk| talk.leave());
+        let left = left.unwrap_or_default();
+        for text in left.unseen {
+            let written = writeln!(self.output, "{}", clean_lines(&text));
+            written.map_err(|error| cannot_write(&error))?;
+        }
+        if left.is_stopped {
+            return Err(SetupError::Cancelled.to_string());
+        }
+        Ok(())
+    }
+}
+
+/// Whether the command may ask something, and the user can see more than lines of text.
+fn has_guide(cli: &Cli) -> bool {
+    matches!(cli.command, None | Some(Command::Setup))
+        && !cli.demo
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && can_ask()
+}
+
+/// Takes the terminal for the questions of the setup.
+fn open_guide<'a>(paths: &Paths, home: Option<&Path>) -> io::Result<Box<dyn GuideWindow + 'a>> {
+    // Both before the terminal is taken, as they give it back if the program ends.
+    end_on_panic(paths);
+    typing::listen()?;
+    // What is wrong with the settings is said elsewhere.
+    let settings = Config::load_at(&paths.config_file, home).unwrap_or_default();
+    Ok(Box::new(for_questions(settings.mouse)?))
 }
 
 /// Runs the command with the real terminal, folders and keyring.
@@ -87,6 +125,7 @@ pub fn run(cli: &Cli) -> ExitCode {
         .and_then(|(paths, profile)| {
             let stdin = io::stdin();
             let home = std::env::home_dir();
+            let mut guide = Guide::new(|| open_guide(&paths, home.as_deref()));
             let mut context = Context {
                 paths: &paths,
                 flags: profile.flags(),
@@ -96,7 +135,7 @@ pub fn run(cli: &Cli) -> ExitCode {
                 input: &mut stdin.lock(),
                 output: &mut io::stdout(),
                 hidden: &typing::read_hidden,
-                other_talk: None,
+                other_talk: has_guide(cli).then_some(&mut guide as &mut dyn Talk),
                 store: Arc::new(Keyring::new(profile.name())),
                 keyring_limit: KEYRING_LIMIT,
                 tell_limit: background::TELL_LIMIT,
@@ -105,7 +144,10 @@ pub fn run(cli: &Cli) -> ExitCode {
                 web: &Web::new,
                 github: &|wanted| Box::pin(connect_to_github(wanted)),
             };
-            dispatch(cli, &mut context)
+            let result = dispatch(cli, &mut context);
+            // First, so that why it failed comes last.
+            let ended = context.end_talk();
+            result.and(ended)
         });
     end(result)
 }

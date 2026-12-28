@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, BadHints, Choice, Job, ToReviewWithHints, hints_job, read_hints};
@@ -126,6 +127,8 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let read = || self.question_about(account, &logins, wanted);
+        // The question hides them.
+        let none = ShownSecrets::default();
         let choose = async |question: &Question| {
             let (repo, projects) = (&wanted.pr.repo, question.material.projects());
             let mut rules = desk.rules_for_code(repo, projects).await?;
@@ -133,8 +136,14 @@ impl Engine {
                 let keys = &question.material.keys;
                 rules.stays_here = self.promise(account, wanted.pr, keys).await?;
             }
-            ai.choose(account, (repo, Purpose::Hints), &rules, wanted.agreed)
-                .await
+            ai.choose(
+                account,
+                (repo, Purpose::Hints),
+                &rules,
+                wanted.agreed,
+                &none,
+            )
+            .await
         };
         let question = match unless_stopped(cancel, read()).await? {
             First::Known(answer) => return Ok(answer),

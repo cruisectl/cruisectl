@@ -341,7 +341,7 @@ impl App {
         vec![Effect::Browse(page)]
     }
 
-    fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
             let text = "The pull requests of the demo have no page.";
             self.messages.inform(text);

@@ -490,3 +490,84 @@ async fn codex_gets_no_text_unless_the_settings_name_it() {
     assert!(question.contains("They go to: OpenAI"), "{question}");
     assert!(a.ai.runs().is_empty());
 }
+
+fn secret() -> String {
+    format!("ghp_{}", "a1B2".repeat(10))
+}
+
+/// Hiding it in silence could change what the user meant, so the user decides.
+#[tokio::test(start_paused = true)]
+async fn a_note_with_a_secret_needs_a_yes_of_its_own() {
+    let a = author().await;
+    let note = format!("Log in with {}", secret());
+
+    let request = write(&note);
+    let (question, asked) = consent(a.ask(request.clone()).await);
+
+    for part in [
+        "Send it to Claude Code anyway?",
+        "in your note",
+        "Anthropic",
+    ] {
+        assert!(question.contains(part), "{part} in {question}");
+    }
+    assert!(!question.contains("May Claude Code"), "{question}");
+    assert!(!question.contains(&secret()), "{question}");
+    assert!(a.ai.runs().is_empty());
+    assert_eq!(a.w.stages(), [UnsavedStage::AiStopped(WAITS.into())]);
+
+    // A yes to the program alone isn't enough.
+    let program = AiTarget {
+        secrets: Vec::new(),
+        ..asked.clone()
+    };
+    let (again, _) = consent(a.ask(agreeing(request.clone(), program)).await);
+    assert_eq!(again, question);
+    assert!(a.ai.runs().is_empty());
+
+    ended(a.ask(agreeing(request, asked)).await);
+    // As the user wrote it.
+    assert_eq!(a.ai.runs()[0].1["note"], note);
+
+    // It counted for this note alone.
+    let other = format!("Log out with {}", secret());
+    let (_, asked) = consent(a.ask(write(&other)).await);
+    assert_eq!(asked.secrets.len(), 1);
+    let file = a.w.t.dir.path().join("consents.json");
+    let saved = std::fs::read_to_string(file).expect("consents");
+    assert!(!saved.contains("secrets"), "{saved}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_question_is_about_the_program_and_the_secret() {
+    let a = author_with("").await;
+    let request = write_all(&["Refunds", &format!("Log in with {}", secret())]);
+
+    let (question, asked) = consent(a.ask(request.clone()).await);
+
+    assert!(question.starts_with("May Claude Code write stories for PAY?"));
+    assert!(question.contains("in note 2 of 2"), "{question}");
+    let result = ended(a.ask(agreeing(request, asked)).await);
+    assert_eq!(a.ai.runs().len(), 2, "{}", result.text);
+    // The program is known from now on.
+    a.ai.say(Ok(story("Something else entirely", AI_TEXT)));
+    assert!(ended(a.ask(write("Something else")).await).is_ok);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_secret_in_the_template_is_named() {
+    let a = author().await;
+    let repo = a.w.t.dir.path();
+    let text = format!("## User story\n\nLog in with {}\n", secret());
+    std::fs::write(repo.join("story.md"), text).expect("write");
+    let settings = format!(
+        "[[repos]]\npath = {repo:?}\njira_projects = [\"PAY\"]\n\
+         templates = {{ story = \"story.md\" }}\n"
+    );
+    std::fs::write(repo.join("settings.toml"), settings).expect("write");
+
+    let (question, _) = consent(a.ask(write(NOTE)).await);
+
+    assert!(question.contains("in the template"), "{question}");
+    assert!(a.ai.runs().is_empty());
+}

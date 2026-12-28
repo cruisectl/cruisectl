@@ -596,6 +596,28 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
     assert_eq!(reviewer.reviewer.id, "claude");
 }
 
+#[tokio::test]
+async fn gemini_can_start_only_in_a_terminal() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let gemini = offer.repos[0].agent("gemini").expect("it is allowed");
+    assert_eq!(gemini.name, "Gemini CLI");
+    assert_eq!(gemini.why_not, None);
+    assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
+    let why = gemini.by_itself.clone().expect_err("it can't yet");
+    assert!(
+        why.starts_with("gemini can't work on a story by itself"),
+        "{why}"
+    );
+}
+
 /// Nobody should see a choice that can't be made.
 #[tokio::test]
 async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {

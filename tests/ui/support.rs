@@ -7,7 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use cruisectl::demo;
 use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
 use cruisectl::domain::{
-    Action, Content, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
+    Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
 };
 use cruisectl::ports::{Ask, GitHubAsk};
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer};
@@ -84,6 +84,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: Some(now() - SignedDuration::from_secs(20)),
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
