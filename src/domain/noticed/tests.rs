@@ -649,8 +649,8 @@ mod page {
     #[test]
     fn what_is_missing_is_told_once_for_each_story() {
         let gaps = [
-            gap(1, "PAY-7", Some(2)),
             gap(2, "PAY-8", None),
+            gap(1, "PAY-7", Some(2)),
             gap(3, "PAY-7", Some(1)),
         ];
 

@@ -755,6 +755,11 @@ fn each_impossible_entry_says_why_in_lists() {
             (":ready sprint", None),
         ],
     );
+    let noticed: Reasons = (
+        "nothing that agents noticed",
+        || at(":noticed", data()),
+        &[("x", Some("there is nothing to put away"))],
+    );
     let last_work: Reasons = (
         "a work that is over",
         || {
@@ -802,7 +807,7 @@ fn each_impossible_entry_says_why_in_lists() {
     );
     let made: Reasons = ("a story that an AI made", with_a_made_story, &[("u", None)]);
     let all = [
-        board, works, last_work, selection, undo, pipelines, shells, made,
+        board, works, noticed, last_work, selection, undo, pipelines, shells, made,
     ];
     check_reasons(&all);
 }

@@ -156,7 +156,7 @@ pub(super) fn groups(page: &NoticedPage, open: &[NoticedId]) -> Vec<Group<Row>> 
         let Some(oldest) = group.first() else {
             continue;
         };
-        let is_open = group.iter().any(|one| open.contains(&one.id()));
+        let is_open = open.contains(&oldest.id());
         let repo = oldest.from.repo.as_str();
         let index = repos.iter().position(|(name, ..)| *name == repo);
         let index = index.unwrap_or_else(|| {

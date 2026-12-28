@@ -113,7 +113,7 @@ impl NoticedScreen {
     }
 
     fn is_open(&self, group: &[NoticedId]) -> bool {
-        group.iter().any(|one| self.open.contains(one))
+        group.first().is_some_and(|one| self.open.contains(one))
     }
 
     fn turn(&mut self, group: Vec<NoticedId>) {

@@ -451,6 +451,69 @@ fn a_story_of_another_site_does_not_open() {
 }
 
 #[test]
+fn the_site_is_only_named_if_it_is_another_one() {
+    let ui = showing(page(four()));
+    assert!(ui.shows("From PAY-142 in shop/web"), "{}", ui.text());
+}
+
+#[test]
+fn on_the_page_of_a_story_or_in_the_help_no_note_goes_away() {
+    for key in [KeyCode::Enter, KeyCode::Char('?')] {
+        let mut ui = showing(page(four()));
+        ui.key(key);
+        ui.keys("x");
+        assert!(!ui.shows("Delete"), "{}", ui.text());
+    }
+}
+
+/// Else the question would not fit the window.
+#[test]
+fn a_question_about_many_names_the_first_and_counts_the_others() {
+    let file = Some("src/pay/refund.rs");
+    let one = |nth: u8| {
+        let what = format!("Mistake number {nth}");
+        step(nth.into(), PAY, &json!([one(&what, file)]))
+    };
+    let mut ui = showing(page((1..=10).flat_map(one).collect()));
+
+    ui.keys("x");
+
+    let texts = ["Delete these 10 notes?", "- Mistake number 8", "and 2 more"];
+    assert_shows(&ui, &texts);
+    assert!(!ui.shows("Mistake number 9"), "{}", ui.text());
+    assert_eq!(put_away(&ui.keys("y")).noticed.len(), 10);
+}
+
+#[test]
+fn a_small_window_keeps_the_list_and_says_that_there_is_more() {
+    let why = "word ".repeat(95);
+    let long = json!([{ "what": "The import has no test", "why": why }]);
+    let mut ui = showing(page([four(), step(5, "shop/web", &long)].concat()));
+    ui.size = (80, 16);
+
+    go_to(&mut ui, "The import has no test");
+
+    let texts = [
+        "The export has no test",
+        REFUND,
+        "The window is too small for the rest.",
+    ];
+    assert_shows(&ui, &texts);
+}
+
+#[test]
+fn a_list_that_could_not_be_read_again_says_so() {
+    let mut ui = showing(page(four()));
+    let later = now() + jiff::SignedDuration::from_secs(30);
+    let (ask, at) = ui.looks_for(later).expect("a question");
+    let answer = Err("The disk didn't answer.".into());
+
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+
+    assert_shows(&ui, &["The disk didn't answer.", REFUND]);
+}
+
+#[test]
 fn loading_nothing_and_a_failure_do_not_look_the_same() {
     let mut ui = opened();
     assert!(!ui.shows(NOTHING), "{}", ui.text());
