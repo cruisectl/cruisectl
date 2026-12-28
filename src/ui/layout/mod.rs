@@ -32,7 +32,7 @@ mod tree;
 use uuid::Uuid;
 
 pub use moves::Zone;
-pub use place::{Border, Hit, Layout, Placed, Space};
+pub use place::{Border, Layout, Placed, Space};
 pub use ready_made::Arrangement;
 pub use saved::LoadError;
 pub use tab::Tab;

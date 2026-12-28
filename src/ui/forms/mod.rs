@@ -8,6 +8,7 @@ pub mod deploy;
 mod fields;
 pub mod link;
 pub mod merge;
+mod noted;
 pub mod open;
 pub mod posting;
 pub mod review;

@@ -243,7 +243,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
-| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. `PgDn` and `PgUp` move a long question |
+| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
 | `S` | Open a shell in the work folder that you have taken over, on the Agent tab |
@@ -277,6 +277,8 @@ Every commit takes all that has changed in the work folder, also what you change
 When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, and what the second agent still says. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
 
 Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
+
+Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all. If it can't do what a note asks for, cruisectl asks you.
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database, and the action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
@@ -400,6 +402,8 @@ The report has the version of cruisectl with the commit it was built from, if th
 ## Updates
 
 Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
+
+If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
 If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v12`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 

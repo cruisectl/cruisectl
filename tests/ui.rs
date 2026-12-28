@@ -66,6 +66,7 @@ mod ui {
     mod new_story;
     mod new_story_care;
     mod new_story_support;
+    mod older_engine;
     mod on_screen;
     mod opening;
     mod other_keys;
@@ -93,6 +94,7 @@ mod ui {
     mod runs;
     mod said_in_code;
     mod sending;
+    mod sending_notes;
     mod sending_work;
     mod services;
     mod session_notes;
@@ -132,6 +134,7 @@ mod ui {
     mod totals;
     mod trouble;
     mod undoing;
+    mod unheard;
     mod unsaved;
     mod way_back;
     mod wheel;

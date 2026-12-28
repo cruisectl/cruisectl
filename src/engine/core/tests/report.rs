@@ -15,8 +15,8 @@ use crate::domain::report::{
 use crate::domain::samples::account;
 use crate::domain::work::{Phase, Step as LoopStep, Yield};
 use crate::domain::{
-    Actor, Content, JiraAccount, LogEntry, PrId, SprintFacts, SprintState, Stage, StatusId,
-    Subject, Verdict,
+    Actor, Content, JiraAccount, Link, LogEntry, PrId, PrIssues, SprintFacts, SprintState, Stage,
+    StatusId, Subject, Verdict,
 };
 use crate::engine::report::tests::*;
 use crate::engine::text::Label;

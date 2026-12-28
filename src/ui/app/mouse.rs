@@ -4,7 +4,7 @@
 //! It counts only for what the last frame showed. Whatever changed since then
 //! gets no click that was meant for something else.
 
-use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
@@ -259,12 +259,8 @@ impl App {
         is_double: bool,
         now: Timestamp,
     ) -> Vec<Effect> {
-        let is_seen = |dialog: &Dialog| dialog.takes_answers(now);
-        if matches!(hit.target, Target::Key(_)) && !self.dialogs.front().is_some_and(is_seen) {
-            return Vec::new();
-        }
         match (&hit.target, self.dialogs.front_mut()) {
-            (Target::Key(key), Some(_)) => self.on_dialog_key(*key, now),
+            (Target::Key(key), Some(_)) => self.on_clicked_key(*key, now),
             (Target::Input { text, limit }, Some(Dialog::Choices(choices))) => {
                 choices.point(text, *limit, column(hit, place));
                 Vec::new()
@@ -275,7 +271,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
                 if sprint.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -302,7 +298,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
                 if choices.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -345,6 +341,17 @@ impl App {
                 Vec::new()
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// A click that stands for a key. It has to wait like an answer.
+    fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(dialog) if !dialog.takes_answers(now) => {
+                dialog.on_early_click();
+                Vec::new()
+            }
+            _ => self.on_dialog_key(key, now),
         }
     }
 
@@ -450,6 +457,17 @@ impl App {
         }
     }
 
+    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
+            Some(Dialog::Typed(typed)) => typed.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            _ => return self.on_dialog_key(key.into(), now),
+        }
+        Vec::new()
+    }
+
     pub(super) fn on_wheel(
         &mut self,
         place: Position,
@@ -462,10 +480,8 @@ impl App {
         let lines = if key == KeyCode::Down { LINES } else { -LINES };
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
-            let keys = (0..LINES).filter(|_| is_dialog);
-            return keys
-                .flat_map(|_| self.on_dialog_key(key.into(), now))
-                .collect();
+            let steps = (0..LINES).filter(|_| is_dialog);
+            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
             return Vec::new();

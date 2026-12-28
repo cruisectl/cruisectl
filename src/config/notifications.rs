@@ -1,8 +1,9 @@
 //! What the user wants to hear of.
 
+use super::Quiet;
 use crate::domain::Kind;
 
-/// One yes or no for each [`Kind`].
+/// One yes or no for each [`Kind`], and when they are all off.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "they are answers that don't depend on each other"
@@ -15,6 +16,7 @@ pub struct Notifications {
     pub reviews: bool,
     pub comments: bool,
     pub pipelines: bool,
+    pub quiet: Option<Quiet>,
 }
 
 impl Default for Notifications {
@@ -32,6 +34,7 @@ impl Notifications {
             reviews: is_wanted,
             comments: is_wanted,
             pipelines: is_wanted,
+            quiet: None,
         }
     }
 
