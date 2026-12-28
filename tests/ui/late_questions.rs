@@ -18,6 +18,8 @@ use super::support::*;
 const WAITS: &str = "Something needs your answer. It comes once you close this.";
 const ESC: KeyCode = KeyCode::Esc;
 
+/// The user has asked for something, and is at the board again or wherever that leads.
+type Start = fn() -> (Ui, Late);
 /// Brings the question.
 pub type Late = Box<dyn FnOnce(&mut Ui)>;
 
@@ -114,7 +116,7 @@ fn a_comment_is_thrown_away() -> (Ui, Late) {
 }
 
 /// Each with a word of its question.
-fn all() -> [(&'static str, fn() -> (Ui, Late)); 7] {
+fn all() -> [(&'static str, Start); 7] {
     [
         ("May Claude Code write", an_ai_gets_the_note),
         ("Delete PAY-201 from Jira?", a_story_gets_deleted),
@@ -153,11 +155,11 @@ fn nothing_typed_into_a_form_answers_a_question_that_comes_meanwhile() {
 
         assert!(!ui.shows(question), "{question}: {}", ui.text());
         assert_eq!(ui.bottom().trim(), WAITS, "{question}");
-        let letters = "nt yes or no".chars().map(Char);
+        let letters = "nt yes, no ke".chars().map(Char);
         let keys: Vec<KeyCode> = letters.chain([Down, Down, Up, Up, Char('y')]).collect();
         assert_eq!(type_on(&mut ui, &keys), [], "{question}");
         assert!(
-            ui.shows("Shops want yes or noy"),
+            ui.shows("Shops want yes, no key"),
             "{question}: {}",
             ui.text()
         );
