@@ -144,8 +144,8 @@ pub(super) fn read_file(program: Program, file: &Path) -> Result<String, AiError
 }
 
 /// A run of version 1 gets another home, so it doesn't read this folder. But the variable for
-/// that is in no documentation. A version without it would read the folder again, and these
-/// settings win over ours.
+/// that is in no documentation. A version without it would read the folder again and add to
+/// our settings what they don't say, such as another address of the provider, unchecked.
 pub(super) fn refuse_home_settings(environment: &Environment) -> Result<(), AiError> {
     let folder = environment.folder("HOME", "").join(".opencode");
     let mut files = FILES.map(|name| folder.join(name)).into_iter();
