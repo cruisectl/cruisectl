@@ -12,7 +12,8 @@ use super::{Asking, is_explained, note};
 use crate::domain::PrId;
 use crate::domain::report::{Missing as Lacks, Unread};
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::Missing;
+use crate::github::found::{Denied, Missing};
+use crate::github::named_issues::CLOSES;
 use crate::github::one::{Gather, Listing, Next};
 use crate::github::prs::denied;
 use crate::github::workflows::owner_and_name;
@@ -34,7 +35,7 @@ const DONE_IN_PRS: &str = concat!(
     "query DoneInPrs(
   $owner: String!, $name: String!, $search: String!, $me: String!
   $first: Int!, $after: String
-  $later: String!, $count_later: Boolean!
+  $later: String!, $count_later: Boolean!, $closes: Boolean!
 ) {
   viewer { id }
   repository(owner: $owner, name: $name) { nameWithOwner }
@@ -60,7 +61,7 @@ const DONE_IN_REPO: &str = concat!(
   $owner: String!, $name: String!, $me: ID!, $since: GitTimestamp!, $first: Int!
   $commits: String, $with_commits: Boolean!
   $merges: String!, $merged: String, $with_merged: Boolean!
-  $deployments: String, $with_deployments: Boolean!
+  $deployments: String, $with_deployments: Boolean!, $closes: Boolean!
 ) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef @include(if: $with_commits) { target { ...on Commit {
@@ -262,6 +263,7 @@ impl<'a> Repo<'a> {
             "after": after,
             "later": later,
             "count_later": !self.has_answered(),
+            "closes": asking.issues,
         });
         let asked = asking.on.ask::<InPrs>(DONE_IN_PRS, variables).await?;
         let (answer, missing) = asked.split();
@@ -322,6 +324,7 @@ impl<'a> Repo<'a> {
             "with_merged": merged == More::Next,
             "deployments": cursor(&self.deployments),
             "with_deployments": deployments == More::Next,
+            "closes": asking.issues,
         });
         let asked = asking.on.ask::<InRepo>(DONE_IN_REPO, variables).await?;
         let (answer, missing) = asked.split();
@@ -376,7 +379,9 @@ impl<'a> Repo<'a> {
                 note(&mut self.unread, Lacks::Something, self.id, &why);
             }
             Some(Missing::Denied(all)) => {
-                for denied in all {
+                // What a pull request closes says nothing about what was done.
+                let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
+                for denied in all.iter().filter(|denied| !is_issue(denied)) {
                     for what in kinds(&denied.path) {
                         note(&mut self.unread, *what, self.id, &denied.why);
                     }
@@ -418,7 +423,7 @@ impl<'a> Repo<'a> {
             let id = id(pr.number);
             let merge = pr.merge(asking, &id);
             if merge.is_some() {
-                all.prs.push(pr.active(id, Vec::new()));
+                all.prs.push(pr.active(asking, id, Vec::new()));
             }
             all.facts.items.extend(merge);
             // Nobody read its commits, and some can be of the user.

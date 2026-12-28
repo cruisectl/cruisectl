@@ -31,6 +31,7 @@ impl Turn<'_> {
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
+            Wish::SendNotes { text, notes } => self.send_notes(work, text, notes),
             Wish::Pick(comment) => self.pick(work, comment),
             Wish::Sent(told) => self.sent(work, told),
             Wish::StandStill => Self::stand_still(work),
@@ -190,17 +191,17 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let text = text.to_owned();
-        self.begin_with(work, |id| Open::Wish { id, text })
+        self.begin_with(work, |work| with_order(work, |id| Open::Wish { id, text }))
     }
 
-    /// An agent begins with this order and with all that is open.
-    pub(super) fn begin_with(self, work: Work, order: impl FnOnce(OrderId) -> Open) -> Next {
+    /// An agent begins with the orders that `add` gives the work, and with all that is open.
+    pub(super) fn begin_with(self, work: Work, add: impl FnOnce(Work) -> Work) -> Next {
         // Whoever sends it back from there knows that people read it.
         let is_finishing = work.is_finishing
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
-        let work = with_order(work, order);
+        let work = add(work);
         let work = Work {
             is_finishing,
             round: 0,

@@ -12,12 +12,13 @@ use super::live::preparing;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
+use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{Story, StoryKey};
+use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::{LineRemark, Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -30,11 +31,15 @@ const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
 const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 const GIVEN: &str = "The agent gets this comment.";
+const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
+    to see them as they are now.";
+const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
+    everything still fits.";
+const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
+    again after a restart.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
-/// The programs that can do a step of a work without anybody beside them.
-const ABLE: [Program; 3] = [Program::Claude, Program::OpenCode, Program::Codex];
 
 impl Engine {
     /// Counts once this returns, also after a crash. The user sees it by then.
@@ -61,15 +66,58 @@ impl Engine {
                 match may_act {
                     _ if is_new => Err(MOVED_ON.into()),
                     Err(why) => Err(why.into()),
-                    Ok(()) => {
-                        let told = host.pass_on(work, seen, what).await;
-                        told.map(|()| said.into())
-                    }
+                    Ok(()) => match what {
+                        UserWish::SendNotes { text, notes } => {
+                            self.send_notes(&host, work, seen, text, notes).await
+                        }
+                        what => {
+                            let told = host.pass_on(work, seen, what).await;
+                            told.map(|()| said.into())
+                        }
+                    },
                 }
             }
         };
         self.show_works(&host);
         result.map_or_else(ActionOutcome::Failed, ActionOutcome::Done)
+    }
+
+    /// The notes stay on the list of the user until the work has them on the disk. If the
+    /// engine ends in between, they are there twice, but none is lost.
+    async fn send_notes(
+        &self,
+        host: &Host,
+        work: WorkId,
+        seen: Timestamp,
+        text: String,
+        notes: Vec<Noted>,
+    ) -> Result<String, String> {
+        let mut states = host.works.states().into_iter();
+        let its = states.find(|state| state.saved.work.id == work);
+        let its = its.map(|state| state.saved.work);
+        let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
+        let is_older = notes.iter().any(is_ahead);
+        let pr = its.and_then(|work| work.pr);
+        let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
+        if let Some(pr) = &pr
+            && !self.lock().has_notes(pr, &own)
+        {
+            return Err(OTHER_NOTES.into());
+        }
+        let wish = UserWish::SendNotes { text, notes };
+        host.pass_on(work, seen, wish).await?;
+        let is_saved = match &pr {
+            Some(pr) => self.drop_notes(pr, &own).await,
+            None => true,
+        };
+        let given = match own.len() {
+            1 => "The agent has your note now.".into(),
+            count => format!("The agent has your {count} notes now."),
+        };
+        let older = is_older.then_some(OLDER_NOTES);
+        let listed = (!is_saved).then_some(STILL_LISTED);
+        let said = [older, listed].into_iter().flatten();
+        Ok(said.fold(given, |said, more| format!("{said} {more}")))
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
@@ -239,6 +287,9 @@ impl Host {
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,
             UserWish::SendBack(text) => Wish::SendBack(text),
+            UserWish::SendNotes { text, notes } => {
+                return self.works.send_notes(work, text, notes).await;
+            }
             UserWish::Pick(comment) => return self.works.pick(work, comment).await,
             UserWish::Drop => Wish::Drop,
             UserWish::Forget { left } => {
@@ -260,7 +311,7 @@ fn repo_of<'a>(config: &'a Config, name: &str, story: &StoryKey) -> Result<&'a R
 }
 
 /// A folder of a repo and the agents that may see the code there.
-pub(super) type Folder<'a> = (String, &'a [AgentEntry]);
+pub(in crate::engine) type Folder<'a> = (String, &'a [AgentEntry]);
 
 fn may_see((_, agents): &Folder<'_>, agent: &str) -> bool {
     agents.iter().any(|entry| entry.name == agent)
@@ -329,7 +380,7 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 }
 
 /// All folders of a repo, also those that are missing right now.
-pub(super) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
+pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
     let missing = config.missing_repos.iter();
@@ -386,18 +437,21 @@ pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Resul
 
 /// The program with this name in the settings, if it can work by itself.
 pub(super) fn program_of(agent: &str) -> Result<Program, String> {
-    let mut able = ABLE.into_iter();
-    able.find(|program| program.command() == agent)
+    agent_programs()
+        .find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let [first @ .., last] = ABLE.map(Program::command);
-            let able = format!("{} or {last}", first.join(", "));
+            let able: Vec<_> = agent_programs().map(Program::command).collect();
+            let able = match able.split_last() {
+                Some((last, first)) => format!("{} or {last}", first.join(", ")),
+                None => "no program".into(),
+            };
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })
 }
 
 /// The model for an agent that may work there, or `None` for the usual one of the
-/// program, which `OpenCode` doesn't have. Every folder of the repo has to allow it.
+/// program, which one with providers doesn't have. Every folder of the repo has to allow it.
 pub(super) fn model_of(
     config: &Config,
     repo: &RepoConfig,
@@ -413,8 +467,8 @@ pub(super) fn model_of(
         let mut folders = folders.iter();
         folders.all(|(_, agents)| agents.iter().any(|one| one.allows(&entry)))
     };
-    let is_opencode = agent == Program::OpenCode.command();
-    if !is_opencode && allows(None) {
+    let needs_model = Program::named(agent).is_some_and(Program::has_providers);
+    if !needs_model && allows(None) {
         return Ok(None);
     }
     let named = folders.iter().flat_map(|(_, agents)| *agents);
@@ -426,7 +480,7 @@ pub(super) fn model_of(
     match named[..] {
         [only] => Ok(Some(only.into())),
         _ => {
-            let example = if is_opencode {
+            let example = if needs_model {
                 "opencode: anthropic/claude-sonnet-5"
             } else {
                 "claude: opus"

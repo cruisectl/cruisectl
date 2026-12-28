@@ -1,14 +1,23 @@
-//! GitHub Copilot CLI in a terminal.
+//! GitHub Copilot CLI in a terminal, where it may not start yet.
 
-use super::{Adapter, Ask, Command, LiveError};
+use super::agents::Known;
+use super::live::{Adapter, Ask, Command, LiveError};
 use crate::ai::{AiError, Program, Version};
+
+/// Its login lies where the commands of an agent can read it, and is one for GitHub, whose
+/// API has to be open for it. No document says what it may do there. Until that is known, an
+/// agent could perhaps push or publish with it.
+pub(super) const KNOWN: Known = Known {
+    terminal: &Terminal,
+    agent: Err(LiveError::UnknownRights),
+};
 
 /// The oldest one whose options were looked at.
 const FIRST: Version = Version(1, 0, 116);
 
 /// Where it checks the login, and its service. **The first one is all of GitHub's
 /// API**, since only whole hosts can be allowed: whoever has a token can write
-/// there. So [`live_start`](super::live_start) doesn't let it start yet.
+/// there. So [`KNOWN`] doesn't let it start yet.
 const HOSTS: [&str; 5] = ["api.github.com", MODELS[0], MODELS[1], MODELS[2], MODELS[3]];
 /// The service with the models. Which one of the last three is used depends on
 /// the plan of the user, which we don't know.
@@ -30,9 +39,9 @@ const ALWAYS: [&str; 4] = [
     "--disable-mcp-server=computer-use",
 ];
 
-pub(super) struct Copilot;
+pub(super) struct Terminal;
 
-impl Adapter for Copilot {
+impl Adapter for Terminal {
     /// It reads its temp folder without a question, so the task needs no rule.
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let version = Version::find(ask.version);

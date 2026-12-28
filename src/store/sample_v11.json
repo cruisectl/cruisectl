@@ -4247,6 +4247,115 @@
       "title": "Add card form",
       "updated": "1970-01-01T00:00:03Z",
       "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 20,
+        "repo": "shop/pay"
+      },
+      "issues": {
+        "knows_closed": true,
+        "named": [
+          [
+            "shop/pay#7",
+            "Closes"
+          ],
+          [
+            "shop/web#9",
+            "Guess"
+          ]
+        ]
+      },
+      "link": "Closes",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 21,
+        "repo": "shop/pay"
+      },
+      "link": "Number",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 22,
+        "repo": "shop/pay"
+      },
+      "link": "Unread",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": null,
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
     }
   ],
   "pr_link": [
@@ -9860,9 +9969,6 @@
       "beside": {
         "account": null,
         "agent": null,
-        "known_secrets": [
-          ".env.test"
-        ],
         "last_run": null,
         "me": null,
         "prices": [],
@@ -9872,12 +9978,13 @@
       "work": {
         "base": null,
         "begun": [],
-        "branch": "feat/pay-405",
+        "branch": "feat/pay-116",
         "carried_out": [],
         "conversation": null,
         "counts": {
           "failed": 0,
           "is_merged": false,
+          "is_retitled": false,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9897,15 +10004,41 @@
         },
         "head": null,
         "hold": null,
-        "id": "00000000-0000-0000-0000-000000000195",
+        "id": "00000000-0000-0000-0000-000000000074",
         "is_finishing": false,
         "is_ready": false,
         "next_order": 1,
-        "open": [],
+        "open": [
+          {
+            "Noted": {
+              "id": 3,
+              "note": {
+                "commit": "a1b2c3",
+                "may_not_fit": true,
+                "note": {
+                  "body": "Why twice?",
+                  "code": "pay();",
+                  "from": 1,
+                  "id": "00000000-0000-0000-0000-000000000002",
+                  "line": 3,
+                  "near": {
+                    "after": null,
+                    "before": "if open {",
+                    "is_alone": true
+                  },
+                  "path": "src/card.rs",
+                  "side": "New",
+                  "written_at": 2
+                }
+              }
+            }
+          }
+        ],
         "past": [],
-        "phase": "Queued",
+        "phase": "Checking",
         "pr": null,
         "pushed": null,
+        "refused": [],
         "rejected": [],
         "repo": "shop/pay",
         "reruns": [],
@@ -9921,6 +10054,7 @@
         },
         "step": null,
         "story": "PAY-1",
+        "title_checks": [],
         "wait": null,
         "waited": []
       }
@@ -12769,84 +12903,6 @@
         }
       },
       "step": "00000000-0000-0000-0000-000000000024"
-    },
-    {
-      "part": {
-        "Began": {
-          "attempt": 2,
-          "before": {
-            "conversation": {
-              "id": "00000000-0000-0000-0000-00000000004d",
-              "is_started": true
-            },
-            "head": "a1b2c3",
-            "told": [
-              {
-                "Wish": {
-                  "id": 1,
-                  "text": "Also for Visa"
-                }
-              },
-              {
-                "Undo": {
-                  "check": "w1",
-                  "id": 2
-                }
-              },
-              {
-                "Check": {
-                  "job": null,
-                  "name": "build",
-                  "run": 5
-                }
-              },
-              {
-                "Remark": "IC_1"
-              },
-              {
-                "Finding": "f1"
-              },
-              {
-                "Conflict": [
-                  "a.rs"
-                ]
-              },
-              {
-                "Weakened": "w2"
-              }
-            ],
-            "tree": "t1"
-          },
-          "began": "1970-01-01T00:00:03Z",
-          "id": "00000000-0000-0000-0000-000000000025",
-          "is_counted": true,
-          "is_gone": true,
-          "is_left": true,
-          "is_stopped": true,
-          "step": "Prepare",
-          "why": "no"
-        }
-      },
-      "step": "00000000-0000-0000-0000-000000000025"
-    },
-    {
-      "part": {
-        "Ended": {
-          "at": "1970-01-01T00:00:08Z",
-          "result": {
-            "Said": {
-              "Done": {
-                "Prepared": {
-                  "to_know": "All changes in a.rs are gone.",
-                  "tree": "t1"
-                }
-              }
-            }
-          },
-          "spent": null
-        }
-      },
-      "step": "00000000-0000-0000-0000-000000000025"
     }
   ]
 }

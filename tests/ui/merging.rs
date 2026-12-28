@@ -535,8 +535,9 @@ fn the_name_of_a_branch_stands_in_quotes() {
 /// The story is offered after the merge only if it surely ends with that.
 #[test]
 fn a_story_is_not_offered_if_its_work_may_go_on() {
-    let goes_on: [fn(&mut Snapshot); 4] = [
+    let goes_on: [fn(&mut Snapshot); 5] = [
         |s| pr_in(s, 83).link = Link::Guess,
+        |s| pr_in(s, 83).link = Link::Number,
         |s| pr_in(s, 83).base = "release/2".into(),
         // It was opened while the merge waited in a queue.
         |s| {

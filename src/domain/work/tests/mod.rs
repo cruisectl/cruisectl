@@ -10,6 +10,7 @@ mod judge_tests;
 mod ledger;
 mod left_tests;
 mod life;
+mod noted_tests;
 mod pick_tests;
 mod prepare_tests;
 mod progress_tests;

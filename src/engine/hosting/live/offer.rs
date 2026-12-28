@@ -3,7 +3,8 @@
 use super::super::settings::copilot_effort;
 use super::Live;
 use super::prepare::preparing;
-use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
+use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
+use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
@@ -307,7 +308,7 @@ fn alone(config: &Config, repo: &RepoConfig, id: &str) -> Result<Alone, String> 
 }
 
 pub(super) fn program(id: &str) -> Option<Program> {
-    Program::ALL.into_iter().find(|one| one.command() == id)
+    Program::named(id)
 }
 
 /// The model that it has to use there, if the settings name one.
@@ -317,13 +318,8 @@ fn may_start(
     id: &str,
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
-    let program = match program {
-        Some(program @ (Program::Claude | Program::OpenCode | Program::Codex)) => program,
-        Some(Program::Copilot) => {
-            return Err(LiveError::UnknownRights(Program::Copilot).to_string());
-        }
-        None => return Err(LiveError::NotYet(clean(id)).to_string()),
-    };
+    let program = program.ok_or_else(|| LiveError::NotYet(clean(id)).to_string())?;
+    check_program(program).map_err(|error| error.to_string())?;
     may_work(config, repo, id)?;
     let model = model_of(config, repo, id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;

@@ -91,7 +91,7 @@ impl Turn<'_> {
         let comment = comment.clone();
         let order = |id| Open::Picked { id, comment };
         if work.takes_orders() {
-            return self.begin_with(work, order);
+            return self.begin_with(work, |work| with_order(work, order));
         }
         // The step that runs doesn't know of it, so it stays open until the next fix. If that
         // step is a fix, it counts as the first of the new rounds.

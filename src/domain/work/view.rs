@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, Need, Open, OwnWords, Phase, Picked, Spent, Step, Waiting, WeakId,
-    WorkId,
+    CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
+    WeakId, WorkId,
 };
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, StoryKey};
 
@@ -70,6 +70,13 @@ impl WorkView {
     /// Whether it goes on by itself, now or once something else has come to its end.
     pub fn is_under_way(&self) -> bool {
         self.goes_on_later() && self.trouble.is_none()
+    }
+
+    /// Whether the engine does something for it right now, or is about to. A step can
+    /// still run while the work is held.
+    pub fn is_working(&self) -> bool {
+        let is_between = matches!(self.phase, Phase::Doing(_)) && self.is_under_way();
+        self.step.is_some() || is_between && self.wait.is_none()
     }
 
     /// The same after the next start of the engine, which tries again what failed.
@@ -262,6 +269,11 @@ pub enum UserWish {
     /// The work goes on without Copilot from now on.
     WithoutCopilot,
     SendBack(String),
+    /// The same with notes on single lines, which nobody else gets. Then the text can be blank.
+    SendNotes {
+        text: String,
+        notes: Vec<Noted>,
+    },
     /// The agent should look into this comment of a person on the pull request.
     Pick(Picked),
     Drop,
@@ -288,6 +300,7 @@ impl UserWish {
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)
+            | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
             Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
                 false

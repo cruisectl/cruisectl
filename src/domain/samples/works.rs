@@ -1,6 +1,6 @@
 //! Works of agents, for the messages and for the saved rows.
 
-use super::{account, at, key, pr_id, sha};
+use super::{account, at, key, pr_id, review_draft, sha};
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey,
@@ -26,6 +26,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::AskCopilot
         | UserWish::WithoutCopilot
         | UserWish::SendBack(_)
+        | UserWish::SendNotes { .. }
         | UserWish::Pick(_)
         | UserWish::Drop => {}
     }
@@ -54,6 +55,14 @@ pub fn picked() -> Picked {
             line: Some(4),
         }),
         is_cut: false,
+    }
+}
+
+pub fn noted() -> Noted {
+    Noted {
+        note: review_draft().lines[1].clone(),
+        commit: Some(sha()),
+        may_not_fit: true,
     }
 }
 
@@ -340,6 +349,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::Pick(picked()),
         UserWish::Drop,
         UserWish::CheckAgain,
+        UserWish::SendNotes {
+            text: "Also for Visa".into(),
+            notes: vec![noted()],
+        },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {
         work,

@@ -5,8 +5,8 @@ use cruisectl::domain::work::{
     HowEnded, Need, PastEnd, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
     WorkId, WorkPage, WorkRequest, WorkView,
 };
-use cruisectl::domain::{Content, Snapshot, Subject};
-use cruisectl::protocol::{ToEngine, ToUi};
+use cruisectl::domain::{Content, ReviewDraft, Snapshot, Subject};
+use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use jiff::Timestamp;
 use uuid::Uuid;
@@ -199,4 +199,25 @@ pub fn question(ui: &Ui) -> String {
     });
     let text = rows.collect::<Vec<_>>().join(" ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What a form has asked the engine about the notes of a review.
+pub fn draft_ask(effects: &[Effect]) -> (u64, DraftRequest) {
+    let mut asked = effects.iter().filter_map(|effect| match effect {
+        Effect::Send(ToEngine::Draft { ask, request }) => Some((*ask, request.clone())),
+        _ => None,
+    });
+    let found = asked.next();
+    found.unwrap_or_else(|| panic!("no question about notes: {effects:?}"))
+}
+
+/// Tells the form that has just asked for them which notes are on this computer. Returns what
+/// the app does next.
+pub fn has_notes(ui: &mut Ui, effects: &[Effect], notes: Option<ReviewDraft>) -> Vec<Effect> {
+    let (ask, request) = draft_ask(effects);
+    assert!(matches!(request, DraftRequest::Read(_)), "{request:?}");
+    let answer = Ok(notes.map(Box::new));
+    ui.app.on_message(ToUi::Draft { ask, answer });
+    ui.buffer();
+    ui.app.on_tick(now())
 }
