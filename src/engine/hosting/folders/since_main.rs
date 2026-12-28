@@ -156,11 +156,11 @@ impl GitFolders {
         let since = SinceMain::look(&folders, &folder, until).await;
         let main = &folders.store().repo().default_branch;
         if since.may_begin_again(&folders, &folder).await {
-            let main = clean(main);
+            // A small window has only room for the first sentence.
             return Ok(Some(format!(
-                "This branch has nothing that {main} lacks, but {main} has moved on. So it begins \
-                 again with the newest {main}, unless something would get lost in its work \
-                 folder {}.",
+                "This branch has nothing of its own, so it begins again with the newest {}. If \
+                 something would get lost in its work folder {}, it stays as it is.",
+                clean(main),
                 folder.path().display()
             )));
         }

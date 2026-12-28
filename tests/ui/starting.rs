@@ -202,6 +202,22 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
 }
 
 #[test]
+fn a_small_window_says_too_that_the_branch_begins_again() {
+    let mut offer = offer(STORY);
+    let told = "This branch has nothing of its own, so it begins again with the newest main.";
+    let rest = "If something would get lost in its work folder /work/shop, it stays as it is.";
+    offer.repos[0].since_main = Some(format!("{told} {rest}"));
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    let text = ui.text();
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|part| *part != "│")
+        .collect();
+    assert!(words.join(" ").contains(told), "{text}");
+}
+
+#[test]
 fn an_agent_can_also_start_from_the_open_story() {
     let mut ui = on_story();
     ui.size = (160, 45);

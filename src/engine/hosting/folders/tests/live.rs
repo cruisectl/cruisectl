@@ -584,6 +584,10 @@ async fn soon<T>(wait: impl Future<Output = T>) -> T {
     done.expect("it waits for GitHub")
 }
 
+/// All that the form shows of it in a small window.
+const BEGINS_AGAIN: &str =
+    "This branch has nothing of its own, so it begins again with the newest main. ";
+
 fn short_waits() -> RemoteWaits {
     let short = Duration::from_millis(300);
     RemoteWaits {
@@ -612,7 +616,7 @@ async fn a_branch_without_any_work_begins_again_with_the_newest_main() {
     assert_eq!(site.since_main().await, None, "it has all of main");
     let main = site.main_moves("other.rs", "other\n");
     let told = site.since_main().await.expect("a word");
-    assert!(told.contains("begins again with the newest main"), "{told}");
+    assert!(told.starts_with(BEGINS_AGAIN), "{told}");
     let folder = first.place.folder.display().to_string();
     assert!(told.contains(&folder), "{told}");
 
@@ -919,8 +923,7 @@ async fn nobody_says_that_a_merged_branch_never_had_any_work() {
 
     let told = site.since_main().await.expect("a word");
 
-    let has_all = "This branch has nothing that main lacks, but main has moved on.";
-    assert!(told.starts_with(has_all), "{told}");
+    assert!(told.starts_with(BEGINS_AGAIN), "{told}");
 }
 
 #[test]
