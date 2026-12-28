@@ -35,7 +35,6 @@ impl Tidying {
     pub(super) fn unknown() -> Self {
         Self {
             has_say: true,
-            less: TakeLess::Done,
             ..Self::default()
         }
     }

@@ -309,10 +309,17 @@ async fn a_plan_counts_more_than_a_word_beside_it() {
 #[tokio::test(start_paused = true)]
 async fn whoever_repairs_red_tests_does_not_hear_of_a_large_change_again() {
     let looks = vec![TidyChange::Small, TidyChange::TooLarge];
-    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, takes_less()).await;
-    team.add_turns([Turn::builds("+green")]);
-    stage.until_phase(id, Phase::Doing(Step::Inspect)).await;
-    stage.world.truth().plan.tests_want = Some("+green".into());
+    // It takes back what the tests need.
+    let less = Turn {
+        removes: "+form",
+        ..Turn::builds("+less")
+    };
+    let mut turns = builds();
+    turns.extend([less, Turn::builds("+form")]);
+    let (stage, team, id) = office(Some(OwnTaskKind::TidyUp), []).await;
+    stage.world.truth().plan.tidied = looks;
+    stage.world.truth().plan.tests_want = Some("+form".into());
+    team.add_turns(turns);
     until_opened(&stage, id).await;
 
     let jobs = team.jobs();
