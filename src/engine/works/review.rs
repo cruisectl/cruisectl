@@ -21,6 +21,7 @@ use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
+use crate::ai::quote;
 use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
@@ -386,7 +387,8 @@ pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let end = Instant::now() + COMPARING;
     for file in files {
         let shown = shown(file, end);
-        let its = shown.to_string().len();
+        // Some signs are longer there, and a program refuses a task that is too long.
+        let its = quote(&shown, str::to_owned).len();
         if its <= MOST_OF_FILE && size + its <= MOST_OF_ALL {
             size += its;
             changes.shown.push(shown);
@@ -547,6 +549,23 @@ mod tests {
         let left_out = changes_of(&many).left_out;
         assert_eq!(left_out.len(), MOST_NAMED + 1);
         assert!(left_out[MOST_NAMED].contains("7 more files"));
+    }
+
+    #[test]
+    fn signs_that_get_longer_do_not_make_the_task_too_long() {
+        for sign in ["$", "@", "\u{1}"] {
+            let full = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 90));
+            let part = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 600));
+            let mut files = vec![file("full.sh", None, full)];
+            files.extend((0..9).map(|number| file(&format!("{number}.sh"), None, part.clone())));
+
+            let changes = changes_of(&files);
+
+            let sent = quote(&json!(changes.shown), str::to_owned).len();
+            assert!(sent < MOST_OF_ALL + 1_000, "{sign:?}: {sent}");
+            assert!(changes.left_out[0].contains("full.sh"), "{sign:?}");
+            assert!(!changes.shown.is_empty(), "{sign:?}");
+        }
     }
 
     /// Files without lines take room too.
