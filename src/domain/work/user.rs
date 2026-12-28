@@ -75,6 +75,14 @@ impl Turn<'_> {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
+        let next = match work.phase {
+            // Without the setup, neither an agent nor the tests may begin there. And since no
+            // agent has done anything yet, the story is still to be built.
+            Phase::Doing(Step::Prepare) => Step::Prepare,
+            // A part of it couldn't be read, but its folder is there.
+            Phase::Doing(Step::Folder) if work.base.is_some() => Step::Prepare,
+            _ => Step::Test,
+        };
         let (work, doubt) = see_theirs(start_afresh(work), tree);
         let counts = Counts {
             is_merged: false,
@@ -99,7 +107,7 @@ impl Turn<'_> {
             }
             None => work,
         };
-        self.go_to(work, Step::Test)
+        self.go_to(work, next)
     }
 
     fn accept(self, work: Work, ids: &[WeakId]) -> Next {

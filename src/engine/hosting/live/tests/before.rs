@@ -659,7 +659,7 @@ async fn all_works_of_a_repo_have_one_name_for_it() {
         repo: "Shop/Billing-API".into(),
         ..stage.handing_over("second/PAY-155")
     };
-    stage.engine.work(WorkRequest::Start(order)).await;
+    stage.engine.work(WorkRequest::Start(Box::new(order))).await;
     let works = stage.snapshot().works.clone().expect("works");
     let names: Vec<_> = works.iter().map(|work| work.repo.clone()).collect();
     stage.stop().await;

@@ -284,7 +284,8 @@ impl Turn<'_> {
             }
             (_, Yield::MergedMain(merged)) => self.merged(work, merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
-            (Step::Folder, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
+            (Step::Folder, _) => self.go_to(work, Step::Prepare),
+            (Step::Prepare, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
                 Some(need) => self.ask(work, need),
                 None => self.go_to(work, Step::Plan),

@@ -68,7 +68,7 @@ impl Engine {
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             let offered = offer_of_repo(&config, repo, name, branch.await);
             repos.push(AgentRepo {
-                prepare: preparing(live, repo).await,
+                prepare: preparing(Some(live), repo).await,
                 ..offered
             });
         }

@@ -11,6 +11,9 @@ use crate::domain::{PrId, ReadyAnswer, Sha};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Step {
     Folder,
+    /// Copies the files that the settings name into the folder and runs their setup there,
+    /// before any agent starts.
+    Prepare,
     /// Finds out whether the story is ready to be built, before anybody plans it.
     Readiness,
     Plan,
@@ -77,7 +80,7 @@ impl Step {
     pub fn changes_files(self) -> bool {
         matches!(
             self,
-            Self::Folder | Self::Build | Self::Test | Self::Fix | Self::MergeMain
+            Self::Folder | Self::Prepare | Self::Build | Self::Test | Self::Fix | Self::MergeMain
         )
     }
 
@@ -149,6 +152,13 @@ pub enum Yield {
         base: Sha,
         /// The files of that commit.
         tree: Tree,
+    },
+    Prepared {
+        /// The files after the setup, which only leaves some that Git ignores.
+        tree: Tree,
+        /// As in [`Yield::Files`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_know: Option<String>,
     },
     /// The files that the folder has now.
     Read(Tree),

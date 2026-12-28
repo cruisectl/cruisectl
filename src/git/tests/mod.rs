@@ -56,6 +56,7 @@ mod setup;
 mod sign;
 mod sizes;
 mod slow;
+mod spare;
 mod staged;
 mod state;
 mod status;
