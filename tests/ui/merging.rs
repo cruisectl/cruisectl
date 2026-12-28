@@ -366,6 +366,23 @@ fn what_nobody_knows_is_not_called_fine() {
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
 }
 
+/// A check can still appear then, and the form is open before that is over.
+#[test]
+fn the_form_says_that_it_is_early_until_it_is_not() {
+    let mut ui = form(|plan| plan.clean = Cleanliness::Unknown(vec![Gap::JustChanged]));
+    shows(
+        &ui,
+        &["It has just changed, so a check may still start. Wait about a minute."],
+    );
+
+    later(&mut ui, |plan| {
+        plan.clean = Cleanliness::Clean(plan.head.clone());
+    });
+
+    shows(&ui, &["It is clean."]);
+    assert!(!ui.shows("It has just changed"), "{}", ui.text());
+}
+
 #[test]
 fn a_queue_decides_about_the_method_and_the_texts() {
     let mut ui = form(|plan| plan.has_queue = true);

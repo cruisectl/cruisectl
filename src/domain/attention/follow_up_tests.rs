@@ -122,6 +122,7 @@ fn a_pr_is_ready_only_if_nothing_speaks_against_it() {
         (with_check(CheckState::Stale), false),
         (with_check(CheckState::Other), false),
         (doubtful(Gap::NotReadYet), false),
+        (doubtful(Gap::JustChanged), false),
         (doubtful(Gap::ChecksNotReadable), false),
         (doubtful(Gap::SourceFailed("the rules".into())), false),
         (doubtful(Gap::MoreThanWeRead("checks".into())), false),
