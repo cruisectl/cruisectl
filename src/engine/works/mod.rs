@@ -62,8 +62,8 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock, RepoTemplate,
-    Reviewer, Script, Settings, Start, TestRun, Tested,
+    LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock,
+    RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;

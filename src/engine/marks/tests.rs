@@ -476,7 +476,24 @@ async fn without_the_time_of_the_last_change_a_word_does_not_count() {
     let StoryAnswer::Failed(why) = answer else {
         panic!("a failure, not {answer:?}");
     };
-    assert!(why.contains("didn't say when PAY-1 last changed"), "{why}");
+    assert!(
+        why.starts_with("Jira didn't say when PAY-1 last changed"),
+        "{why}"
+    );
+
+    let account = Some(samples::account_on_github());
+    board.engine.lock().whose.account.clone_from(&account);
+    let answer = board
+        .engine
+        .new_story(account, say(true, Some(at(10))))
+        .await;
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}");
+    };
+    assert!(
+        why.starts_with("GitHub didn't say when PAY-1 last changed"),
+        "{why}"
+    );
     assert_eq!(board.mark(), None);
 }
 

@@ -171,7 +171,7 @@ pub use listing::Entry as MainFile;
 pub use lost::LostCommit;
 pub use markers::{ExampleMarks, MarkedFile};
 pub use merge::MainMerged;
-pub use missing::{Missing, MissingChange, MissingLines};
+pub use missing::{LONGEST_LINE, Missing, MissingChange, MissingLines};
 pub use moved::Spot;
 pub use nested::{Guarded, NestedRepo};
 pub use newest::Newest;

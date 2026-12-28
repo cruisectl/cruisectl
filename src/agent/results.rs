@@ -124,7 +124,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::agent::Act;
+    use crate::agent::samples::done;
     use crate::domain::work::LimitKind;
 
     const VALUE: &str = "made-up-value-0123456789";
@@ -136,7 +136,7 @@ mod tests {
     fn with(change: impl FnOnce(&mut AgentEnd)) -> AgentEnd {
         let mut end = AgentEnd {
             words: "All is done.".into(),
-            ..Act::done().end
+            ..done()
         };
         change(&mut end);
         end

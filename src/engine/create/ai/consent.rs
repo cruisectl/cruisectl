@@ -9,7 +9,7 @@ use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::{Account, AiDesk};
 use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
-use crate::domain::AiTarget;
+use crate::domain::{AiTarget, StoryService};
 use crate::engine::create::desk::on_disk;
 use crate::files;
 
@@ -47,7 +47,13 @@ impl Purpose {
 
     /// The start of the question, for a program and a project, or a repo for its code. A model
     /// on this computer (`is_here`) costs nothing.
-    fn question(self, name: &str, project: &str, is_here: bool) -> String {
+    fn question(
+        self,
+        service: StoryService,
+        (name, project): (&str, &str),
+        is_here: bool,
+    ) -> String {
+        let from = service.says("from Jira");
         match self {
             Self::Write => format!(
                 "May {name} write stories for {project}? It gets your note, your template, and \
@@ -61,7 +67,7 @@ impl Purpose {
                 };
                 format!(
                     "May {name} check whether stories of {project} are ready? It gets each story \
-                     that you check from Jira: its text, its comments, and the names of its \
+                     that you check {from}: its text, its comments, and the names of its \
                      files, subtasks and linked stories.{cost}"
                 )
             }
@@ -80,7 +86,7 @@ impl Purpose {
                     "May {name} look at pull requests of {project} for you? It gets each one \
                      that you ask about: its title, its text, its changed lines with those \
                      around them, and the names of its files from GitHub, and the title, the \
-                     description and the criteria of its story from Jira, without the comments. \
+                     description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
                      it doesn't recognize every password. A yes counts for all repos that let \
                      {name} see their code.{cost}"
@@ -141,6 +147,7 @@ impl AiDesk {
         agreed: Option<&AiTarget>,
         secrets: &ShownSecrets,
     ) -> Result<Chosen, String> {
+        let service = StoryService::of(account.as_ref());
         let allowed: Vec<Program> = rules.programs.iter().map(|(program, _)| *program).collect();
         let mut problems: Vec<String> = Vec::new();
         for (at, (program, model)) in rules.programs.iter().enumerate() {
@@ -185,7 +192,7 @@ impl AiDesk {
             let ask = if is_known {
                 secrets.question(program.name())
             } else {
-                purpose.question(program.name(), project, is_here)
+                purpose.question(service, (program.name(), project), is_here)
             };
             let mut question = question(&choice, &status, &ask);
             if !is_known && !secrets.is_empty() {

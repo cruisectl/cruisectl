@@ -20,8 +20,8 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
-    WorkPlace,
+    Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
+    Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -62,6 +62,16 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// What became of the files that a step wanted to commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoopCommit {
+    /// `None` if there is nothing new.
+    Made(Option<Sha>),
+    /// Nothing was committed: the merge that waits lacks something of the main branch in these
+    /// files. See [`Folders::lost`].
+    Lacks { files: Vec<LostFile>, main: Sha },
 }
 
 /// How a step ended that a stop can cut short.
@@ -345,15 +355,18 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. `None` if there is
-    /// nothing new. Fails if a login of the agents would get into it.
+    /// them. Commits that an agent has made after `since` stay. Fails if a login of the agents
+    /// would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure>;
+    ) -> Result<LoopCommit, Failure>;
+
+    /// What the merge that waits lacks of the main branch. Nothing if none waits.
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.

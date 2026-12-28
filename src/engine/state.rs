@@ -283,6 +283,7 @@ impl State {
             elsewhere: self.new_stories.elsewhere(account),
             revision: self.revision,
             demo: self.demo,
+            service: self.service(),
             account: self.whose.account.clone(),
             me: self.board.me.clone(),
             github_me: self.github.data.me.clone(),
@@ -436,6 +437,11 @@ impl State {
             self.store
                 .save(Source::SavedSessions, "the agent sessions", save);
         }
+    }
+
+    /// Whether the board is older than the last look at Jira, because that failed.
+    pub fn has_failed_sync(&self) -> bool {
+        self.last_sync == LastSync::Failed
     }
 
     pub fn synced_at(&self) -> Option<Timestamp> {

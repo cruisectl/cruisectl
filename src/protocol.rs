@@ -18,7 +18,7 @@ pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 use crate::cli::Service;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
-    Action, AgentAnswer, AgentRequest, Ages, Choice, Consent, Content, Deed, DeedId, Errand,
+    Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
     FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
     PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest, StoryAnswer,
     StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
@@ -367,6 +367,14 @@ pub enum ToUi {
     Signal {
         session: Uuid,
         signal: Signal,
+    },
+    /// Something began to call the user. A snapshot from before has it.
+    News {
+        text: String,
+        /// Whose data it is about.
+        account: Option<Box<JiraAccount>>,
+        /// `None` if it is about more than one.
+        cause: Option<Cause>,
     },
     NewStory {
         ask: u64,

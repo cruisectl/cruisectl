@@ -68,7 +68,8 @@ pub fn draw(doc: &mut Doc, subject: &Subject) {
             PostKind::Edit(_) => "Changed comment",
             PostKind::Time => "Logged time",
         };
-        let state = unsent_stage(&post.stage).unwrap_or("draft");
+        let state = unsent_stage(&post.stage, subject.snapshot.service);
+        let state = state.unwrap_or_else(|| "draft".into());
         let lost = if post.is_on_disk { "" } else { ", not on disk" };
         let style = match post.stage {
             PostStage::Writing | PostStage::Sending => doc.theme.dim(),

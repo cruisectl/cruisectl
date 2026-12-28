@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 /// the plain version counts, since another commit alone is no reason for a restart.
 pub const VERSION: &str = env!("CRUISECTL_VERSION");
 
+/// What the user can run to report a problem. `flags` is the option of the profile.
+pub fn report_command(flags: &str) -> String {
+    format!("cruisectl bug-report{flags}")
+}
+
 /// A terminal UI for issues, pull requests and coding agents.
 #[derive(Debug, Parser)]
 #[command(version = VERSION)]

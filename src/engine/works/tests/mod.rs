@@ -20,6 +20,7 @@ mod judged_tests;
 mod left_tests;
 mod login_tests;
 mod look_tests;
+mod lost_tests;
 mod noted_tests;
 mod noticed_tests;
 mod old_tests;
@@ -66,7 +67,7 @@ use self::world::*;
 use super::outside::Written;
 use super::*;
 use crate::agent::{
-    Act, AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
+    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
 };
 use crate::ai;
 use crate::domain::fixtures;

@@ -6,6 +6,7 @@ use super::draft_tests::{TITLE, opened, says, with_message};
 use super::review_tests::finds_nothing;
 use super::story_tests::failed_check;
 use super::*;
+use crate::clean::without_colors;
 use crate::domain::fixtures::pr_id;
 use crate::domain::samples::noted;
 use crate::secrets::Secret;
@@ -224,6 +225,9 @@ async fn no_way_to_write_it_brings_the_login_of_an_agent_to_github() {
             (VALUE.replace("made", "**made**"), NAMELESS),
             (VALUE.replace("made", "&#109;ade"), NAMELESS),
             (VALUE.replace("made", "ma\u{200b}de"), "Add ***"),
+            // What is left of a code for a color.
+            (VALUE.replace("made", "ma\u{1b}[31mde\u{1b}[0m"), "Add ***"),
+            (VALUE.replace("made", "ma[1;32mde"), "Add ***"),
             (
                 VALUE.replace("-up", "-/home/alex/works/feat/pay-1/up"),
                 "Add ***",
@@ -246,7 +250,9 @@ async fn no_way_to_write_it_brings_the_login_of_an_agent_to_github() {
                 ..with_message(title)
             };
             let pr = opened(plan, says(&said), |_| {}).await;
-            if pr.title != title || letters(&pr.body).contains(&letters(VALUE)) {
+            let texts = [&pr.body, &without_colors(&pr.body)];
+            let is_told = texts.map(|text| letters(text).contains(&letters(VALUE)));
+            if pr.title != title || is_told.contains(&true) {
                 told.push(format!("{words:?}: {}\n{}", pr.title, pr.body));
             }
         }

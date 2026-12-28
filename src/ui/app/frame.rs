@@ -12,8 +12,8 @@ use super::dialogs::Dialog;
 use super::header::{self, MUTED};
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
-use crate::domain::{BoardKind, ItemRef, work_list};
-use crate::problem::command;
+use crate::cli::report_command;
+use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -187,9 +187,7 @@ impl App {
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.is_dragging();
         let columns = usize::from(bottom.width);
-        // Asking for it counts as showing it.
-        let is_told = !is_dragging && self.prompt.is_none();
-        let message = is_told.then(|| self.message()).flatten();
+        let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));
         let extra = u16::try_from(words.rows.len() - 1).unwrap_or(0);
         let bottom = Rect {
@@ -423,7 +421,7 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report => false,
+            ScreenId::Report | ScreenId::Slides => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
@@ -548,8 +546,55 @@ impl App {
         }
     }
 
+    /// The message for before the rest is drawn. Asking for it counts as showing it, so there
+    /// is none while the line is needed for something else.
+    fn first_message(&self, is_dragging: bool) -> Option<Message> {
+        if is_dragging || self.prompt.is_some() {
+            self.messages.engine.is_covered();
+            return None;
+        }
+        self.message()
+    }
+
     /// The most important message. It counts as seen.
     fn message(&self) -> Option<Message> {
+        let urgent = self.urgent_message();
+        if urgent.is_some() {
+            self.messages.engine.is_covered();
+            return urgent;
+        }
+        // Without an engine the news are old, and the advice how to send needs the line.
+        let has_advice = self.how_to_send.is_some() && self.dialog().is_some_and(Dialog::is_form);
+        let has_room = self.engine == Engine::Connected && !has_advice;
+        if let Some(shown) = self.messages.show(self.drawn_at.get(), has_room) {
+            let style = if shown.failed {
+                self.theme.danger()
+            } else {
+                Style::new()
+            };
+            let text = match shown.offer {
+                Some(Target::News(about)) => self.with_way(shown.text, about),
+                _ => shown.text.into(),
+            };
+            return Some(Message {
+                more: shown.more,
+                offer: shown
+                    .offer
+                    .filter(|offer| self.still_offers(offer))
+                    .cloned(),
+                offers_agent: shown
+                    .agent_for
+                    .is_some_and(|story| self.can_start_agent(story)),
+                may_grow: shown.is_ours,
+                name: shown.name.map(Into::into),
+                ..Message::new(text, style)
+            });
+        }
+        self.standing_message()
+    }
+
+    /// What can't wait for what is said about actions.
+    fn urgent_message(&self) -> Option<Message> {
         if let Some(landing) = self.landing() {
             return Some(Message::new(landing.text, self.theme.key()));
         }
@@ -568,26 +613,11 @@ impl App {
             let message = Message::new(self.note_text(note), style);
             return Some(Message { offer, ..message });
         }
-        if let Some(shown) = self.messages.show() {
-            let style = if shown.failed {
-                self.theme.danger()
-            } else {
-                Style::new()
-            };
-            return Some(Message {
-                more: shown.more,
-                offer: shown
-                    .offer
-                    .filter(|offer| self.still_offers(offer))
-                    .cloned(),
-                offers_agent: shown
-                    .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
-                may_grow: shown.is_ours,
-                name: shown.name.map(Into::into),
-                ..Message::new(shown.text.into(), style)
-            });
-        }
+        None
+    }
+
+    /// What is so until something changes: how the engine and the services are.
+    fn standing_message(&self) -> Option<Message> {
         let first = if self.is_typing() {
             "Esc and then "
         } else {
@@ -598,7 +628,7 @@ impl App {
                 let key = self.restart_key();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
-                    format!("{short} To report it: {}", command(&self.flags))
+                    format!("{short} To report it: {}", report_command(&self.flags))
                 } else {
                     short.clone()
                 };
@@ -691,8 +721,11 @@ impl App {
         self.pauses().into_iter().chain(problems.cloned()).collect()
     }
 
-    /// Whether pull requests, reviews or runs belong to what is open.
+    /// Whether pull requests, reviews or runs belong to what is open, or stories of GitHub.
     fn shows_github(&self) -> bool {
+        if self.service() == StoryService::GitHub {
+            return true;
+        }
         let Some(detail) = &self.detail else {
             let page = self.pages.get(self.open);
             return page.is_some_and(|page| page.id == ScreenId::Pipelines);

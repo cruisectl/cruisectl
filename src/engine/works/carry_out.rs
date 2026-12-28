@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
+use super::outside::{Assignment, Cut, Failure, Given, LoopCommit, NoJob, Reading};
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -205,7 +205,10 @@ impl Task {
                     message = self.hub.outside.script.message(&self.saved) => message?,
                 };
                 let since = self.since()?;
-                Yield::Commit(folders.commit(place, since, files, &message).await?)
+                match folders.commit(place, since, files, &message).await? {
+                    LoopCommit::Made(commit) => Yield::Commit(commit),
+                    LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
+                }
             }
             Step::Push => {
                 let commit = before.head.clone().ok_or_else(|| unknown("commit"))?;
