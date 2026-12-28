@@ -3,6 +3,7 @@
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
 use crate::config::{AgentEntry, AiStories, Config};
+use crate::domain::is_github_repo;
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::folders_of;
@@ -22,8 +23,17 @@ pub(super) struct Rules {
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
         let usual: Vec<_> = Program::usual().map(Program::command).collect();
-        let allowed = config.ai.allowed(project, &usual).into_iter();
-        let programs = allowed.filter_map(|entry| {
+        let mut allowed = config.ai.allowed(project, &usual);
+        // An issue belongs to the repo in its key, whether the settings say so or not.
+        let of_repo = folders_of(config, project);
+        let of_repo = of_repo.iter().map(|(_, agents)| *agents);
+        let lists: Vec<_> = of_repo.filter(|agents| !agents.is_empty()).collect();
+        allowed.retain(|program| {
+            let may_read = |agents: &&[AgentEntry]| agents.iter().any(|one| one.allows(program));
+            lists.iter().all(may_read)
+        });
+        let stays_here = stays_here(config, project) || lists.iter().any(|one| are_all_local(one));
+        let programs = allowed.into_iter().filter_map(|entry| {
             let program = Program::named(&entry.name)?;
             Some((program, entry.model))
         });
@@ -31,7 +41,7 @@ impl Rules {
             programs: programs.collect(),
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
-            stays_here: stays_here(config, project).then(|| only_here(project)),
+            stays_here: stays_here.then(|| only_here(project)),
             refusal: None,
         }
     }
@@ -124,11 +134,17 @@ fn are_all_local(agents: &[AgentEntry]) -> bool {
 }
 
 impl Desk {
-    /// With a mistake in the settings, nobody knows who may read a story.
+    /// `project` is a repo for issues. With a mistake in the settings, nobody knows who may
+    /// read a story.
     pub(super) async fn rules(&self, project: &str) -> Result<Rules, String> {
         let project = project.to_string();
-        self.read_rules(move |config| Rules::of(&config, &project))
-            .await
+        let read = move |config| {
+            // Only then its folders matter, and their names can be on the disk.
+            let is_repo = is_github_repo(&project);
+            let config = if is_repo { with_names(config) } else { config };
+            Rules::of(&config, &project)
+        };
+        self.read_rules(read).await
     }
 
     /// See [`Rules::of_code`].
@@ -169,3 +185,6 @@ fn first(problems: &[crate::config::ConfigProblem]) -> String {
         first.unwrap_or_default()
     )
 }
+
+#[cfg(test)]
+mod tests;

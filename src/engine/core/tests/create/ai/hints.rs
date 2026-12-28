@@ -9,10 +9,11 @@ use crate::ai::Place;
 use crate::cli::Service;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrState, Sha, StoryKey, Subject,
+    PrIssues, PrState, Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
 use crate::ports::PrTexts;
 use crate::store::wipe_tests::open_next;
@@ -36,6 +37,10 @@ fn pr() -> PrId {
         repo: REPO.into(),
         number: NUMBER,
     }
+}
+
+fn issue(key: &str) -> StoryKey {
+    StoryKey(key.into())
 }
 
 fn answer() -> Answer {
@@ -1172,6 +1177,48 @@ async fn a_story_beside_the_board_is_read_too() {
     a.ai.say(Ok(answer()));
     assert_eq!(a.asks().await, done(LOOKED));
     assert_ne!(a.sent()[0]["story"], Value::Null);
+}
+
+/// Issues are named in other ways than stories of Jira, and what a pull request closes too.
+#[tokio::test(start_paused = true)]
+async fn the_issues_of_a_pull_request_are_among_what_it_names() {
+    let a = reviewer().await;
+    let named = async |issues: &[(&str, Link)]| {
+        let named = issues.iter().map(|(key, link)| (issue(key), *link));
+        a.turns(|pr| {
+            (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+            pr.also.clear();
+            pr.issues = PrIssues {
+                named: named.collect(),
+                knows_closed: true,
+            };
+        })
+        .await;
+        let mut state = a.w.t.engine.lock();
+        state.board.stories[0].key = issue("shop/pay#1");
+        let NamedByPr { story, keys } = state.named_by_pr(&pr()).expect("it is open");
+        (story, keys.into_iter().map(|key| key.0).collect::<Vec<_>>())
+    };
+    let keys = |keys: &[&str]| keys.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    let both = [("shop/web#7", Link::Guess), ("shop/pay#1", Link::Closes)];
+    let known = StoryOfPr::Known(issue("shop/pay#1"));
+    let expected = (known.clone(), keys(&["shop/web#7", "shop/pay#1"]));
+    assert_eq!(named(&both).await, expected);
+    // What cruisectl promised for the issue is saved with the name that the board has.
+    let expected = (known, keys(&["Shop/Pay#1", "shop/pay#1"]));
+    assert_eq!(named(&[("Shop/Pay#1", Link::Title)]).await, expected);
+
+    let closed_long_ago = StoryOfPr::Elsewhere(issue("Shop/Pay#9"));
+    let expected = (closed_long_ago, keys(&["Shop/Pay#9"]));
+    assert_eq!(named(&[("Shop/Pay#9", Link::Closes)]).await, expected);
+
+    // Such a number can be a pull request, a year or nothing at all.
+    for guess in [Link::Number, Link::Guess] {
+        let expected = (StoryOfPr::Unsure, keys(&["shop/pay#2024"]));
+        assert_eq!(named(&[("shop/pay#2024", guess)]).await, expected);
+    }
+    assert_eq!(named(&[]).await, (StoryOfPr::None, Vec::new()));
 }
 
 /// The order in the database is another one.

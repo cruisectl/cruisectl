@@ -226,7 +226,9 @@ impl State {
         let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
         let said = self.links.said.get(id);
         let mut keys = Vec::new();
-        for Mention { key, .. } in named(&pr.branch, &pr.title, &pr.also) {
+        let texts = named(&pr.branch, &pr.title, &pr.also).into_iter();
+        let issues = pr.issues.named.iter().map(|(key, _)| key.clone());
+        for key in texts.map(|mention| mention.key).chain(issues) {
             if !keys.contains(&key) {
                 keys.push(key);
             }
@@ -242,6 +244,12 @@ impl State {
         } else {
             self.story_among(pr, &keys)
         };
+        // The board can write the repo of an issue in another way.
+        if let StoryOfPr::Known(story) = &story
+            && !keys.contains(story)
+        {
+            keys.push(story.clone());
+        }
         Some(NamedByPr { story, keys })
     }
 
@@ -252,8 +260,13 @@ impl State {
             return StoryOfPr::Known(key);
         }
         let is_like_one = |key: &&StoryKey| {
-            let project = key.project();
-            stories.iter().any(|story| story.key.project() == project)
+            let of_key = key.project().unwrap_or_default();
+            let mut projects = stories.iter().filter_map(|story| story.key.project());
+            // The number of an issue can also be a pull request, or mean something else.
+            let mut issues = pr.issues.named.iter();
+            let is_guess = key.issue().is_some()
+                && !issues.any(|(issue, link)| issue == *key && link.is_sure());
+            !is_guess && projects.any(|project| project.eq_ignore_ascii_case(of_key))
         };
         let likely = keys.iter().filter(is_like_one).cloned().collect();
         match self.links.linked(pr, &likely).story {
