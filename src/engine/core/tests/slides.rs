@@ -11,8 +11,8 @@ use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, Zone};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::{Phase, Step as LoopStep, WorkId, Yield};
 use crate::domain::{
-    Actor, BoardKind, Content, Link, PrId, PrIssues, PrState, SprintFinish, SprintState, Status,
-    StatusId, Story, Subject,
+    Actor, BoardKind, Content, Link, Pr, PrId, PrIssues, PrState, SprintFinish, SprintState,
+    Status, StatusId, Story, Subject,
 };
 use crate::engine::report::slides;
 use crate::engine::report::tests::*;
@@ -397,18 +397,22 @@ async fn what_github_lacks_is_named() {
     assert_eq!(t.material().await.unread, [unread]);
 }
 
-/// With a board of issues on GitHub.
-#[tokio::test(start_paused = true)]
-async fn an_issue_has_the_pull_requests_that_close_it() {
-    let t = with_sprint().await;
-    let issue = "shop/pay#3";
+/// As on a board of issues on GitHub.
+fn add_issue(t: &Setup, name: &str) {
     t.engine.change(|state| {
         let mut stories = state.board.stories.iter();
         let other = stories.find(|story| story.key == key(STORY));
         let other = other.expect("the story").clone();
-        let key = key(issue);
+        let key = key(name);
         state.board.stories.push(Story { key, ..other });
     });
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_has_the_pull_requests_that_close_it() {
+    let t = with_sprint().await;
+    let issue = "shop/pay#3";
+    add_issue(&t, issue);
     let mut found = Vec::new();
     for (closes, knows_closed) in [(true, true), (false, true), (false, false)] {
         let mut pr = merged(REPO, 9, "patch-1", &[]);
@@ -426,6 +430,72 @@ async fn an_issue_has_the_pull_requests_that_close_it() {
     }
     let unread = Some(Some(REPO.into()));
     assert_eq!(found, [(1, None), (0, None), (0, unread)]);
+}
+
+/// The issue would look as if it had no pull request.
+#[tokio::test(start_paused = true)]
+async fn one_on_the_board_that_may_close_an_issue_is_a_gap() {
+    let t = with_sprint().await;
+    add_issue(&t, "shop/pay#3");
+    let mut pr = t.now().prs[0].clone();
+    pr.id = pr_of(REPO);
+    pr.branch = "patch-1".into();
+    pr.title = "Add card form".into();
+    pr.also = Vec::new();
+    pr.issues = PrIssues::default();
+    // GitHub told that it closes none.
+    let mut told = pr.clone();
+    told.issues.knows_closed = true;
+    t.engine
+        .change(|state| state.github.data.prs = vec![told.clone()]);
+    let unread = t.days().await.unread;
+    let unread = unread.iter().map(|unread| unread.what);
+    assert_eq!(unread.collect::<Vec<_>>(), [Missing::Something]);
+
+    let show = |state: PrState| {
+        t.engine.change(|all| {
+            let pr = Pr {
+                state,
+                ..pr.clone()
+            };
+            all.github.data.prs = vec![pr];
+        });
+        assert_eq!(t.now().prs[0].link, Link::Unread);
+    };
+    let lacks = async || {
+        let material = t.days().await;
+        let unread = material.unread.into_iter();
+        let unread = unread.filter(|unread| unread.what == Missing::PullRequests);
+        unread.map(|unread| unread.place).collect::<Vec<_>>()
+    };
+    let gap = [Some(REPO.to_string())];
+
+    show(PrState::Open);
+    assert_eq!(lacks().await, gap);
+    // A merged one of the same repo lacks it too.
+    let id = pr.id.clone();
+    let other = merged(REPO, id.number + 1, "patch-2", &[]);
+    merged_on_github(&t, [other]);
+    assert_eq!(lacks().await, gap);
+
+    // There is nothing to show of it.
+    merged_on_github(&t, []);
+    show(PrState::Closed(Timestamp::now()));
+    assert_eq!(lacks().await, []);
+
+    // Since the last sync, GitHub told that it closes none.
+    show(PrState::Merged(Timestamp::now()));
+    let mut told = merged(REPO, id.number, "patch-1", &[]);
+    told.pr.issues.knows_closed = true;
+    merged_on_github(&t, [told]);
+    assert_eq!(lacks().await, []);
+
+    // The work of an agent knows its story.
+    merged_on_github(&t, []);
+    let mut saved = work(None);
+    saved.work.pr = Some(id);
+    t.save_work(&saved, &[]);
+    assert_eq!(lacks().await, []);
 }
 
 /// A board without sprints has no list of what was finished when.
