@@ -80,6 +80,7 @@ fn draft(note: LineRemark) -> ReviewDraft {
         body: String::new(),
         lines: vec![note],
         lost: Vec::new(),
+        given: Vec::new(),
         at: at(1),
     }
 }

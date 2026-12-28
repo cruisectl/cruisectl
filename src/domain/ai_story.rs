@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::rule::RuleSuggestion;
-use super::{PrId, Sha, StoryKey};
+use super::{PrId, PutAway, Sha, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -112,6 +112,8 @@ pub enum AiRequest {
         pr: PrId,
         agreed: Option<AiTarget>,
     },
+    /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
+    PutAway(Box<PutAway>),
     /// Looks for rules that would make comments of reviews in this repo unnecessary. The
     /// answer is only for this user, see [`Subject::Rules`](super::Subject::Rules).
     Rules {

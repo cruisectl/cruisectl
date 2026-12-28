@@ -138,16 +138,15 @@ impl Gaps {
     /// Adds all that is missing, except below `other`, which somebody else looks after.
     /// Without a known place, it can be anything.
     pub fn note(&mut self, missing: Option<&Missing>, other: Option<&str>) {
-        match missing {
-            None => {}
-            Some(Missing::Items) => self.add(Some(Failed::Sso { link: None }.to_string())),
-            Some(Missing::Denied(all)) => {
-                let known = other.map_or_else(Vec::new, |other| denied(missing, other));
-                let mut others = all.iter().filter(|denied| !known.contains(denied));
-                if let Some(first) = others.next() {
-                    self.add(Some(first.why.to_string()));
-                }
+        if let Some(Missing::Denied { parts, .. }) = missing {
+            let known = other.map_or_else(Vec::new, |other| denied(missing, other));
+            let mut others = parts.iter().filter(|denied| !known.contains(denied));
+            if let Some(first) = others.next() {
+                self.add(Some(first.why.to_string()));
             }
+        }
+        if missing.is_some_and(Missing::lacks_items) {
+            self.add(Some(Failed::Sso { link: None }.to_string()));
         }
     }
 }

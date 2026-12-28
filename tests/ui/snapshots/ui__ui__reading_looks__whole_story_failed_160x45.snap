@@ -9,7 +9,7 @@ expression: ui.text()
 
  ! This text is from just now. The login was rejected. The token may be wrong or expired. Create a new one and log in again.
 
-▌Description
+❯Description
  As a payment operator I want failed webhooks retried so that customers don't miss events.
 
  How it should work

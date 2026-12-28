@@ -3,7 +3,7 @@
 use super::panes::LIST;
 use super::questions::Question;
 use super::way::not_here_yet;
-use super::{App, Effect, Engine};
+use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
@@ -44,7 +44,7 @@ impl App {
     }
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
-        self.forget_way_out();
+        self.panes.forget_way_out();
         if self.says_gap(cmd) {
             return Vec::new();
         }
@@ -85,6 +85,7 @@ impl App {
             Cmd::Report(cmd) => self.run_report(cmd),
             Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
+            Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
             Cmd::Improve => return self.ask_what_to_improve(),
@@ -94,7 +95,7 @@ impl App {
                 if let Some(pane) = self.panes.open_mut() {
                     pane.leave_typing();
                 }
-                self.follow_typing();
+                self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
             Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
@@ -158,7 +159,7 @@ impl App {
             self.follow_story();
             self.put_story_away();
             self.end_drag();
-            self.end_together();
+            self.panes.end_together(&mut self.messages);
         }
     }
 
@@ -170,16 +171,20 @@ impl App {
         self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();
         self.panes.settle();
-        self.follow_typing();
+        self.panes.follow_typing();
+    }
+
+    pub(super) fn quit(&mut self) -> Vec<Effect> {
+        self.leave(Leaving::ForGood)
     }
 
     /// What is not kept yet, and the end.
-    pub(super) fn quit(&mut self) -> Vec<Effect> {
+    pub(super) fn leave(&mut self, leaving: Leaving) -> Vec<Effect> {
         self.end_drag();
         let panes = self.keep_panes().into_iter();
         panes
             .chain(self.tell_seen())
-            .chain([Effect::Quit])
+            .chain([leaving.effect()])
             .collect()
     }
 
@@ -193,7 +198,7 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        let effects = self.run_on_works(cmd);
+        let effects = self.run_on_works(cmd).or_else(|| self.run_on_noticed(cmd));
         if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
@@ -288,13 +293,13 @@ impl App {
         self.dispatch(effects)
     }
 
-    /// What an AI says about a story or a pull request. `None` if the command is for
+    /// What an AI says about a story or a pull request, or has said. `None` if the command is for
     /// something else.
     fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
             Cmd::Hints => Some(self.run_hints()),
-            _ => None,
+            _ => self.turn_hint(cmd),
         }
     }
 
@@ -315,7 +320,7 @@ impl App {
             self.go_back_to_screen();
             return true;
         }
-        let awaits = self.awaits_story();
+        let awaits = self.panes.awaits_story();
         if awaits && cmd == Cmd::Back {
             let focused = self.panes.focused();
             self.panes.awaited.remove(&focused);

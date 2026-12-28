@@ -77,6 +77,10 @@ fn errors_read_as_plain_english() {
         ),
         (PortError::Offline, "You're offline."),
         (PortError::Refused("Not allowed.".into()), "Not allowed."),
+        (
+            PortError::Never("There is no way.".into()),
+            "There is no way.",
+        ),
         (PortError::NotSent("Too slow.".into()), "Too slow."),
         (PortError::Theirs("Ann did it.".into()), "Ann did it."),
         (

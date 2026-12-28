@@ -16,6 +16,8 @@ The demo needs no login and no network. Type `:board`, move a card with `L`, and
 
 `:ai pay by invoice` shows how a story is written. The AI of the demo is made up.
 
+To go on with your own stories, type `:connect`. It closes the demo and opens [the setup](setup.md).
+
 ## New stories
 
 `w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself.
@@ -98,15 +100,25 @@ If cruisectl never learned how one of its actions ended, the report names it onl
 
 `v` takes a slide away or gives a story one, and `J` and `K` change the order. `e` opens the text of a slide in your editor: what is better now, for whom, what to show live, and the path of a picture. At first, the title and the acceptance criteria of the story are there. `R` reads the stories again, and your choice and your texts stay.
 
-`:demo save` offers a name for a file, `:demo save demo.md` names it yourself, and `y` copies the slides. If an agent worked on one of the stories, cruisectl asks whether the slides say so. Your choice and your texts are only in the open window, so save them before you close it. cruisectl asks before a text gets lost.
+`:demo save` offers names for a file, and `y` copies the slides as text. If an agent worked on one of the stories, cruisectl asks whether the slides say so. Your choice and your texts are only in the open window, so save them before you close it. cruisectl asks before a text gets lost.
 
 You can end the sprint before the demo. As long as the window stays open, `:demo` then asks which slides you mean, those of the sprint that has ended or those of the next one. Press `R` once after the end, so that everything counts that was finished by then. A new window can't open the slides of a sprint that has ended.
 
-The file is Markdown. [Pandoc](https://pandoc.org) makes a presentation of it, with the links to stories and pull requests in the notes for the speaker. These are the pull requests on your board, those that anybody merged in that time, and those of agents:
+`:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 2.17 or newer. If it isn't there or is too old, cruisectl says so and offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
 
+A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
+
+To get the look of your company, put its template at the top of your [settings file](reference.md#files), then open cruisectl again:
+
+```toml
+demo_template = "~/team/slides.pptx" # or a .potx file
 ```
-pandoc demo.md -o demo.pptx
-```
+
+The slides use the layouts "Title and Content" and "Two Content" of the template. If it has none with exactly these names, for example because it was made in another language, cruisectl says so, and those slides get the look of Pandoc. Rename the layouts in PowerPoint to change that.
+
+With Pandoc before 3.8.3, the template needs at least one slide. Without one, nothing is saved, and cruisectl tells you.
+
+The slides of the template don't get into your presentation. But the pictures on them stay in the file, where nobody sees them in PowerPoint and whoever unpacks it finds them. So use a template whose slides are empty.
 
 A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Not counted as finished", with the reason at the top of the list:
 
@@ -132,13 +144,20 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
 
-- moving, editing and creating issues, and changing sprints. Do that on GitHub: `o` opens the issue there.
+- editing and creating issues, changing their order, and moving them to another sprint. Do that on GitHub: `o` opens the issue there.
+- moving an issue when its pull request goes to the team. Move it on the board.
 - starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
 - your issues in `:report`
 - asking about one sprint of a Project. `:report` and `:demo` take the last 14 days instead, or the days that you name.
+
+What a move changes depends on where your columns come from:
+
+- **The field "Status" of a Project:** cruisectl changes only that field. GitHub can then close or open the issue too, if your Project has the workflow "Auto-close issue" or shares its statuses with the issues. If it shares them and you may not change the status of the issue, the card goes back by itself. `u` brings back only the field, so an issue that the workflow has closed stays closed.
+- **The statuses that GitHub has for issues in some repos:** the status. "Done" closes the issue, and another column opens it again. GitHub can't take a status away again, so nothing goes back to having none, also not with `u`. The same goes for an issue that was closed as a duplicate: you can open it here, but only GitHub's page can close it like that again.
+- **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
 A pull request belongs to the issue that it closes, as GitHub says. Otherwise a branch such as `issue-12-refunds` or `gh-12-refunds` names its issue, or a title with `#12` or `shop/web#12`. A number alone, as in the branch `12-refunds`, and an issue that is only in the text are guesses, marked with `~`. `:link` works as above.
 
@@ -158,7 +177,14 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 The hints then stand above the files: what the pull request does, which criteria of the story seem done or missing, and where to look closely. `Enter` or a double click on such a place goes to its line, and the same words stand below that line in the changes. Nothing goes to GitHub, and only you see the hints.
 
-They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `:hints` then looks again.
+On such a place, or on its words below the line:
+
+- `c` turns the hint into a note on that line. The form opens with the words of the AI, so change them until they say what you mean. A hint without a line, for example about a whole file, goes into the text of your review instead. There you choose the verdict yourself.
+- `x` puts the hint away, and one row stays above the files. `x` on that row brings it back. Beside a hint, `x` asks for changes as always.
+
+GitHub gets your words only with your review, like every other note, and nothing there says that they began as a hint.
+
+They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `c` still turns one into a note if cruisectl finds its line in the new changes, and says so if it can't. `:hints` looks again.
 
 ## Comments on a pull request
 
@@ -186,7 +212,7 @@ If you leave the form, it asks whether to keep your text. If GitHub's answer get
 
 `:pr` opens a pull request for a branch that is on GitHub. In a story, it finds the branch by its key if a workflow has run there. The text comes from the template of the repo, and the pull request is a draft unless you choose otherwise.
 
-To review one, open its Changes tab. `c` writes a note on the line under the cursor, or on the lines you selected with `V`. Your notes stay on this computer until `a` or `x` sends them all in one review: `a` approves, `x` asks for changes, and you can also choose only to comment. On your own pull request, GitHub only lets you comment. If an agent has made the pull request by itself, you can also give your notes [to that agent](reference.md#agents-that-work-by-themselves), and nobody reads them on GitHub.
+To review one, open its Changes tab. `c` writes a note on the line under the cursor, or on the lines you selected with `V`. Your notes stay on this computer until `a` or `x` sends them all in one review: `a` approves, `x` asks for changes, and you can also choose only to comment. On your own pull request, GitHub only lets you comment. If an agent has made the pull request, you can also give your notes to it, [in its terminal](#an-agent-for-a-story) or [if it works by itself](reference.md#agents-that-work-by-themselves), and nobody reads them on GitHub.
 
 If new commits came in between, your notes move along with their lines, and the form says how many have moved and which line each was on before. A note only moves if the nearest lines with words or numbers around it show that it is the same place. If those have changed too, or other code reads the same, the note is listed without a line, and `Ctrl+t` puts it into the text. Check the lines before you send: cruisectl compares only the code, not what it means.
 
@@ -194,7 +220,7 @@ If new commits came in between, your notes move along with their lines, and the 
 
 `p` also moves the story to where your team looks for reviews. The form asks Jira where that is and says so, and you can choose to leave the story. The question before it names the move too, and whose story it is if it isn't yours. The story moves once GitHub is done. `u` takes the move back, but the pull request stays with the team. cruisectl finds the place by its name, such as "In Review". If there is no such name, more than one, or one that may be for another review, the story stays where it is and the form says why. Then name the status or the column as `review_column` of the repo in your settings. That is one name for each repo, so a story of another Jira project whose statuses have other names stays too. A story also stays if the link between them is a guess, if it was moved somewhere else in the meantime, or if Jira wants something for the move, such as a field. In the last case, press `p` again and name nobody: the pull request is with the team already, so only the story moves, and cruisectl shows you Jira's question. The same works after a colleague has sent the story back.
 
-`:merge` shows the commit, the branch it goes into, whether GitHub would merge it, and the ways the repo allows. You can change the title and the text that GitHub proposes. A merge queue decides about these itself. After the merge, cruisectl offers to delete the branch. It also offers to move the story to the last column, if this was the last open pull request of the story, the link between them isn't a guess and it went into the default branch. It does neither by itself, and it forgets the offer if you close it before.
+`:merge` shows the commit, the branch it goes into, whether GitHub would merge it, and the ways the repo allows. You can change the title and the text that GitHub proposes. A merge queue decides about these itself. After the merge, cruisectl offers to delete the branch. It also offers to move the story to the last column, if this was the last open pull request of the story, the link between them isn't a guess and it went into the default branch. It does neither by itself, and it forgets the offer if you close it before. It doesn't offer to move an issue on GitHub, because GitHub itself closes those that the pull request says it closes.
 
 Some things to know:
 
@@ -219,7 +245,7 @@ A review by Copilot only counts if it is about the newest commit and shows that 
 
 If a workflow run starts later on the same commit and never gets a job, for example because its file is broken, a pull request can still say `clean`. cruisectl only notices such a run once you open the pull request.
 
-A review or an answer that takes more than two days is marked as too long. Weekends don't count.
+If a review or an answer takes more than two days, cruisectl calls it late, such as `waiting for Lena, late`. Weekends don't count.
 
 ## Why a story is stuck
 
@@ -347,6 +373,8 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
+In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
+
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 
 To get the commits back instead, go to the work folder that the form names; a small window has no room for that, so make it larger. All that lies in the folder gets committed on the way. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password. Then run these commands. If Git finds nothing to commit, go on with the merge.
@@ -364,6 +392,10 @@ While it works:
 - Read its files as much as you like, but don't commit or switch branches in its folder. If you do, cruisectl stops the agent, because its files would get mixed up.
 - Only one agent works on a branch. A second one has to wait until the first one has ended.
 - `:agents` lists it, also after you closed cruisectl.
+
+Once its work is in a pull request, you can give it your notes on lines, all in one message. Write them in the Changes tab with `c`, as for a review, and press `C` on the Agent tab of the story. `Space` or a click leaves a note out or takes it along, and `Ctrl+s` shows the message as the agent gets it. After your yes, the text stands in its terminal, behind anything that you had typed there, and it goes to the agent when you press `Enter`. That doesn't work while the agent asks you something: answer it first. Not every agent tells cruisectl when it asks, and it doesn't see whether the menu of a usage limit is open. The question says so then, and you have to look. An agent only gets notes on pull requests in its own repo.
+
+None of these notes gets to GitHub, neither now nor with a later review. cruisectl can't see what the agent makes of them, so they stay in the list of `C` as "given". If the change of the pull request shows it, the list also says whether their lines are the same, may have changed or aren't in the change any more. Take one along to give it again, or delete it with `x`.
 
 After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing.
 

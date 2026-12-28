@@ -79,8 +79,10 @@ impl App {
     pub(super) fn why_not_go_on(&self, id: Uuid) -> Option<Problem> {
         let is_asked = self.agents.asked.iter().any(|x| x.resumes == Some(id))
             || self.agents.set_up.iter().any(|(_, x, _)| *x == id);
+        let named = self.panes.session_name(id);
+        let has_ended = named.is_some_and(|(_, state)| state.is_over());
         match self.agent(id) {
-            _ if self.session_name(id).is_none_or(|(_, x)| !x.is_over()) => Some(STILL_RUNS),
+            _ if !has_ended => Some(STILL_RUNS),
             None => Some(IS_SHELL),
             Some(_) if is_asked => Some(ON_ITS_WAY),
             Some(agent) if !agent.can_resume => Some(CAN_NOT),

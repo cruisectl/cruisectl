@@ -7,7 +7,7 @@ expression: ui.text()
  Weakened check 1 of 2 in PAY-155
 
  │ The test "it_pays" checks less now.
-▌
+
  At line 3 of this file:
  │ tests/it_pays.rs
 

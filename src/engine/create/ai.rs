@@ -134,6 +134,7 @@ impl Engine {
                 self.decide_about_rule(&repo, &rule, false)?;
                 Ok(StoryAnswer::Done(String::new()))
             }
+            AiRequest::PutAway(wish) => self.put_away(&wish),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

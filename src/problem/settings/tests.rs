@@ -143,6 +143,7 @@ fn every_setting_is_in_the_report() {
 mouse = false
 continue_after_limit = true
 leave_terminal = "ctrl+g"
+demo_template = "/secret/secret.pptx"
 [jira]
 site = "secret.atlassian.net"
 email = "secret@example.com"
@@ -217,6 +218,7 @@ failed = false
             "Quiet hours: yes",
             "Agents go on after a usage limit: yes",
             "Key that leaves a terminal: an own one",
+            "Template for the slides of a demo: yes",
             "Own keys: 0",
             "Warnings: 2",
             "Repos: 2",

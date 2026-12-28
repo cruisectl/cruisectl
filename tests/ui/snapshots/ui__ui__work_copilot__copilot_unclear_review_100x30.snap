@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                                               To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ? asks you   9m   shop/billing-api
+ claude   ? asks you   9m   shop/billing-api
 
  Copilot's review doesn't show that it has read the change. It says: "## Approval recommended".
  Read it on GitHub. You can go on without Copilot, or have it asked once more.

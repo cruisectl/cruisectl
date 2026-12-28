@@ -72,6 +72,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         cmd,
         Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -163,7 +164,12 @@ impl App {
         let of = |cmd: &Cmd| Some((*cmd, self.name_here(*cmd)?.to_string()));
         names_here.extend(cmds.iter().filter_map(of));
         if self.panes.is_shown {
-            cmds.extend(self.pane_commands().into_iter().flat_map(|(cmds, _)| cmds));
+            cmds.extend(
+                self.panes
+                    .pane_commands()
+                    .into_iter()
+                    .flat_map(|(cmds, _)| cmds),
+            );
         }
         cmds.extend(self.name_of_undo().map(|_| Cmd::Undo));
         cmds.extend(self.leads_to_screen().then_some(Cmd::Back));
@@ -276,6 +282,7 @@ impl App {
             }
             Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -292,7 +299,7 @@ impl App {
             return Some(NO_DATA);
         }
         let is_offered = offers.place(cmd).is_some();
-        if self.awaits_story() && !is_offered && !is_general(cmd) {
+        if self.panes.awaits_story() && !is_offered && !is_general(cmd) {
             return Some("the story isn't here yet");
         }
         if is_offered || self.has_use(cmd, offers) {
@@ -373,7 +380,8 @@ impl App {
         let is_open = self.detail.is_some();
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
-        if let Some(why) = self.not_in_report(cmd) {
+        let why = self.not_in_report(cmd);
+        if let Some(why) = why.or_else(|| self.not_in_noticed(cmd)) {
             return why;
         }
         if let Some(why) = self.not_in_slides(cmd) {
@@ -431,9 +439,7 @@ impl App {
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
             Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
-            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
-            Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
-            Cmd::Answer | Cmd::EditComment => "go to a comment first",
+            Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::Browser | Cmd::Reload => {
@@ -454,6 +460,15 @@ impl App {
                 self.no_pane(cmd)
             }
             _ => NOT_THIS,
+        }
+    }
+
+    fn no_comment_for(&self, cmd: Cmd) -> &'static str {
+        match cmd {
+            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
+            _ if self.is_on_work() => NOT_THIS,
+            _ => "go to a comment first",
         }
     }
 
@@ -522,7 +537,7 @@ impl App {
             Cmd::Pane(PaneCmd::NextTab | PaneCmd::PreviousTab) => "there is no other tab",
             Cmd::Pane(PaneCmd::Close) => "it is the last pane",
             Cmd::Pane(PaneCmd::TypeTogether) => "choose two panes first",
-            Cmd::Pane(_) if self.is_one_at_a_time() => "the window is too small",
+            Cmd::Pane(_) if self.panes.is_one_at_a_time() => "the window is too small",
             _ => "there is no other pane",
         }
     }

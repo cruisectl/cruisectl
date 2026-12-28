@@ -153,6 +153,29 @@ async fn an_earlier_folder_with_files_that_git_ignores_is_a_question() {
     assert_eq!(site.read("keys.local").await, "mine\n");
 }
 
+/// It could have commits, and after two weeks in the trash they would be gone.
+#[tokio::test]
+async fn an_earlier_folder_with_a_branch_that_git_can_not_read_is_a_question() {
+    let site = Site::new().await;
+    let main = site.make().await;
+    let folder = site.folder().await;
+    let damaged = folder.join(".git/refs/heads/mine");
+    fs::write(&damaged, "").expect("write");
+
+    let failure = site.folders.make(&place()).await.expect_err("a question");
+
+    assert!(!failure.again, "{failure:?}");
+    assert!(failure.why.contains("refs/heads/mine"), "{failure:?}");
+    let step = format!(
+        ". Repair it or move the work folder {} elsewhere, then go on",
+        folder.display()
+    );
+    assert!(failure.why.ends_with(&step), "{failure:?}");
+    assert_eq!(names_in(&site.trash()), Vec::<String>::new());
+    fs::remove_file(damaged).expect("delete");
+    assert_eq!(site.make().await, main);
+}
+
 #[tokio::test]
 async fn an_earlier_folder_in_which_a_program_still_runs_stays() {
     let site = Site::new().await;

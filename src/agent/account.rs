@@ -53,11 +53,15 @@ pub(super) fn is_named(file: &[u8]) -> bool {
     read(file).is_some()
 }
 
-/// Only what this file says about the account. The program also keeps keys and
-/// settings in it.
-pub(super) fn only_account(file: &[u8]) -> Option<String> {
+/// What a step gets of this file: only what it says about the account. The program also keeps
+/// keys and settings in it.
+///
+/// Each step has a new home, and without a word that its first run is over, Claude Code would
+/// begin each time with the questions of that. It still asks whether to trust the folder:
+/// otherwise commands from the settings of the repo would run without a question.
+pub(super) fn for_a_step(file: &[u8]) -> Option<String> {
     let file: Value = serde_json::from_slice(file).ok()?;
-    Some(json!({ PART: file[PART] }).to_string())
+    Some(json!({ PART: file[PART], "hasCompletedOnboarding": true }).to_string())
 }
 
 /// The account that the user logged in with, if the login that counts is still there

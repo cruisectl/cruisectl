@@ -42,7 +42,7 @@ fn on_github(settings: &str) -> World {
             })
             .answers("ProjectFields", |asked| {
                 let is_there = asked["number"] == 7;
-                let project = is_there.then(|| json!({"fields": {"nodes": []}}));
+                let project = is_there.then(|| json!({"id": "PVT_7", "fields": {"nodes": []}}));
                 let owner = json!({"planningStatuses": {"nodes": []}, "projectV2": project});
                 github::Reply::graph(&json!({"repositoryOwner": owner}), &[])
             });

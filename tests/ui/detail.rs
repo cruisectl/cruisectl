@@ -292,7 +292,7 @@ fn new_data_keeps_the_tab_and_the_position() {
     ui.read();
     ui.keys("jjjjjjjjjj");
     let before = cursor(&ui);
-    assert!(!before.trim_matches(['▌', ' ']).is_empty(), "{}", ui.text());
+    assert!(!before.trim_matches(['❯', ' ']).is_empty(), "{}", ui.text());
 
     // A file more above, and another item first.
     show(&mut ui, with(|s| s.stories.reverse()));

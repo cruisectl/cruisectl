@@ -4,17 +4,17 @@ use cruisectl::domain::{Column, Limits, Snapshot};
 
 use super::clicks::SIZES;
 use super::detail_support::{open_tab, show};
-use super::lists::{cursor_row, go_to, open, with_log};
+use super::lists::{cursor_row, go_to, open, with_log, without_cursor};
 use super::support::*;
 
 /// The row or the cards with the cursor.
 fn current(ui: &Ui) -> String {
-    let edges = ui.places_of("▌");
+    let edges = ui.places_of("❯");
     let Some(first) = edges.first() else {
         return cursor_row(ui);
     };
     let row = ui.lines().swap_remove(usize::from(first.1));
-    row.split('▌').nth(1).expect("a card").trim().into()
+    row.split('❯').nth(1).expect("a card").trim().into()
 }
 
 /// A text that only one row or card has, on every screen with a list.
@@ -170,13 +170,16 @@ fn a_click_in_a_scrolled_list_selects_that_row_and_moves_nothing() {
         let mut ui = open(command, long());
         ui.keys("G");
         let row = ui.lines().swap_remove(usize::from(y));
-        let name = row.split_whitespace().next().expect("a key").to_string();
+        let mut words = row.split_whitespace();
+        let name = words.find(|word| word.starts_with("PAY-")).expect("a key");
         assert!(ui.shows(" of "), "it is cut\n{}", ui.text());
 
         ui.mouse(LEFT, (10, y));
 
-        assert_eq!(ui.lines()[usize::from(y)], row, "{command}\n{}", ui.text());
-        assert!(cursor_row(&ui).contains(&name), "{command} {name}");
+        let now = cursor_row(&ui);
+        assert_eq!(ui.lines()[usize::from(y)], now, "{command}\n{}", ui.text());
+        assert_eq!(without_cursor(&now), without_cursor(&row), "{command}");
+        assert!(now.contains(name), "{command} {name}");
     }
 }
 
@@ -248,7 +251,7 @@ fn a_click_below_the_cards_goes_to_the_column() {
     ui.size = (160, 45);
     let (x, y) = ui.place_of("Archive");
     ui.mouse(LEFT, (x, y + 20));
-    assert!(!ui.shows("▌"), "an empty column has no card\n{}", ui.text());
+    assert!(!ui.shows("❯"), "an empty column has no card\n{}", ui.text());
 }
 
 fn many_columns() -> Snapshot {

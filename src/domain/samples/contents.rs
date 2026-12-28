@@ -1,16 +1,16 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, rules_page,
-    settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
+    report, rules_page, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
     SeenProof, Target, Why,
 };
 use crate::domain::put_aside::{
-    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    PutBack, RescuedWork, UnreadAside,
+    AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
+    FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -42,11 +42,12 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Rules(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
+        | Subject::Noticed
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
         | Subject::OnlyAside(AsideId {
-            kind: AsideKind::WorkFolder | AsideKind::AgentGit,
+            kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
         }) => {}
     }
@@ -69,6 +70,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Rules(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::PutAside(_)
@@ -189,9 +191,11 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Report(ReportOf::Days(report().period)),
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
+        Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
     ]
 }
 
@@ -239,13 +243,14 @@ pub fn contents() -> Vec<Content> {
             .map(|page| Content::Work(Box::new(page))),
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
-    .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain([Content::Rules(Box::new(rules_page()))])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .collect()
@@ -265,13 +270,14 @@ fn aside_list() -> AsideList {
         branch: "feat/card".into(),
         story,
         since: at(0),
-        stays_until: at(1),
+        stays_until: (kind != AsideKind::LeftByAgent).then(|| at(1)),
         path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
     };
     AsideList {
         entries: vec![
             entry(AsideKind::WorkFolder, Some(key())),
             entry(AsideKind::AgentGit, None),
+            entry(AsideKind::LeftByAgent, None),
         ],
         unread: vec![UnreadAside {
             path: "/data/trash/shop/old".into(),
@@ -294,6 +300,24 @@ pub fn put_back() -> [PutBack; 3] {
             repos: only.repos,
         }),
     ]
+}
+
+/// One of each kind.
+pub fn aside_deletions() -> [AsideDeletion; 3] {
+    let asks = AsideDeletion::Asks {
+        only: Box::new(only_aside(true)),
+        mark: aside_mark(),
+    };
+    let rest = Some("/home/me/.local/share/cruisectl/git/scratch/1/2".into());
+    [
+        AsideDeletion::Deleted { rest: None },
+        AsideDeletion::Deleted { rest },
+        asks,
+    ]
+}
+
+pub fn aside_mark() -> AsideMark {
+    AsideMark("5f70bf18".into())
 }
 
 /// Without files, other repos are among them.

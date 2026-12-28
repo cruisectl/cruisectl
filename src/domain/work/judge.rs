@@ -37,7 +37,7 @@ pub enum Verdict {
     Ask(Need),
 }
 
-/// Never answers `Clean` unless [`cleanliness`] does, or unless all that it misses is a review
+/// Never answers `Clean` unless [`cleanliness()`] does, or unless all that it misses is a review
 /// by Copilot that this work does without.
 pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     let e = &facts.evidence;

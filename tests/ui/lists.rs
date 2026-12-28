@@ -5,9 +5,8 @@ use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::App;
 use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::screens;
-use cruisectl::ui::{Cmd, ScreenId};
+use cruisectl::ui::{Cmd, ScreenId, signs};
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
-use ratatui::style::Modifier;
 
 use super::support::*;
 
@@ -42,10 +41,10 @@ pub fn receive(ui: &mut Ui, data: Snapshot) {
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 }
 
-/// The highlighted row, or an empty text if there is none.
+/// The row with the sign of the cursor, or an empty text if there is none.
 pub fn cursor_row(ui: &Ui) -> String {
     let buffer = ui.buffer();
-    let is_on = |y: &u16| buffer[(1, *y)].modifier.contains(Modifier::REVERSED);
+    let is_on = |y: &u16| buffer[(1, *y)].symbol() == signs::CURSOR;
     let row = (HEADER..buffer.area.height).find(is_on);
     row.map(|y| lines(&buffer).swap_remove(usize::from(y)))
         .unwrap_or_default()
@@ -69,6 +68,11 @@ pub fn line_of(ui: &Ui, text: &str) -> usize {
     lines
         .position(|line| line.contains(text))
         .unwrap_or_else(|| panic!("no {text:?} in\n{}", ui.text()))
+}
+
+/// What a row says while it isn't the chosen one.
+pub fn without_cursor(row: &str) -> &str {
+    row.trim().trim_start_matches(signs::CURSOR).trim_start()
 }
 
 pub fn assert_order(ui: &Ui, texts: &[&str]) {
@@ -237,7 +241,7 @@ fn headings_are_skipped() {
         }
         rows.dedup();
         assert!(rows.len() > 4, "{command} {rows:?}");
-        assert!(rows.iter().all(|row| row.starts_with("   ")), "{rows:?}");
+        assert!(rows.iter().all(|row| row.starts_with(" ❯ ")), "{rows:?}");
         ui.keys("gg");
         assert_eq!(cursor_row(&ui), rows[0]);
         ui.keys("G");

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::index::Index;
-use super::{WorkItem, work_item};
+use super::{WorkItem, WorkReason, work_item};
 use crate::domain::{How, ItemRef, Limit, Session, SessionState, Snapshot, StoryKey, Wants};
 
 /// The session of each story whose state is the most recent. Of two with the
@@ -39,11 +39,12 @@ pub(super) fn stopped_sessions(s: &Index) -> impl Iterator<Item = WorkItem> {
             SessionState::Stalled => "agent stalled",
             SessionState::Finished => "your check",
         };
-        Some(work_item(
-            item_of_session(s, session),
-            reason,
-            session.since,
-        ))
+        let kind = match &session.state {
+            SessionState::Waiting(why) if why.wants != Wants::GoOn => WorkReason::Question,
+            SessionState::Failed(_) => WorkReason::Failure,
+            _ => WorkReason::Other,
+        };
+        Some(work_item(item_of_session(s, session), reason, session.since).of(kind))
     })
 }
 
@@ -52,12 +53,15 @@ pub(super) fn agents_working(s: &Index) -> Vec<WorkItem> {
         .filter(|x| x.state.is_active())
         .map(|x| {
             // A program that tells nothing may also be waiting.
-            let does = match x.state {
-                SessionState::Working => "works",
-                _ => "runs",
+            let (does, kind) = match x.state {
+                SessionState::Working => ("works", WorkReason::Other),
+                SessionState::Running {
+                    quiet_since: Some(_),
+                } => ("is quiet", WorkReason::Silence),
+                _ => ("runs", WorkReason::Other),
             };
             let reason = format!("{} {does}", x.agent);
-            work_item(item_of_session(s, x), reason, x.since)
+            work_item(item_of_session(s, x), reason, x.since).of(kind)
         })
         .collect()
 }

@@ -140,6 +140,18 @@
       "decision": null,
       "seen": "a1b2c3",
       "more": null
+    },
+    {
+      "id": "f8",
+      "about": "not_needed",
+      "criterion": null,
+      "place": null,
+      "words": "The card number gets into the log.",
+      "weight": "low",
+      "state": "Open",
+      "decision": null,
+      "seen": "a1b2c3",
+      "more": null
     }
   ],
   "checked": [
@@ -148,6 +160,7 @@
   "left_out": {
     "high": 1,
     "low": 2,
+    "needless": 1,
     "checked": 3
   }
 }

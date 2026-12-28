@@ -296,3 +296,36 @@ async fn a_comment_that_does_not_go_along_takes_no_program_away() {
         );
     }
 }
+
+/// Nobody can tell any more which issue a merged pull request was about, so all that it named
+/// count, also one of a repo that no entry in the settings names.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_a_repo_that_the_settings_do_not_name_counts() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    for (issue, may_go) in [("shop/pay#1", false), ("UTF-8", true)] {
+        let r = reviewed_with(&settings, &three()).await;
+        let read = CommentsOfPr {
+            whose: r.me(),
+            pr: PrId {
+                repo: REPO.into(),
+                number: 1,
+            },
+            comments: Vec::new(),
+            is_whole: false,
+            named: Some(vec![StoryKey(issue.into())]),
+            read_at: Timestamp::now(),
+        };
+        open_store(&r.a.w.t.dir).keep_comments(&read).expect("keep");
+
+        let answer = r.asks().await;
+
+        if may_go {
+            assert_eq!(answer, done(LOOKED));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("don't say which repo is shop/pay"), "{why}");
+            assert!(r.a.sent().is_empty());
+        }
+    }
+}

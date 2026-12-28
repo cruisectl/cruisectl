@@ -141,7 +141,7 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     let desk = desk(&dir, &repos);
     let of_code = |issues: &str| {
         let named = NamedProjects {
-            of_story: Some(issues.into()),
+            of_story: vec![(issues.into(), NAMED)],
             mentioned: vec![(issues.into(), NAMED)],
         };
         desk.rules_for_code("shop/web", named)
@@ -171,7 +171,7 @@ async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
     let desk = desk(&dir, &repos);
     let with = async |mentioned: &str| {
         let named = NamedProjects {
-            of_story: Some("shop/web".into()),
+            of_story: vec![("shop/web".into(), NAMED)],
             mentioned: vec![("shop/web".into(), NAMED), (mentioned.into(), NAMED)],
         };
         let rules = desk.rules_for_code("shop/web", named).await;

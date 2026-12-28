@@ -9,7 +9,7 @@ expression: ui.text()
 
  Loading the whole story...
 
-▌Description
+❯Description
  As a payment operator I want failed webhooks retried so that customers don't miss events.
 
  Acceptance criteria

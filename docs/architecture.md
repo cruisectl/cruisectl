@@ -69,7 +69,7 @@ From the top to the bottom:
 | Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
 | Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
 | Screens of programs | `src/terminal` | `src/clean.rs` |
-| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/paths.rs` | Each other |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs` | Each other |
 
 `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
 
@@ -102,7 +102,8 @@ The code uses short, plain words, and many types have the same name in different
 | Run | A run of a pipeline on GitHub | `src/domain/run.rs` |
 | Finding | Why a job of a run failed. `AiFinding` is something else: what an AI noticed in a review | `src/domain/finding.rs`, `src/domain/review` |
 | Remark | A comment on a pull request. Those in one place are a thread, and all of them the talk | `src/domain/subject/talk.rs` |
-| Clean | In `src/clean.rs`, a text that can't harm the terminal. In `src/domain/clean.rs`, a pull request without failed checks, open comments of an AI or conflicts | |
+| Clean | Of a text: it can't harm the terminal. Of a pull request, see the next word | `src/clean.rs` |
+| Cleanliness | Whether a pull request is clean, so without failed checks, open comments of an AI or conflicts | `src/domain/cleanliness.rs` |
 | Session | An agent in a terminal. The user's own shell is a `Shell`, in the same file | `src/domain/session.rs` |
 | Work | A story that an agent builds by itself, with how far it is | `src/domain/work/state.rs` |
 | Step | For a work, one thing that is done, such as writing code or opening the pull request. In the way of an action above, one change of the board, which is one call to Jira | `src/domain/work/step.rs`, `src/engine/board.rs` |

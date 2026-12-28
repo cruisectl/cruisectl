@@ -250,7 +250,7 @@ fn change_of_list(
         let status = column.and_then(|at| s.columns.get(at)?.statuses.first());
         return match status {
             Some(status) => Ok(Action::move_story(held.clone(), status.clone())),
-            None => refused(HAS_NO_COLUMN),
+            None => refused(&s.service.says(HAS_NO_COLUMN)),
         };
     }
     let is_finished = || moving().all(|story| is_done(s, story));

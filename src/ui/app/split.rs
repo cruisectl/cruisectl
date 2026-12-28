@@ -1,7 +1,8 @@
 //! Commands for panes and tabs. Everything that changes the arrangement goes
 //! through [`App::arrange`], also what the mouse does.
 
-use super::panes::LIST;
+use super::messages::Messages;
+use super::panes::{LIST, Panes};
 use super::{App, Effect};
 use crate::ui::hits::Target;
 use crate::ui::layout::{Direction, Flow, Shows, Tab, Tabs};
@@ -36,9 +37,9 @@ impl App {
             Ok(tabs) => {
                 let was_split = self.panes.visible().len() > 1;
                 self.arrange(tabs);
-                self.say_if_hidden(was_split);
+                self.panes.say_if_hidden(was_split, &mut self.messages);
                 if let Some(session) = closed {
-                    self.say_closed(session);
+                    self.panes.say_closed(session, &mut self.messages);
                 }
             }
             Err("") => {}
@@ -60,27 +61,22 @@ impl App {
             PaneCmd::NextTab => Ok(tabs.go_to((place + 1) % number)),
             PaneCmd::PreviousTab => Ok(tabs.go_to((place + number - 1) % number)),
             PaneCmd::Close => self.without_pane(),
-            PaneCmd::Choose => Err(self.choose_pane()),
+            PaneCmd::Choose => Err(self.panes.choose_pane()),
             PaneCmd::TypeTogether => Err(self.switch_together()),
             _ if self.panes.count() < 2 => Err(ONLY_PANE),
             PaneCmd::Move(to) => Ok(tabs.change(|tab| tab.move_to(to))),
             PaneCmd::Swap => Ok(tabs.change(Tab::swap)),
             PaneCmd::Equal => Ok(tabs.change(Tab::equal)),
             PaneCmd::Arrange(how) => Ok(tabs.change(|tab| tab.arrange(how))),
-            PaneCmd::Zoom | PaneCmd::Grow(_) | PaneCmd::Shrink(_) if self.is_one_at_a_time() => {
+            PaneCmd::Zoom | PaneCmd::Grow(_) | PaneCmd::Shrink(_)
+                if self.panes.is_one_at_a_time() =>
+            {
                 Err(ONE_AT_A_TIME)
             }
             PaneCmd::Zoom => Ok(tabs.change(Tab::zoom)),
-            PaneCmd::Grow(flow) => self.resized(flow, step(flow, count)),
-            PaneCmd::Shrink(flow) => self.resized(flow, -step(flow, count)),
+            PaneCmd::Grow(flow) => self.panes.resized(flow, step(flow, count)),
+            PaneCmd::Shrink(flow) => self.panes.resized(flow, -step(flow, count)),
         }
-    }
-
-    fn resized(&self, flow: Flow, by: i16) -> Result<Tabs, &'static str> {
-        let space = self.panes.space();
-        let tabs = self.panes.tabs.change(|tab| tab.resize(space, flow, by));
-        let is_same = tabs == self.panes.tabs;
-        if is_same { Err(NO_ROOM) } else { Ok(tabs) }
     }
 
     /// What ran there goes on. The last pane becomes the list instead.
@@ -108,22 +104,6 @@ impl App {
         }
     }
 
-    /// Whether the window is too small for the panes of this tab.
-    pub(super) fn is_one_at_a_time(&self) -> bool {
-        let is_zoomed = self.panes.tabs.current().is_zoomed();
-        !is_zoomed && self.panes.count() > 1 && self.panes.visible().len() < 2
-    }
-
-    /// Else a new pane would seem to have taken the place of the others.
-    fn say_if_hidden(&mut self, was_split: bool) {
-        if !was_split && self.is_one_at_a_time() {
-            self.messages.inform(ONE_AT_A_TIME);
-        } else if was_split && self.is_one_at_a_time() {
-            let text = format!("{ONE_AT_A_TIME} The others are still there.");
-            self.messages.inform(&text);
-        }
-    }
-
     /// Takes another arrangement, with the story that belongs to its focused
     /// pane. Who was typing goes on, if there is a program in both panes and the
     /// tab is the same.
@@ -140,7 +120,7 @@ impl App {
         self.panes.set(tabs);
         self.take_story_out();
         if is_other_tab {
-            self.end_together();
+            self.panes.end_together(&mut self.messages);
         }
         if is_other_pane && let Some(terminal) = self.panes.open_mut() {
             // It may still be typing with others, but the user no longer is.
@@ -151,7 +131,7 @@ impl App {
             }
         }
         self.last_click = None;
-        self.follow_typing();
+        self.panes.follow_typing();
     }
 
     /// Shows something else in the pane with the focus. What was there goes on.
@@ -177,4 +157,29 @@ fn step(flow: Flow, count: Option<usize>) -> i16 {
         Flow::Column => ROWS,
     };
     count.map_or(usual, |count| i16::try_from(count).unwrap_or(i16::MAX))
+}
+
+impl Panes {
+    fn resized(&self, flow: Flow, by: i16) -> Result<Tabs, &'static str> {
+        let space = self.space();
+        let tabs = self.tabs.change(|tab| tab.resize(space, flow, by));
+        let is_same = tabs == self.tabs;
+        if is_same { Err(NO_ROOM) } else { Ok(tabs) }
+    }
+
+    /// Whether the window is too small for the panes of this tab.
+    pub(super) fn is_one_at_a_time(&self) -> bool {
+        let is_zoomed = self.tabs.current().is_zoomed();
+        !is_zoomed && self.count() > 1 && self.visible().len() < 2
+    }
+
+    /// Else a new pane would seem to have taken the place of the others.
+    fn say_if_hidden(&mut self, was_split: bool, messages: &mut Messages) {
+        if !was_split && self.is_one_at_a_time() {
+            messages.inform(ONE_AT_A_TIME);
+        } else if was_split && self.is_one_at_a_time() {
+            let text = format!("{ONE_AT_A_TIME} The others are still there.");
+            messages.inform(&text);
+        }
+    }
 }

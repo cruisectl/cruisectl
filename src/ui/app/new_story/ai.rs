@@ -7,7 +7,7 @@ use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
-    PrId, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    PrId, PutAway, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -165,6 +165,18 @@ impl App {
             AiRequest::Suggest { id, .. } => Some(id),
             _ => None,
         })
+    }
+
+    /// No AI hears of it, so nothing says that one works.
+    pub(in crate::ui::app) fn ask_about_hint(&mut self, wish: PutAway) -> Vec<Effect> {
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+            return Vec::new();
+        }
+        let what = What::Hint(wish.pr.clone());
+        let request = StoryRequest::Ai(AiRequest::PutAway(Box::new(wish)));
+        let account = self.account();
+        vec![self.ask(account, request, what, "The hint")]
     }
 
     pub(in crate::ui::app) fn stop_ai(&mut self, id: Uuid) -> Vec<Effect> {

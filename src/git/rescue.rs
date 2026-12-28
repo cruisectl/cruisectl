@@ -7,7 +7,7 @@ use super::create::Created;
 use super::error::{GitError, Taken};
 use super::leads::check_leads;
 use super::lost::{LostCommit, everything, heads, lines, lost_commits};
-use super::remove::{Forgotten, Kept, repos_of_agent};
+use super::remove::repos_of_agent;
 use super::repo::Commit;
 use super::sizes::{Limits, check_sizes};
 use super::staged::{LeftBehind, StagedFile};
@@ -35,14 +35,14 @@ pub struct Rescued {
 
 impl WorkFolders {
     /// For a story whose work folder is gone, although an agent had commits in one of
-    /// [`WorkFolders::old_agents`]. The new work folder starts at the branch of the remote, or
-    /// else at `base`. The commits are kept in it, but not on the branch. The old folder stays,
-    /// and the one of a later agent joins it. `None` if the agent has no commits that the remote
-    /// lacks: then there is no new work folder.
+    /// [`WorkFolders::old_agents`] or [`TrashList::left_by_agents`]. The new work folder starts
+    /// at the branch of the remote, or else at `base`. The commits are kept in it, but not on
+    /// the branch. The Git folder of the agent is an old one then, and so is the one of a later
+    /// agent. `None` if the agent has no commits that the remote lacks: then nothing changes.
     pub async fn rescue(&self, old: &Trashed, base: &Commit) -> Result<Option<Rescued>, GitError> {
         self.check_name(&old.branch)?;
         let _lock = self.lock(&old.branch).await?;
-        self.check_old(old)?;
+        self.check_old(old, &["git/old", "agents"])?;
         let folder = self.folder_of(&old.branch);
         if self.is_there(&folder).await? {
             return Err(Taken::WorkFolder(folder).into());
@@ -68,9 +68,11 @@ impl WorkFolders {
         }))
     }
 
-    fn check_old(&self, old: &Trashed) -> Result<(), GitError> {
+    /// Fails if it is no folder in one of these places.
+    fn check_old(&self, old: &Trashed, places: &[&str]) -> Result<(), GitError> {
         let is_there = old.path.symlink_metadata();
-        if old.path.parent() != Some(&self.place("git/old")) || is_there.is_err() {
+        let is_place = |kind: &&str| old.path.parent() == Some(&self.place(kind));
+        if !places.iter().any(is_place) || is_there.is_err() {
             return Err(GitError::Missing(old.path.clone()));
         }
         if is_there.is_ok_and(|entry| entry.is_dir()) {
@@ -130,7 +132,7 @@ impl WorkFolders {
 
     /// The Git folders of agents that were taken away, the newest first. One
     /// with commits or staged files that the remote lacks stays until those are
-    /// there, or until [`WorkFolders::delete_old_agent`].
+    /// there, or until [`WorkFolders::give_up`].
     pub async fn old_agents(&self) -> Result<TrashList, GitError> {
         self.all_in("git/old").await
     }
@@ -139,7 +141,7 @@ impl WorkFolders {
     /// there now takes its place among the old ones.
     pub async fn restore_agent(&self, old: &Trashed) -> Result<(), GitError> {
         let _lock = self.lock(&old.branch).await?;
-        self.check_old(old)?;
+        self.check_old(old, &["git/old"])?;
         let folder = self.folder_of(&old.branch);
         // The work folder can have come back with one.
         self.take_out(&folder).await?;
@@ -151,23 +153,6 @@ impl WorkFolders {
             mark_unattended(&data, false).await?;
         }
         Ok(())
-    }
-
-    /// Deletes such a folder at once. If it has anything that the remote lacks,
-    /// it is [`Kept::Forgotten`], and the user has to agree to all IDs in there.
-    pub async fn delete_old_agent(&self, old: &Trashed, agreed: &[Commit]) -> Result<(), Kept> {
-        let _lock = self.lock(&old.branch).await?;
-        self.check_old(old)?;
-        let repos = repos_of_agent(&old.path).await?;
-        if !repos.is_empty() {
-            return Err(Kept::Repos(repos));
-        }
-        let agent = self.only_in_agent(&old.path, None).await?;
-        if agent.ids().any(|id| !agreed.contains(id)) {
-            let own = Vec::new();
-            return Err(Kept::Forgotten(Forgotten { own, agent }));
-        }
-        Ok(self.delete_soon(&old.path).await?)
     }
 }
 

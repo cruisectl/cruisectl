@@ -1,4 +1,4 @@
-//! Putting something back, beside agents that may work on the same branch.
+//! Putting something back or deleting it, beside agents that may work on the same branch.
 
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +7,9 @@ use tokio::sync::Notify;
 
 use super::stage::*;
 use crate::domain::AgentAnswer;
-use crate::domain::put_aside::{AsideId, AsideKind, AsideList, OnlyAside, PutBack};
+use crate::domain::put_aside::{
+    AsideDeletion, AsideId, AsideKind, AsideList, AsideMark, OnlyAside, PutBack,
+};
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::engine::hosting::AsideFolders;
 use crate::engine::works::Failure;
@@ -19,6 +21,8 @@ const BRANCH: &str = "feat/PAY-155";
 #[derive(Default)]
 struct OneAside {
     put_back: Mutex<Vec<AsideId>>,
+    /// With what the user agreed to.
+    deleted: Mutex<Vec<(AsideId, Option<AsideMark>)>>,
     /// Waits for `go_on` while it puts it back.
     is_slow: bool,
     has_begun: Notify,
@@ -51,6 +55,20 @@ impl AsideFolders for OneAside {
         self.put_back.lock().expect("no panic").push(id.clone());
         Ok(back())
     }
+
+    async fn delete_aside(
+        &self,
+        id: &AsideId,
+        agreed: Option<&AsideMark>,
+    ) -> Result<AsideDeletion, Failure> {
+        self.has_begun.notify_one();
+        if self.is_slow {
+            self.go_on.notified().await;
+        }
+        let mut deleted = self.deleted.lock().expect("no panic");
+        deleted.push((id.clone(), agreed.cloned()));
+        Ok(AsideDeletion::Deleted { rest: None })
+    }
 }
 
 fn back() -> PutBack {
@@ -78,10 +96,14 @@ impl OneAside {
     fn was_put_back(&self) -> Vec<AsideId> {
         self.put_back.lock().expect("no panic").clone()
     }
+
+    fn was_deleted(&self) -> Vec<(AsideId, Option<AsideMark>)> {
+        self.deleted.lock().expect("no panic").clone()
+    }
 }
 
 #[tokio::test]
-async fn something_is_put_back_if_nobody_works_on_its_branch() {
+async fn something_is_put_back_or_deleted_if_nobody_works_on_its_branch() {
     let (mut stage, aside) = with(OneAside::default()).await;
     assert_eq!(stage.engine.put_back(&id("one")).await, Ok(back()));
     stage.run().await;
@@ -90,6 +112,10 @@ async fn something_is_put_back_if_nobody_works_on_its_branch() {
     assert_eq!(aside.was_put_back(), [id("one"), id("two")]);
     let gone = stage.engine.put_back(&id("gone")).await;
     assert_eq!(gone, Err("It isn't there any more.".into()));
+    let mark = AsideMark("all of it".into());
+    let deleted = stage.engine.delete_aside(&id("one"), Some(&mark)).await;
+    assert_eq!(deleted, Ok(AsideDeletion::Deleted { rest: None }));
+    assert_eq!(aside.was_deleted(), [(id("one"), Some(mark))]);
     stage.stop().await;
 }
 
@@ -104,7 +130,12 @@ async fn nothing_is_put_back_beside_an_agent_in_a_terminal() {
     let why = answer.expect_err("an agent is there");
     let busy = "Another agent still works on the branch feat/PAY-155";
     assert!(why.starts_with(busy), "{why}");
-    assert_eq!(aside.was_put_back(), []);
+    let deleted = stage.engine.delete_aside(&id("one"), None).await;
+    assert_eq!(deleted, Err(why));
+    assert_eq!(
+        (aside.was_put_back(), aside.was_deleted()),
+        (vec![], vec![])
+    );
     stage.engine.terminals().stop(session).expect("runs");
     stage.until_put_away(session).await;
     // The note comes a moment before the end.
@@ -122,10 +153,15 @@ async fn nothing_is_put_back_beside_an_agent_that_works_by_itself() {
 
     let answer = stage.engine.put_back(&id("one")).await;
 
-    let why = "An agent works by itself on the branch feat/PAY-155, so nothing was put back. \
+    let why = "An agent works by itself on the branch feat/PAY-155, so nothing was changed. \
                Finish or drop that work first.";
     assert_eq!(answer, Err(why.into()));
-    assert_eq!(aside.was_put_back(), []);
+    let deleted = stage.engine.delete_aside(&id("one"), None).await;
+    assert_eq!(deleted, Err(why.into()));
+    assert_eq!(
+        (aside.was_put_back(), aside.was_deleted()),
+        (vec![], vec![])
+    );
     let other = stage.engine.put_back(&id("other")).await;
     assert_eq!(other, Ok(back()), "it is of another branch");
     let work = stage.snapshot().works.clone().expect("loaded")[0].clone();
@@ -153,9 +189,14 @@ async fn nothing_is_put_back_while_nobody_knows_who_works_there() {
     let answer = stage.engine.put_back(&id("one")).await;
 
     let why = "The database can't be read, so nobody knows whether an agent works on that branch. \
-               Nothing was put back. Try again in a moment.";
+               Nothing was changed. Try again in a moment.";
     assert_eq!(answer, Err(why.into()));
-    assert_eq!(aside.was_put_back(), []);
+    let deleted = stage.engine.delete_aside(&id("one"), None).await;
+    assert_eq!(deleted, Err(why.into()));
+    assert_eq!(
+        (aside.was_put_back(), aside.was_deleted()),
+        (vec![], vec![])
+    );
 }
 
 #[tokio::test]
@@ -186,5 +227,31 @@ async fn no_agent_starts_while_something_is_put_back() {
     assert!(matches!(outcome, ActionOutcome::Failed(_)), "{outcome:?}");
     assert!(second.is_err(), "{second:?}");
     assert_eq!(aside.was_put_back(), [one]);
+    stage.stop().await;
+}
+
+#[tokio::test]
+async fn nothing_is_put_back_while_it_is_deleted() {
+    let (mut stage, aside) = with(OneAside {
+        is_slow: true,
+        ..OneAside::default()
+    })
+    .await;
+    stage.run().await;
+    let one = id("one");
+    let meanwhile = async {
+        aside.has_begun.notified().await;
+        let second = stage.engine.put_back(&one).await;
+        assert!(stage.snapshot().is_at_work);
+        aside.go_on.notify_one();
+        second
+    };
+
+    let deleting = stage.engine.delete_aside(&one, None);
+    let (first, second) = tokio::join!(deleting, meanwhile);
+
+    assert_eq!(first, Ok(AsideDeletion::Deleted { rest: None }));
+    assert!(second.is_err(), "{second:?}");
+    assert_eq!(aside.was_put_back(), []);
     stage.stop().await;
 }

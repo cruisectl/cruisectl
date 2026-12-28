@@ -107,6 +107,13 @@ impl Receiver {
         let first = std::mem::take(&mut waiting.first);
         first.into_iter().chain(std::mem::take(&mut waiting.engine))
     }
+
+    /// Everything that still waits. Whoever sends from now on hears that nobody receives it.
+    pub fn close(self) -> impl Iterator<Item = Input> + use<> {
+        // First, so that nothing is lost in between.
+        self.0.lock().is_closed = true;
+        self.try_iter()
+    }
 }
 
 impl Drop for Receiver {

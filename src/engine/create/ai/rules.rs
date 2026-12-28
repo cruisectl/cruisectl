@@ -1,6 +1,7 @@
 //! What the user's settings say about AI, read anew for each request.
 
 use std::collections::BTreeSet;
+use std::slice;
 
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
@@ -25,28 +26,33 @@ pub(super) struct Rules {
 
 /// What a pull request names, or the settings for a repo, by the projects or the repos of issues.
 pub(super) struct NamedProjects {
-    /// That of its story, whose text can go along.
-    pub of_story: Option<String>,
+    /// Their limits count also if no entry in the settings names them: that of its story,
+    /// whose text can go along. All of them as long as nobody can tell which one that is.
     /// Each with what it has to do with the code.
+    pub of_story: Vec<(String, &'static str)>,
     pub mentioned: Vec<(String, &'static str)>,
 }
 
 impl NamedProjects {
     pub fn of(named: &NamedByPr) -> Self {
-        let story = match &named.story {
-            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => Some(key),
-            StoryOfPr::None | StoryOfPr::Unsure | StoryOfPr::Unread => None,
+        let mentioned = projects_in(&named.keys, NAMED);
+        let of_story = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => {
+                projects_in(slice::from_ref(key), NAMED)
+            }
+            StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
+            StoryOfPr::Unread => mentioned.clone(),
         };
         Self {
-            of_story: story.and_then(|key| key.project()).map(String::from),
-            mentioned: projects_in(&named.keys, NAMED),
+            of_story,
+            mentioned,
         }
     }
 
     fn of_repo(config: &Config, repo: &str) -> Self {
         let of_repo = projects_of(config, repo).into_iter();
         Self {
-            of_story: None,
+            of_story: Vec::new(),
             mentioned: of_repo.map(|project| (project, OF_REPO)).collect(),
         }
     }
@@ -118,10 +124,9 @@ impl Rules {
         }
         // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
         let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
-        let mentioned = named.mentioned.iter().map(|(project, why)| (project, *why));
-        let mentioned = mentioned.filter(|(project, _)| !is_foreign(project));
-        let of_story = named.of_story.iter().map(|project| (project, NAMED));
-        for (project, why_theirs) in of_story.chain(mentioned) {
+        let mentioned = named.mentioned.iter();
+        let mentioned = mentioned.filter(|(project, _)| !is_foreign(&project));
+        for (project, why_theirs) in named.of_story.iter().chain(mentioned) {
             let of_project = Self::of(config, project);
             let theirs = &of_project.programs;
             rules.programs.retain(|program| theirs.contains(program));
@@ -305,7 +310,8 @@ impl Desk {
         let read = move |config| {
             let config = with_names(config);
             let mut projects = NamedProjects::of_repo(&config, &repo);
-            projects.mentioned.extend(named);
+            // What was kept doesn't say which of them the pull request was about.
+            projects.of_story.extend(named);
             Rules::of_code(&config, &repo, &projects)
         };
         self.read_rules(read).await

@@ -17,7 +17,7 @@ expression: ui.text()
 
 
 ━ Why PAY-133 is stuck ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▌ ! Conflicts                                                          #83
+ ❯ ! Conflicts                                                          #83
    ✗ "test" failed, not required                                        #83  1h
    ○ The review by Lena is missing                                      #83  1d
 

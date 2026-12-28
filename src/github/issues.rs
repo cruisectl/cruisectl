@@ -1,11 +1,12 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! So far they can be read and commented on. A Project can give them columns, sprints,
+//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
 //! estimates and an order. Without one, GitHub has no sprints and no order that somebody
 //! chose, so the newest issue comes first.
 
 mod list;
 mod look;
+mod moves;
 mod one;
 mod project;
 mod status;
@@ -27,7 +28,7 @@ use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
 use crate::domain::report::Facts;
-use crate::domain::{PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::{IssueGap, PostKind, Status, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
     Refusal, SprintMove, StatusMove, Unplanned,
@@ -162,16 +163,17 @@ impl Jira for Issues {
         Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
-        Err(only_read())
+    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
     async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(only_read())
+        Err(no_plan())
     }
 
     async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(only_read().into())
+        Err(no_plan().into())
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
@@ -219,10 +221,8 @@ fn is_closed_to_us(error: &Failed) -> bool {
 
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.
 fn why(missing: Option<&Missing>, path: &str) -> Option<Failed> {
-    match missing? {
-        Missing::Items => Some(Failed::Sso { link: None }),
-        Missing::Denied(_) => refused(missing, path),
-    }
+    let is_short = missing?.lacks_items();
+    refused(missing, path).or_else(|| is_short.then_some(Failed::Sso { link: None }))
 }
 
 /// Why something that is there lacks this part. That whole items are left out is no reason.
@@ -232,11 +232,12 @@ fn refused(missing: Option<&Missing>, path: &str) -> Option<Failed> {
         let rest = one.strip_prefix(other);
         rest.is_some_and(|rest| other.is_empty() || rest.is_empty() || rest.starts_with('.'))
     };
-    let Missing::Denied(all) = missing? else {
+    let Missing::Denied { parts, .. } = missing? else {
         return None;
     };
-    let mut all = all.iter();
-    let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
+    let found = parts
+        .iter()
+        .find(|it| is_in(path, &it.path) || is_in(&it.path, path));
     found.map(|denied| denied.why.clone())
 }
 
@@ -245,9 +246,8 @@ fn reason(missing: Option<&Missing>, path: &str) -> Option<String> {
     why(missing, path).map(|why| why.to_string())
 }
 
-fn only_read() -> PortError {
-    let text = "cruisectl can't change issues of GitHub yet. Change this one on GitHub.";
-    PortError::NotSent(text.into())
+fn no_plan() -> PortError {
+    PortError::NotSent(IssueGap::Plan.why().into())
 }
 
 #[cfg(test)]

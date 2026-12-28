@@ -14,7 +14,8 @@ pub struct AsideId {
     /// Such as `shop/pay`.
     pub repo: String,
     pub kind: AsideKind,
-    /// The name of its folder, which has the time in it. Not safe to show.
+    /// The name of its folder, which has the time in it unless the agent has left it. Not safe
+    /// to show.
     pub folder: String,
 }
 
@@ -24,6 +25,9 @@ pub enum AsideKind {
     WorkFolder,
     /// Only the Git folder of an agent. Its files stayed where they were.
     AgentGit,
+    /// The same, but nobody has put it aside: the user has moved or deleted the work folder,
+    /// and it stayed.
+    LeftByAgent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,12 +36,13 @@ pub struct AsideEntry {
     pub branch: String,
     /// Of the work on this branch. Without one, the story on the board that the branch names.
     pub story: Option<StoryKey>,
+    /// For what an agent has left, the time of the last change there.
     pub since: Timestamp,
-    /// Nothing deletes it by itself before that. Later, a work folder only stays if something
-    /// in it was changed after it was put aside, also if a look into it names commits: the user
-    /// has agreed to lose those. The Git folder of an agent stays while it has work that is
-    /// nowhere else.
-    pub stays_until: Timestamp,
+    /// Nothing deletes it by itself before that, and never without a time. Later, a work folder
+    /// only stays if something in it was changed after it was put aside, also if a look into it
+    /// names commits: the user has agreed to lose those. The Git folder of an agent stays while
+    /// it has work that is nowhere else.
+    pub stays_until: Option<Timestamp>,
     pub path: String,
 }
 
@@ -96,6 +101,24 @@ pub struct AsideFiles {
 pub struct FirstOf<T> {
     pub first: Vec<T>,
     pub total: usize,
+}
+
+/// Names all that one of them has at one moment, also what no list shows, such as the time of
+/// its last change. The user agrees to exactly that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsideMark(pub String);
+
+/// What came of the wish to delete one of them for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AsideDeletion {
+    /// If not all of it could be deleted, `rest` is where the rest is. No list has it any more,
+    /// and the next start of the engine tries again.
+    Deleted { rest: Option<String> },
+    /// Nothing was touched. The user hasn't agreed to this yet, or it has changed since.
+    Asks {
+        only: Box<OnlyAside>,
+        mark: AsideMark,
+    },
 }
 
 /// What came of putting one of them back. Whatever an agent had in its place since then is in

@@ -321,7 +321,7 @@ impl App {
             });
             return cmds.collect();
         }
-        if self.awaits_story() {
+        if self.panes.awaits_story() {
             return vec![Cmd::Back];
         }
         let both = self.snapshot.as_ref().zip(self.pages.get(self.open));
@@ -406,11 +406,15 @@ impl App {
         if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
             return Some(name);
         }
+        if let Some(name) = self.name_in_noticed(cmd) {
+            return Some(name);
+        }
         let name = self.name_on_work(cmd);
         let name = name.or_else(|| self.name_in_talk(cmd));
         name.or_else(|| self.name_in_code(cmd))
             .or_else(|| match cmd {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
+                Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
@@ -463,7 +467,7 @@ impl App {
 fn in_order(own: Vec<Cmd>, can_open: bool) -> Vec<Cmd> {
     let (mut cmds, others): (Vec<_>, Vec<_>) = own.into_iter().partition(|cmd| *cmd == Cmd::Back);
     cmds.extend(others);
-    if can_open {
+    if can_open && !cmds.contains(&Cmd::Open) {
         let filter = cmds.iter().position(|cmd| *cmd == Cmd::Filter);
         cmds.insert(filter.map_or(cmds.len(), |index| index + 1), Cmd::Open);
     }

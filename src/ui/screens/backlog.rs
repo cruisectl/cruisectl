@@ -23,8 +23,9 @@ use crate::ui::hits::{Pane, Spot};
 use dragging::Shown;
 use rows::{cells, groups, section_of};
 
-const COLUMNS: [Column; 5] = [
-    Column::Left,
+const COLUMNS: [Column; 6] = [
+    Column::Sign,
+    Column::Name,
     Column::Title,
     Column::Left,
     Column::Left,
@@ -353,7 +354,7 @@ impl Backlog {
             Cmd::ToSprint => return Some(NO_SPRINTS.into()),
             _ => return notice(cmd, self.list.is_filtered()),
         };
-        self.refused(cmd, s).or_else(|| Some(text.into()))
+        self.refused(cmd, s).or_else(|| Some(s.service.says(text)))
     }
 }
 

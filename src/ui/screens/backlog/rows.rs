@@ -229,10 +229,12 @@ pub(super) fn cells(row: &Row, theme: Theme) -> Vec<Span<'static>> {
         _ => theme.dim(),
     };
     vec![
+        // Only a selected row has a sign.
+        Span::raw(""),
         Span::raw(row.key.clone()),
         Span::raw(row.title.clone()),
         Span::raw(person.unwrap_or_default()),
         Span::styled(row.state.clone(), state),
-        Span::raw(points(story)),
+        Span::styled(points(story), theme.dim()),
     ]
 }
