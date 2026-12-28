@@ -328,7 +328,7 @@ impl App {
 
     /// Asks only if something would be lost.
     pub(in crate::ui::app) fn ask_to_leave(&mut self, leaving: Leaving) -> Vec<Effect> {
-        let texts = self.unsaved_slides().or_else(|| self.unsaved_hours());
+        let texts = self.unsaved_pages();
         let why = if self.has_text_at_risk() {
             "Your text is still on its way.".into()
         } else if self.reports.saving > 0 {

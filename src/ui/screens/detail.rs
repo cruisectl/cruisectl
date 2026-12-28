@@ -25,7 +25,7 @@ pub(super) mod proofs;
 mod readiness;
 mod reading;
 mod review;
-mod rich;
+pub(super) mod rich;
 mod said;
 pub(super) mod search;
 pub(in crate::ui) mod shorten;

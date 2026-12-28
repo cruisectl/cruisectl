@@ -13,7 +13,7 @@ use super::deeds::OpenForm;
 use super::ideas::Ideas;
 use super::keys::is_plain;
 use super::menu::{Menu, Picked};
-use super::new_story::{NOT_HERE, Writing};
+use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
 use super::posts::Posting;
 use super::questions::{Answer, Question, ToShow};
@@ -218,10 +218,18 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether a yes lets this request go to an AI program.
+    pub fn lets_ai(&self, ask: u64) -> bool {
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked)) if *asked == ask);
+        matches!(self, Self::Question(question) if is_it(&question.yes))
+    }
+
     /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
         match self {
-            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Question(question) => {
+                matches!(question.yes, Answer::ReplaceFile(_) | Answer::WriteAnew(_))
+            }
             Self::Menu(menu) => menu.is_about_report(),
             _ => false,
         }
@@ -502,6 +510,10 @@ impl App {
             Answer::ReplaceFile(file) => {
                 self.dialogs.pop_front();
                 self.write(*file)
+            }
+            Answer::WriteAnew(id) => {
+                self.dialogs.pop_front();
+                self.write_anew(id)
             }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();

@@ -25,6 +25,7 @@ const CHECKS: &str = "The story is being checked. Type :ready on it again to sto
 const READS: &str = "The stories are being read, to see which ones need a check.";
 const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
+const WRITES: &str = "The AI writes the text of this page. Type :report text again to stop it.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
@@ -37,6 +38,8 @@ const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : 
                          back.";
 const LOST_PICKS: &str = "The engine stopped before these picks were saved. They are still here.";
 const KEPT_PICKS: &str = "Some picks couldn't be saved. They are still in the box.";
+const LOST_REPORT: &str = "The engine stopped while an AI wrote the text of a report. Type \
+                           :report text to start again.";
 const LOST_LOOK: &str =
     "The engine stopped while an AI looked for stories. Type :ai to start again.";
 
@@ -66,6 +69,14 @@ impl Request {
     pub fn pr_for_hints(&self) -> Option<&PrId> {
         match &self.wanted {
             AiRequest::Hints { pr, .. } => Some(pr),
+            _ => None,
+        }
+    }
+
+    /// The text of a report that an AI writes, by its ID.
+    fn report(&self) -> Option<Uuid> {
+        match self.wanted {
+            AiRequest::Report { id, .. } => Some(id),
             _ => None,
         }
     }
@@ -131,6 +142,7 @@ impl App {
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
                 pr.number
             )),
+            AiRequest::Report { .. } => self.messages.inform(WRITES),
             _ => self.messages.inform(STARTS),
         }
         let story = StoryRequest::Ai(request.clone());
@@ -287,6 +299,9 @@ impl App {
         if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
             return Some("AI looks at a pull request".into());
         }
+        if self.ai.asked.iter().any(|one| one.report().is_some()) {
+            return Some("AI writes a report".into());
+        }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
@@ -307,6 +322,7 @@ impl App {
             } => self.on_checks_question(asked, &question, *target, stories),
             StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
             StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
+            StoryAnswer::Told(told) => self.on_told(asked.and_then(|one| one.report()), told),
             StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
             _ => {}
         }
@@ -465,6 +481,16 @@ impl App {
         self.send_to_ai(waiting.account, waiting.wanted)
     }
 
+    /// The user hasn't agreed yet that it goes to a program, and now the page is that of
+    /// somebody else.
+    pub(in crate::ui::app) fn drop_waiting_reports(&mut self) {
+        let waiting = &mut self.ai.waiting;
+        let reports = waiting.extract_if(.., |one| one.report().is_some());
+        let asks: Vec<u64> = reports.map(|one| one.ask).collect();
+        self.dialogs
+            .retain(|dialog| !asks.iter().any(|ask| dialog.lets_ai(*ask)));
+    }
+
     fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
         self.messages.forget_news();
         if let Some(asked) = asked {
@@ -547,6 +573,8 @@ impl App {
             LOST_IMPROVED
         } else if matches!(request, AiRequest::Hints { .. }) {
             LOST_HINTS
+        } else if matches!(request, AiRequest::Report { .. }) {
+            LOST_REPORT
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
