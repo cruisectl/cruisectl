@@ -227,6 +227,7 @@ fn what_may_be_no_hint_for_these_words_stays() {
         "\nMore\n<!-- What? -->\neven more\n",
         "\nMore <!-- What? -->\n",
         "\n- one\n  <!-- What? -->\n",
+        "\n- one\n\n  <!-- What? -->\n\n  two\n",
         "\n<!-- What? --> More\n",
         "\n```\n<!-- What? -->\n```\n",
         // Nobody has written anything there.

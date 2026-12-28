@@ -263,6 +263,16 @@ fn a_module_of_unittest_can_be_a_folder() {
     assert_eq!(path("test_visa (card.TestPay.test_visa)"), None);
 }
 
+/// The module can be `pay` with a class in a class, or `pay.card`.
+#[test]
+fn a_place_that_fits_two_modules_names_no_file() {
+    let tests = found(&[("pay.py", "test_visa"), ("pay/card.py", "test_visa")]);
+    let line = "test_visa (pay.card.TestPay.test_visa)";
+    let results = test_results(&[of_unittest(line, PASSED)], &tests);
+    let paths: Vec<_> = results.iter().map(|it| it.path.as_deref()).collect();
+    assert_eq!(paths, [Some("pay.card.TestPay.test_visa")]);
+}
+
 /// A run in Rust or with pytest writes no such names.
 #[test]
 fn unittest_only_runs_files_of_python() {

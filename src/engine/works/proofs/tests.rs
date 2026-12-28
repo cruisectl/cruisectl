@@ -1,6 +1,9 @@
 use uuid::Uuid;
 
+use super::super::outside::Tested;
+use super::super::test_run;
 use super::*;
+use crate::agent::TestStop;
 use crate::domain::fixtures::{at, key, pr};
 use crate::domain::review::{About, Said, Weight};
 use crate::domain::work::FindingId;
@@ -236,6 +239,19 @@ fn the_text_of_a_file_is_safe_to_show() {
     assert!(third.ends_with('…'));
 }
 
+fn no_facts() -> ProofFacts {
+    ProofFacts {
+        head: sha("one"),
+        criteria: Vec::new(),
+        tests: None,
+        runs: Vec::new(),
+        has_all_runs: true,
+        has_unread_failure: false,
+        changes: None,
+        checks: None,
+    }
+}
+
 /// Whoever reads it can do something about it.
 #[test]
 fn a_run_of_unittest_without_names_says_what_to_change() {
@@ -244,16 +260,6 @@ fn a_run_of_unittest_without_names_says_what_to_change() {
             runs: vec![NOT_NAMED.into()],
             has_dots,
             ..Problems::default()
-        };
-        let facts = ProofFacts {
-            head: sha("one"),
-            criteria: Vec::new(),
-            tests: None,
-            runs: Vec::new(),
-            has_all_runs: true,
-            has_unread_failure: false,
-            changes: None,
-            checks: None,
         };
         let proposal = about(Target::Test {
             path: path.into(),
@@ -265,7 +271,7 @@ fn a_run_of_unittest_without_names_says_what_to_change() {
             target: proposal.target,
             disputes: Vec::new(),
         };
-        doubt(&proof, &facts, &problems).expect("a reason")
+        doubt(&proof, &no_facts(), &problems).expect("a reason")
     };
     assert_eq!(
         why("tests/test_pay.py", true),
@@ -273,4 +279,58 @@ fn a_run_of_unittest_without_names_says_what_to_change() {
     );
     assert_eq!(why("tests/test_pay.py", false), NOT_NAMED);
     assert_eq!(why("src/pay.rs", true), NOT_NAMED);
+}
+
+#[test]
+fn our_own_run_tells_whether_unittest_only_wrote_dots() {
+    let has_dots = |output: &str, code: i32| {
+        let tree = Tree("files".into());
+        let run = crate::engine::works::outside::TestRun {
+            command: "python3 -m unittest".into(),
+            is_setup: false,
+            end: crate::agent::TestEnd {
+                how: TestStop::Ended,
+                code: Some(code),
+                output: output.into(),
+                tests: Vec::new(),
+                is_whole: true,
+                is_memory_open: false,
+                blocked: Vec::new(),
+            },
+        };
+        let tested = Tested {
+            tree: tree.clone(),
+            run: Some(run),
+        };
+        let notes = Loaded {
+            items: vec![test_run::note(&tested, at(1))],
+            problems: Vec::new(),
+        };
+        let mut facts = no_facts();
+        let known = Known {
+            commit: Some(Commit {
+                tree,
+                changes: Changes {
+                    head: facts.head.clone(),
+                    files: Vec::new(),
+                    is_cut: false,
+                },
+                tests: HeadTests {
+                    commit: facts.head.clone(),
+                    found: Vec::new(),
+                    unread: Vec::new(),
+                    confused: Vec::new(),
+                },
+            }),
+            ..Known::default()
+        };
+        let mut problems = Problems::default();
+        assert!(known.add_own_run(&mut facts, &notes, &mut problems));
+        problems.has_dots
+    };
+    let sum = "..\nRan 2 tests in 0.003s\n\nOK";
+    assert!(has_dots(sum, 0));
+    assert!(!has_dots("2 passed in 0.12s", 0));
+    // Then the names aren't what is missing.
+    assert!(!has_dots(sum, 1));
 }

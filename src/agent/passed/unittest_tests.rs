@@ -96,6 +96,7 @@ fn a_part_has_a_line_only_if_it_did_not_pass() {
 test_visa (test_pay.TestPay.test_visa) ... 
   test_visa (test_pay.TestPay.test_visa) (i=1) ... FAIL
   test_visa (test_pay.TestPay.test_visa) [a msg] (i='x) y') ... skipped 'not this'
+  test_visa (test_pay.TestPay.test_visa) (i=2) ... ok
 test_yen (test_pay.TestPay.test_yen) ... ok",
         &[
             ("test_visa (test_pay.TestPay.test_visa) (i=1)", FAILED),
