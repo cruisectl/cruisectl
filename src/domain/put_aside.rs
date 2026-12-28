@@ -98,6 +98,32 @@ pub struct FirstOf<T> {
     pub total: usize,
 }
 
+/// What came of putting one of them back. Whatever an agent had in its place since then is in
+/// the list now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PutBack {
+    /// The work folder is in its place again, at this path.
+    WorkFolder(String),
+    /// The agent has its Git folder again, for the work folder at this path.
+    AgentGit(String),
+    /// There was no work folder any more, so there is a new one.
+    NewFolder(RescuedWork),
+}
+
+/// The commits of an agent, in a new work folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RescuedWork {
+    /// Of the new work folder.
+    pub path: String,
+    /// They are on no branch, but each has a name below `refs/agent/kept/`.
+    pub commits: FirstOf<AsideCommit>,
+    /// Files that the agent has only staged. They are still only in what was put aside, which
+    /// stays in the list.
+    pub staged: FirstOf<String>,
+    /// Other repos that the agent has made, which are only there too.
+    pub repos: FirstOf<String>,
+}
+
 impl<T> FirstOf<T> {
     pub fn is_empty(&self) -> bool {
         self.total == 0

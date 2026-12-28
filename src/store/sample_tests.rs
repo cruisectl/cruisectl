@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::noticed::tests::{noticed, noticed_gaps};
 use super::numbers::tests::work_records;
+use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
@@ -15,7 +16,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 15] = [
+const SAMPLES: [&str; 16] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -31,6 +32,7 @@ const SAMPLES: [&str; 15] = [
     include_str!("sample_v13.json"),
     include_str!("sample_v14.json"),
     include_str!("sample_v15.json"),
+    include_str!("sample_v16.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -98,6 +100,7 @@ fn current() -> Value {
         "work_record": work_records(),
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
+        "review_comment": kept_comments(),
     })
 }
 
@@ -229,6 +232,15 @@ fn answers() -> [RemarkAnswer; 6] {
     })
 }
 
+fn insert_comment(store: &Store, row: &Value) -> rusqlite::Result<usize> {
+    let id = row["from"]["id"].as_object();
+    let (kind, id) = id.and_then(|id| id.iter().next()).expect("an ID");
+    let sql = "INSERT INTO review_comments VALUES ('shop/pay', 12, ?1, ?2, 'a1', 0, 0, ?3)";
+    store
+        .conn
+        .execute(sql, (kind, id.as_str(), row.to_string()))
+}
+
 /// A database of this version with the rows of its sample.
 fn database(path: &Path, version: usize, sample: &Value) {
     let store = Store::open_with(path, &MIGRATIONS[..version]).expect("open");
@@ -311,6 +323,7 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO noticed_gaps VALUES (?1 ->> '$.from.step', ?1)";
                     store.conn.execute(sql, [json])
                 }
+                "review_comment" => insert_comment(&store, row),
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
                     store.conn.execute(sql, [json])
@@ -423,6 +436,12 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.noticed(), sample.known(&noticed(), "noticed"));
         let gaps = store.noticed_gaps();
         assert_keeps(&gaps, sample.known(&noticed_gaps(), "noticed_gap"));
+        let kept = store.kept_comments("a1", &pr_id().repo);
+        let comments = kept.map(|kept| Loaded {
+            items: kept.items.into_iter().map(|(comment, _)| comment).collect(),
+            problems: kept.problems,
+        });
+        assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
     }
 }
 

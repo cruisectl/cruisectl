@@ -41,6 +41,7 @@ mod questions;
 mod recent;
 mod report;
 mod review_story;
+mod rules;
 mod said;
 mod save_queue;
 mod saving;

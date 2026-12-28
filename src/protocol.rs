@@ -16,6 +16,7 @@ pub use frame::{FrameError, MAX_FRAME, read_frame, write_frame};
 pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
 use crate::cli::Service;
+use crate::domain::put_aside::{AsideId, PutBack};
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
@@ -227,6 +228,11 @@ pub enum ToEngine {
         ask: u64,
         request: DraftRequest,
     },
+    /// Puts something back that was put aside. Every one gets an answer with the same number.
+    PutBack {
+        ask: u64,
+        id: AsideId,
+    },
     /// The user wants this file in their editor. Every wish gets an answer with the same
     /// number.
     OpenFile {
@@ -398,6 +404,11 @@ pub enum ToUi {
     Draft {
         ask: u64,
         answer: Result<Option<Box<ReviewDraft>>, String>,
+    },
+    /// The error is for the user, and then nothing was put back.
+    PutBack {
+        ask: u64,
+        answer: Result<Box<PutBack>, String>,
     },
     /// Where the file is. The error is for the user.
     File {
