@@ -402,8 +402,7 @@ async fn a_criterion_that_is_new_after_the_build_leads_to_no_plan() {
     let turns = [plans(), Turn::builds("+form"), Turn::builds("+fix")];
     let (stage, team, id) = office_with([], turns).await;
     stage.world.truth().plan.tests_want = Some("+fix".into());
-    stage.until_step(id, Step::Build).await;
-    sleep(SHORT).await;
+    stage.until_step(id, Step::Test).await;
     team.change_story(|story| story.criteria = texts(&[AMEX, YEN]));
     until_built(&stage, id).await;
 
@@ -418,9 +417,33 @@ async fn a_criterion_that_is_new_after_the_build_leads_to_no_plan() {
     assert_eq!(jobs[2].data["agreed"], agreed);
 }
 
+/// An agent would build by a check that nobody has agreed to.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_builds_on_hears_only_of_settled_checks() {
+    let turns = [plans(), Turn::builds("+form"), Turn::builds("+fix")];
+    let (stage, team, id) = office_with([], turns).await;
+    stage.world.truth().plan.tests_want = Some("+fix".into());
+    stage.until_step(id, Step::Test).await;
+    let all = Agreed::of(&texts(&[VISA, AMEX]));
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let answers = crate::domain::agreed::read_checks(&checks, &all).expect("checks");
+    let all = all.with(&answers);
+    let objections = json!([
+        { "number": 1, "objection": null },
+        { "number": 2, "objection": "Too short." },
+    ]);
+    let answers = crate::domain::agreed::read_objections(&objections, &all).expect("both");
+    save(&stage, id, note_of(&all.with(&answers)));
+    until_built(&stage, id).await;
+
+    let agreed = &team.jobs()[2].data["agreed"];
+    assert_eq!(agreed[0]["check"]["what"], "The form");
+    assert_eq!(agreed[1], json!({ "criterion": AMEX, "check": null }));
+}
+
 /// Nobody has answered the question then.
 #[tokio::test(start_paused = true)]
-async fn a_work_that_was_taken_over_at_the_question_tells_no_open_check_as_settled() {
+async fn a_work_that_was_taken_over_at_the_question_asks_again_before_the_build() {
     let (stage, team, id) = disputed([Turn::builds("+form")]).await;
     stage.world.truth().plan.tests_want = Some("+form".into());
     stage.wish(id, Wish::TakeOver).await;

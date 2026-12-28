@@ -139,6 +139,22 @@ fn what_is_left_says_who_comes_next() {
     }
 }
 
+/// The story can have changed while the work waited for its turn.
+#[test]
+fn a_build_that_could_not_begin_goes_back_to_what_is_left() {
+    let build = until(replying(), Step::Build);
+    for (left, step) in [
+        (ChecksLeft::Plan, Step::Plan),
+        (ChecksLeft::Reading, Step::Agree),
+        (ChecksLeft::Reply, Step::Reply),
+    ] {
+        let next = done(&build, Yield::Checks(left));
+        assert_eq!(phase(&next), Phase::Doing(step));
+    }
+    let next = done(&build, Yield::Checks(ChecksLeft::Decision(replied())));
+    assert_eq!(need(&next.work), &Need::ChecksOpen(replied()));
+}
+
 #[test]
 fn a_list_says_what_is_left() {
     let left = |list: Agreed| ChecksLeft::of(&list);
@@ -157,6 +173,7 @@ fn a_step_that_did_not_do_its_part_is_a_question() {
     for (work, left) in [
         (judging(), ChecksLeft::Reading),
         (replying(), ChecksLeft::Reply),
+        (until(replying(), Step::Build), ChecksLeft::Nothing),
     ] {
         let step = work.step.clone().expect("a step").step;
         let next = done(&work, Yield::Checks(left));
