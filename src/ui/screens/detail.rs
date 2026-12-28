@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod answers;
 mod cause;
 mod changes;
 mod checks;
@@ -58,6 +59,7 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
+use answers::Answers;
 use doc::Doc;
 use facts::Facts;
 pub(in crate::ui) use need_round::NeedRound;
@@ -617,6 +619,12 @@ impl Detail {
         Some((pr, self.tab == Tab::Changes))
     }
 
+    /// The pull request whose comments are in front.
+    pub(in crate::ui) fn pr_in_review<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
+        let pr = self.shown_page(&Subject::find(&self.item, s)?)?;
+        (self.tab == Tab::Review).then_some(pr)
+    }
+
     /// The pull request to the left or right on the tabs that show just one.
     fn neighbor(&self, cmd: Cmd, subject: &Subject) -> Option<PrId> {
         let (index, _) = self.shown_pr(subject).filter(|_| self.tab.is_for_pr())?;
@@ -730,6 +738,7 @@ impl Detail {
                 let reader = Reader {
                     me: subject.snapshot.github_me.as_ref(),
                     folds: self.picked.folds(&pr.id),
+                    answers: Answers::of(&self.looks, pr),
                 };
                 review::draw(&mut doc, pr, &self.looks, &reader, context);
             }

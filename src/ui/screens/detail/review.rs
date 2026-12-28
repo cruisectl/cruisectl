@@ -7,8 +7,10 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
+use super::answers::{self, Answers};
 use super::diff::{draw_row, number_columns};
 use super::doc::{Doc, GAP};
+use super::hints;
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
@@ -41,6 +43,8 @@ pub type Folds = BTreeMap<ThreadId, bool>;
 pub struct Reader<'a> {
     pub me: Option<&'a Person>,
     pub folds: Option<&'a Folds>,
+    /// What an AI prepared for them.
+    pub answers: Option<Answers<'a>>,
 }
 
 pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Context) {
@@ -68,6 +72,7 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         doc.wrapped(Span::raw(""), &state, style);
         doc.gap();
     }
+    hints::draw_problem(doc, looks, &Subject::Replies(pr.id.clone()), context);
     if let Some(posted) = looks.posted(&pr.id, reader.me) {
         draw_talk(doc, posted, reader, context);
     }
@@ -125,10 +130,10 @@ pub(super) fn part_of_id(id: &RemarkId) -> String {
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
-/// one's.
+/// one's. An answer of an AI is for the whole conversation.
 pub fn at_part<'a>(talk: &'a Talk, part: &str) -> Option<(&'a Thread, Option<&'a Remark>)> {
     talk.threads.iter().find_map(|thread| {
-        if part_of(thread) == part {
+        if part_of(thread) == part || answers::part(&thread.id) == part {
             return Some((thread, None));
         }
         let mut remarks = thread.remarks.iter();
@@ -147,6 +152,9 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         let why = if talk.is_refused { REFUSED } else { TOO_MANY };
         doc.wrapped(Span::raw(""), why, context.theme.warning());
         doc.gap();
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw(doc, talk, context);
     }
     if talk.threads.is_empty() {
         if !talk.is_cut {
@@ -205,6 +213,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     for remark in &thread.remarks {
         doc.stands_for(part_of_remark(remark));
     }
+    doc.stands_for(answers::part(&thread.id));
 }
 
 fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, context: &Context) {
@@ -244,6 +253,9 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, 
         if let Some(answer) = answer(remark, if is_told { "" } else { ONLY_HERE }) {
             doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, Style::new());
         }
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw_below(doc, thread);
     }
 }
 

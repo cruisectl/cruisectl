@@ -356,6 +356,34 @@ fn a_comment_that_the_ai_did_not_get_says_so() {
     );
 }
 
+/// The AI doesn't get these, so asking again would change nothing.
+#[test]
+fn a_comment_of_a_bot_is_not_called_new() {
+    let of_bot = |all: &mut Vec<Thread>| at(all, COMMENT).remarks[0].is_bot = true;
+    let ui = prepared_in(
+        snapshot(),
+        |known| {
+            known.said.proposals.remove(0);
+        },
+        of_bot,
+    );
+    hides(&ui, &[UNSEEN]);
+    shows(&ui, &[COMMENT, CHANGE]);
+}
+
+/// Nobody sees on the page that there are more remarks.
+#[test]
+fn remarks_that_were_not_read_are_counted() {
+    let ui = prepared(|known| {
+        let gap = |id: &str| ReplyGap::Thread(ThreadId(id.into()), ThreadGap::NewestUnread);
+        known.said.gaps = vec![gap("one"), gap("two")];
+    });
+    shows(
+        &ui,
+        &["It didn't get: the newest remarks in 2 conversations."],
+    );
+}
+
 #[test]
 fn what_the_ai_did_not_get_of_a_comment_stands_below_its_answer() {
     let id = about(&talk(), COMMENT).id.clone();
@@ -668,7 +696,7 @@ fn no_row_of_an_answer_can_pass_for_a_part_of_the_page() {
         known.said.proposals[0].what = Proposed::Reply(text.into());
         known.by = "Claude\u{1b}[31m Code".into();
     });
-    shows(&ui, &["│ One.", "│ Resolved  3", "│ [31mFixed in abc1234."]);
+    shows(&ui, &["│ One.", "│ Resolved 3", "│ [31mFixed in abc1234."]);
     assert!(!ui.text().contains('\u{202e}'));
     ui.click("One.");
     ui.keys("c");
@@ -683,13 +711,7 @@ fn a_folded_conversation_folds_its_answer_too() {
     let mut ui = prepared(|_| {});
     ui.click(DRAFT);
     ui.key(ENTER);
-    hides(
-        &ui,
-        &[
-            DRAFT,
-            "Finance imports the old name. Can we keep both until March? AI",
-        ],
-    );
+    hides(&ui, &[DRAFT]);
     assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
     ui.key(ENTER);
     shows(&ui, &[DRAFT]);

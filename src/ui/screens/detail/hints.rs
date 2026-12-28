@@ -211,15 +211,18 @@ impl Missing {
     }
 }
 
-/// Says why hints that may be there aren't shown. That they are on their way isn't worth a
+/// Says why hints or answers that may be there aren't shown. That they are on their way isn't worth a
 /// word, because mostly there are none.
-pub fn draw_problem(doc: &mut Doc, looks: &Looks, pr: &PrId, context: &Context) {
-    let at = Subject::Hints(pr.clone());
-    let state = looks.state(&at, context.now, context.theme);
+pub fn draw_problem(doc: &mut Doc, looks: &Looks, at: &Subject, context: &Context) {
+    let what = match at {
+        Subject::Replies(_) => "Answers",
+        _ => "Hints",
+    };
+    let state = looks.state(at, context.now, context.theme);
     let problem =
         state.and_then(|(text, style)| Some((text.strip_prefix(LOOK)?.to_owned(), style)));
     if let Some((why, style)) = problem {
-        doc.wrapped(Span::raw(""), &format!("{LOOK} Hints:{why}"), style);
+        doc.wrapped(Span::raw(""), &format!("{LOOK} {what}:{why}"), style);
         doc.gap();
     }
 }

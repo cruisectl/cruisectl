@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+use super::answers::{self, Answers};
 use super::doc::{About, Doc};
 use super::hints::Hints;
 use super::pager::Pager;
@@ -10,6 +11,7 @@ use super::review::{self, Folds};
 use super::since::Shown;
 use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
+use crate::domain::replies::{Proposal, Proposed, PutReplyAway};
 use crate::domain::{
     ChangeBody, Changes, FileChange, HintLine, LineRemark, PrId, PutAway, Remark, Row, Side,
     Snapshot, Talk, Thread, ThreadId,
@@ -277,12 +279,22 @@ impl Detail {
     pub(super) fn said_at_cursor(&self, s: &Snapshot) -> Option<Said> {
         let subject = Subject::find(&self.item, s)?;
         let (thread, remark) = self.thread_at_cursor(&subject)?;
+        let answer = self.answer_at_cursor(&subject);
+        let mut waiting = thread.remarks.iter().filter(|_| answer.is_some());
         let mut remarks = thread.remarks.iter();
         let remark = remark
+            .or_else(|| waiting.find(|remark| remark.waits_for_author()))
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
         let me = s.github_me.as_ref();
         let posted = self.looks.posted(self.pr.as_ref()?, me)?;
+        let draft = answer.and_then(|(answers, proposal)| match &proposal.what {
+            Proposed::Reply(words) if !proposal.is_away => {
+                let is_older = answers.is_older(proposal, thread);
+                Some(posted.draft_for(remark, thread, words, is_older))
+            }
+            _ => None,
+        });
         Some(Said {
             thread: thread.id.clone(),
             kind: thread.kind,
@@ -293,7 +305,31 @@ impl Detail {
             remark: remark.clone(),
             is_mine: me.is_some_and(|me| me.id == remark.author.id),
             has_pending_review: posted.talk.has_pending_review,
-            to_post: posted.answer_to(remark, thread),
+            to_post: draft.or_else(|| posted.answer_to(remark, thread)),
+        })
+    }
+
+    /// The answer of an AI that the cursor is on.
+    fn answer_at_cursor(&self, subject: &Subject) -> Option<(Answers<'_>, &Proposal)> {
+        let talk = self.talk()?;
+        let (_, pr) = self.shown_pr(subject)?;
+        let answers = Answers::of(&self.looks, pr)?;
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        let mut threads = talk.threads.iter();
+        let thread = threads.find(|thread| answers::part(&thread.id) == row.part)?;
+        Some((answers, answers.to(thread)?))
+    }
+
+    /// What the key to reject does with the answer of an AI under the cursor: it goes away, or
+    /// comes back.
+    pub(in crate::ui) fn answer_to_turn(&self, s: &Snapshot) -> Option<PutReplyAway> {
+        let (_, proposal) = self.answer_at_cursor(&Subject::find(&self.item, s)?)?;
+        Some(PutReplyAway {
+            pr: self.pr.clone()?,
+            thread: proposal.thread().clone(),
+            what: proposal.what.clone(),
+            is_away: !proposal.is_away,
         })
     }
 
@@ -307,6 +343,9 @@ impl Detail {
     /// What this key does to the remark under the cursor, for a hint. `None` if that is
     /// nothing.
     pub(in crate::ui) fn name_in_talk(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
+        if let (Cmd::Stop, Some(wish)) = (cmd, self.answer_to_turn(s)) {
+            return Some(name_of_turn(wish.is_away));
+        }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
         let Wanted::Text(_, wish, said) = wanted else {
             return None;
@@ -463,11 +502,7 @@ impl Detail {
     /// What this key does to the code in front of the user, for a hint.
     pub fn name_in_code(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
         if let (Cmd::Stop, Some(wish)) = (cmd, self.hint_to_turn(s)) {
-            return Some(if wish.is_away {
-                "Put away"
-            } else {
-                "Bring back"
-            });
+            return Some(name_of_turn(wish.is_away));
         }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
         let Wanted::Review(id, wish, Some(seen)) = wanted else {
@@ -555,6 +590,11 @@ impl Detail {
     pub(super) fn changes(&self) -> Option<&Changes> {
         self.looks.changes(self.pr.as_ref()?)
     }
+}
+
+/// For what an AI said.
+fn name_of_turn(is_away: bool) -> &'static str {
+    if is_away { "Put away" } else { "Bring back" }
 }
 
 /// The same rows of the whole pull request, since a note is about these. The numbers of

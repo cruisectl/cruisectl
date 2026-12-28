@@ -212,12 +212,23 @@ impl Thread {
         let below = self.remarks.iter().skip_while(move |one| one.id != *remark);
         below.skip(1).filter(|one| !one.from_ai)
     }
+
+    /// Whether a colleague waits for the author of the pull request here. It has to come from
+    /// [`Talk::with_open`].
+    pub fn waits_for_author(&self) -> bool {
+        self.remarks.iter().any(Remark::waits_for_author)
+    }
 }
 
 impl Remark {
     /// Whether there is anything to read in it.
     pub fn has_words(&self) -> bool {
         !clean(&self.text).trim().is_empty()
+    }
+
+    /// Whether a person waits for an answer of the author to it. See [`Talk::with_open`].
+    pub fn waits_for_author(&self) -> bool {
+        self.open && !self.from_ai && !self.is_bot && self.has_words()
     }
 
     pub fn as_seen(&self) -> SeenRemark {
