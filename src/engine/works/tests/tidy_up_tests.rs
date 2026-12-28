@@ -59,6 +59,19 @@ fn too_large() -> [Turn; 3] {
     ]
 }
 
+/// A review that says that all criteria of a tidy-up are met.
+fn finds_no_mistake() -> Turn {
+    let mut turn = review_tests::finds_nothing();
+    let criteria = &mut turn.answer.as_mut().expect("an answer")["criteria"];
+    let of = |number: usize| {
+        let mut one = criteria[0].clone();
+        one["number"] = number.into();
+        one
+    };
+    *criteria = (1..=3).map(of).collect();
+    turn
+}
+
 /// With these looks at the change, the last one first.
 async fn judged(tidied: Vec<TidyChange>, kind: OwnTaskKind) -> (Stage, Arc<Team>, WorkId) {
     let (stage, team, id) = office(Some(kind), []).await;
@@ -244,7 +257,7 @@ async fn only_a_tidy_up_before_its_first_push_is_judged() {
     assert_eq!(stage.world.truth().judged_tidy_ups, 0);
 
     let (stage, team, id) = judged(Vec::new(), OwnTaskKind::TidyUp).await;
-    team.add_turns([review_tests::finds_nothing(), Turn::fixes("+sums")]);
+    team.add_turns([finds_no_mistake(), Turn::fixes("+sums")]);
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(stage.world.truth().judged_tidy_ups, 1);
     stage
