@@ -67,6 +67,7 @@ impl Window {
             now,
             edited: Vec::new(),
             edits: None,
+            noticed: self.page.noticed.clone(),
         }
     }
 
@@ -153,11 +154,12 @@ impl Writer {
     /// The draft of this page is on disk, and two windows have it open.
     pub async fn in_two_windows(&self, sprint: Option<u64>) -> [Window; 2] {
         let page = self.written(sprint).await;
-        self.ask(keep(&page)).await;
-        [
-            Window::open(self, page.id).await,
-            Window::open(self, page.id).await,
-        ]
+        // Boxed, since together they would be too large for the stack.
+        Box::pin(self.ask(keep(&page))).await;
+        let one = Window::open(self, page.id);
+        let one = Box::pin(one).await;
+        let two = Window::open(self, page.id);
+        [one, Box::pin(two).await]
     }
 
     pub fn texts(&self) -> Vec<String> {
@@ -206,6 +208,7 @@ pub fn typing(page: &StoryPage) -> Typing {
         now: page.version,
         edited: Vec::new(),
         edits: None,
+        noticed: page.noticed.clone(),
     }
 }
 

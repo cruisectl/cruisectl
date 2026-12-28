@@ -52,6 +52,7 @@ fn about(text: &str) -> EditedText {
         account: None,
         edits: None,
         field: None,
+        noticed: None,
         input: StoryInput {
             text: text.into(),
             ..StoryInput::default()

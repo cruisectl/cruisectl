@@ -134,6 +134,8 @@ impl App {
             Some(form) => form.problem = Some(why),
             None => {
                 self.close_writing();
+                // The note that it was to be made of can be gone.
+                self.read_noticed_again();
                 self.messages.fail(&why);
             }
         }
@@ -189,6 +191,10 @@ impl App {
         if *what == What::Send && is_awaited {
             self.close_writing();
         }
+        // The story can be made of a note, which is off the list then.
+        if matches!(what, What::Send | What::Anyway(_)) {
+            self.read_noticed_again();
+        }
     }
 
     pub(super) fn show_page(&mut self, mut page: StoryPage) {
@@ -201,6 +207,8 @@ impl App {
                 writing.edits = Some(edit.key.clone());
             }
             writing.is_typed |= page.edit.as_ref().is_some_and(|edit| edit.is_changed);
+            writing.is_typed |= page.is_kept;
+            writing.noticed.clone_from(&page.noticed);
             writing.form = Some(match writing.form.take() {
                 Some(form) => {
                     // The engine has it only in memory so far.

@@ -327,7 +327,7 @@ pub enum Why {
     Slot,
     UsageLimit,
     ChecksRunning,
-    /// The push is so new that checks may still start.
+    /// The push, or the last change of the pull request, is so new that checks may still start.
     ChecksStarting,
     /// No check started, or GitHub couldn't start it.
     ChecksDown,
@@ -343,6 +343,8 @@ pub enum Why {
     Jira,
     /// Something of our own can't be read, such as the settings.
     OwnData,
+    /// GitHub hasn't worked out yet whether there are conflicts.
+    Conflicts,
     /// GitHub shows another commit than the one that we pushed.
     OtherHead,
     /// Nobody can tell yet how a step ended.

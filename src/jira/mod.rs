@@ -24,6 +24,7 @@ mod post_text;
 mod rank;
 mod reading;
 mod refusal;
+mod relate;
 mod rights;
 mod round;
 mod sprint_changes;

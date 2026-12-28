@@ -31,6 +31,7 @@ pub use item::{
     Unread, Who,
 };
 pub use markdown::markdown;
+pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
 pub use told::{PageToTell, StoryToTell, ToldPage, ToldSentence};
 pub(super) use words::one_line;

@@ -14,6 +14,7 @@ mod moves;
 mod pairs;
 mod posts;
 mod rank;
+mod relate;
 mod slow;
 mod sprint_ends;
 mod sprint_guards;
