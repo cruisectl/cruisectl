@@ -185,7 +185,7 @@ impl App {
                 let terminal = self.panes.open();
                 (self.panes.focused(), terminal.and_then(Pane::session))
             }),
-            session: session.and_then(|id| Some((id, self.session_name(id)?.0))),
+            session: session.and_then(|id| Some((id, self.panes.session_name(id)?.0))),
             current: both.and_then(|(page, s)| page.screen.current(s)),
             selected: both.map_or(Vec::new(), |(page, s)| page.screen.selected(s)),
         }

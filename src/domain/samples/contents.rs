@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, place, pr_id, report, settling,
-    sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
+    report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -41,6 +41,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Replies(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
+        | Subject::Noticed
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
@@ -67,6 +68,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::PutAside(_)
@@ -186,6 +188,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Report(ReportOf::Days(report().period)),
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
@@ -243,6 +246,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .collect()

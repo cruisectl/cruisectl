@@ -118,7 +118,7 @@ impl App {
             return Vec::new();
         }
         let id = giving.session;
-        let name = self.session_name(id).map(|(name, _)| name);
+        let name = self.panes.session_name(id).map(|(name, _)| name);
         let name = clean(&name.unwrap_or_default());
         self.close_form();
         // Typing begins after the yes, since a question waits while the user types.
@@ -176,7 +176,7 @@ impl App {
             // If it takes lines for Enter by the time that they come, the engine asks.
             pane.paste(number, text, false)
         });
-        self.follow_typing();
+        self.panes.follow_typing();
         let request = DraftRequest::Give {
             pr: giving.pr.clone(),
             session: id,

@@ -135,7 +135,7 @@ impl App {
             return detail.name();
         }
         if let Some(session) = self.panes.session_in(pane) {
-            return self.name_of(session);
+            return self.panes.name_of(session);
         }
         match self.panes.tabs.shows(pane) {
             _ if self.panes.terminal_in(pane).is_some() => "new shell".into(),
@@ -172,7 +172,7 @@ impl App {
         let panes = tab.root().panes();
         let wants_user = panes.iter().any(|pane| {
             let session = self.panes.session_in(*pane);
-            let state = session.and_then(|id| Some(self.session_name(id)?.1));
+            let state = session.and_then(|id| Some(self.panes.session_name(id)?.1));
             state.is_some_and(needs_user)
         });
         let mark = if wants_user { " ? needs you" } else { "" };
@@ -185,7 +185,7 @@ impl App {
                 let pane = tab.focused();
                 let session = self.panes.session_in(pane);
                 let session = session.filter(|_| self.story_in(pane).is_none());
-                session.map_or_else(|| self.pane_name(pane), |id| self.short_name(id))
+                session.map_or_else(|| self.pane_name(pane), |id| self.panes.short_name(id))
             }
             name => clean(name),
         };
