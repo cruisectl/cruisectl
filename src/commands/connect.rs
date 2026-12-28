@@ -15,7 +15,8 @@ use super::{Context, Next, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
 use crate::config::setup::{
-    AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, wait_for,
+    AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, shorten,
+    wait_for,
 };
 use crate::config::{Config, JiraConfig, TokenFrom, explain};
 use crate::domain::Person;
@@ -452,6 +453,7 @@ fn add_jira(
         );
         say(context, &note)?;
     }
+    name_repos_without_projects(context)?;
     if wants_repos {
         ask_repos(context, Some(&jira), token)?;
     }
@@ -620,6 +622,35 @@ fn ask_repos(
         SetupError::Edit(error) => format!("{saved} {}", then_go_on(&error.to_string(), flags)),
         error => format!("{error} {saved} To go on, run: cruisectl setup{flags}"),
     })
+}
+
+/// The setup asks for the projects only when it adds a repo, and not at all if the stories are
+/// issues of GitHub at that time.
+fn name_repos_without_projects(context: &mut Context) -> Result<(), String> {
+    /// More would fill the window.
+    const MOST: usize = 3;
+    let repos = current(context)?.repos;
+    let bare = repos.iter().filter(|repo| repo.jira_projects.is_empty());
+    let mut folders: Vec<_> = bare.map(|repo| shorten(&repo.path, context.home)).collect();
+    if folders.len() > MOST {
+        let more = folders.split_off(MOST).len();
+        folders.push(format!("{more} more"));
+    }
+    let Some(last) = folders.pop() else {
+        return Ok(());
+    };
+    let folders = match folders.join(", ") {
+        first if first.is_empty() => last,
+        first => format!("{first} and {last}"),
+    };
+    say(
+        context,
+        &format!(
+            "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
+             which stories belong there. To change that, add a line like this below its path: \
+             jira_projects = [\"PAY\"]"
+        ),
+    )
 }
 
 /// Once it is connected, the engine reads the repos only after a new login.

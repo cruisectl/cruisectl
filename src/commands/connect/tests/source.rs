@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use super::super::super::background::tests::engine_of;
 use super::super::{Next, Offered, offer as offer_first, set_up as set_up_all};
-use super::issues::{issues_of, with_issues};
+use super::issues::{issues_of, project_of, with_issues};
 use super::on_screen::{
-    BACK, DOWN, ENTER, ESC, STOP_THERE, Shown, UP, on_screen as on_large_screen, on_screen_of,
+    BACK, DOWN, ENTER, ESC, LEAVE, STOP_THERE, Shown, UP, on_screen as on_large_screen,
+    on_screen_of,
 };
 use super::script::{Instead, Script};
 use super::steps::make_repo;
@@ -300,6 +301,227 @@ fn a_repo_of_the_list_is_asked_for_again_if_it_is_named() {
         let again = "Correct it, or enter it again to take it as it is.";
         assert_eq!(frame.contains(again), !is_on_by_then, "{frame}");
     }
+}
+
+#[test]
+fn lines_of_text_keep_their_suggestion_after_a_mistake() {
+    let world = new_on_github();
+    for (mistake, is_read) in [("pay", false), ("shop/pya", true)] {
+        world.write("");
+
+        let outcome = world.run(&["setup"], &format!("2\n~/work\n{mistake}\n\n\n"));
+
+        assert_eq!(outcome.result, Ok(()), "{}", outcome.output);
+        assert_eq!(issues_in(&world), PAY, "{mistake}: {}", outcome.output);
+        let is_said = outcome
+            .output
+            .contains("The issues of shop/pya can't be read");
+        assert_eq!(is_said, is_read);
+    }
+}
+
+/// Such as issues that were switched on, or a right that was added.
+#[test]
+fn a_name_that_is_entered_again_is_checked_again() {
+    let world = new_on_github();
+    let asked = AtomicUsize::new(0);
+    let looked = AtomicUsize::new(0);
+    world.github.fake.edit(|data| {
+        let known = std::mem::take(data);
+        *data = known
+            .answers("Issues", move |_| {
+                issues_of("web", asked.fetch_add(1, Ordering::Relaxed) > 0)
+            })
+            .answers("ProjectFields", move |_| {
+                project_of(looked.fetch_add(1, Ordering::Relaxed) > 0)
+            });
+    });
+    let keys = [
+        &GITHUB[..],
+        &[ESC, ENTER, "shop/web", ENTER, ENTER],
+        &["shop/7", ENTER, ENTER, ESC],
+    ]
+    .concat();
+
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    let frame = shown.frame("Open your work now?");
+    assert!(
+        frame.contains("✓ Issues      of 1 repo and a Project\n"),
+        "{frame}"
+    );
+}
+
+/// The user doesn't have to wait, but then nobody knows it.
+#[test]
+fn what_nobody_waited_for_is_not_called_fine() {
+    let pay: &[&str] = &["shop/pay", ENTER, LEAVE, "shop/7", ENTER, ESC];
+    let project: &[&str] = &["shop/pay", ENTER, "shop/7", ENTER, LEAVE, ESC];
+    for (slow, keys) in [("Issues", pay), ("ProjectFields", project)] {
+        let world = new_on_github();
+        world.github.fake.edit(|data| {
+            let known = std::mem::take(data);
+            *data = known.answers(slow, move |_| {
+                std::thread::sleep(Duration::from_secs(2));
+                project_of(true)
+            });
+        });
+        let keys = [&GITHUB[..], &[ESC, ENTER], keys].concat();
+
+        let (shown, _) = on_screen(&world, &keys, set_up_all);
+
+        assert_eq!(shown.outcome.result, Ok(()));
+        let frame = shown.frame("Open your work now?");
+        let end = "! Issues      of 1 repo and a Project, but not all are checked";
+        assert!(frame.contains(end), "{frame}");
+    }
+}
+
+#[test]
+fn the_list_says_what_nobody_has_checked() {
+    let world = new_on_github();
+    let keys = [
+        &GITHUB[..],
+        // Only pay is added, and nobody waits for the look at its issues.
+        &[DOWN, " ", ENTER, ENTER, DOWN, ENTER, "shop/web", ENTER],
+        &[ENTER, STOP_THERE],
+    ]
+    .concat();
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    assert!(!shown.frame(REPOS).contains("not checked"));
+
+    let mut world = new_on_github();
+    world.gh = None;
+    let keys = [&GITHUB[..], &[DOWN, " ", ENTER, ESC, STOP_THERE]].concat();
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let frame = shown.frame(REPOS);
+    assert!(frame.contains("[x] shop/pay   not checked"), "{frame}");
+}
+
+/// A Project needs one more right than all the rest.
+#[test]
+fn the_token_for_issues_can_read_a_project() {
+    let mut world = new_on_github();
+    world.gh = None;
+    let keys = [&GITHUB[..], &[ESC, STOP_THERE]].concat();
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let frame = shown.frame("GitHub API token").replace("\n ", "");
+    let scopes = "with the scopes repo and read:org, and project if you use a Project, at";
+    assert!(frame.contains(scopes), "{frame}");
+
+    // Nothing else needs it.
+    let mut world = with_settings(&format!(
+        "{JIRA}board = 7\n[[repos]]\npath = \"~/work/pay\"\n"
+    ));
+    make_repo(&world, "pay");
+    world.save("typed-token");
+    world.gh = None;
+    let (shown, _) = on_screen(&world, &[ESC, STOP_THERE], set_up_all);
+    let frame = shown.frame("GitHub API token").replace("\n ", "");
+    assert!(
+        frame.contains("with the scopes repo and read:org at"),
+        "{frame}"
+    );
+}
+
+/// The way of the issues asks for none.
+#[test]
+fn whoever_goes_back_to_jira_hears_of_repos_without_projects() {
+    let missing = |folders: &str| {
+        format!(
+            "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
+             which stories belong there. To change that, add a line like this below its path: \
+             jira_projects = [\"PAY\"]"
+        )
+    };
+    let repo =
+        |name: &str, projects: &str| format!("[[repos]]\npath = \"~/work/{name}\"\n{projects}\n");
+    let bare = [repo("api", ""), repo("pay", "jira_projects = []")].concat();
+    let named = repo("web", "jira_projects = [\"WEB\"]");
+
+    let world = new_on_github();
+    let input = "1\nexample.atlassian.net\nalex@example.com\npay\n\n";
+    world.write(&(bare.clone() + &named));
+    let first = world.run(&["setup"], input);
+    assert_eq!(first.result, Ok(()), "{}", first.output);
+    let said = missing("~/work/api and ~/work/pay");
+    assert_eq!(first.output.matches(&said).count(), 1, "{}", first.output);
+
+    let more = bare.clone() + &named.replace("web", "gone") + &repo("web", "") + &repo("shop", "");
+    for (settings, said) in [
+        (repo("pay", ""), Some("~/work/pay")),
+        (more, Some("~/work/api, ~/work/pay, ~/work/web and 1 more")),
+        (named, None),
+    ] {
+        for name in ["gone", "shop"] {
+            make_repo(&world, name);
+        }
+        world.write(&settings);
+        let outcome = world.run(&["setup"], input);
+        let is_said = outcome.output.contains("no Jira project for");
+        assert_eq!(is_said, said.is_some(), "{}", outcome.output);
+        if let Some(folders) = said {
+            let said = missing(folders);
+            assert!(outcome.output.contains(&said), "{}", outcome.output);
+        }
+    }
+
+    // The first start doesn't ask for more repos, but the stories need them too.
+    world.write(&bare);
+    let config = Config::load_at(&world.paths().config_file, Some(world.temp.path()));
+    let config = config.expect("valid");
+    let outcome = world.with(String::new(), &input.replacen('1', "2", 1), |context| {
+        offer_first(context, &config).map(drop)
+    });
+    assert_eq!(outcome.result, Ok(()), "{}", outcome.output);
+    let said = missing("~/work/api and ~/work/pay");
+    assert!(outcome.output.contains(&said), "{}", outcome.output);
+}
+
+/// Otherwise it would count as fine.
+#[test]
+fn a_repo_that_nobody_waited_for_is_checked_once_it_is_named() {
+    let world = new_on_github();
+    let asked = AtomicUsize::new(0);
+    world.github.fake.edit(|data| {
+        let known = std::mem::take(data);
+        *data = known.answers("Issues", move |about| {
+            let is_web = about["name"] == "web";
+            if is_web && asked.fetch_add(1, Ordering::Relaxed) == 0 {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            issues_of("web", !is_web)
+        });
+    });
+    let keys = [
+        &GITHUB[..],
+        // Only pay is added.
+        &[DOWN, " ", ENTER, ENTER],
+        &[DOWN, ENTER, "shop/web", ENTER, LEAVE],
+        &[DOWN, DOWN, ENTER, "shop/web", ENTER, STOP_THERE],
+    ]
+    .concat();
+
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+
+    assert!(shown.has("[x] shop/web   not checked"));
+    let said = "The issues of shop/web can't be read: Issues are switched off.";
+    let frame = shown.frame(REPOS);
+    assert!(frame.contains(said), "{frame}");
+}
+
+#[test]
+fn a_project_does_not_hide_a_repo_that_can_not_be_read() {
+    let world = new_on_github();
+    let keys = [
+        &GITHUB[..],
+        &[ESC, ENTER, "shop/web", ENTER, ENTER, "shop/7", ENTER, ESC],
+    ]
+    .concat();
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let end = "! Issues      of 1 repo and a Project, but not all can be read";
+    assert!(shown.frame("Open your work now?").contains(end));
 }
 
 /// It could be a token.

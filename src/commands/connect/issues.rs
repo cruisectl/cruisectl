@@ -20,7 +20,6 @@ use crate::engine::github_account::repos_on_github;
 use crate::github::Issues;
 
 const ENTER_AGAIN: &str = "Correct it, or enter it again to take it as it is.";
-const UNREAD: &str = "can't be read";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StoriesIn {
@@ -82,7 +81,7 @@ pub(super) fn set_up(
         reached: &reached,
         on_github: on_github.as_ref(),
         host: current(context)?.github.host,
-        has_unread: false,
+        look: Look::Fine,
     };
     reached.issues = choice.ask_and_save(context)?;
     if wants_repos {
@@ -98,14 +97,14 @@ struct Choice<'a> {
     /// `None` if nobody is connected, so that no name can be checked.
     on_github: Option<&'a OnGitHub>,
     host: String,
-    /// Whether something was taken that can't be read.
-    has_unread: bool,
+    /// The worst of what came out for the names that were taken.
+    look: Look,
 }
 
 struct RepoWithIssues {
     name: String,
     is_wanted: bool,
-    is_unread: bool,
+    look: Look,
 }
 
 /// `Err` is what the user hears before the end.
@@ -127,26 +126,28 @@ impl Choice<'_> {
         if issues.project.is_some() {
             what.push_str(" and a Project");
         }
-        let (is_checked, reached) = match self.on_github {
-            None => (
-                IssuesAre::Unchecked,
-                StepEnd::Partly(format!("{what}, but not checked")),
-            ),
-            Some(_) if self.has_unread => (
-                IssuesAre::Shown,
-                StepEnd::Partly(format!("{what}, but not all can be read")),
-            ),
-            Some(_) => (IssuesAre::Shown, StepEnd::Done(what)),
+        let but = match (self.on_github, self.look) {
+            (None, _) => Some("not checked"),
+            (_, Look::Unread) => Some("not all can be read"),
+            (_, Look::Unchecked) => Some("not all are checked"),
+            (_, Look::Fine) => None,
+        };
+        let reached = match but {
+            Some(but) => StepEnd::Partly(format!("{what}, but {but}")),
+            None => StepEnd::Done(what),
         };
         end(context, SetupStep::Issues, reached);
-        Ok(is_checked)
+        Ok(match self.on_github {
+            Some(_) => IssuesAre::Shown,
+            None => IssuesAre::Unchecked,
+        })
     }
 
     /// `None` if the user chose none.
     fn ask_repos(&mut self, context: &mut Context) -> Asked<Vec<String>> {
         let mut repos = self.suggested(context)?;
         let has_list = context.has_guide() && !repos.is_empty();
-        let (mut typed, mut refused) = (String::new(), (Vec::new(), Vec::new()));
+        let (mut typed, mut refused) = (String::new(), Vec::new());
         loop {
             let answer = if has_list {
                 tick(context, &mut repos, &typed)
@@ -159,14 +160,9 @@ impl Choice<'_> {
             if has_list && answer.is_empty() {
                 break;
             }
-            if !has_list {
-                // The answer stands for all of them.
-                for repo in &mut repos {
-                    repo.is_wanted = false;
-                }
-                if answer.is_empty() {
-                    break;
-                }
+            if answer.is_empty() {
+                // Lines of text only ask on without a suggestion.
+                return Ok(None);
             }
             let Some(names) = self.repos_in(&answer) else {
                 say(
@@ -176,30 +172,34 @@ impl Choice<'_> {
                 typed = kept(answer);
                 continue;
             };
-            let (before, mut unread) = std::mem::take(&mut refused);
-            if before != names {
-                unread.clear();
-                for name in &names {
-                    let mut known = repos.iter().filter(|repo| !repo.is_unread);
-                    let is_fine = known.any(|repo| is_same(&repo.name, name));
-                    if !(is_fine || self.can_read_repo(context, name)?) {
-                        unread.push(name.clone());
-                    }
-                }
-                if !unread.is_empty() {
-                    say(context, ENTER_AGAIN)?;
-                    (refused, typed) = ((names, unread), kept(answer));
-                    continue;
+            let mut named = Vec::new();
+            for name in &names {
+                let mut known = repos.iter().filter(|repo| repo.look == Look::Fine);
+                let is_fine = known.any(|repo| is_same(&repo.name, name));
+                named.push(if is_fine {
+                    Look::Fine
+                } else {
+                    self.look_at_repo(context, name)?
+                });
+            }
+            if named.contains(&Look::Unread) && refused != names {
+                say(context, ENTER_AGAIN)?;
+                (refused, typed) = (names, kept(answer));
+                continue;
+            }
+            if !has_list {
+                // The answer stands for all of them.
+                for repo in &mut repos {
+                    repo.is_wanted = false;
                 }
             }
-            for name in names {
-                let is_unread = unread.contains(&name);
+            for (name, look) in names.into_iter().zip(named) {
                 match repos.iter_mut().find(|repo| is_same(&repo.name, &name)) {
-                    Some(repo) => (repo.is_wanted, repo.is_unread) = (true, is_unread),
+                    Some(repo) => (repo.is_wanted, repo.look) = (true, look),
                     None => repos.push(RepoWithIssues {
                         name,
                         is_wanted: true,
-                        is_unread,
+                        look,
                     }),
                 }
             }
@@ -209,23 +209,28 @@ impl Choice<'_> {
             typed.clear();
         }
         repos.retain(|repo| repo.is_wanted);
-        self.has_unread = repos.iter().any(|repo| repo.is_unread);
+        let looks = repos.iter().map(|repo| repo.look);
+        self.look = looks.max().unwrap_or(Look::Fine);
         let names: Vec<_> = repos.into_iter().map(|repo| repo.name).collect();
         Ok((!names.is_empty()).then_some(names))
     }
 
     /// The repos of the settings. Those whose issues can be read are wanted, unless the user
-    /// says something else.
+    /// says something else, and those that nobody could check.
     fn suggested(&self, context: &mut Context) -> Result<Vec<RepoWithIssues>, String> {
         let mut repos = Vec::new();
         for name in repos_on_github(&current(context)?) {
             // The user has read about these a moment ago.
             let named = self.on_github.map_or(&[][..], |it| &it.unread);
-            let is_unread = named.contains(&name) || !self.can_read_repo(context, &name)?;
+            let look = if named.contains(&name) {
+                Look::Unread
+            } else {
+                self.look_at_repo(context, &name)?
+            };
             repos.push(RepoWithIssues {
                 name,
-                is_wanted: !is_unread,
-                is_unread,
+                is_wanted: look != Look::Unread,
+                look,
             });
         }
         Ok(repos)
@@ -257,9 +262,9 @@ impl Choice<'_> {
                 typed = kept(answer);
                 continue;
             };
-            let is_taken = refused.as_ref() == Some(&name);
-            if is_taken || self.can_read_project(context, &name)? {
-                self.has_unread |= is_taken;
+            let look = self.look_at_project(context, &name)?;
+            if look != Look::Unread || refused.as_ref() == Some(&name) {
+                self.look = self.look.max(look);
                 return Ok(Some(name));
             }
             say(context, ENTER_AGAIN)?;
@@ -280,25 +285,23 @@ impl Choice<'_> {
         }
     }
 
-    /// Says why not. What nobody could check counts as fine here.
-    fn can_read_repo(&self, context: &mut Context, name: &str) -> Result<bool, String> {
+    /// Whether its issues can be read. Says why not.
+    fn look_at_repo(&self, context: &mut Context, name: &str) -> Result<Look, String> {
         let Some(OnGitHub { client, .. }) = self.on_github else {
-            return Ok(true);
+            return Ok(Look::Unchecked);
         };
         let issues = Issues::new(client.clone(), vec![name.into()]);
         let (what, reading) = (format!("The issues of {name}"), issues.check_repo(name));
-        let found = look(context, self.runtime, self.reached, &what, reading)?;
-        Ok(found != Look::Unread)
+        look(context, self.runtime, self.reached, &what, reading)
     }
 
-    fn can_read_project(&self, context: &mut Context, name: &str) -> Result<bool, String> {
+    fn look_at_project(&self, context: &mut Context, name: &str) -> Result<Look, String> {
         let Some(OnGitHub { client, .. }) = self.on_github else {
-            return Ok(true);
+            return Ok(Look::Unchecked);
         };
         let issues = Issues::new(client.clone(), Vec::new()).with_project(name.into());
         let (what, reading) = (format!("The Project {name}"), issues.check_project());
-        let found = look(context, self.runtime, self.reached, &what, reading)?;
-        Ok(found != Look::Unread)
+        look(context, self.runtime, self.reached, &what, reading)
     }
 }
 
@@ -341,7 +344,12 @@ fn tick(
 ) -> Result<String, SetupError> {
     let option = |repo: &RepoWithIssues| TickOption {
         text: repo.name.clone(),
-        note: if repo.is_unread { UNREAD } else { "" }.into(),
+        note: match repo.look {
+            Look::Fine => "",
+            Look::Unchecked => "not checked",
+            Look::Unread => "can't be read",
+        }
+        .into(),
         is_ticked: repo.is_wanted,
     };
     let options: Vec<_> = repos.iter().map(option).collect();

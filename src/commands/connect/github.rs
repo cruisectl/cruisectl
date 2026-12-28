@@ -94,6 +94,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<Option<
     begin(context, SetupStep::GitHub);
     let runtime = runtime()?;
     let mut tries = LoginTries::new(&config.github);
+    tries.has_issues = reached.token == TokenIs::NotNeeded;
     let login = log_in_for_setup(context, &runtime, &mut tries);
     if tries.is_answered {
         // Whoever stopped may have answered too.
@@ -224,10 +225,11 @@ fn look_at_issues(
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The later ones count more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Look {
     Fine,
-    /// The user didn't wait for it.
+    /// The user didn't wait for it, or nobody is connected.
     Unchecked,
     Unread,
 }

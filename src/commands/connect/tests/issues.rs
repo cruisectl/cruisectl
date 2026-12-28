@@ -35,13 +35,15 @@ pub(super) fn with_issues(world: &World) {
                 }
                 issues_of(name, name == "pay")
             })
-            .answers("ProjectFields", |asked| {
-                let is_there = asked["number"] == 7;
-                let project = is_there.then(|| json!({"id": "PVT_7", "fields": {"nodes": []}}));
-                let owner = json!({"planningStatuses": {"nodes": []}, "projectV2": project});
-                github::Reply::graph(&json!({"repositoryOwner": owner}), &[])
-            });
+            .answers("ProjectFields", |asked| project_of(asked["number"] == 7));
     });
+}
+
+/// An owner with this Project, or without it.
+pub(super) fn project_of(is_there: bool) -> github::Reply {
+    let project = is_there.then(|| json!({"id": "PVT_7", "fields": {"nodes": []}}));
+    let owner = json!({"planningStatuses": {"nodes": []}, "projectV2": project});
+    github::Reply::graph(&json!({"repositoryOwner": owner}), &[])
 }
 
 /// A repo without any issue, or with issues that are switched off.

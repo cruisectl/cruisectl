@@ -62,9 +62,9 @@ cruisectl reads the board, its sprints and its stories, your name, and what you 
 
 ## Connect GitHub
 
-On the whole screen, `cruisectl setup` asks how to log in to GitHub, and writes the answer into your settings as `login`: `"gh"` as soon as you choose it, `"own"` once your token works. If you skip the question, `login` stays as it is. Before the setup adds your first repo on GitHub, it writes `"own"` if there is no `login` yet, so that cruisectl doesn't use gh before you say so. If you have saved a token of your own already, it takes that one and doesn't ask.
+On the whole screen, `cruisectl setup` asks how to log in to GitHub, and writes the answer into your settings as `login`: `"gh"` as soon as you choose it, `"own"` once your token works. If you skip the question, `login` stays as it is. Before the setup adds your first repo on GitHub, or saves whose issues you want to see, it writes `"own"` if there is no `login` yet, so that cruisectl doesn't use gh before you say so. If you have saved a token of your own already, it takes that one and doesn't ask.
 
-If you use [gh](https://cli.github.com), the program of GitHub, and are logged in there, you need no token. Otherwise make a [classic token](https://github.com/settings/tokens) with the scopes `repo` and `read:org`, and run:
+If you use [gh](https://cli.github.com), the program of GitHub, and are logged in there, you need no token. Otherwise make a [classic token](https://github.com/settings/tokens) with the scopes `repo` and `read:org`, and also `project` if your stories are in a [Project](#issues-on-github-instead-of-jira). Then run:
 
 ```
 cruisectl login github
@@ -116,7 +116,7 @@ Every later `cruisectl setup` says which of them it can't read. A profile shows 
 
 To comment on issues and to move them, a fine-grained token needs "Issues: write".
 
-To see the pull requests of your issues too, add their repos under `[[repos]]`, as in [Connect GitHub](#connect-github).
+To see the pull requests of your issues too, add their repos under `[[repos]]`, as in [Connect GitHub](#connect-github). The list `agents` there also says which AI may get the issues of this repo. For issues of a repo that isn't there, the lists of all your other repos count, and without any there is no limit. More is in [Only models on your computer](data-and-access.md#only-models-on-your-computer).
 
 Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
 
