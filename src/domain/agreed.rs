@@ -7,8 +7,9 @@
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
 //! to each of them once, and the first one answers once: it keeps its check, and the user
 //! decides, or it gives another one. That one goes on without a question, but it isn't agreed,
-//! since the reviewer only reads it with the finished change. What the user says counts more than both, and nobody asks
-//! about it again. If they say it in words, the agent that plans makes a check of them.
+//! since the reviewer only reads it with the finished change. What the user says counts more
+//! than both, and nobody asks about it again. If they say it in words, the agent that plans
+//! makes a check of them.
 
 mod answers;
 #[cfg(test)]
