@@ -679,6 +679,12 @@ impl Findings {
         known.map(|finding| (point_of(&finding.id), finding))
     }
 
+    /// What our own reviewer has found, without the comments of others that it was asked about.
+    pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
+        let own = self.known();
+        own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
+    }
+
     /// `None` if they can't be read.
     pub fn words_of(&self, point: &Open) -> Option<String> {
         let (_, finding) = self.known().find(|(known, _)| known == point)?;
