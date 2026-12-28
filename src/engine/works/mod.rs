@@ -37,6 +37,7 @@ mod record;
 mod review;
 mod reword;
 mod saying;
+mod seen_notes;
 mod sent;
 mod settle;
 mod shelf;

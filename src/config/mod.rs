@@ -317,7 +317,7 @@ pub(crate) fn work_type_key(name: &str) -> String {
     nfc.normalize(&name).into_owned()
 }
 
-fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
+pub fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
     match (path.strip_prefix('~'), home) {
         (Some(""), Some(home)) => home.to_path_buf(),
         (Some(rest), Some(home)) if rest.starts_with('/') => {
