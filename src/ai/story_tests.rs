@@ -289,6 +289,19 @@ fn an_unclear_gap_leaves_the_text_and_says_so() {
     }
 }
 
+#[test]
+fn gaps_side_by_side_all_go_or_none() {
+    let text = "Als Der Nutzer ist unklar,\nmöchte ich ???,\ndamit ich Zeit spare.\n\nPay.";
+    let user = ("Als Der Nutzer ist unklar,", "Wer?");
+    let story = with_gaps(text, &[user, ("möchte ich ???,", "Was?")]);
+    assert_eq!(story.text, "Damit ich Zeit spare.\n\nPay.");
+    assert_eq!(story.questions[..2], ["Wer?", "Was?"]);
+    assert!(!story.is_unfinished);
+
+    let story = with_gaps(text, &[user, ("möchte ich etwas", "Was?")]);
+    assert_eq!((&*story.text, story.is_unfinished), (text, true));
+}
+
 /// What is left on both sides must not become a link.
 #[test]
 fn what_is_taken_out_leaves_nothing_live() {

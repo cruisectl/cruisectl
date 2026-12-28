@@ -35,7 +35,7 @@ pub(super) fn without(text: &str, words: &str, note: &str) -> Option<String> {
     let mut places = text.match_indices(words);
     let (start, _) = places.next()?;
     let is_one_part = !words.contains("\n\n") && !words.lines().any(is_heading);
-    if places.next().is_some() || !is_one_part {
+    if places.next().is_some() || !is_one_part || holds_more(words) {
         return None;
     }
     let (before, after) = (&text[..start], &text[start + words.len()..]);
@@ -91,7 +91,7 @@ fn loses_words(note: &str, gone: &str, left: &str) -> bool {
     const START: usize = 5;
     let starts = |text: &str, least: usize| -> HashSet<String> {
         let words = text.split(|sign: char| !sign.is_alphanumeric());
-        let words = words.filter(|word| word.chars().count() >= least);
+        let words = words.filter(|word| word.chars().count() >= least || is_special(word));
         let words = words.map(str::to_lowercase);
         let words = words.filter(|word| !GOES_ON.contains(&word.as_str()));
         words
@@ -99,15 +99,29 @@ fn loses_words(note: &str, gone: &str, left: &str) -> bool {
             .collect()
     };
     // The short words only count if the note has no others: each sentence has some of them.
-    let least = if starts(note, START).is_empty() {
-        3
-    } else {
-        START
-    };
-    let (gone, left) = (starts(gone, least), starts(left, least));
-    starts(note, least)
-        .iter()
-        .any(|word| gone.contains(word) && !left.contains(word))
+    let has_long = note.split(|sign: char| !sign.is_alphanumeric());
+    let has_long = has_long
+        .into_iter()
+        .any(|word| word.chars().count() >= START);
+    let least = if has_long { START } else { 3 };
+    let (gone, left) = (starts(gone, 1), starts(left, 1));
+    let mut words = starts(note, least).into_iter();
+    words.any(|word| gone.contains(&word) && !left.contains(&word))
+}
+
+/// Such as `30` or `SSO`, which say a lot however short they are.
+fn is_special(word: &str) -> bool {
+    let capitals = word.chars().filter(|sign| sign.is_uppercase());
+    word.contains(char::is_numeric) || capitals.count() > 1
+}
+
+/// Whether the next sentence of a template begins in these words too, such as after `As a user`.
+fn holds_more(words: &str) -> bool {
+    let words = words.to_lowercase();
+    ["want to", "möchte", "so that"].iter().any(|next| {
+        let before = words.find(next).map(|at| words[..at].split_whitespace());
+        before.is_some_and(|before| before.count() > 1)
+    })
 }
 
 /// Some begin a new sentence behind `I want to`. The words of the user show what is a name.

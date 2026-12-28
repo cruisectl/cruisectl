@@ -149,6 +149,32 @@ fn a_note_of_short_words_keeps_them_too() {
         without(text, "As a ???, I want to pay by card.", "Pay by card"),
         None
     );
+    // Also those that say a lot, or if the AI names two beginnings at once.
+    for (text, note) in [
+        (
+            "As a user of SSO that is open.\n\nShops ask.",
+            "Shops should have SSO",
+        ),
+        (
+            "so that 30 days are open.\n\nShops ask.",
+            "Shops should wait 30 days",
+        ),
+        (
+            "As a ???, I want to pay by card.\n\nShops ask.",
+            "Shops should pay by card",
+        ),
+        (
+            "Als ???, möchte ich zahlen.\n\nShops ask.",
+            "Shops sollen zahlen",
+        ),
+        (
+            "I want to ??? so that I save.\n\nShops ask.",
+            "Shops should save",
+        ),
+    ] {
+        let words = text.lines().next().expect("a line");
+        assert_eq!(without(text, words, note), None, "{text}");
+    }
     let left = without(text, "As a ???", "Pay by card").expect("clear");
     assert_eq!(left, "I want to pay by card.\n\nShops ask.");
 }

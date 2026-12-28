@@ -1,6 +1,8 @@
 //! Lets an AI write a whole story from a few words. What it says only becomes a
 //! title and a text: everything else about a story comes from the user.
 
+use std::cmp::Reverse;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -167,20 +169,23 @@ fn fields(longest: usize) -> Vec<Field> {
 /// Reads a checked answer about this note.
 pub fn read_story(answer: &Value, note: &str) -> Result<WrittenStory, BadStory> {
     let mut said = said(answer)?;
-    let mut text = clean_draft(&said.text);
+    let whole = clean_draft(&said.text);
+    let mut text = whole.clone();
     let mut is_unclear = false;
-    let mut questions = Vec::new();
-    for gap in std::mem::take(&mut said.gaps) {
+    let mut gaps = std::mem::take(&mut said.gaps);
+    let questions: Vec<String> = gaps.iter().map(|gap| gap.question.clone()).collect();
+    // The last one first: what is below a gap can get another first letter.
+    gaps.sort_by_key(|gap| Reverse(whole.find(clean_draft(&gap.words).trim())));
+    for gap in gaps {
         // Nothing goes without a word about it.
         let left = Some(&gap.question).filter(|question| has_words(&tidy_line(question)));
         match left.and_then(|_| without(&text, &clean_draft(&gap.words), note)) {
             Some(left) => text = left,
             None => is_unclear = true,
         }
-        questions.push(gap.question);
     }
     // Before it is tidied, as what is left can form something new.
-    said.text = going_on(&text, note);
+    said.text = going_on(if is_unclear { &whole } else { &text }, note);
     let mut story = read(&said, &Kept::default(), &Kept::default())?;
     let asked = tidy_questions(&questions);
     story.questions.retain(|one| !asked.contains(one));
