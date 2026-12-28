@@ -176,9 +176,6 @@ impl App {
         let from = self.open;
         let mut gone = None;
         while let Some(mut step) = self.way.screens.pop() {
-            if !step.leads_from(from) {
-                continue;
-            }
             let last = step.stories.last_mut().zip(self.snapshot.as_ref());
             let lost = last.and_then(|(detail, snapshot)| detail.follow(snapshot).err());
             gone = gone.or(lost);
