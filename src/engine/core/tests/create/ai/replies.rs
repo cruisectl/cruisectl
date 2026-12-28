@@ -9,7 +9,7 @@ use super::hints::{
 };
 use super::*;
 use crate::cli::Service;
-use crate::domain::replies::{Proposed, Replies, ReplyGap};
+use crate::domain::replies::{Proposed, PutReplyAway, Replies, ReplyGap};
 use crate::domain::{
     Content, KnownReplies, Link, Person, PrId, PrState, Remark, RemarkId, RemarkKind, Subject,
     Talk, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -418,6 +418,70 @@ async fn the_same_comments_are_paid_for_once() {
     a.ai.say(Ok(answer()));
     assert_eq!(a.prepares().await, done(PREPARED));
     assert_eq!(a.sent().len(), 2);
+}
+
+/// The only draft, put away or brought back.
+async fn put_away(a: &Author, is_away: bool) -> PutReplyAway {
+    let known = a.prepared().await.expect("answers");
+    let draft = &known.said.proposals[0];
+    PutReplyAway {
+        pr: pr(),
+        thread: draft.thread().clone(),
+        what: draft.what.clone(),
+        is_away,
+    }
+}
+
+async fn is_away(a: &Author) -> bool {
+    a.prepared().await.expect("answers").said.proposals[0].is_away
+}
+
+fn turn(wish: PutReplyAway) -> AiRequest {
+    AiRequest::PutReplyAway(Box::new(wish))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rejected_draft_stays_away() {
+    let a = commented().await;
+    a.prepares().await;
+    let before = a.prepared().await;
+
+    assert_eq!(a.ask(turn(put_away(&a, true).await)).await, done(""));
+
+    assert!(is_away(&a).await);
+    // The same question again costs nothing and doesn't bring it back.
+    assert_eq!(a.prepares().await, done(KNOWN));
+    assert!(is_away(&a).await);
+    let a = a.restarted().await;
+    a.has_text("Adds three attempts.");
+    assert!(is_away(&a).await);
+
+    assert_eq!(a.ask(turn(put_away(&a, false).await)).await, done(""));
+    assert_eq!(a.prepared().await, before);
+    assert_eq!(a.sent().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_draft_that_has_changed_meanwhile_is_not_put_away() {
+    let a = commented().await;
+    a.prepares().await;
+    let wish = put_away(&a, true).await;
+    let mut other_words = wish.clone();
+    other_words.what = Proposed::Reply("Something else.".into());
+    let mut other_thread = wish.clone();
+    other_thread.thread = ThreadId("PRRT_8".into());
+    let mut of_another = wish;
+    of_another.pr.number = 1;
+
+    for wish in [other_words, other_thread, of_another] {
+        let why = failed(a.ask(turn(wish)).await);
+        assert_eq!(
+            why,
+            "These answers have changed meanwhile. Look at them again."
+        );
+    }
+
+    assert!(!is_away(&a).await);
 }
 
 #[tokio::test(start_paused = true)]

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::replies::PutReplyAway;
 use super::{PrId, PutAway, Sha, StoryKey};
 
 /// The most stories that one request may make.
@@ -113,6 +114,8 @@ pub enum AiRequest {
     },
     /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
     PutAway(Box<PutAway>),
+    /// The same for an answer of [`AiRequest::Replies`].
+    PutReplyAway(Box<PutReplyAway>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].

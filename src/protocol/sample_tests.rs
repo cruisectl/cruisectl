@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::replies::{Proposed, PutReplyAway};
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -129,6 +130,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Replies { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -284,7 +286,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 15] {
+fn ai_requests() -> [AiRequest; 16] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -341,6 +343,12 @@ fn ai_requests() -> [AiRequest; 15] {
             pr: pr_id(),
             head: Sha("c0ffee".into()),
             place: hints_with_lines().said.places.remove(0),
+            is_away: true,
+        })),
+        AiRequest::PutReplyAway(Box::new(PutReplyAway {
+            pr: pr_id(),
+            thread: ThreadId("PRRT_1".into()),
+            what: Proposed::Reply("One call can fail.".into()),
             is_away: true,
         })),
         AiRequest::Reject {
