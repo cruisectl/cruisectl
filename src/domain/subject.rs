@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::half_merge::{MergeAt, WaitingMerge};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::report::{Report, ReportOf};
@@ -97,6 +98,8 @@ pub enum Subject {
     PutAside,
     /// What would be gone with one of these. It takes Git a while.
     OnlyAside(AsideId),
+    /// The merge of the main branch that waits in a work folder. The engine finds it there.
+    HalfMerge(MergeAt),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -125,6 +128,8 @@ pub enum Content {
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
+    /// `None` if none waits.
+    HalfMerge(Option<WaitingMerge>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

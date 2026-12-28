@@ -790,6 +790,14 @@ fn answers_to_put_back() -> Vec<ToUi> {
         .collect()
 }
 
+fn answers_to_end_merge() -> Vec<ToUi> {
+    let ended = ended_merges().map(|ended| Ok(Box::new(ended)));
+    let ended = ended.into_iter().chain([Err("It isn't there.".into())]);
+    ended
+        .map(|answer| ToUi::EndMerge { ask: 1, answer })
+        .collect()
+}
+
 fn answers_to_delete_aside() -> Vec<ToUi> {
     let deletions = aside_deletions().map(|deletion| Ok(Box::new(deletion)));
     let deletions = deletions.into_iter().chain([Err("It isn't there.".into())]);
@@ -858,6 +866,11 @@ fn a_changed_format_needs_a_new_sample() {
                 id: aside_id(AsideKind::WorkFolder),
                 agreed,
             })),
+            json!(merge_ends().map(|how| ToEngine::EndMerge {
+                ask: 1,
+                at: merge_at(),
+                how,
+            })),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -889,6 +902,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(seen),
             json!(answers_to_put_back()),
             json!(answers_to_delete_aside()),
+            json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

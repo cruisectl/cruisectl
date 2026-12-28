@@ -1,8 +1,13 @@
 //! What is only read while somebody looks at it, with every variant.
 
+use super::settling::lost_change;
 use super::{
     alex, at, demo_material, hints_with_lines, key, known_replies, place, pr_id, report, settling,
     sha, spent, to_review, to_team,
+};
+use crate::domain::half_merge::{
+    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
+    UndoneMerge, WaitingMerge,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -14,8 +19,8 @@ use crate::domain::put_aside::{
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd, ToSettle,
-    Tried, WorkId, WorkPage,
+    HowEnded, LostWhat, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd,
+    ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::tz::TimeZone;
@@ -47,7 +52,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::OnlyAside(AsideId {
             kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
-        }) => {}
+        })
+        | Subject::HalfMerge(_) => {}
     }
     match content {
         Content::Changes(_)
@@ -70,7 +76,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::PutAside(_)
-        | Content::OnlyAside(_) => {}
+        | Content::OnlyAside(_)
+        | Content::HalfMerge(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -190,6 +197,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
         Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
+        Subject::HalfMerge(merge_at()),
     ]
 }
 
@@ -245,7 +253,81 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::ToTeam(Box::new(to_team()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
+    .chain(waiting_merges())
     .collect()
+}
+
+pub fn merge_at() -> MergeAt {
+    MergeAt {
+        repo: REPO.into(),
+        branch: "feat/card".into(),
+    }
+}
+
+/// One of each stage, and none.
+fn waiting_merges() -> impl Iterator<Item = Content> {
+    let stages = [
+        MergeStage::InConflict,
+        MergeStage::CutOff,
+        MergeStage::Unchecked,
+    ];
+    let waiting = stages.map(|stage| {
+        Some(WaitingMerge {
+            path: "/data/works/shop/pay/feat~card".into(),
+            stage,
+            files: one_name("src/tax.rs"),
+        })
+    });
+    waiting.into_iter().chain([None]).map(Content::HalfMerge)
+}
+
+/// One of each kind.
+pub fn merge_ends() -> [MergeEnd; 3] {
+    let mark = MergeMark("5f70bf18".into());
+    [
+        MergeEnd::Undo,
+        MergeEnd::Forget(None),
+        MergeEnd::Forget(Some(mark)),
+    ]
+}
+
+/// One of each kind.
+pub fn ended_merges() -> [MergeEnded; 3] {
+    let path = || "/data/works/shop/pay/feat~card".to_string();
+    let late = || LateInMerge {
+        taken_back: Some(sha()),
+        rescued: one_name("src/tax.rs.rescued"),
+    };
+    [
+        MergeEnded::Undone(UndoneMerge {
+            path: path(),
+            to: sha(),
+            kept: Some(sha()),
+            left_out: one_name(".env"),
+            late: late(),
+        }),
+        MergeEnded::Forgotten(ForgottenMerge {
+            path: path(),
+            late: late(),
+        }),
+        MergeEnded::Asks {
+            open: OpenInMerge {
+                marks: one_name("src/tax.rs"),
+                lacking: FirstOf {
+                    first: vec![lost_change(LostWhat::Lines)],
+                    total: 1,
+                },
+            },
+            mark: MergeMark("5f70bf18".into()),
+        },
+    ]
+}
+
+fn one_name(name: &str) -> FirstOf<String> {
+    FirstOf {
+        first: vec![name.into()],
+        total: 1,
+    }
 }
 
 pub fn aside_id(kind: AsideKind) -> AsideId {
@@ -314,10 +396,6 @@ pub fn aside_mark() -> AsideMark {
 
 /// Without files, other repos are among them.
 fn only_aside(has_files: bool) -> OnlyAside {
-    let names = |name: &str| FirstOf {
-        first: vec![name.into()],
-        total: 1,
-    };
     let commits = |is_amended: bool| FirstOf {
         first: vec![AsideCommit {
             id: sha(),
@@ -330,14 +408,14 @@ fn only_aside(has_files: bool) -> OnlyAside {
     OnlyAside {
         own: commits(true),
         agent: commits(false),
-        staged: names("staged.rs"),
+        staged: one_name("staged.rs"),
         files: has_files.then(|| AsideFiles {
-            changed: names("changed.rs"),
-            new: names("new.rs"),
-            ignored: names("build"),
+            changed: one_name("changed.rs"),
+            new: one_name("new.rs"),
+            ignored: one_name("build"),
         }),
-        repos: names("vendor/other"),
-        too_deep: names("a/b/c"),
+        repos: one_name("vendor/other"),
+        too_deep: one_name("a/b/c"),
     }
 }
 

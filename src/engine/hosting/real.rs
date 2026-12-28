@@ -30,7 +30,7 @@ impl Host {
         let folders = GitFolders::new(&paths.data_dir, runner.clone(), settings.clone());
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), &paths.data_dir);
-        let aside = folders.clone();
+        let (aside, merges) = (folders.clone(), folders.clone());
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -54,7 +54,8 @@ impl Host {
             book,
         };
         let host = Self::new(outside, runner, settings);
-        host.closed(NOT_YET).with_live(live).with_aside(aside)
+        let host = host.closed(NOT_YET).with_live(live);
+        host.with_aside(aside).with_merges(merges)
     }
 }
 

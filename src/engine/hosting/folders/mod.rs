@@ -6,6 +6,7 @@
 
 mod beside;
 mod failure;
+mod half_merge;
 mod inspect;
 mod linked;
 mod live;
@@ -30,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
+pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
@@ -645,7 +647,11 @@ fn is_link_above_home(folder: &Path, real: &Path, home: Option<&Path>) -> bool {
 }
 
 async fn folder_of(folders: &WorkFolders, work: &WorkPlace) -> Result<WorkFolder, Failure> {
-    let folder = folders.find(&work.branch).await.map_err(failed)?;
+    folder_on(folders, &work.branch).await
+}
+
+async fn folder_on(folders: &WorkFolders, branch: &str) -> Result<WorkFolder, Failure> {
+    let folder = folders.find(branch).await.map_err(failed)?;
     folder.ok_or_else(|| question("The work folder is gone. It was moved or deleted"))
 }
 

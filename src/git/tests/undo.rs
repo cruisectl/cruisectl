@@ -266,3 +266,18 @@ async fn a_commit_that_was_taken_back_is_kept_by_an_undo() {
         assert_eq!(story.git(&["show", &format!("{ours}:mine.rs")]), "mine");
     }
 }
+
+/// An agent can be at work there, and has the lock then.
+#[tokio::test]
+async fn a_look_at_a_half_merge_waits_for_nobody_and_changes_nothing() {
+    let (story, _) = half().await;
+    let folders = &story.world.folders;
+    let half = folders.half_merge(&story.folder).await;
+    let lock = folders.lock(super::world::BRANCH).await.expect("a lock");
+
+    let looked = folders.look_at_merge(&story.folder).await;
+
+    drop(lock);
+    assert!(matches!(looked, Ok(Some(_))), "{looked:?}");
+    assert_eq!(looked, half);
+}

@@ -113,6 +113,14 @@ impl WorkFolders {
         self.waiting(&own, folder).await
     }
 
+    /// The same for somebody who only looks. It changes nothing and waits for nobody, since an
+    /// agent can be at work there.
+    pub async fn look_at_merge(&self, folder: &WorkFolder) -> Result<Option<HalfMerge>, GitError> {
+        self.check(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        self.read_half(&own, folder).await
+    }
+
     /// Like [`WorkFolders::read_half`], and tidies up if nothing waits: later,
     /// the branch could go back to where a merge that is done began. Only for
     /// those who hold the lock of the story.
