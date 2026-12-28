@@ -38,7 +38,7 @@ pub fn entry(kind: AsideKind, branch: &str, days: i64) -> AsideEntry {
 }
 
 /// One of each kind, the newest first.
-fn three() -> AsideList {
+pub fn three() -> AsideList {
     let folder = entry(AsideKind::WorkFolder, "feat/PAY-142-card-form", 3);
     let agent = entry(AsideKind::AgentGit, "fix/refund", 5);
     let left = entry(AsideKind::LeftByAgent, "docs/fees", 40);
@@ -66,14 +66,14 @@ pub fn all() -> AsideList {
     }
 }
 
-fn first_of(total: usize) -> FirstOf<String> {
+pub fn first_of(total: usize) -> FirstOf<String> {
     FirstOf {
         first: vec!["src/card.rs".into()],
         total,
     }
 }
 
-fn commits(total: usize) -> FirstOf<AsideCommit> {
+pub fn commits(total: usize) -> FirstOf<AsideCommit> {
     let commit = AsideCommit {
         id: Sha("1f0c2ab".into()),
         title: "Add the card form".into(),
@@ -87,7 +87,7 @@ fn commits(total: usize) -> FirstOf<AsideCommit> {
 }
 
 /// Nothing would be gone.
-fn nothing() -> OnlyAside {
+pub fn nothing() -> OnlyAside {
     let none = || FirstOf {
         first: Vec::new(),
         total: 0,
@@ -112,7 +112,7 @@ fn opened(data: Snapshot) -> Ui {
 
 /// Answers whatever the screen asks next.
 #[track_caller]
-fn answer(ui: &mut Ui, about: &Subject, answer: Result<Content, &str>) {
+pub fn answer(ui: &mut Ui, about: &Subject, answer: Result<Content, &str>) {
     // Later than the last question, so that this one is due.
     let (ask, at) = ui.looks_for(now()).expect("a question");
     assert_eq!(at, *about);
@@ -121,14 +121,14 @@ fn answer(ui: &mut Ui, about: &Subject, answer: Result<Content, &str>) {
     ui.buffer();
 }
 
-fn showing(list: AsideList) -> Ui {
+pub fn showing(list: AsideList) -> Ui {
     let mut ui = opened(real_snapshot());
     answer(&mut ui, &Subject::PutAside, Ok(Content::PutAside(list)));
     ui
 }
 
 /// The first of the three, with this in it.
-fn looked(only: Result<OnlyAside, &str>) -> Ui {
+pub fn looked(only: Result<OnlyAside, &str>) -> Ui {
     let list = three();
     let at = Subject::OnlyAside(list.entries[0].id.clone());
     let mut ui = showing(list);
@@ -141,13 +141,13 @@ fn looked(only: Result<OnlyAside, &str>) -> Ui {
 }
 
 /// What stands below the list, without the breaks of its lines.
-fn below(ui: &Ui) -> String {
+pub fn below(ui: &Ui) -> String {
     let text = ui.text();
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[track_caller]
-fn assert_says(ui: &Ui, text: &str) {
+pub fn assert_says(ui: &Ui, text: &str) {
     assert!(below(ui).contains(text), "no {text:?} in\n{}", ui.text());
 }
 
@@ -662,7 +662,7 @@ fn with_a_filter_n_goes_on_and_esc_clears_it() {
 
 #[test]
 fn a_key_without_a_use_says_so() {
-    let mut ui = showing(three());
+    let mut ui = showing(all());
     ui.key(ENTER);
     assert_says(&ui, "There is nothing to open here");
 }

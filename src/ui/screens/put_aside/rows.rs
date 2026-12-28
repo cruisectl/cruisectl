@@ -16,6 +16,7 @@ use crate::ui::hits::{AsideRow, Spot};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, width, wrap};
 
+pub(super) const GOING_BY: &str = "going by what was last loaded from GitHub";
 const LOOKING: &str = "Looking at what is nowhere else...";
 /// Rows that the list leaves for what is nowhere else, so that it doesn't jump.
 const ROOM_FOR_ONLY: usize = 3;
@@ -145,7 +146,7 @@ pub(super) fn groups(list: &AsideList) -> Vec<Group<Row>> {
 /// How many rows the texts need at most.
 pub(super) fn height(list: &AsideList, view: &View, columns: usize) -> usize {
     let entries = list.entries.iter();
-    let entries = entries.map(|entry| about(entry, view, columns).len() + ROOM_FOR_ONLY);
+    let entries = entries.map(|entry| about_rows(entry, view, columns).len() + ROOM_FOR_ONLY);
     let unread = list.unread.iter();
     let unread = unread.map(|one| about_unread(one, columns).len());
     entries.chain(unread).max().unwrap_or(0)
@@ -186,7 +187,7 @@ pub(super) fn text(list: &AsideList, row: &AsideRow, view: &View, columns: usize
             if let Some(entry) = entry {
                 let only = what_is_there(entry, view).into_iter();
                 return AsideText {
-                    about: about(entry, view, columns),
+                    about: about_rows(entry, view, columns),
                     only: only
                         .flat_map(|(text, style)| wrapped(&text, columns, style))
                         .collect(),
@@ -215,7 +216,15 @@ fn about_unread(one: &UnreadAside, columns: usize) -> Vec<Line<'static>> {
     [path, wrapped(&why, columns, Style::new())].concat()
 }
 
-fn about(entry: &AsideEntry, view: &View, columns: usize) -> Vec<Line<'static>> {
+fn about_rows(entry: &AsideEntry, view: &View, columns: usize) -> Vec<Line<'static>> {
+    let texts = about(entry, view).into_iter();
+    texts
+        .flat_map(|(text, style)| wrapped(&text, columns, style))
+        .collect()
+}
+
+/// Its name comes first. All of it is safe to show.
+pub(super) fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
     let name = format!("{} in {}", clean(&entry.branch), clean(&entry.id.repo));
     let ago = match age(view.now, entry.since).as_str() {
         "now" => "just now".into(),
@@ -228,16 +237,12 @@ fn about(entry: &AsideEntry, view: &View, columns: usize) -> Vec<Line<'static>> 
             "What an agent has committed. Its work folder is gone. The last change was {ago}."
         ),
     };
-    let texts = [
+    vec![
         (name, Style::new().bold()),
         (kind, Style::new()),
         (stays(entry, view), Style::new()),
         (clean(&entry.path), view.theme.dim()),
-    ];
-    let texts = texts.into_iter();
-    texts
-        .flat_map(|(text, style)| wrapped(&text, columns, style))
-        .collect()
+    ]
 }
 
 fn stays(entry: &AsideEntry, view: &View) -> String {
@@ -273,8 +278,6 @@ fn what_is_there(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
 
 /// In sentences. What nobody looked into is never left out.
 fn only_there(only: &OnlyAside) -> String {
-    const GOING_BY: &str = "going by what was last loaded from GitHub";
-    const NOT_COUNTED: &str = "its changed, new and ignored files aren't counted";
     let files = only.files.as_ref();
     let files = |of: fn(&AsideFiles) -> usize| files.map_or(0, of);
     let counts = [
@@ -302,6 +305,18 @@ fn only_there(only: &OnlyAside) -> String {
         .map(|(number, one, many)| count(number, one, many))
         .collect();
     // First, so that it is the last to go if the window is small.
+    let mut texts = nobody_looked(only);
+    if !counts.is_empty() {
+        texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
+    } else if only.is_empty() {
+        texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
+    }
+    texts.join(" ")
+}
+
+/// What nobody looked into, in sentences.
+pub(super) fn nobody_looked(only: &OnlyAside) -> Vec<String> {
+    const NOT_COUNTED: &str = "its changed, new and ignored files aren't counted";
     let mut texts = Vec::new();
     let repos = count(only.repos.total, "other repo", "other repos");
     match (only.repos.total, &only.files) {
@@ -321,10 +336,5 @@ fn only_there(only: &OnlyAside) -> String {
         (_, 0, None) => texts.push(format!("Nobody looked into {folders}, so {NOT_COUNTED}.")),
         _ => texts.push(format!("Nobody looked into {folders}.")),
     }
-    if !counts.is_empty() {
-        texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
-    } else if only.is_empty() {
-        texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
-    }
-    texts.join(" ")
+    texts
 }

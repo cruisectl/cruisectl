@@ -3,6 +3,7 @@
 //! Below the list stands what is known about the one under the cursor. Only that one is looked
 //! into, since it is work for Git.
 
+pub mod page;
 mod rows;
 
 use std::cell::RefCell;
@@ -17,7 +18,7 @@ use super::list::ListState;
 use super::table::{Column, Table};
 use super::words::notice;
 use super::{Screen, View};
-use crate::domain::put_aside::AsideList;
+use crate::domain::put_aside::{AsideEntry, AsideList};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -148,8 +149,8 @@ impl Screen for PutAsideScreen {
     }
 
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
-        self.update();
-        self.list.hints()
+        let open = self.put_aside().map(|_| Cmd::Open);
+        open.into_iter().chain(self.list.hints()).collect()
     }
 
     fn set_filter(&mut self, filter: &str) {
@@ -174,6 +175,15 @@ impl Screen for PutAsideScreen {
             Some(AsideRow::Unread(..)) | None => None,
         };
         [Subject::PutAside].into_iter().chain(only).collect()
+    }
+
+    fn put_aside(&self) -> Option<AsideEntry> {
+        self.update();
+        let Some(AsideRow::One(id)) = self.list.current() else {
+            return None;
+        };
+        let list = self.seen.borrow();
+        list.entries.iter().find(|entry| entry.id == id).cloned()
     }
 
     fn take_notice(&mut self) -> Option<String> {

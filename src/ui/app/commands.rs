@@ -198,7 +198,10 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        let effects = self.run_on_works(cmd).or_else(|| self.run_on_noticed(cmd));
+        let effects = self
+            .run_on_works(cmd)
+            .or_else(|| self.run_on_noticed(cmd))
+            .or_else(|| self.run_on_put_aside(cmd));
         if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }

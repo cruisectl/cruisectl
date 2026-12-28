@@ -47,6 +47,7 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod put_aside;
 mod questions;
 mod reading;
 mod ready;

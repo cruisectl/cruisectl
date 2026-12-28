@@ -20,7 +20,7 @@ mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
-mod put_aside;
+pub(super) mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
 pub(super) mod slides;
@@ -48,6 +48,7 @@ use super::hits::{Hits, Pane, Spot};
 use super::theme::Theme;
 use super::{Cmd, ScreenId};
 use crate::domain::noticed::NoticedPutAway;
+use crate::domain::put_aside::AsideEntry;
 use crate::domain::work::WorkId;
 use crate::domain::{Action, Doubt, ItemRef, Snapshot, StoryKey, Subject, WorkList, too_long_ago};
 use looks::Looks;
@@ -211,6 +212,11 @@ pub trait Screen {
 
     /// What the cursor is on that [`Cmd::Stop`] can delete for good.
     fn put_away(&self) -> Option<PutAway> {
+        None
+    }
+
+    /// The saved work under the cursor, which `Enter` opens.
+    fn put_aside(&self) -> Option<AsideEntry> {
         None
     }
 
