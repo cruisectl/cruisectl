@@ -138,10 +138,8 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let mut picked: Vec<Value> = Vec::new();
     let mut noted: Vec<Value> = Vec::new();
     let mut lost: Vec<(Open, &LostChange)> = Vec::new();
-    for (index, point) in told.iter().enumerate() {
-        if told[..index].contains(point) {
-            continue;
-        }
+    let is_new = |(index, point): &(usize, &Open)| !told[..*index].contains(point);
+    for (_, point) in told.iter().enumerate().filter(is_new) {
         let comment = match point {
             Open::Check { .. } if checks.len() == MOST_CHECKS => Err(NotTold::TooMany),
             Open::Check { name, run, job } => {
@@ -174,13 +172,13 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
                 continue;
             }
             Open::Lost(_) if lost.len() == MOST_LOST => Err(NotTold::TooMany),
-            Open::Lost(file) => match known.lost.iter().find(|lost| lost.file == *file) {
-                Some(change) => {
+            Open::Lost(file) => {
+                if let Some(change) = known.lost.iter().find(|lost| lost.file == *file) {
                     lost.push((point.clone(), change));
                     continue;
                 }
-                None => Err(NotTold::Settled),
-            },
+                Err(NotTold::Settled)
+            }
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
         };
         match comment {
@@ -208,21 +206,13 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         order.add("failed_checks", checks, words::CHECKS, words::FIX_CHECKS);
     }
     if !comments.is_empty() {
-        let numbered = (1_u64..).zip(&comments);
-        let all = numbered.map(|(number, (_, comment))| comment.told(number));
-        order.add(
-            "comments",
-            all.collect(),
-            words::COMMENTS,
-            words::FIX_COMMENTS,
-        );
+        let all = numbered(&comments);
+        order.add("comments", all, words::COMMENTS, words::FIX_COMMENTS);
     }
     if !picked.is_empty() {
-        let picked = picked.into();
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
     }
     if !noted.is_empty() {
-        let noted = noted.into();
         order.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
     }
     if !files.is_empty() {
@@ -233,7 +223,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     }
     if !lost.is_empty() {
         let all = lost::all(comments.len(), &lost, &texts);
-        order.add("lost_in_merge", all.into(), words::LOST, words::FIX_LOST);
+        order.add("lost_in_merge", all, words::LOST, words::FIX_LOST);
     }
     let comments = comments.into_iter().map(|(point, _)| point);
     let asked = comments.chain(lost.into_iter().map(|(point, _)| point));
@@ -250,12 +240,17 @@ pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
     comments.truncate(fitting(&comments));
     let mut order = Writer::default();
     if !comments.is_empty() {
-        let numbered = (1_u64..).zip(&comments);
-        let all = numbered.map(|(number, (_, comment))| comment.told(number));
-        order.add("comments", all.collect(), words::COMMENTS, words::FIX_WORDS);
+        let all = numbered(&comments);
+        order.add("comments", all, words::COMMENTS, words::FIX_WORDS);
     }
     let asked = comments.into_iter().map(|(point, _)| point);
     order.end(asked.collect(), Vec::new())
+}
+
+fn numbered(comments: &[(Open, Comment)]) -> Value {
+    let all = (1_u64..).zip(comments);
+    all.map(|(number, (_, comment))| comment.told(number))
+        .collect()
 }
 
 /// How many of the comments fit into one order. The first one always does, since
@@ -300,8 +295,8 @@ struct Writer {
 }
 
 impl Writer {
-    fn add(&mut self, name: &str, value: Value, explains: &str, task: &'static str) {
-        self.data.insert(name.into(), value);
+    fn add(&mut self, name: &str, value: impl Into<Value>, explains: &str, task: &'static str) {
+        self.data.insert(name.into(), value.into());
         self.explains.push_str(explains);
         self.tasks.push(task);
     }
