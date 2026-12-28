@@ -159,5 +159,5 @@ fn report(facts: Facts) -> Report {
 
 /// The page of the whole period.
 fn whole(facts: Facts) -> Page {
-    report(facts).pages(&zone()).remove(0)
+    report(facts).pages(&zone(), Date::MAX).remove(0)
 }

@@ -18,7 +18,7 @@ use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
     SprintFacts, SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, Subject,
+    StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
@@ -141,6 +141,8 @@ pub struct Fake {
     github: Mutex<Reply>,
     /// How long a look takes.
     look: Mutex<Duration>,
+    /// What was said about each pull request, if it isn't what the demo has.
+    pub talk: Mutex<Option<Talk>>,
     /// What the user did in Jira and on GitHub, after this time.
     pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
     /// The stories that somebody has read.
@@ -162,6 +164,7 @@ pub struct Fake {
     pub quick: Mutex<Vec<String>>,
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
+    pub most_lines: Mutex<Result<Option<u32>, PortError>>,
     /// Happens while the settings are read for `review_column`.
     pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
@@ -245,6 +248,7 @@ impl Fake {
             stories: Mutex::default(),
             github: Mutex::default(),
             look: Mutex::default(),
+            talk: Mutex::default(),
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
@@ -256,6 +260,7 @@ impl Fake {
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
+            most_lines: Mutex::new(Ok(None)),
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
@@ -1075,9 +1080,11 @@ impl GitHub for Fake {
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
+        let talk = self.talk.lock().expect("lock").clone();
         let changes = self.pr_changes.lock().expect("lock").clone();
-        match (at, changes) {
-            (Subject::Changes(_), Some(changes)) => Ok(Content::Changes(changes)),
+        match (at, talk, changes) {
+            (Subject::Talk(_), Some(talk), _) => Ok(Content::Talk(talk)),
+            (Subject::Changes(_), _, Some(changes)) => Ok(Content::Changes(changes)),
             _ => self.world.github.look(at).await,
         }
     }
@@ -1121,6 +1128,10 @@ impl GitHub for Fake {
             happens();
         }
         self.review_column.lock().expect("lock").clone()
+    }
+
+    fn most_lines(&self, _: &str) -> Result<Option<u32>, PortError> {
+        self.most_lines.lock().expect("lock").clone()
     }
 }
 

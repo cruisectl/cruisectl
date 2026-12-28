@@ -41,7 +41,7 @@ pub(super) const ABOUT: About = About {
     // One that is too old was already refused, so an option is gone in a newer one.
     if_outdated: "Update cruisectl, or choose another AI program.",
     version,
-    writer: |host, choice| Ok(Arc::new(Codex::new(host, choice))),
+    writer: Some(|host, choice| Ok(Arc::new(Codex::new(host, choice)))),
 };
 /// The real Codex 0.180.0 was asked with these to run a command, to look at a picture, and to
 /// write into the folder and outside of it. It did none of that. After a change here or in the

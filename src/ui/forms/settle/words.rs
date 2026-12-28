@@ -357,8 +357,8 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
 pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = vec![
         ours(
-            "No agent can change the title or the description. Correct them on GitHub and go on, \
-             or leave this finding for a reason.",
+            "No agent settles this for you. Correct the title or the description on GitHub and \
+             go on, or leave this finding for a reason.",
         ),
         Text::Gap,
     ];

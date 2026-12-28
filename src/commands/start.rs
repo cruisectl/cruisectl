@@ -32,7 +32,10 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
         return Err(NEEDS_TERMINAL.to_string());
     }
     if !demo {
-        connect::offer(context, &settings.config)?;
+        let offered = connect::offer(context, &settings.config);
+        // The UI needs the terminal now.
+        let ended = context.end_talk();
+        offered.and(ended)?;
     }
     terminal::end_on_panic(context.paths);
     let (sender, inputs) = channel();
@@ -53,6 +56,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
         .with_folders(folders, home())
+        .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
         .with_way_out(way_out)
         .with_warnings(warnings)
         .with_kept_panes(kept.as_deref());

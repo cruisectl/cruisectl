@@ -177,7 +177,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let has_orders = told.iter().any(|point| point.order().is_some());
     let has_run = checks.iter().any(|check| check.run.is_some());
     if has_orders || has_run || !(comments.is_empty() && files.is_empty()) {
-        comments.extend(comments::small(known, &texts));
+        comments.extend(comments::small(known, &texts, needs_code));
     } else {
         // An agent could only guess why these failed.
         let checks = checks.drain(..).map(|check| check.as_point());
@@ -223,6 +223,24 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         asked.is_empty().then_some(words::NO_ANSWERS),
     ];
     order.end(answers.into_iter().flatten(), asked, not_told)
+}
+
+/// The order for findings that are only about the title or the description of the pull request,
+/// for an agent that writes the description anew and changes no file. The small ones go along,
+/// and what is too much for one order stays open.
+pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
+    let texts = Texts { hide: known.hide };
+    let mut comments = comments::about_words(told, known, &texts);
+    comments.sort_by_key(|(_, comment)| comment.rank);
+    comments.truncate(fitting(&comments));
+    let mut order = Writer::default();
+    if !comments.is_empty() {
+        let numbered = (1_u64..).zip(&comments);
+        let all = numbered.map(|(number, (_, comment))| comment.told(number));
+        order.add("comments", all.collect(), words::COMMENTS, words::FIX_WORDS);
+    }
+    let asked = comments.into_iter().map(|(point, _)| point);
+    order.end([words::ANSWERS].into_iter(), asked.collect(), Vec::new())
 }
 
 /// How many of the comments fit into one order. The first one always does, since

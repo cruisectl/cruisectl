@@ -7,12 +7,13 @@ use super::build::{self, RULES, Undo};
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
+use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
 use crate::domain::work::{
     Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
-    answers_shape, fix_order, read_answers,
+    answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
 
@@ -53,6 +54,25 @@ pub struct Given {
     /// See [`OnGitHub::answered`]. Not of the comments that the user wants fixed.
     answered: Vec<(Open, [String; 2])>,
     withheld: Vec<Withheld>,
+    /// The points about the title or the description, if nothing else is open. The agent may
+    /// only read then.
+    words: Vec<Open>,
+}
+
+impl Given {
+    pub(super) fn of_words(asked: Vec<Open>, words: Vec<Open>) -> Self {
+        Self {
+            asked,
+            not_told: Vec::new(),
+            answered: Vec::new(),
+            withheld: Vec::new(),
+            words,
+        }
+    }
+
+    pub(super) fn is_about_words(&self) -> bool {
+        !self.words.is_empty()
+    }
 }
 
 pub(super) struct Order {
@@ -60,6 +80,8 @@ pub(super) struct Order {
     pub given: Given,
     /// It is only about files that a try before has left half done.
     pub is_left_over: bool,
+    /// What an agent needs that only looks for other words. `None` if it does something else.
+    pub words: Option<ForWords>,
 }
 
 impl Words {
@@ -77,7 +99,7 @@ impl Words {
             why: "nobody knows which commit it is about".into(),
             again: false,
         })?;
-        let order = {
+        let (order, words) = {
             let facts = PointFacts {
                 head,
                 failures: &known.failures,
@@ -89,7 +111,8 @@ impl Words {
                 criteria: &story.criteria,
                 hide: &|text| self.hidden.redact(text),
             };
-            fix_order(&known.now(told), &facts)
+            let now = known.now(told);
+            (fix_order(&now, &facts), words_order(&now, &facts))
         };
         let missing: Vec<Open> = order
             .not_told
@@ -107,17 +130,19 @@ impl Words {
             // Only an agent that comes to its end can say that other files are finished.
             if work.files.committed.as_ref() == Some(&tree) {
                 let is_about_words = |why| why == NotTold::Description;
-                let words = order.not_told.into_iter();
-                let words = words.filter(|(_, why)| is_about_words(*why));
-                let words: Vec<Open> = words.map(|(point, _)| point).collect();
-                return Err(if words.is_empty() {
-                    NoJob::NothingToDo { tree, not_told }
-                } else {
-                    NoJob::OnlyWords {
-                        tree,
-                        points: words,
-                    }
-                });
+                let points = order.not_told.into_iter();
+                let points = points.filter(|(_, why)| is_about_words(*why));
+                let points: Vec<Open> = points.map(|(point, _)| point).collect();
+                if points.is_empty() {
+                    return Err(NoJob::NothingToDo { tree, not_told });
+                }
+                let nothing = NoJob::OnlyWords {
+                    tree,
+                    points: points.clone(),
+                };
+                let order = self.order_for_words(work, record, words, points, &findings);
+                let order = order.await?;
+                return order.ok_or(nothing);
             }
             if !self.can_be_ours(work, record).await? {
                 let why = NOT_OURS.into();
@@ -135,11 +160,13 @@ impl Words {
             not_told,
             answered,
             withheld: known.withheld.clone(),
+            words: Vec::new(),
         };
         Ok(Order {
             text: order,
             given,
             is_left_over: !has_task,
+            words: None,
         })
     }
 
@@ -165,7 +192,11 @@ impl Words {
             return no_answer("nobody knows what the agent was asked");
         };
         if let Some(why) = cannot(answer) {
-            return Reading::GaveUp(why);
+            return if given.is_about_words() {
+                Reading::NoWords(given.words.clone(), Some(why))
+            } else {
+                Reading::GaveUp(why)
+            };
         }
         if answer.get("cannot").is_none() {
             return no_answer("the agent gave no answer");
@@ -201,6 +232,20 @@ impl Words {
         let head = work.pushed.as_ref();
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
+        let new_words = if given.is_about_words() {
+            match self.new_words(work, answer).await {
+                Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
+                Ok(_) => {
+                    let reasons = read.against_user.into_iter().map(|one| one.reason);
+                    let reasons = reasons.collect::<Vec<_>>().join(" ");
+                    let says = Some(reasons).filter(|reasons| !reasons.is_empty());
+                    return Reading::NoWords(given.words.clone(), says);
+                }
+                Err(failure) => return Reading::Failed(failure),
+            }
+        } else {
+            None
+        };
         // They stay open, but the user can read why.
         let against = read.against_user.into_iter().map(|one| Answer {
             point: one.point,
@@ -208,7 +253,10 @@ impl Words {
         });
         built.answers.extend(against);
         built.answers.extend::<Vec<Answer>>(of_notes);
-        Reading::Built(built)
+        match new_words {
+            Some(new) => Reading::Reworded(built, new),
+            None => Reading::Built(built),
+        }
     }
 
     /// The newest answers that the writer hasn't got below the comments that it was asked about.
@@ -267,7 +315,13 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     } else {
         order.text.task.clone()
     };
-    format!("{task}\n\n{RULES}\n\n{}{CANNOT}{undo}", saying::TASK)
+    // Those are about changing files.
+    let rules = if order.given.is_about_words() {
+        String::new()
+    } else {
+        format!("{RULES}\n\n")
+    };
+    format!("{task}\n\n{rules}{}{CANNOT}{undo}", saying::TASK)
 }
 
 pub(super) fn shape() -> Value {

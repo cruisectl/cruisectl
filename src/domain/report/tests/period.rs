@@ -67,3 +67,18 @@ fn sources_read_a_little_more_than_the_period() {
     assert_eq!(to_read.start, at("2026-12-06T22:58:00Z"));
     assert_eq!(to_read.end, at("2026-12-09T23:02:00Z"));
 }
+
+#[test]
+fn of_a_long_time_the_last_days_can_be_taken() {
+    let of = |starts: &str, ends: &str| Period::end_of(at(starts), at(ends), &zone());
+
+    let (period, is_cut) = of("2026-01-05T11:00:00Z", "2026-12-31T11:00:00Z").expect("a period");
+    let days = period.days(&zone());
+    assert_eq!((days.len(), days.last()), (92, Some(&date("2026-12-31"))));
+    assert!(is_cut);
+
+    let quarter = of("2026-10-01T11:00:00Z", "2026-12-31T11:00:00Z").expect("a period");
+    assert_eq!((quarter.0.days(&zone()).len(), quarter.1), (92, false));
+    let backwards = of("2026-12-09T12:00:00Z", "2026-12-08T12:00:00Z");
+    assert_eq!(backwards, Err(PeriodProblem::Backwards));
+}

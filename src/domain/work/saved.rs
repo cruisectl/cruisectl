@@ -131,6 +131,7 @@ impl Reader {
             files: self.or("files", Files::unknown()),
             described: self.or("described", None),
             described_criteria: self.or("described_criteria", None),
+            has_new_words: self.or("has_new_words", false),
             wait: self.or("wait", None),
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),

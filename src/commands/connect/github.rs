@@ -8,9 +8,9 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{Reached, load, nothing_saved, saved_so_far, token};
+use super::{Reached, begin, load, nothing_saved, saved_so_far, token};
 use crate::cli::Service;
-use crate::config::setup::{SetupError, Wait, wait_for};
+use crate::config::setup::{SetupError, SetupStep, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
 use crate::github::{Connected, Failed, Reader, Source, Wanted};
@@ -84,6 +84,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
     if repos.is_empty() {
         return Ok(());
     }
+    begin(context, SetupStep::GitHub);
     let runtime = runtime()?;
     let connected = match connect(context, &runtime, &config.github) {
         Err(SetupError::Skipped) => return say_unchecked(context, "GitHub"),

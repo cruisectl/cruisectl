@@ -29,6 +29,7 @@ pub(crate) mod log;
 mod login;
 mod look;
 mod marks;
+mod muting;
 mod notify;
 mod open_file;
 mod order;

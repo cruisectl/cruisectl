@@ -53,3 +53,16 @@ other services:
 version: --version
 version with: RUST_LOG=off
 if it doesn't know an option: Update cruisectl, or choose another AI program.
+
+Gemini: Gemini CLI, gemini
+asked without being named: false
+login: gemini
+a login of its own for us: false
+goes to: Google
+or to the provider of its model: false
+gets: GEMINI_CLI_HOME
+left out: 
+other services: 
+version: --version
+version with: GEMINI_CLI_NO_RELAUNCH=true
+if it doesn't know an option: Update it and try again.

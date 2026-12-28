@@ -83,7 +83,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             },
             ..work
         },
-        (Step::Build | Step::Fix, Yield::Files { answers, .. }) => Work {
+        (Step::Build | Step::Fix, Yield::Files { answers, .. })
+        | (Step::Fix, Yield::Reworded { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
             ..work
         },
@@ -95,6 +96,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         (Step::Push, Yield::Pushed(commit)) if is_same(commit) => Work {
             pushed: Some(commit.clone()),
             done_notes: work.done_with_push(),
+            has_new_words: false,
             files: work.files.pushed(),
             carried_out: Vec::new(),
             waited: Vec::new(),
@@ -106,6 +108,17 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Review, Yield::Reviewed) => Work {
             reviewed: record.before.head.clone(),
+            has_new_words: false,
+            ..work
+        },
+        // The commit is the same, but what the reviewer has read isn't there any more.
+        (Step::Describe, Yield::Nothing | Yield::Noted(_)) if work.has_new_words => Work {
+            reviewed: None,
+            has_new_words: false,
+            ..work
+        },
+        (Step::Describe, Yield::NotDescribed(_)) => Work {
+            has_new_words: false,
             ..work
         },
         (Step::MergeMain, Yield::MergedMain(Merged::Done { commit, tree })) => Work {

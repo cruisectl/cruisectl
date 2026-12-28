@@ -23,7 +23,7 @@ pub enum Unsettled {
     /// All that the question names, in its order.
     Weakened(Vec<AskedChange>),
     Disputed(Dispute),
-    /// What the reviewer says about the title and the description, which no agent can change.
+    /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
     /// All notes that the question names, in its order.
     Notes(Vec<RefusedNote>),

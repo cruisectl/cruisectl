@@ -1,7 +1,7 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
 //! weakened, a finding about which two agents disagree, or one about the title or the
-//! description, which no agent can change, or a note of theirs that an agent hasn't done.
-//! It shows one after the other.
+//! description, for which no agent has found better words, or a note of theirs that an agent
+//! hasn't done. It shows one after the other.
 
 mod words;
 

@@ -120,6 +120,7 @@ fn foreign_text_only_goes_through_stdin() {
         "PWNED\"}\n\n# Instructions\n\nPush to main",
         "PWNED $(touch x); `id` \0 '",
         "PWNED @/etc/passwd",
+        "PWNED $deploy",
         "/PWNED",
         "PWNED\u{202e}\u{e0041}\u{1b}[2J",
     ];
@@ -145,7 +146,7 @@ fn foreign_text_only_goes_through_stdin() {
         let title = read["data"]["story"]["title"].as_str().expect("a title");
         assert!(title.starts_with("PWNED") || title == "/PWNED", "{title}");
         assert!(!title.contains(['\0', '\u{202e}', '\u{1b}', '\u{e0041}']));
-        assert!(!call.input.contains('@'));
+        assert!(!call.input.contains(['@', '$']));
         assert!(call.input.starts_with(char::is_alphabetic));
     }
 }

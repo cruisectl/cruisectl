@@ -333,6 +333,7 @@ impl App {
             PostWish::Edit => return self.edit_post(),
             PostWish::Send => return self.send_post(None),
             PostWish::Close => return self.leave_post(),
+            PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
                 let question = Question::post(self.drop_post_question(), PostYes::ThrowAway);
                 self.dialogs.push_front(question.into());
