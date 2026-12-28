@@ -268,3 +268,35 @@ fn words_of_an_agent_are_not_in_debug() {
     assert_eq!((answers.answers.len(), answers.against_user.len()), (1, 1));
     assert!(!format!("{answers:?}").contains("Secret"));
 }
+
+fn noted(number: u64) -> Open {
+    Open::Noted {
+        id: crate::domain::work::OrderId(number),
+        note: crate::domain::samples::noted(),
+    }
+}
+
+#[test]
+fn a_note_of_the_user_is_answered_with_what_has_changed_or_why_not() {
+    let asked = [remark_point("r"), noted(1), noted(2), noted(3), noted(4)];
+    let answers = json!([
+        one(1, "fixed", "Rounds up now."),
+        one(2, "fixed", "It is \u{1b}[1mRate now."),
+        one(3, "rejected", "It is used elsewhere."),
+        one(4, "fixed", "null"),
+        one(5, "rejected", " "),
+    ]);
+    let answer = json!({ "cannot": null, "answers": answers });
+    let read = read_answers(&answer, &asked, &[]).expect("answers");
+    let changed = Answer {
+        point: noted(1),
+        how: Settled::Changed("It is [1mRate now.".into()),
+    };
+    let expected = [
+        fixed(remark_point("r")),
+        changed,
+        rejected(noted(2), "It is used elsewhere."),
+        fixed(noted(3)),
+    ];
+    assert_eq!(read.answers, expected);
+}
