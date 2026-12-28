@@ -334,15 +334,15 @@ fn read(file: &Path) -> String {
     fs::read_to_string(file).expect("read")
 }
 
-/// A work can have gone from one program to another.
+/// A work can have gone from one program to another. A new program counts without a word here.
 #[test]
 fn the_logins_of_all_programs_count() {
     let stage = Stage::new();
-    let homes = stage.data.join("agent-homes");
-    let key = |name: &str| format!(r#"{{"key":"{}"}}"#, a_token(name));
-    write(&homes.join("opencode/login/.credentials.json"), &key("a"));
-    write(&homes.join("codex/login/.credentials.json"), &key("b"));
-    for name in ["the first login", "a", "b"] {
+    for program in Program::ALL {
+        let name = program.command();
+        let login = format!("agent-homes/{name}/login/.credentials.json");
+        let key = format!(r#"{{"key":"{}"}}"#, a_token(name));
+        write(&stage.data.join(login), &key);
         assert!(stage.holds(WORK, &a_token(name)), "{name}");
     }
     assert!(!stage.holds(WORK, &a_token("c")));

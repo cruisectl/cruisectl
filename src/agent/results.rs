@@ -14,9 +14,6 @@ use super::{AgentEnd, Runner};
 use crate::ai::Program;
 use crate::domain::work::{StepEnd, WorkId};
 
-/// Those that get a login of ours. An agent of another one has none that we could know.
-const WITH_LOGIN: [Program; 3] = [Program::Claude, Program::OpenCode, Program::Codex];
-
 const IN_ANSWER: &str = "The agent's answer had your login for agents in it, so cruisectl threw \
      it away";
 
@@ -50,7 +47,8 @@ impl Runner {
 
 fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<LoginValues, String> {
     let mut all = LoginValues::default();
-    for program in WITH_LOGIN {
+    // Also those that can't be agents: they may have been, and nobody can forget a new one.
+    for program in Program::ALL {
         let folders = Folders::new(data_dir, program);
         let had = had::of_work(&folders, work).map_err(|error| {
             format!(
