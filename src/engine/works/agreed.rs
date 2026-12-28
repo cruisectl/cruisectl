@@ -21,6 +21,7 @@ use super::words::{Briefing, Words, no_answer, unread};
 use crate::domain::agreed::{
     Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
 };
+use crate::domain::proof::{CriterionId, SeenCheck, Target};
 use crate::domain::review::Said;
 use crate::domain::work::{
     ChecksLeft, Event, Hold, Need, Step, StepEnd, StepRecord, Wish, Work, WorkId, Yield,
@@ -35,6 +36,8 @@ const FEWEST: usize = 2;
 /// How often an agent is asked about checks. The user decides then, whatever was wrong with its
 /// answer.
 pub(super) const TRIES: u8 = 2;
+
+const UNREAD: &str = "cruisectl can't read which checks were planned before the build.";
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
     `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
@@ -129,6 +132,44 @@ impl AboutChecks {
 fn is_built(saved: &SavedWork, record: &StepRecord) -> bool {
     let tree = record.before.tree.as_ref();
     tree.is_none() || tree != saved.work.files.trees.first()
+}
+
+/// What was planned for the criteria of a story, to stand beside their proofs.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Planned {
+    /// Nobody was asked for checks.
+    NotAsked,
+    List(Agreed),
+    /// There may be some.
+    Unread,
+}
+
+impl Planned {
+    pub(super) fn of(notes: &Loaded<Note>, criteria: &[String]) -> Self {
+        match Kept::of(notes) {
+            Kept::List(list) => Self::List(list.for_story(criteria)),
+            // Nobody can tell which row it is that can't be read.
+            Kept::Nothing if notes.problems.is_empty() => Self::NotAsked,
+            Kept::Nothing | Kept::Unread => Self::Unread,
+        }
+    }
+
+    /// What the user has to know if it isn't all there.
+    pub(super) fn problem(&self) -> Option<String> {
+        matches!(self, Self::Unread).then(|| UNREAD.into())
+    }
+
+    /// The check of this criterion. The targets are those of [`Point::beside`].
+    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
+        let Self::List(list) = self else {
+            return None;
+        };
+        let mut points = list.points().iter();
+        let point = points.find(|point| point.id() == *criterion)?;
+        let check = point.beside(targets);
+        let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
+        (!is_left || !is_small(list)).then_some(check)
+    }
 }
 
 /// Whether nobody settles anything about this story.

@@ -8,7 +8,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
-use super::live::preparing;
+use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
@@ -126,9 +126,6 @@ impl Engine {
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
-        if let Some(why) = host.closed {
-            return Err(why.into());
-        }
         self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
@@ -151,7 +148,8 @@ impl Engine {
         let start = up_to_key(&repo.branch);
         // A branch that is there already needs no setting, so a mistake in that stops nothing.
         let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
-        let is_as_seen = order.prepare.tells(&preparing(live, repo).await)
+        let prepare = preparing(live, repo).await.after(order.setup.as_ref());
+        let is_as_seen = prepare.is_some_and(|now| order.prepare.tells(&now))
             && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
@@ -182,7 +180,12 @@ impl Engine {
             .await?;
         // Until the work is there. From then on, a start in a terminal finds the work itself.
         let _claim = host.claim(&new.repo, &new.branch, &new.story)?;
-        host.works.add(new).await?;
+        let (of, answer) = ((&*new.repo, &new.story), order.setup.as_ref());
+        let is_saved = self.take_setup_answer(host, of, answer).await?;
+        host.works.add(new).await.map_err(|why| {
+            let more = is_saved.then(|| format!(" {SAVED}"));
+            why + &more.unwrap_or_default()
+        })?;
         Ok(text)
     }
 

@@ -137,7 +137,7 @@ impl App {
         );
         let question = Question::story(&text, Yes::EditAgain(key.clone()))
             .with_notice(ToShow::Replaced(notice.id));
-        self.dialogs.push_front(question.into());
+        self.ask_later(question);
     }
 }
 

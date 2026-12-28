@@ -455,6 +455,7 @@ fn a_quick_environment_needs_only_a_yes() {
     };
     let repo = |id: &str| crate::domain::Repo {
         id: id.into(),
+        has_older_runs: false,
         quick_environments: vec!["staging".into(), "test".into()],
         ..crate::domain::samples::repo()
     };

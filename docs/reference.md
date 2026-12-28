@@ -94,6 +94,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:agents` | Coding agents and shells |
 | `:queue` | Stories that agents build by themselves |
 | `:noticed` | [What agents noticed](#agents-that-work-by-themselves) outside of their stories |
+| `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
@@ -183,9 +184,9 @@ The engine of the demo also ends on its own, 10 minutes after you close the UI, 
 
 ## Agents that work by themselves
 
-cruisectl can't hand a story to an agent that works by itself yet. You can already [work with one in a terminal](guide.md#an-agent-for-a-story). This section and the next one tell how it will work, and the settings are read already.
+This is new. With real logins, it has only been tried with Claude Code, on two small issues in a test repo: both became a draft pull request with a review and a passed check. Repairs after a failed check or a finding, work that takes hours, and sending the result to the team have only been tested with mock servers and a made-up agent. Try it in a test repo first, with low limits. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
 
-Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` will then let you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
+Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` lets you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
 
 ```toml
 [loop]
@@ -270,6 +271,8 @@ The Overview tab of such a story ends with the proof for each acceptance criteri
 
 The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. It says what cruisectl saw at that moment, so a check that runs again later changes nothing there. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. If Jira doesn't answer, the text is about the criteria that the second agent had, and cruisectl writes it anew once Jira answers. Once the pull request is ready for review, it leaves the text alone. Tests, files and checks have the names that everybody can see on GitHub, also in a public repo. If such a name has something private in it, such as a secret, only the kind and the place are there.
 
+If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else, so cruisectl calls it planned, not agreed. The pull request doesn't mention the planned checks. The second agent doesn't get them yet, so it can name another proof although the planned one is there too.
+
 A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 
 | Key | What it does there |
@@ -313,7 +316,7 @@ The agent gets no other comment of a person unless you pick it: with the cursor 
 
 Every commit takes all that has changed in the work folder, also what you changed there yourself, but nothing that Git ignores. Then it is pushed, and cruisectl can't take it back. So move away what doesn't belong in the pull request, such as notes or a password, before you go on or tell the agent something.
 
-When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, those of them to which the second agent hasn't agreed, what it still says, and at the end which parts it says the story doesn't need. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. You also have to type it if the change has more lines than `most_lines` allows. The question then says how many there are, how many are in generated files, and which files have the most. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
+When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-to-a-merge). The question before that names the criteria without a proof, those whose proof isn't the planned check, those that you have to look at yourself, the weakened checks that you accepted, the comments and findings that you or the agent rejected, each with the reason, those of them to which the second agent hasn't agreed, what it still says, and at the end which parts it says the story doesn't need. If the pull request isn't clean, or cruisectl isn't done with it, the question also names every flaw and what is missing, and you have to type `override`. You also have to type it if the change has more lines than `most_lines` allows. The question then says how many there are, how many are in generated files, and which files have the most. Work that nobody has pushed doesn't go along. While cruisectl is pushing, you can't send it: wait until that is done. From your yes until GitHub has answered, the agent begins nothing new, so the team gets what the question showed. If the answer gets lost, cruisectl asks you before the next push, unless GitHub says that it's still a draft. If checks that begin only then fail, or something else comes up, cruisectl asks you, but it doesn't ask about what was in that question.
 
 Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
 
@@ -393,11 +396,28 @@ Write the topics in your own words, each with at most 200 characters. Each run t
 - In the same way before an agent goes on with `r`, if the setup has to run again. If the command or a file is new for that folder, or a file that looked harmless may hold a secret by now, the agent doesn't go on, and you start one with `s` to see them first.
 - In the work folder of a story that you hand over, before an agent works there, also if you take the story over before that and hand it back. The form names the command and the files too, and if one of them has changed since you opened it, nothing begins. After that, the story can wait for others, and your settings and files at the time of the setup count. If a file may hold a secret by then and the form didn't say so, nothing is copied and cruisectl asks you. `a` goes on with it. If the setup fails, cruisectl asks you too. The Agent tab shows what it wrote, and `a` runs it again.
 
-So it has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request. If changes in a file are gone since a setup ran, cruisectl names the file at each start, until an agent has worked there and its notes in `:agents` say it. For a story that you handed over, the steps on the Agent tab say it.
+If your settings have no `setup` for a repo, the form can suggest one. cruisectl asks GitHub for two things on the main branch:
+
+- `postCreateCommand` in `.devcontainer/devcontainer.json` or `.devcontainer.json`
+- a file with exact versions for npm, pnpm, Yarn 1, Bun, uv or Composer, such as `package-lock.json`. If there are such files for several tools, it suggests nothing.
+
+Others with access to the repo can change these files, so **nothing of them runs until you choose it**. In the row "Setup", `→` or a click changes the answer:
+
+- **none**: the agent starts without it, and the next form asks again.
+- **as the file suggests**: the form shows the whole command. When you start the agent, cruisectl writes it as `setup` into your settings, and from then on it runs wherever a `setup` runs, so for all stories of the repo. If the repo suggests another command later, yours stays until you choose the new one.
+- **suggest none for this repo again**: to change your mind, write a `setup` yourself.
+
+A setup can only download packages from the servers that you name as `package_servers`, and by default there are none. The form tells you if they are missing. Name them first, because a setup that fails counts like a failed test, also for stories that an agent works on already.
+
+Your choice is for the command, not for what it calls: if it runs a script of the repo or of a package, that script can change later without a question.
+
+A `setup` that you have written yourself always counts, and nothing is suggested in its place. cruisectl suggests nothing for Cargo, Go, Poetry, Bundler and newer versions of Yarn, because their packages are usually in the home folder, and the one of the sandbox is gone after the setup.
+
+A `setup` has to work a second time too. The first line that fails ends it. In the work folder it may only leave files that Git ignores. If it changes others, cruisectl names them and waits until you have undone that, because they would get into the pull request. If changes in a file are gone since a setup ran, cruisectl names the file at each start, until an agent has worked there and its notes in `:agents` say it. For a story that you handed over, the steps on the Agent tab say it.
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
-If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for two weeks. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
@@ -450,6 +470,22 @@ The settings that a company has put on this computer for all users, in `/etc/cla
 Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
+
+## Saved work
+
+`:saved` lists what cruisectl has put aside, so that no work gets lost:
+
+- **Work folders** that made room for a new one, for example because you dropped a story and handed it over again. They stay for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them was changed since.
+- **Commits of an agent**, which it has in a copy of the repo of its own, when a new agent began without them. They stay while they are nowhere else.
+- **What an agent left** when you moved or deleted its work folder yourself. cruisectl never deletes that by itself.
+
+If a repo isn't in your settings any more, nothing of it is deleted by itself.
+
+A story stands in front if cruisectl knows it from its own work or from the name of the branch. Below the list you see where the folder is, and what in the one under the cursor is nowhere else: commits, changed and new files, and files that Git ignores. For that, cruisectl compares with what it last loaded from GitHub, and it doesn't ask GitHub again. It also names what it didn't look into, such as another repo inside of the folder.
+
+At the top stands what cruisectl could not read, with the reason. There may be work in it too.
+
+The list only shows. To get something back from a work folder, copy it out of the folder that is named there. Don't do that with commits of an agent, and run no Git command inside of such a folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
 
 ## Report a problem
 

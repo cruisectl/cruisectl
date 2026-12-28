@@ -11,7 +11,7 @@ mod copilot;
 mod deploy;
 mod describe;
 #[cfg(test)]
-mod fixture;
+pub(super) mod fixture;
 #[cfg(test)]
 mod late;
 mod merge;
@@ -19,6 +19,7 @@ mod now;
 pub(super) mod open;
 mod retitle;
 mod review;
+pub(super) mod root;
 mod runs;
 mod talk;
 

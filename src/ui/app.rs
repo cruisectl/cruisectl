@@ -473,6 +473,7 @@ impl App {
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
             ToUi::Snapshot(mut snapshot) => {
+                let were_there = self.are_open_texts_there();
                 snapshot.problems.extend(self.warnings.iter().cloned());
                 let before = self.snapshot.as_ref();
                 let was_muted = before.map(Snapshot::is_muted);
@@ -497,6 +498,8 @@ impl App {
                 self.tell_elsewhere();
                 self.follow_stories();
                 self.tell_unsent();
+                self.follow_sent_hours();
+                self.tell_gone(were_there);
                 self.tell_works();
                 self.offer_when_idle();
                 self.panes.leave_missing_panes(&mut self.messages);
@@ -613,7 +616,7 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: a text is on its way.".into(),
+            (Note::QuitAgain, _) => "Type :q again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),

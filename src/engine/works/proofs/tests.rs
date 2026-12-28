@@ -4,7 +4,7 @@ use super::*;
 use crate::domain::fixtures::{at, key, pr};
 use crate::domain::review::{About, Said, Weight};
 use crate::domain::work::FindingId;
-use crate::domain::{Cleanliness, Gap};
+use crate::domain::{Cleanliness, Gap, Need};
 
 fn sha(name: &str) -> Sha {
     Sha(name.into())
@@ -234,4 +234,99 @@ fn the_text_of_a_file_is_safe_to_show() {
     );
     assert_eq!(third.chars().count(), Row::MOST + 1);
     assert!(third.ends_with('…'));
+}
+
+fn passed(name: &str) -> Check {
+    Check {
+        name: name.into(),
+        workflow: None,
+        workflow_id: None,
+        event: None,
+        pr: None,
+        app: None,
+        run: None,
+        attempt: None,
+        state: CheckState::Passed,
+        need: Need::Unknown,
+        job: None,
+        url: None,
+        at: None,
+    }
+}
+
+/// Each of these runs has passed.
+fn facts(criteria: &[&str], runs: &[&str]) -> ProofFacts {
+    let runs = runs.iter().map(|name| passed(name));
+    ProofFacts {
+        head: sha("one"),
+        criteria: criteria.iter().map(|text| CriterionId::of(text)).collect(),
+        tests: None,
+        runs: Vec::new(),
+        has_all_runs: false,
+        has_unread_failure: false,
+        changes: None,
+        checks: Some(HeadChecks {
+            commit: sha("one"),
+            all: runs.collect(),
+        }),
+    }
+}
+
+fn run(name: &str) -> Target {
+    Target::Check { name: name.into() }
+}
+
+fn proof(criterion: &str, state: ProofState) -> Proof {
+    Proof {
+        criterion: CriterionId::of(criterion),
+        target: Some(run("Unit tests")),
+        state,
+        disputes: Vec::new(),
+    }
+}
+
+/// What the reviewer names there is the place of a fault, or from another commit.
+#[test]
+fn only_what_could_be_a_proof_is_compared_with_the_planned_check() {
+    let facts = facts(&[], &[]);
+    let count = |state| shown_by(&proof("Visa works", state), &[], &facts).len();
+    for why in [Why::NotMet, Why::Unsure] {
+        assert_eq!(count(ProofState::Missing(why)), 0, "{why:?}");
+    }
+    assert_eq!(count(ProofState::Old), 0);
+    for why in [Why::Failed, Why::NotSeen, Why::NotRead, Why::NotThere] {
+        assert_eq!(count(ProofState::Missing(why)), 1, "{why:?}");
+    }
+    let where_seen = crate::domain::proof::Seen::Change;
+    assert_eq!(count(ProofState::Holds { where_seen }), 1);
+}
+
+/// A story can have a criterion twice, and the reviewer answers for each.
+#[test]
+fn only_what_shows_the_same_criterion_is_compared_too() {
+    let facts = facts(
+        &["Visa works", "Amex works"],
+        &["Unit tests", "Lint", "Build"],
+    );
+    let met = |criterion: &str, name: &str| Proposal {
+        criterion: CriterionId::of(criterion),
+        commit: sha("one"),
+        answer: Answer::Met,
+        target: Some(run(name)),
+        dispute: None,
+    };
+    let proposals = [
+        met("Visa works", "Unit tests"),
+        met("Amex works", "Build"),
+        met("Visa works", "Made up"),
+        met("Visa works", "Lint"),
+    ];
+    let [shown, _] = <[Proof; 2]>::try_from(proofs(&proposals, &facts)).expect("two");
+    assert!(shown.state.holds());
+    let compared = shown_by(&shown, &proposals, &facts);
+    // The shown one is among the others too.
+    assert_eq!(
+        compared,
+        [&run("Unit tests"), &run("Unit tests"), &run("Lint")]
+    );
 }

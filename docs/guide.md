@@ -83,6 +83,12 @@ If you log in to GitHub or Jira as somebody else, the report is gone and is made
 
 `y` copies the page as Markdown, and `:report save` offers a name for a file. `:report save ~/week.csv` saves it for a spreadsheet, and a name that ends with `.md` as Markdown. cruisectl asks before it replaces a file, and names the one behind a link. `:report client` leaves out agents, the IDs of commits and the names of repos, on the screen, in the copy and in the file, until you type `:report full`. Titles stay as they are, so read them before you send it to anybody.
 
+`T` on a line with a story enters hours for it. The day of the page is filled in, but never how long it took. `Ctrl+s` logs the time in Jira, after the question that you know from the board. `Ctrl+o` puts it only into this report, and there it says that it isn't logged in Jira. `T` on such a line changes the hours, logs them after all or takes them out with `Ctrl+x`. Once Jira has them, they count only once. For a day without such a line, press `T` on one of another day and change the day in the form.
+
+If Jira's answer gets lost, the line says that it's unclear whether Jira has the hours, and cruisectl looks for them. Press `R` after a moment to read the report again. As long as it's unclear, `T` opens what was sent, so that you don't log it twice. If no report can tell what became of it, `T` lets you take the hours out.
+
+Hours that aren't in Jira are only in the open window, so save the report before you close it. cruisectl asks before they get lost.
+
 If something couldn't be read, the report says so above the list. How long an agent ran is no time of work, so it never counts as such. This is what a report can't know:
 
 - stories in projects from which your board shows nothing
@@ -336,7 +342,7 @@ The line above the program says where your keys go:
 | `y` | Copy |
 | `gs` | Open its story |
 
-Moving, `/` and `n` work there as well, also in older lines. `o` opens a link after showing you where it leads, and `R` helps if a crashed program left the terminal in a mess.
+Moving, `/` and `n` work there as well, also in older lines. `o` opens a link or a web address after showing you where it leads, and `R` helps if a crashed program left the terminal in a mess.
 
 Drag to select, and use the wheel to see older lines. A program that wants the mouse gets it while you type. A program can use your clipboard only after you allow it.
 
@@ -363,11 +369,13 @@ An agent finds Codex if it was installed with OpenAI's own installer or with npm
 
 To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3:8b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
+In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. This is new, so read [how it works](reference.md#agents-that-work-by-themselves) first. The rest of this section is about an agent in a terminal.
+
 First you see the repo, the branch and everything that the agent is told. If the agent still needs a login or a key, or its conversation can't go on once it has ended, the form says so. Change the instructions as you like, also in your editor with `Ctrl+e`. The text of the story comes from Jira and can't be changed there. `Ctrl+s` starts the agent. If the story, the branch or your settings changed meanwhile, nothing starts and you see the form again. `Esc` closes it and keeps your words until you close cruisectl.
 
 If the story isn't where the work is on your board, it moves there once the agent has started. The form says so and lets you turn that off, and `u` undoes it. After you move a story there yourself, the message offers **Start an agent**. It never starts an agent by itself.
 
-If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. [Prepare a repo](reference.md#prepare-a-repo) says more.
+If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. If it has no `setup`, the form may suggest a command from the repo, which only runs if you choose it. [Prepare a repo](reference.md#prepare-a-repo) says more.
 
 The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. Gemini CLI asks for every command and every change of a file, each time. It gets no settings, hooks, MCP servers, skills or variables of the repo, and no search on the web. It doesn't start either if it wouldn't ask. What an agent can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
 
@@ -385,7 +393,7 @@ git commit -m agent
 git merge refs/agent/head
 ```
 
-The old Git folder goes to `git/old` in your [data folder](reference.md#files). It isn't deleted while it has commits, a stash or staged files that are nowhere else. cruisectl tells you once where it is: in the entry of the agent in `:agents`, or in the form if no agent could start. To get something from it, go to the work folder of the story. `git ls-remote <old folder>` lists what is there, `git fetch <old folder> <branch>` gets a branch as `FETCH_HEAD`, and `git fetch <old folder> refs/stash` gets the stash, for `git stash apply FETCH_HEAD`. Run no Git command inside of the old folder: the agent could write its settings, and Git starts programs that they name.
+The old Git folder goes to `git/old` in your [data folder](reference.md#files). It isn't deleted while it has commits, a stash or staged files that are nowhere else. cruisectl tells you once where it is: in the entry of the agent in `:agents`, or in the form if no agent could start. `:saved` lists it too. To get something from it, go to the work folder of the story. `git ls-remote <old folder>` lists what is there, `git fetch <old folder> <branch>` gets a branch as `FETCH_HEAD`, and `git fetch <old folder> refs/stash` gets the stash, for `git stash apply FETCH_HEAD`. Run no Git command inside of the old folder: the agent could write its settings, and Git starts programs that they name.
 
 While it works:
 

@@ -8,10 +8,10 @@ use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
-use crate::ui::browser;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
+use crate::ui::{ScreenId, browser};
 
 impl App {
     /// The site of Jira, whose pages may be opened in the browser.
@@ -213,6 +213,7 @@ impl App {
             Some(detail) => detail.take_look(ask, answer),
             None => self.looks.answer(ask, answer),
         };
+        self.follow_hours_in_report();
         if is_new {
             self.last_click = None;
         }
@@ -238,8 +239,9 @@ impl App {
 
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
         let text = match self.list_of_noticed() {
-            // It is on this computer.
+            // Both are on this computer.
             Some(_) => "Reading the notes again.",
+            None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
             None => "Reading GitHub again.",
         };
         self.messages.inform(text);

@@ -3,6 +3,7 @@
 
 mod answers;
 mod dropping;
+mod hours;
 mod prefilled;
 mod saving;
 mod unsent;
@@ -18,6 +19,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use uuid::Uuid;
 
+use self::hours::HoursForm;
 use self::saving::Saves;
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
@@ -69,6 +71,8 @@ pub(super) struct Posting {
     is_lent: bool,
     /// The words of an AI that the form begins with.
     prefilled: Option<String>,
+    /// If it was opened in the report.
+    hours: Option<HoursForm>,
     shown: Shown,
 }
 
@@ -92,6 +96,8 @@ struct Asked {
     what: What,
     /// The draft that it saves or sends.
     draft: Option<Uuid>,
+    /// The drafts of which it opens one.
+    opens: Vec<Uuid>,
     /// What to say once the text is saved, if its form has closed meanwhile.
     kept: Option<String>,
 }
@@ -113,6 +119,8 @@ pub(super) enum PostYes {
     ThrowAway,
     /// Throw it away, with all that the question named.
     Drop(Box<PostRequest>),
+    /// Take these hours out of the report.
+    TakeOut(Uuid),
     /// What the user's editor left.
     UseText,
     /// Look in the browser who sees it.
@@ -171,6 +179,11 @@ impl Posts {
 impl App {
     /// Begins a comment or a log entry, for the key and for the command.
     pub(super) fn write_post(&mut self, cmd: Cmd) -> Vec<Effect> {
+        if cmd == Cmd::LogTime
+            && let Some(effects) = self.enter_hours()
+        {
+            return effects;
+        }
         let Some(key) = self.story_to_comment() else {
             self.messages.inform(NO_STORY);
             return Vec::new();
@@ -250,6 +263,7 @@ impl App {
             is_typed: false,
             is_lent: false,
             prefilled: None,
+            hours: None,
             shown: Shown::default(),
         };
         self.dialogs.push_front(Dialog::Post(Box::new(posting)));
@@ -267,8 +281,19 @@ impl App {
             PostRequest::Keep(post) | PostRequest::Send { post, .. } => Some(post.id),
             _ => None,
         };
+        let opens = match &request {
+            PostRequest::Open { id } => vec![*id],
+            // The engine goes on with an old one, if there is one.
+            PostRequest::Start { key, kind } => {
+                let posts = self.snapshot.iter().flat_map(|s| &s.posts);
+                let same = posts.filter(|post| post.key == *key && post.kind == *kind);
+                same.map(|post| post.id).collect()
+            }
+            _ => Vec::new(),
+        };
         self.posts.asked.push(Asked {
             draft,
+            opens,
             ask: self.last_ask,
             account: account.clone(),
             what,
@@ -334,10 +359,16 @@ impl App {
             PostWish::Keep => self.has_typed_post(),
             PostWish::Edit => return self.edit_post(),
             PostWish::Send => return self.send_post(None),
+            PostWish::OnlyHere => return self.keep_hours_here(),
             PostWish::Close => return self.leave_post(),
-            PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
-                let question = Question::post(&self.drop_post_question(), PostYes::ThrowAway);
+                let question = self.question_to_take_out();
+                if question.is_none() && self.is_post_empty() {
+                    return self.throw_post_away();
+                }
+                let question = question.unwrap_or_else(|| {
+                    Question::post(&self.drop_post_question(), PostYes::ThrowAway)
+                });
                 self.dialogs.push_front(question.into());
             }
         }
@@ -370,9 +401,10 @@ impl App {
         let Some(post) = post else {
             return Vec::new();
         };
-        let what = What::Send(post.key.clone());
+        let (what, id) = (What::Send(post.key.clone()), post.id);
         let effect = self.ask_post(account, PostRequest::Send { post, agreed }, what);
         let ask = self.last_ask;
+        self.send_hours(ask, id, agreed.is_some());
         if let Some(posting) = self.posting() {
             posting.waits_for = Some(ask);
             posting.saves.note_sent(ask);
@@ -408,7 +440,19 @@ impl App {
         saved.into_iter().collect()
     }
 
-    fn rest_of_open_post(&mut self) -> Rest {
+    /// Says something about the text of the form, if the engine had all of it.
+    pub(super) fn tell_saved_post(&mut self, text: &str) {
+        let is_saved = |posting: &&mut Posting| {
+            let is_asked = posting.waits_for.is_some() || posting.saves.last().is_some();
+            posting.is_typed && !posting.is_dirty && !is_asked
+        };
+        let posting = self.posting().filter(is_saved);
+        if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
+            sheet.problem = Some(text.into());
+        }
+    }
+
+    pub(super) fn rest_of_open_post(&mut self) -> Rest {
         let posting = self.posting();
         let open = posting.and_then(|posting| {
             let sheet = posting.sheet.as_ref()?;
@@ -445,6 +489,7 @@ impl App {
         match yes {
             PostYes::Send(number) => self.send_post(Some(number)),
             PostYes::ThrowAway => self.throw_post_away(),
+            PostYes::TakeOut(id) => self.take_hours_out(id),
             PostYes::Drop(request) => self.drop_known_post(*request),
             PostYes::UseText => {
                 self.use_left_text();

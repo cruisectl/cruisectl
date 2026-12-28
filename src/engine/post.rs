@@ -19,7 +19,7 @@ use self::desk::{PostEntry, new_draft};
 use super::Engine;
 use super::create::{Account, Left, end_aside, on_disk, set_aside};
 use super::state::State;
-use super::text::{SLOW_DISK, try_again};
+use super::text::{SLOW_DISK, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
     KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey, StoryService,
@@ -128,9 +128,10 @@ impl Engine {
             return self.open_post(account, id).await;
         }
         let open = self.read_post(account, key, kind).await;
-        let open = open.map_err(|error| error.to_string())?;
+        let service = StoryService::of(account.as_ref());
+        let open = open.map_err(|why| not_opened(service, &why))?;
         if open.is_gone {
-            return Err(StoryService::of(account.as_ref()).says(DELETED));
+            return Err(service.says(DELETED));
         }
         let draft = new_draft(account, key, kind, &open);
         let page = page(&draft, open.form.clone());

@@ -1,4 +1,4 @@
-//! Saves an account, the source of the stories, a repo or an agent for it in the settings, and leaves all the rest as it is.
+//! Saves an account, the source of the stories, a repo, its setup or an agent for it in the settings, and leaves all the rest as it is.
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -47,6 +47,16 @@ pub enum Allowed {
     /// The settings don't have all of the folders any more, so nothing was changed.
     Gone,
     /// They say something else than what the user has seen, so nothing was changed.
+    Changed,
+}
+
+/// What became of a yes to a setup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupSaved {
+    /// The settings have it.
+    Yes,
+    /// They have no such repo any more, or another setup than the user has seen there. Nothing
+    /// was changed.
     Changed,
 }
 
@@ -222,6 +232,50 @@ pub fn allow_agent(
                 folders.join(" and in ")
             ),
         }
+    })
+}
+
+/// Saves the command that installs what the repo in this folder needs. A folder is a path as
+/// for [`allow_agent`], but it has to be there. `seen` is the setup that the user saw in the
+/// settings before the yes.
+pub fn save_setup(
+    file: &Path,
+    home: Option<&Path>,
+    folder: &Path,
+    seen: Option<&str>,
+    setup: &str,
+) -> Result<SetupSaved, EditError> {
+    let setting = format!("setup = {}", quoted(setup));
+    let try_it = || {
+        if files::is_missing(file) {
+            return Ok(SetupSaved::Changed);
+        }
+        let old = Old::read(file, home)?;
+        let mut repos = old.config.repos.iter().filter(|repo| repo.path == folder);
+        let now = repos.next().map(|repo| repo.prepare.setup.as_deref());
+        if now == Some(Some(setup)) {
+            return Ok(SetupSaved::Yes);
+        }
+        let paths = paths_of_repos(&old.text, home);
+        let at = paths.iter().position(|path| path == folder);
+        let Some(at) = at.filter(|_| now == Some(seen)) else {
+            return Ok(SetupSaved::Changed);
+        };
+        let mut wanted = old.config.clone();
+        let mut repos = wanted.repos.iter_mut();
+        if let Some(repo) = repos.find(|repo| repo.path == folder) {
+            repo.prepare.setup = Some(setup.into());
+        }
+        old.change(with_setup(&old.text, at, &setting), &wanted, home)?;
+        Ok(SetupSaved::Yes)
+    };
+    try_it().map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead: format!(
+            "Give the repo in {} this line:\n{setting}",
+            shorten(folder, home)
+        ),
     })
 }
 
@@ -465,6 +519,33 @@ fn paths_of_repos(text: &str, home: Option<&Path>) -> Vec<PathBuf> {
     paths.unwrap_or_default()
 }
 
+/// The text with this setup for the repo at this place, in the place of the one before.
+fn with_setup(text: &str, at: usize, setting: &str) -> Vec<String> {
+    let find = || {
+        let document = DeTable::parse(text).ok()?;
+        let repos = document.get_ref().get("repos")?.get_ref().as_array()?;
+        let repo = repos.get(at)?.get_ref().as_table()?;
+        let name = repo.get_key_value("setup").map(|(name, _)| name.span());
+        let before = name.zip(repo.get("setup").map(Spanned::span));
+        Some((repo.get("path")?.span(), before))
+    };
+    match find() {
+        Some((_, Some((name, value)))) => {
+            vec![[&text[..name.start], setting, &text[value.end..]].concat()]
+        }
+        Some((path, None)) => beside_path(text, &path, setting),
+        None => Vec::new(),
+    }
+}
+
+/// The text with one more setting for the repo with this path.
+fn beside_path(text: &str, path: &Range<usize>, setting: &str) -> Vec<String> {
+    vec![
+        with_line(text, path, setting),
+        inserted(text, path.end, &format!(", {setting}")),
+    ]
+}
+
 /// The text with one more agent for the repo at this place, as `[[repos]]` or in one piece.
 fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
     let find = || {
@@ -484,10 +565,7 @@ fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
             vec![inserted(text, last.end, &format!(", {entry}"))]
         }
         Some((_, Some((list, None)))) => vec![inserted(text, list.end - 1, entry)],
-        Some((path, None)) => vec![
-            with_line(text, &path, &setting),
-            inserted(text, path.end, &format!(", {setting}")),
-        ],
+        Some((path, None)) => beside_path(text, &path, &setting),
         None => Vec::new(),
     }
 }
