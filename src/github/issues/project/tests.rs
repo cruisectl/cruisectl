@@ -140,7 +140,7 @@ impl Shop {
         }
         let owner = json!({
             "planningStatuses": self.statuses.as_ref().map(|nodes| json!({"nodes": nodes})),
-            "projectV2": {"fields": {"nodes": self.fields}},
+            "projectV2": {"id": "PVT_7", "fields": {"nodes": self.fields}},
         });
         Self::answer(&owner, &self.field_errors)
     }

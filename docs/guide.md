@@ -132,13 +132,20 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
 
-- moving, editing and creating issues, and changing sprints. Do that on GitHub: `o` opens the issue there.
+- editing and creating issues, changing their order, and moving them to another sprint. Do that on GitHub: `o` opens the issue there.
+- moving an issue when its pull request goes to the team. Move it on the board.
 - starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
 - your issues in `:report`
 - asking about one sprint of a Project. `:report` and `:demo` take the last 14 days instead, or the days that you name.
+
+What a move changes depends on where your columns come from:
+
+- **The field "Status" of a Project:** only that field. An issue in "Done" is closed only if a workflow of your Project does that.
+- **The statuses that GitHub has for issues in some repos:** the status. "Done" closes the issue, and another column opens it again. GitHub can't take a status away again, so nothing goes back to having none.
+- **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
 A pull request belongs to the issue that it closes, as GitHub says. Otherwise a branch such as `issue-12-refunds` or `gh-12-refunds` names its issue, or a title with `#12` or `shop/web#12`. A number alone, as in the branch `12-refunds`, and an issue that is only in the text are guesses, marked with `~`. `:link` works as above.
 

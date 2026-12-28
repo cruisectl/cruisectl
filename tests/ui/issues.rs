@@ -4,8 +4,8 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    BoardId, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
-    Subject, no_connection,
+    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey,
+    StoryService, Subject, no_connection,
 };
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
@@ -13,13 +13,17 @@ use cruisectl::ui::app::Effect;
 use super::detail_support::{detail, pr, show};
 use super::dragging::carry;
 use super::giving_comments::{review, with_work};
+use super::kanban::kanban;
 use super::lists::*;
 use super::split_support::UP;
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
 use super::works_support::queue;
 
-const NO_MOVE: &str = "cruisectl can't move issues yet. Move this one on GitHub.";
+const NO_PLAN: &str = "cruisectl can't change the order or the sprint of issues yet. Change it on \
+                       GitHub.";
+const NO_REVIEW: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
+                         board.";
 const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
 const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
 const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
@@ -92,12 +96,11 @@ pub fn says(ui: &Ui, why: &str) {
 
 #[test]
 fn what_can_not_be_done_with_an_issue_says_so() {
-    let at_board: &[(&str, &str)] = &[("L", NO_MOVE), ("H", NO_MOVE), ("m", NO_MOVE)];
     let everywhere: &[(&str, &str)] = &[
-        ("J", NO_MOVE),
-        ("K", NO_MOVE),
-        ("M", NO_MOVE),
-        ("b", NO_MOVE),
+        ("J", NO_PLAN),
+        ("K", NO_PLAN),
+        ("M", NO_PLAN),
+        ("b", NO_PLAN),
         ("e", NO_EDIT),
         ("w", NO_NEW),
         ("B", NO_SPRINTS),
@@ -105,8 +108,7 @@ fn what_can_not_be_done_with_an_issue_says_so() {
         ("s", NO_AGENTS),
     ];
     for (open, keys) in [
-        (board as fn() -> Ui, at_board),
-        (board, &everywhere[4..]),
+        (board as fn() -> Ui, everywhere),
         (backlog, everywhere),
         (|| reading("shop/pay#155"), &everywhere[4..]),
     ] {
@@ -139,7 +141,7 @@ fn no_hint_offers_it() {
         let mut ui = open();
         ui.size = (300, 45);
         for name in [
-            "Edit", "New", "Sprints", "Log time", "agent", "Rank", "Move",
+            "Edit", "New", "Sprints", "Log time", "agent", "Rank", "sprint",
         ] {
             assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
         }
@@ -152,34 +154,98 @@ fn a_right_click_does_not_offer_it() {
     for mut ui in [board(), backlog()] {
         ui.right_click("shop/pay#155");
         assert_shows(&ui, &["shop/pay#155", "Comment", "Check if it's ready"]);
-        for name in ["Edit", "Log time", "agent", "Rewrite", "Move", ":improve"] {
+        for name in [
+            "Edit",
+            "Log time",
+            "agent",
+            "Rewrite",
+            "Move to a sprint",
+            "(b)",
+            ":improve",
+        ] {
             assert!(!ui.text().contains(name), "{name}\n{}", ui.text());
         }
     }
 }
 
-#[test]
-fn an_issue_can_not_be_dragged() {
-    let mut ui = board();
-    let to = carry(&mut ui, "shop/pay#155", "Done 1");
-    assert_eq!(ui.mouse(UP, to), []);
-    says(&ui, NO_MOVE);
+/// The status that this issue shall get, if that is all that was sent.
+fn sent_to(sent: &[Effect]) -> Option<(&str, &str)> {
+    match sent {
+        [
+            Effect::Send(ToEngine::Act {
+                action: Action::MoveStory { key, to, .. },
+                ..
+            }),
+        ] => Some((&key.0, &to.0)),
+        _ => None,
+    }
+}
 
+#[test]
+fn an_issue_goes_to_another_column() {
+    let first_of = |name: &str| {
+        let data = real_snapshot();
+        let mut columns = data.columns.iter();
+        let column = columns.find(|column| column.name == name);
+        column.expect("a column").statuses[0].0.clone()
+    };
+    let (key, right) = ("shop/pay#155", first_of("In Progress"));
+    let mut ui = board();
+    ui.click(key);
+    assert!(ui.hints().contains("Card right"), "{}", ui.hints());
+    let sent = ui.keys("L");
+    assert_eq!(sent_to(&sent), Some((key, &*right)), "{}", ui.text());
+
+    let mut ui = board();
+    let to = carry(&mut ui, key, "Done 1");
+    let sent = ui.mouse(UP, to);
+    assert_eq!(sent_to(&sent), Some((key, &*first_of("Done"))));
+
+    let mut ui = board();
+    ui.click(key);
+    assert_eq!(ui.keys("m"), []);
+    assert_shows(&ui, &["In Review", "Done"]);
+
+    let mut ui = board();
+    ui.right_click(key);
+    assert_shows(&ui, &["Move to"]);
+}
+
+/// Without sprints, the first column is the backlog.
+#[test]
+fn an_issue_leaves_a_backlog_that_is_a_column() {
+    let mut ui = open(":backlog", on_github(kanban(BoardKind::BacklogColumn)));
+    ui.size = (100, 40);
+    go_to(&mut ui, "shop/pay#160");
+    assert!(ui.hints().contains("b Board or backlog"), "{}", ui.hints());
+    let to_do = status("To Do").id.0;
+    let sent = ui.keys("b");
+    assert_eq!(sent_to(&sent), Some(("shop/pay#160", &*to_do)));
+
+    ui.keys("M");
+    says(&ui, "This board has no sprints. Use b for its backlog.");
+}
+
+#[test]
+fn an_issue_can_not_be_dragged_in_the_backlog() {
     for onto in ["shop/pay#142", "Sprint 43  2"] {
         let mut ui = backlog();
         let to = carry(&mut ui, "shop/pay#155", onto);
         assert_eq!(ui.mouse(UP, to), [], "{onto}");
-        says(&ui, NO_MOVE);
+        says(&ui, NO_PLAN);
     }
 }
 
 /// Also one that is new and that nobody thought of here.
 #[test]
-fn no_key_changes_an_issue() {
+fn no_other_key_changes_an_issue() {
     for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
         for key in ('a'..='z').chain('A'..='Z') {
             let mut ui = open();
             let sent = ui.keys(&key.to_string());
+            if matches!(key, 'H' | 'L') && sent_to(&sent).is_some() {
+                continue;
+            }
             let changes = sent.iter().filter(|effect| {
                 matches!(
                     effect,
@@ -201,7 +267,7 @@ fn an_issue_stays_when_its_pull_request_goes_to_the_team() {
     let number = prs.find(of_issue).expect("a draft").id.number;
     let mut ui = detail(data, pr(number));
     ui.keys("p");
-    says(&ui, NO_MOVE);
+    says(&ui, NO_REVIEW);
     assert!(!ui.shows("Move to review"), "{}", ui.text());
 }
 
@@ -279,12 +345,9 @@ fn the_menu_says_why_it_is_not_possible() {
         lines.any(|line| line.trim().starts_with(name) && line.contains(why))
     };
     let on_github = [
-        "Card left",
-        "Card right",
         "Rank up",
         "Rank down",
         "Toggle sprint",
-        "Move to a column",
         "Move to a sprint",
         "Edit a story or code",
         "Let an AI rewrite the story",

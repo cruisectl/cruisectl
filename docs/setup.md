@@ -104,14 +104,14 @@ project = "shop/7" # if you use a Project: its owner and number, as in its addre
 
 `cruisectl setup` then says which of them it can't read. It asks nothing about Jira. The login is the one of [Connect GitHub](#connect-github).
 
-- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right for Projects: for that of gh, run `gh auth refresh -s project`. If it can't read the Project, you see the issues of `repos`.
+- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move issues also one to change them: for that of gh, run `gh auth refresh -s project`. If it can't read the Project, you see the issues of `repos`.
 - **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.
 
 To see the pull requests of your issues too, add their repos under `[[repos]]`, as in [Connect GitHub](#connect-github).
 
 Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
 
-So far, cruisectl shows issues and writes comments. What doesn't work yet is in the [guide](guide.md#issues-on-github).
+So far, cruisectl shows issues, writes comments and moves issues to another column. What doesn't work yet is in the [guide](guide.md#issues-on-github).
 
 ## Proxies
 

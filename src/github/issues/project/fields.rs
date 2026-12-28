@@ -30,7 +30,7 @@ pub(super) struct Field {
 
 /// One that somebody can choose as the status.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub(super) struct Choice {
+pub(in crate::github::issues) struct Choice {
     id: String,
     name: String,
 }
@@ -38,7 +38,7 @@ pub(super) struct Choice {
 /// The one that an issue has. GitHub's schema doesn't promise any of it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Chosen {
+pub(in crate::github::issues) struct Chosen {
     option_id: Option<String>,
     name: Option<String>,
 }
@@ -59,7 +59,7 @@ impl Chosen {
 
 /// GitHub gave a value that says nothing to us.
 #[derive(Debug)]
-pub(super) struct Unread;
+pub(in crate::github::issues) struct Unread;
 
 impl Choice {
     pub fn shown(&self) -> Status {
@@ -125,6 +125,8 @@ fn number(id: &str) -> u64 {
 /// The fields that the board uses.
 #[derive(Debug, Default)]
 pub(super) struct Fields {
+    /// The ID of the Project.
+    pub project: String,
     pub status: Option<Used>,
     pub sprint: Option<Used>,
     pub estimate: Option<Used>,
