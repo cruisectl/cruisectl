@@ -1,10 +1,11 @@
 //! From anywhere to what needs the user, one after the other.
 
 use super::App;
+use super::way::not_here_yet;
 use crate::domain::{ItemRef, Snapshot, WorkItem, work_list};
 use crate::ui::command::ScreenId;
 use crate::ui::hits::Spot;
-use crate::ui::screens::detail::Detail;
+use crate::ui::screens::detail::{Detail, NeedRound, home};
 use crate::ui::screens::not_loaded;
 use crate::ui::text::clean;
 
@@ -12,15 +13,6 @@ const NOT_LOADED: &str = "What needs you isn't";
 const NOTHING: &str = "Nothing needs you.";
 const NOTHING_SO_FAR: &str = "Nothing that has loaded needs you. Some data is missing.";
 const NOTHING_ELSE: &str = "Nothing else needs you.";
-
-/// The entry that opened last.
-pub(super) struct NeedVisit {
-    item: ItemRef,
-    /// The item of its page, which can be the story of a pull request.
-    page: ItemRef,
-    /// Its place in the list.
-    at: usize,
-}
 
 impl App {
     pub(super) fn go_to_next_need(&mut self) {
@@ -37,82 +29,120 @@ impl App {
             };
             return self.messages.inform(unknown.as_deref().unwrap_or(nothing));
         }
-        let (current, start) = self.place_in(&needs);
-        let count = needs.len();
-        // One that is gone since the last snapshot can't be opened.
-        let next = (start..start + count).find_map(|step| {
-            let at = step % count;
-            let page = Detail::open(&needs[at].item, snapshot).ok()?;
-            Some((at, page.scene().0))
+        let open = self.open_entry(&needs, snapshot);
+        let mut seen = self.seen_needs(&needs, open);
+        let next = needs.iter().position(|need| !seen.contains(&need.item));
+        let is_new_round = next.is_none();
+        let Some(at) = next.or_else(|| (0..needs.len()).find(|at| Some(*at) != open)) else {
+            return self.messages.inform(NOTHING_ELSE);
+        };
+        if is_new_round {
+            seen.clear();
+        }
+        // One that was settled and comes back is new.
+        seen.retain(|item| needs.iter().any(|need| need.item == *item));
+        let item = needs[at].item.clone();
+        seen.push(item.clone());
+
+        let page = Detail::open(&item, snapshot);
+        let problem = page.as_ref().err().map(|gone| {
+            let text = not_here_yet(&item, snapshot);
+            text.unwrap_or_else(|| gone.clone())
         });
-        match next {
-            Some((at, page)) if current != Some(at) => {
-                self.open_need(&needs, at, page);
-                let begins_again = at < start;
-                self.say_need(&needs, at, begins_again);
-            }
-            _ => self.messages.inform(NOTHING_ELSE),
+        match page {
+            Ok(page) => self.open_need(page, item.clone(), seen),
+            Err(_) => self.pass_need(seen),
         }
-    }
-
-    /// Which entry is open, if one is, and with which to go on. What was settled has left the
-    /// list, and then the next one has its place.
-    fn place_in(&self, needs: &[WorkItem]) -> (Option<usize>, usize) {
-        let index = |item: &ItemRef| needs.iter().position(|need| need.item == *item);
-        let open = self.detail.as_ref().map(|detail| detail.scene().0);
-        if let Some(visit) = self.visit_on_the_way() {
-            let at = index(&visit.item);
-            let is_open = open.as_ref() == Some(&visit.page);
-            return (at.filter(|_| is_open), at.map_or(visit.at, |at| at + 1));
-        }
-        let at = open.as_ref().and_then(index);
-        (at, at.map_or(0, |at| at + 1))
-    }
-
-    /// The last visit, as long as its page is open or `Esc` leads to it.
-    fn visit_on_the_way(&self) -> Option<&NeedVisit> {
-        let visit = self.way.need.as_ref()?;
-        let mut pages = self.way.stories.iter().chain(&self.detail);
-        pages
-            .any(|page| page.is_about(&visit.page))
-            .then_some(visit)
-    }
-
-    fn open_need(&mut self, needs: &[WorkItem], at: usize, page: ItemRef) {
-        // Esc leads to where the user began, and not through every entry.
-        let last = self.way.need.take();
-        let is_last = |page: &Detail| last.as_ref().is_some_and(|last| page.is_about(&last.page));
-        if let Some(step) = self.way.stories.iter().position(is_last) {
-            self.way.stories.truncate(step);
-            self.detail = None;
-        }
-        self.detail.take_if(|page| is_last(page));
-
-        let need = &needs[at];
-        self.open_made(&need.item);
-        // Only there the user comes back to a list of the same entries.
-        let list = self.pages.get_mut(self.open);
-        let list = list.filter(|page| page.id == ScreenId::Work);
-        if let (Some(snapshot), Some(list)) = (&self.snapshot, list) {
-            let row = Spot::Item(need.item.clone());
-            list.screen.select(&row, snapshot);
-        }
-        self.way.need = Some(NeedVisit {
-            item: need.item.clone(),
-            page,
-            at,
-        });
-    }
-
-    fn say_need(&mut self, needs: &[WorkItem], at: usize, begins_again: bool) {
-        let start = if begins_again {
+        self.choose_need(&item);
+        // Both together have no room in a small window.
+        let start = if is_new_round && at == 0 && problem.is_none() {
             "Back at the first. "
         } else {
             ""
         };
         let (number, count, reason) = (at + 1, needs.len(), clean(&needs[at].reason));
-        let text = format!("{start}{number} of {count} that need you: {reason}.");
+        let end = problem.map(|text| format!(" {text}")).unwrap_or_default();
+        let text = format!("{start}{number} of {count} that need you: {reason}.{end}");
         self.messages.inform(&text);
+    }
+
+    /// The round that goes on, if the page of its last entry is open or below the open one.
+    pub(super) fn need_round(&self) -> Option<&NeedRound> {
+        let below = self.way.stories.iter().rev();
+        let mut pages = self.detail.iter().chain(below);
+        pages.find_map(|page| page.need_round.as_ref())
+    }
+
+    /// Which entry the open page belongs to.
+    fn open_entry(&self, needs: &[WorkItem], s: &Snapshot) -> Option<usize> {
+        let detail = self.detail.as_ref()?;
+        match &detail.need_round {
+            Some(round) => needs.iter().position(|need| need.item == round.item),
+            None => {
+                let is_open = |need: &WorkItem| detail.is_about(&home(&need.item, s));
+                needs.iter().position(is_open)
+            }
+        }
+    }
+
+    /// Who opens an entry by hand goes on with those behind it.
+    fn seen_needs(&self, needs: &[WorkItem], open: Option<usize>) -> Vec<ItemRef> {
+        let seen = match self.need_round() {
+            Some(round) => &round.seen,
+            None => &self.way.seen_needs,
+        };
+        let items = |needs: &[WorkItem]| needs.iter().map(|need| need.item.clone()).collect();
+        match open {
+            Some(at) if seen.is_empty() => items(&needs[..=at]),
+            Some(at) => [seen.clone(), items(&needs[at..=at])].concat(),
+            None => seen.clone(),
+        }
+    }
+
+    /// It lies on top of the place where the user began, instead of the entry before it.
+    /// So `Esc` leads back there, whatever is open there.
+    fn open_need(&mut self, mut page: Detail, item: ItemRef, seen: Vec<ItemRef>) {
+        page.need_round = Some(NeedRound { item, seen });
+        self.help = None;
+        self.way.seen_needs.clear();
+        if self.panes.open().is_some() {
+            // The program there goes on without its pane.
+            return self.put_story(self.panes.focused(), page);
+        }
+        if self
+            .detail
+            .take_if(|open| open.need_round.is_some())
+            .is_none()
+        {
+            let mut below = self.way.stories.iter();
+            if let Some(entry) = below.rposition(|page| page.need_round.is_some()) {
+                self.way.stories.truncate(entry);
+                self.detail = None;
+            }
+        }
+        match self.detail {
+            Some(_) => self.put_on_top(page),
+            None => self.detail = Some(page),
+        }
+    }
+
+    /// It can't be opened, so what is open stays, and the next time it goes on behind it.
+    fn pass_need(&mut self, seen: Vec<ItemRef>) {
+        let below = self.way.stories.iter_mut().rev();
+        let mut pages = self.detail.iter_mut().chain(below);
+        match pages.find_map(|page| page.need_round.as_mut()) {
+            Some(round) => round.seen = seen,
+            None => self.way.seen_needs = seen,
+        }
+    }
+
+    /// Only in My work the user comes back to a list of the same entries.
+    fn choose_need(&mut self, item: &ItemRef) {
+        let list = self.pages.get_mut(self.open);
+        let list = list.filter(|page| page.id == ScreenId::Work);
+        if let (Some(snapshot), Some(list)) = (&self.snapshot, list) {
+            list.screen.select(&Spot::Item(item.clone()), snapshot);
+        }
     }
 }
 

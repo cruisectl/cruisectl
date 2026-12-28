@@ -273,6 +273,12 @@ fn all_keys_that_can_follow_are_shown_or_a_sign_says_that_some_are_missing() {
         let keys = hints.split("   synced").next().unwrap_or_default();
         assert!(keys.trim_end().ends_with(" …"), "{hints}");
     }
+    // At every width, also where only the sign itself has no room.
+    for width in 80..=170 {
+        let hints = following((width, 30));
+        let is_whole = hints.contains("x Swap");
+        assert_ne!(is_whole, hints.contains('…'), "{width}: {hints}");
+    }
 }
 
 #[test]

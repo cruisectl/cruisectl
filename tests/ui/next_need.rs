@@ -1,9 +1,9 @@
 //! `gn`: from anywhere to what needs the user, one after the other.
 
-use cruisectl::domain::{ItemRef, Snapshot, work_list};
+use cruisectl::domain::{ItemRef, MergeBlock, MergeState, Snapshot, StoryKey, WorkItem, work_list};
 use cruisectl::protocol::ToUi;
 
-use super::detail_support::{body, show};
+use super::detail_support::{ago, body, person, session_in, show, with};
 use super::lists::without_data;
 use super::split_support::{LARGE, Split};
 use super::support::*;
@@ -23,6 +23,13 @@ fn ui() -> Ui {
     let mut ui = Ui::showing(snapshot());
     ui.size = (120, 30);
     ui
+}
+
+fn remove_run(data: &mut Snapshot, at: usize) {
+    let ItemRef::Run(id) = work_list(data).needs_you[at].item.clone() else {
+        panic!("no run");
+    };
+    data.runs.retain(|run| run.id != id);
 }
 
 fn without(gone: &str) -> Snapshot {
@@ -105,6 +112,47 @@ fn after_esc_it_begins_with_the_first_again() {
     assert!(ui.bottom().starts_with(" 1 of "), "{}", ui.bottom());
 }
 
+/// The third entry is the story where it began, too.
+#[test]
+fn esc_leads_back_to_a_story_that_needs_me_itself() {
+    let mut ui = first(snapshot());
+    follow(&mut ui, 151);
+    ui.keys("gngngn");
+    assert!(body(&ui)[0].starts_with(" PAY-142 "), "{}", ui.text());
+    for story in [" PAY-151 ", " PAY-142 "] {
+        ui.key(ESC);
+        assert!(body(&ui)[0].starts_with(story), "{}", ui.text());
+    }
+
+    // Once round and one further. It is as it was left.
+    let mut ui = self::ui();
+    ui.keys("gl");
+    ui.double_click("PAY-142");
+    let first_tab = body(&ui)[..12].to_vec();
+    ui.keys("2");
+    let before = body(&ui)[..12].to_vec();
+    assert_ne!(first_tab, before);
+    ui.keys("gngngngngngn");
+    assert_eq!(body(&ui)[..12], first_tab);
+    ui.keys("gn");
+    ui.key(ESC);
+    assert_eq!(body(&ui)[..12], before);
+}
+
+/// The way through the entries ended with Esc.
+#[test]
+fn a_story_opened_by_hand_stays_below() {
+    let mut ui = ui();
+    ui.keys("gngngn");
+    ui.key(ESC);
+    ui.keys("gl");
+    ui.double_click("PAY-142");
+    ui.keys("gn");
+    assert_at(&ui, 3);
+    ui.key(ESC);
+    assert!(body(&ui)[0].starts_with(" PAY-142 "), "{}", ui.text());
+}
+
 #[test]
 fn from_an_open_entry_it_goes_on_with_the_one_behind_it() {
     let mut ui = ui();
@@ -151,6 +199,122 @@ fn whats_first_after_the_first_was_settled_is_new() {
     show(&mut ui, data);
     ui.keys("gn");
     assert!(ui.bottom().starts_with(" 1 of "), "{}", ui.text());
+}
+
+/// Such as with one sync: the open one, and one that was seen before it.
+#[test]
+fn what_is_settled_before_the_open_one_makes_no_gap_either() {
+    let mut ui = ui();
+    ui.keys("gngngn");
+    let data = with(|data| {
+        data.sessions.retain(|session| session.story.0 != "PAY-142");
+        remove_run(data, 0);
+    });
+    show(&mut ui, data);
+    ui.keys("gn");
+    let says = " 2 of 4 that need you: deploy to production waits.";
+    assert!(ui.bottom().ends_with(says), "{}", ui.text());
+}
+
+/// The oldest is first, and an answer of one's own makes it newer.
+#[test]
+fn an_entry_that_moves_back_in_the_list_makes_no_gap() {
+    let mut ui = ui();
+    ui.keys("gngngn");
+    show(&mut ui, with(|data| session_in(data, 142).since = ago(0)));
+    for says in [
+        " 3 of 6 that need you: deploy to production waits.",
+        " 4 of 6 that need you: Jonas commented.",
+        " 6 of 6 that need you: unclear.",
+        " Back at the first. 1 of 6 that need you: Nightly e2e failed on main.",
+    ] {
+        ui.keys("gn");
+        assert_eq!(ui.bottom(), says, "{}", ui.text());
+    }
+}
+
+/// Only Esc ends the way through them.
+#[test]
+fn after_a_page_that_closed_by_itself_it_goes_on() {
+    let mut ui = ui();
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    assert_eq!(ui.bottom(), " This run isn't there any more.");
+    let mut other = ui;
+    other.keys("gn");
+    let says = " 4 of 5 that need you: Jonas commented.";
+    assert!(other.bottom().ends_with(says), "{}", other.text());
+
+    let mut ui = self::ui();
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    ui.keys("gbgn");
+    assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
+}
+
+/// An agent can be done with a story before Jira has told it.
+#[test]
+fn an_entry_that_cant_be_opened_is_named() {
+    let hide = |data: &mut Snapshot| {
+        data.stories.retain(|story| story.key.0 != "PAY-142");
+        let is_other = |key: &StoryKey| key.0 != "PAY-142";
+        data.prs.retain(|pr| pr.story.as_ref().is_none_or(is_other));
+    };
+    let mut among = Ui::showing(with(hide));
+    among.size = (120, 30);
+    among.keys("gngn");
+    assert!(body(&among)[0].contains("PAY-129"), "{}", among.text());
+    among.keys("gn");
+    let says = " 3 of 6 that need you: your check. PAY-142 isn't there any more.";
+    assert_eq!(among.bottom(), says);
+    assert!(body(&among)[0].contains("PAY-129"), "{}", among.text());
+    among.keys("gn");
+    assert_at(&among, 3);
+
+    let mut data = quiet();
+    let sessions = snapshot().sessions.into_iter();
+    data.sessions = sessions.filter(|x| x.story.0 == "PAY-142").collect();
+    let mut alone = Ui::showing(data.clone());
+    alone.keys("gn");
+    let says = " 1 of 1 that need you: your check. PAY-142 isn't there any more.";
+    assert_eq!(alone.bottom(), says);
+    alone.keys("gn");
+    assert_eq!(alone.bottom(), says);
+
+    data.synced_at = None;
+    let mut early = Ui::showing(data);
+    early.keys("gn");
+    let says = " 1 of 1 that need you: your check. PAY-142 isn't loaded yet.";
+    assert!(early.bottom().starts_with(says), "{}", early.text());
+}
+
+/// It stands in the list as the pull request, and its page is the story.
+#[test]
+fn from_a_colleagues_story_with_my_pull_request_it_goes_on_behind_it() {
+    let data = with(|data| {
+        let me = data.me.clone();
+        let is_it = |key: &StoryKey| key.0 == "PAY-129";
+        let story = data.stories.iter_mut().find(|x| is_it(&x.key));
+        story.expect("the story").assignee = Some(person("Lena"));
+        let mut prs = data.prs.iter_mut();
+        let pr = prs.find(|pr| pr.story.as_ref().is_some_and(is_it));
+        let pr = pr.expect("its pull request");
+        pr.author = me;
+        pr.merge = MergeState::Blocked {
+            by: vec![MergeBlock::Conflict],
+            gaps: Vec::new(),
+        };
+    });
+    let needs = work_list(&data).needs_you;
+    let is_mine = |need: &WorkItem| matches!(need.item, ItemRef::Pr(_));
+    let at = needs.iter().position(is_mine).expect("my pull request");
+    let mut ui = Ui::showing(data);
+    ui.size = (120, 30);
+    ui.keys("gl");
+    ui.double_click("PAY-129");
+    ui.keys("gn");
+    let says = format!(" {} of {} that need you", at + 2, needs.len());
+    assert!(ui.bottom().starts_with(&says), "{says}\n{}", ui.text());
 }
 
 /// It was the last one. Then the first of the rest isn't new.

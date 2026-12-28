@@ -1,7 +1,6 @@
 //! The way from one screen or linked story to the next, and back again.
 
 use super::App;
-use super::next_need::NeedVisit;
 use crate::domain::{ItemRef, Snapshot, StoryKey};
 use crate::ui::ScreenId;
 use crate::ui::screens::detail::Detail;
@@ -17,8 +16,9 @@ pub(super) struct WayBack {
     pub stories: Vec<Detail>,
     /// The screens before this one, oldest first.
     screens: Vec<ScreenStep>,
-    /// The way through what needs the user.
-    pub need: Option<NeedVisit>,
+    /// The entries that need the user and that they have been at, if the last one has no
+    /// page: it closed by itself, or it couldn't be opened.
+    pub seen_needs: Vec<ItemRef>,
 }
 
 /// A screen that the user has left.
@@ -53,6 +53,7 @@ impl WayBack {
     /// Only the screens stay.
     pub fn forget_stories(&mut self) {
         self.stories.clear();
+        self.seen_needs.clear();
         for step in &mut self.screens {
             step.stories.clear();
             step.had_open = false;
@@ -93,18 +94,23 @@ impl App {
             self.go_back();
             return true;
         }
+        self.put_on_top(next);
+        true
+    }
+
+    pub(super) fn put_on_top(&mut self, next: Detail) {
         if let Some(mut before) = self.detail.replace(next) {
             before.leave();
             self.way.stories.push(before);
         }
         shorten(&mut self.way.stories);
-        true
     }
 
     /// Opens the story from before as it was, or else the screen. Stories that
     /// are gone are skipped.
     pub(super) fn go_back(&mut self) {
         self.detail = None;
+        self.way.seen_needs.clear();
         while let Some(mut detail) = self.way.stories.pop() {
             let snapshot = self.snapshot.as_ref();
             if snapshot.is_some_and(|snapshot| detail.follow(snapshot).is_ok()) {
@@ -118,6 +124,7 @@ impl App {
     pub(super) fn leave_stories(&mut self) {
         self.detail = None;
         self.way.stories.clear();
+        self.way.seen_needs.clear();
     }
 
     /// Before another screen opens: `Esc` leads back to this one and to what is open on it.
