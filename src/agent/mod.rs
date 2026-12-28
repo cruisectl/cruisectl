@@ -15,7 +15,6 @@ mod copilot;
 mod copy;
 mod disks;
 mod ending;
-mod fake;
 mod follow;
 mod gemini;
 mod had;
@@ -51,7 +50,6 @@ mod words;
 
 pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
 pub use ending::{AgentEnd, PriceOf};
-pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};

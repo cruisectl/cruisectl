@@ -17,8 +17,6 @@ use crate::engine::create::send::{COPIED, nameless};
 use crate::engine::text::Label;
 use crate::story_draft::{AiAnswer, Draft, DraftStage, Template};
 
-/// The most characters of an answer without a form.
-const LONGEST_RAW: usize = 20_000;
 /// On the draft between the AI and Jira, for the case that nobody is left to say
 /// it.
 const NOT_SENT_YET: &str = "cruisectl ended before Jira got this story.";
@@ -407,12 +405,12 @@ async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Wr
             })
         }
         Answer::Raw(text) => {
-            let raw = in_background(move || read_raw(&text)).await;
-            let raw: String = raw.map_err(nothing)?.chars().take(LONGEST_RAW).collect();
+            let note = writing.note.clone();
+            let raw = in_background(move || read_raw(&note, &text)).await;
             let why = format!("{name} didn't answer as asked. What it said is below your note.");
             Ok(Written {
                 title: plan.template.with_prefix(&title_of(&writing.note)),
-                text: format!("{}\n\n{raw}\n", writing.note),
+                text: raw.map_err(nothing)?,
                 problem: Some(Reason::new("the answer had no form", why)),
             })
         }

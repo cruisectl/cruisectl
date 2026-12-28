@@ -51,7 +51,7 @@ async fn a_merge_whose_commit_was_cut_short_still_waits_until_it_is_done_again()
 
         let commit = next.commit(&place, &head, &tree, "Round").await;
 
-        let commit = commit.expect("commit").expect("a commit");
+        let commit = made(commit).expect("a commit");
         if before.commit != head {
             assert_eq!(
                 commit, before.commit,

@@ -88,6 +88,9 @@ impl Request {
 impl App {
     /// For `:ai` with a note.
     pub(in crate::ui::app) fn ask_ai(&mut self, command: AiCommand) -> Vec<Effect> {
+        if self.says_gap(Cmd::AskAi) {
+            return Vec::new();
+        }
         if command.note.is_empty() {
             return self.look_for_stories();
         }

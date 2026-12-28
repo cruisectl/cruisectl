@@ -13,7 +13,7 @@ use super::header::{self, MUTED};
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
 use crate::cli::report_command;
-use crate::domain::{BoardKind, ItemRef, work_list};
+use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -721,8 +721,11 @@ impl App {
         self.pauses().into_iter().chain(problems.cloned()).collect()
     }
 
-    /// Whether pull requests, reviews or runs belong to what is open.
+    /// Whether pull requests, reviews or runs belong to what is open, or stories of GitHub.
     fn shows_github(&self) -> bool {
+        if self.service() == StoryService::GitHub {
+            return true;
+        }
         let Some(detail) = &self.detail else {
             let page = self.pages.get(self.open);
             return page.is_some_and(|page| page.id == ScreenId::Pipelines);

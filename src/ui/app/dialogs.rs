@@ -304,7 +304,7 @@ impl App {
             | ActionOutcome::NeedsConfirmation(_)
                 if is_foreign =>
             {
-                self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+                self.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
             }
             ActionOutcome::Choose { question, options } => {
                 self.ask_to_choose(Choices::way(id, action, &question, options));

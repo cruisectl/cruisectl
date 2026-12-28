@@ -1,4 +1,4 @@
-//! What the agent says about the comments that it was told about.
+//! What the agent says about the comments that it was told about, and about what its merge lacks.
 
 use std::fmt;
 

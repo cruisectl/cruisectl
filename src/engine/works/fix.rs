@@ -13,8 +13,8 @@ use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
 use crate::domain::work::{
-    Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
-    answers_shape, fix_order, read_answers, words_order,
+    Answer, FixOrder, LostInMerge, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord,
+    Work, answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
 
@@ -100,6 +100,11 @@ impl Words {
             why: "nobody knows which commit it is about".into(),
             again: false,
         })?;
+        let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
+            self.folders.lost(&work.place()).await?
+        } else {
+            LostInMerge::default()
+        };
         let (order, words) = {
             let facts = PointFacts {
                 head,
@@ -110,6 +115,7 @@ impl Words {
                 review: findings.review(),
                 wanted: findings.wanted(),
                 criteria: &story.criteria,
+                lost: &lost,
                 hide: &|text| self.hidden.redact(text),
             };
             let now = known.now(told);

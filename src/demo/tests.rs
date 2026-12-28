@@ -3,7 +3,8 @@ use jiff::{SignedDuration, Timestamp, civil::date};
 use super::ports;
 use crate::domain::samples::deeds;
 use crate::domain::{
-    Deed, ItemRef, Mute, SessionState, Snapshot, StoryKey, WorkItem, WorkList, work_list,
+    Deed, ItemRef, Mute, SessionState, Snapshot, StoryKey, StoryService, WorkItem, WorkList,
+    work_list,
 };
 use crate::ports::{
     Ask, Found, GitHubAsk, GitHubData, JiraData, LoginProblem, PortError, Ports, Sent,
@@ -46,6 +47,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
     let github = github(ports).await;
     Snapshot {
         account: None,
+        service: StoryService::Jira,
         revision: 1,
         demo: true,
         me: jira.me,

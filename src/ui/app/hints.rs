@@ -335,6 +335,7 @@ impl App {
             let at = usize::from(available.first() == Some(&Cmd::Back));
             available.insert(at, Cmd::Why);
         }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 

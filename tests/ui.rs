@@ -56,6 +56,8 @@ mod ui {
     mod help;
     mod hints;
     mod improve;
+    mod issue_texts;
+    mod issues;
     mod kanban;
     mod keeping;
     mod links;

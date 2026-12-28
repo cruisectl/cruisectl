@@ -1,6 +1,7 @@
 //! What an AI said, and what we make of it.
 
 use super::*;
+use crate::ai::{LEADING_ASTRAY, assert_leads_nobody_astray};
 
 #[test]
 fn a_clear_answer_is_ready() {
@@ -157,5 +158,56 @@ fn every_answer_of_the_shape_can_be_read() {
     for word in words.as_array().expect("words") {
         let found = read(&answer(word.as_str().expect("a word"), &[], &[]));
         assert_ne!(found.readiness, Readiness::Unknown, "{word}");
+    }
+}
+
+#[test]
+fn no_line_of_an_answer_calls_somebody_or_hides_something() {
+    for words in LEADING_ASTRAY {
+        let mut value = answer("too big", &[words, words], &[words]);
+        value["reason"] = json!(words);
+
+        let found = read(&value);
+
+        assert_leads_nobody_astray(why(&found.readiness));
+        assert_leads_nobody_astray(&found.questions[0]);
+    }
+}
+
+/// A sign without its partner turns code into words, and the other way round.
+#[test]
+fn a_cut_or_a_part_makes_no_name_of_code() {
+    let long = |most: usize| format!("`{} @anna {}`", "x".repeat(most - 30), "y".repeat(40));
+    let mut value = answer("too big", &[], &[&long(300)]);
+    value["reason"] = json!(long(500));
+    let found = read(&value);
+    assert_leads_nobody_astray(why(&found.readiness));
+    assert_leads_nobody_astray(&found.questions[0]);
+
+    let mut value = answer("too big", &["`@anna`"], &[]);
+    value["reason"] = json!("Mind the `.");
+    assert_leads_nobody_astray(why(&read(&value).readiness));
+}
+
+#[test]
+fn a_picture_takes_no_room_from_a_question() {
+    let question = format!("![x](https://a.example/{}) Who pays?", "x".repeat(300));
+    assert_eq!(
+        read(&answer("unclear", &[], &[&question])).questions,
+        ["Who pays?"]
+    );
+}
+
+/// Nothing of a picture is shown, but the AI had something to say.
+#[test]
+fn a_ready_answer_with_only_a_picture_is_unclear() {
+    let picture = "![x](https://a.example/p.png)";
+    let mut with_reason = answer("ready", &[], &[]);
+    with_reason["reason"] = json!(picture);
+    let with_question = answer("ready", &[], &[picture]);
+    let with_parts = answer("ready", &[picture, "Cards"], &[]);
+    for value in [with_reason, with_question, with_parts] {
+        let found = read(&value);
+        assert!(matches!(found.readiness, Readiness::Unclear(_)), "{value}");
     }
 }

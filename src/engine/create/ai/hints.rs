@@ -8,7 +8,9 @@ use super::consent::Purpose;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadHints, ToReviewWithHints, hints_job, read_hints};
-use crate::domain::{Changes, Content, PrId, ReviewHints, Sha, StoryDetails, StoryKey, Subject};
+use crate::domain::{
+    Changes, Content, PrId, ReviewHints, Sha, StoryDetails, StoryKey, StoryService, Subject,
+};
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
 use crate::ports::PrTexts;
@@ -77,7 +79,7 @@ impl Wish for ForReviewer {
         let changes = engine.changes_now(logins, self).await?;
         let texts = engine.texts_of_pr(logins, pr).await?;
         let story = match story {
-            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::Unread => return Err(unread(StoryService::of(account.as_ref()), pr, &keys)),
             StoryOfPr::None | StoryOfPr::Unsure => None,
             StoryOfPr::Known(key) => Some(engine.story_for_hints(account, pr, key, "").await?),
             StoryOfPr::Elsewhere(key) => {
@@ -150,11 +152,12 @@ impl Engine {
     }
 }
 
-fn unread(pr: &PrId, keys: &[StoryKey]) -> String {
+fn unread(service: StoryService, pr: &PrId, keys: &[StoryKey]) -> String {
     let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
     format!(
-        "{pr} names {}, and Jira hasn't said yet what is on your board, so nothing was sent to an \
+        "{pr} names {}, and {} hasn't said yet what is on your board, so nothing was sent to an \
          AI. Sync, then ask again.",
-        keys.join(", ")
+        keys.join(", "),
+        service.name()
     )
 }

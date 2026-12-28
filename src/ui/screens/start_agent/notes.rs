@@ -11,8 +11,10 @@ const HOW: &str = "Start it, and cruisectl shows the command for that.";
 #[derive(Clone, Copy)]
 pub(super) enum Detail {
     Whole,
-    /// Only what the user has to get.
+    /// The first sentence of each.
     Short,
+    /// Only what the user has to get.
+    Needs,
     Nothing,
 }
 
@@ -63,6 +65,7 @@ impl AgentSheet {
     pub(super) fn about_agent(&self, detail: Detail) -> Vec<String> {
         let both = self.notes();
         let mut texts: Vec<String> = Vec::new();
+        texts.extend(self.passed_over(detail));
         for (at, noted) in both.iter().enumerate() {
             let Some(needs) = noted.note.needs.as_ref() else {
                 continue;
@@ -83,7 +86,7 @@ impl AgentSheet {
                     noted.name
                 ),
                 Detail::Whole => format!("{needs} {HOW}"),
-                Detail::Short => first_sentence(&needs).into(),
+                Detail::Short | Detail::Needs => first_sentence(&needs).into(),
                 Detail::Nothing => continue,
             });
         }
@@ -92,6 +95,18 @@ impl AgentSheet {
             texts.push(NO_WAY_BACK.into());
         }
         texts
+    }
+
+    /// Why the form begins with another agent than the settings name. Whoever has chosen one
+    /// doesn't need it.
+    fn passed_over(&self, detail: Detail) -> Option<String> {
+        let why = self.repo()?.passed_over.as_deref();
+        let why = clean(why.filter(|_| self.agent == 0)?);
+        match detail {
+            Detail::Whole => Some(why),
+            Detail::Short => Some(first_sentence(&why).into()),
+            Detail::Needs | Detail::Nothing => None,
+        }
     }
 
     /// Whether the form shows the command that gets the user what an agent needs.

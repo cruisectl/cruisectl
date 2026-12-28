@@ -19,7 +19,7 @@ email = "alex@example.com"
 board = 42
 ```
 
-Then you can name a folder, and it adds the repos in it that you tick, if they are on GitHub. No agent may see their code until you allow it.
+Then you can name a folder, and it adds the repos in it that you tick, if they are on GitHub. For each one it asks which Jira projects belong to it. No agent may see their code until you allow it.
 
 `Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
 
