@@ -101,7 +101,7 @@ async fn look(data: Data, deed: &Deed, sent: &Sent) -> Found {
 }
 
 /// All that was sent to change something.
-pub(super) fn changes(fake: &Fake) -> Vec<Seen> {
+pub(in crate::github) fn changes(fake: &Fake) -> Vec<Seen> {
     let is_change = |seen: &Seen| match seen.url.path() {
         "/graphql" => seen.json()["query"]
             .as_str()

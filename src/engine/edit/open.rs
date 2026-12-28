@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use super::desk::{EditEntry, Words, merged};
 use super::{Account, Engine, NO_DRAFTS, note_of, page};
-use crate::domain::{IssueId, OpenStory, StoryAnswer, StoryKey, StoryPage};
+use crate::domain::{IssueId, OpenStory, StoryAnswer, StoryKey, StoryPage, StoryService};
+use crate::engine::text::not_opened;
 use crate::ports::PortError;
 use crate::story_draft::{EditState, StoryEdit};
 
@@ -101,7 +102,10 @@ impl Engine {
         account: &Account,
         story: Result<OpenStory, PortError>,
     ) -> Result<(StoryEdit, Vec<String>), String> {
-        let edit = new_edit(account, story.map_err(|error| error.to_string())?);
+        let edit = new_edit(
+            account,
+            story.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?,
+        );
         let saved = self.save_edit(&edit).await;
         let entry = EditEntry::new(edit.clone(), Words::after(&saved));
         self.lock().edits.open.push(entry);

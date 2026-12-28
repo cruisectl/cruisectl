@@ -316,3 +316,65 @@ fn one_on_its_way_cannot_be_opened() {
     assert_eq!(ui.key(ENTER), []);
     assert!(ui.bottom().contains("on its way"), "{}", ui.bottom());
 }
+
+/// The engine crashed after the comment went out, and finds it in Jira after its restart.
+#[test]
+fn a_form_says_that_its_comment_is_in_jira_after_a_crash() {
+    const GONE: &str = "Jira has it, or it was thrown away.";
+    let back = |ui: &mut Ui| {
+        ui.app.on_disconnect();
+        ui.app.on_message(same_version());
+        receive(ui, unsent(PostStage::Unclear));
+    };
+    let mut ui = form();
+    ui.keys("It works offline.");
+    ui.ctrl('s');
+    back(&mut ui);
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    receive(&mut ui, unsent(PostStage::Unclear));
+    kept(&mut ui, ask);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    receive(&mut ui, snapshot());
+    assert!(ui.shows(GONE), "{}", ui.text());
+    assert!(ui.shows("It works offline."), "it stays open for the user");
+    assert_eq!(ui.key(ESC), []);
+    assert!(!ui.shows("Who sees it"), "{}", ui.text());
+    assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
+
+    // Whoever typed on hears it from the engine, which keeps the new words.
+    let mut ui = form();
+    ui.keys("It works offline.");
+    ui.ctrl('s');
+    back(&mut ui);
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    kept(&mut ui, ask);
+    ui.keys(" Always.");
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows(GONE), "{}", ui.text());
+    let saved = typed(&tick(&mut ui, 7)).input.text;
+    assert_eq!(saved, "It works offline. Always.");
+}
+
+/// Its draft was never there, so it can't be gone.
+#[test]
+fn a_new_comment_is_not_called_gone() {
+    let mut ui = form();
+    ui.keys("It works");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    receive(&mut ui, unsent(PostStage::Sending));
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "the answer is on its way");
+    let why = "Jira refused it.".to_string();
+    answer(&mut ui, ask, PostAnswer::NotSent { id: ID, why });
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+
+    // A snapshot from before its save can come after the answer.
+    let mut ui = form();
+    ui.keys("It works");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    kept(&mut ui, ask);
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+}

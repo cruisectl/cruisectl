@@ -166,7 +166,10 @@ async fn a_page_that_does_not_open_names_github() {
     };
     *w.t.fake.opening_takes.lock().expect("lock") = Duration::from_secs(3_600);
     let silent = why(w.ask(start()).await);
-    names_github(&silent, "GitHub didn't answer in time.");
+    names_github(
+        &silent,
+        "The form didn't open. GitHub didn't answer in time.",
+    );
 
     let two = Two::of(account_on_github()).await;
     let desk = Desk::new(drafts(&two.t.dir), None);
@@ -174,7 +177,7 @@ async fn a_page_that_does_not_open_names_github() {
     two.edit_settings();
     let other = two.t.engine.post(w.account.clone(), start());
     let other = why(other.await);
-    let text = "This wasn't sent to GitHub, because the account changed.";
+    let text = "The form didn't open. This wasn't sent to GitHub, because the account changed.";
     names_github(&other, text);
 }
 
@@ -220,5 +223,22 @@ fn why_or_done(answer: PostAnswer) -> String {
     match answer {
         PostAnswer::Done(text) => text,
         other => why(other),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_says_why_its_form_does_not_open() {
+    for (w, service) in [
+        (writer().await, "Jira"),
+        (writer_of_issues().await, "GitHub"),
+    ] {
+        w.t.fake.fail_forms(true);
+        let key = StoryKey(STORY.into());
+        let kind = PostKind::Comment;
+        let why = format!(
+            "The form needs {service}, but you're offline. Check your connection and try again."
+        );
+        let answer = w.ask(PostRequest::Start { key, kind }).await;
+        assert_eq!(answer, PostAnswer::Failed(why));
     }
 }
