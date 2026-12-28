@@ -94,6 +94,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:agents` | Coding agents and shells |
 | `:queue` | Stories that agents build by themselves |
 | `:noticed` | [What agents noticed](#agents-that-work-by-themselves) outside of their stories |
+| `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
@@ -399,7 +400,7 @@ So it has to work a second time too. The first line that fails ends it. In the w
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
-If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for two weeks. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
@@ -452,6 +453,22 @@ The settings that a company has put on this computer for all users, in `/etc/cla
 Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
+
+## Saved work
+
+`:saved` lists what cruisectl has put aside, so that no work gets lost:
+
+- **Work folders** that made room for a new one, for example because you dropped a story and handed it over again. They stay for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them was changed since.
+- **Commits of an agent**, which it has in a copy of the repo of its own, when a new agent began without them. They stay while they are nowhere else.
+- **What an agent left** when you moved or deleted its work folder yourself. cruisectl never deletes that by itself.
+
+If a repo isn't in your settings any more, nothing of it is deleted by itself.
+
+A story stands in front if cruisectl knows it from its own work or from the name of the branch. Below the list you see where the folder is, and what in the one under the cursor is nowhere else: commits, changed and new files, and files that Git ignores. For that, cruisectl compares with what it last loaded from GitHub, and it doesn't ask GitHub again. It also names what it didn't look into, such as another repo inside of the folder.
+
+At the top stands what cruisectl could not read, with the reason. There may be work in it too.
+
+The list only shows. To get something back from a work folder, copy it out of the folder that is named there. Don't do that with commits of an agent, and run no Git command inside of such a folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
 
 ## Report a problem
 

@@ -387,7 +387,7 @@ git commit -m agent
 git merge refs/agent/head
 ```
 
-The old Git folder goes to `git/old` in your [data folder](reference.md#files). It isn't deleted while it has commits, a stash or staged files that are nowhere else. cruisectl tells you once where it is: in the entry of the agent in `:agents`, or in the form if no agent could start. To get something from it, go to the work folder of the story. `git ls-remote <old folder>` lists what is there, `git fetch <old folder> <branch>` gets a branch as `FETCH_HEAD`, and `git fetch <old folder> refs/stash` gets the stash, for `git stash apply FETCH_HEAD`. Run no Git command inside of the old folder: the agent could write its settings, and Git starts programs that they name.
+The old Git folder goes to `git/old` in your [data folder](reference.md#files). It isn't deleted while it has commits, a stash or staged files that are nowhere else. cruisectl tells you once where it is: in the entry of the agent in `:agents`, or in the form if no agent could start. `:saved` lists it too. To get something from it, go to the work folder of the story. `git ls-remote <old folder>` lists what is there, `git fetch <old folder> <branch>` gets a branch as `FETCH_HEAD`, and `git fetch <old folder> refs/stash` gets the stash, for `git stash apply FETCH_HEAD`. Run no Git command inside of the old folder: the agent could write its settings, and Git starts programs that they name.
 
 While it works:
 

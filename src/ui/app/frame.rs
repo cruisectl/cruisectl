@@ -427,7 +427,7 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed => false,
+            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed | ScreenId::PutAside => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
