@@ -483,7 +483,9 @@ fn no_program_is_started() {
     let bin = home.path("bin");
     fs::create_dir(&bin).expect("create");
     let mark = home.path("started");
-    for program in ["gh", "git", "claude", "copilot", "opencode", "codex"] {
+    for program in [
+        "gh", "git", "claude", "copilot", "opencode", "codex", "gemini",
+    ] {
         let file = bin.join(program);
         let script = format!("#!/bin/sh\necho {program} >>'{}'\n", mark.display());
         fs::write(&file, script).expect("write");
@@ -513,7 +515,12 @@ fn no_program_is_started() {
     fs::remove_file(bin.join("copilot")).expect("remove");
     let some = Installed {
         gh: false,
-        programs: vec![Program::Claude, Program::OpenCode, Program::Codex],
+        programs: vec![
+            Program::Claude,
+            Program::OpenCode,
+            Program::Codex,
+            Program::Gemini,
+        ],
     };
     assert_eq!(suggest(path(&bin)).installed, Some(some));
 }

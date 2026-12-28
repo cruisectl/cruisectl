@@ -40,10 +40,10 @@ pub(super) const ABOUT: About = About {
     usual_place: None,
     if_outdated: UPDATE,
     version,
-    writer: |_, choice| {
+    writer: Some(|_, choice| {
         let model = choice.model.clone();
         Ok(Arc::new(Claude { model }))
-    },
+    }),
 };
 
 /// Each of these sends Claude Code to another service.

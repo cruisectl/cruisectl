@@ -21,13 +21,18 @@ const MOST_ANSWER: usize = 512 * 1024;
 /// What the program said to a question.
 pub(super) struct Answer {
     pub text: String,
-    pub is_good: bool,
+    /// `None` if a signal ended it.
+    pub code: Option<i32>,
 }
 
 impl Answer {
+    pub fn is_good(&self) -> bool {
+        self.code == Some(0)
+    }
+
     /// One that it gave before it failed could be half of it.
     pub fn whole(self) -> Result<String, Refusal> {
-        let is_there = self.is_good && !self.text.trim().is_empty();
+        let is_there = self.is_good() && !self.text.trim().is_empty();
         is_there.then_some(self.text).ok_or(Refusal::Silent)
     }
 }
@@ -59,7 +64,7 @@ impl Runner {
             Some(Cut::Limit(Limit::Time | Limit::Quiet)) => Err(Refusal::Silent),
             None => Ok(Answer {
                 text: text.text(),
-                is_good: followed.code == Some(0),
+                code: followed.code,
             }),
         }
     }
