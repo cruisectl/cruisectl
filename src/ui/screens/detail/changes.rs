@@ -307,15 +307,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             .map(|talk| Said::about(file, talk, beside.is_new));
         let said = said.unwrap_or_default();
         if is_folded(file, beside.folds) {
-            let notes = beside.notes.iter().filter(|note| note.path == file.path);
-            let hints = beside.hints;
-            let inside = Inside {
-                comments: said.open(),
-                notes: notes.count(),
-                hints: hints.map_or(0, |hints| hints.count_below(file, beside.is_new)),
-                missing: hints.and_then(|hints| hints.missing(&file.path)),
-            };
-            draw_name(doc, file, Some(&inside));
+            draw_name(doc, file, Some(&Inside::of(file, &said, beside)));
             doc.about(About::File(index));
             continue;
         }
@@ -352,6 +344,19 @@ struct Inside {
     /// Of an AI.
     hints: usize,
     missing: Option<Missing>,
+}
+
+impl Inside {
+    fn of(file: &FileChange, said: &Said, beside: &Beside) -> Self {
+        let notes = beside.notes.iter().filter(|note| note.path == file.path);
+        let hints = beside.hints;
+        Self {
+            comments: said.open(),
+            notes: notes.count(),
+            hints: hints.map_or(0, |hints| hints.count_below(file, beside.is_new)),
+            missing: hints.and_then(|hints| hints.missing(&file.path)),
+        }
+    }
 }
 
 /// The name and what happened to the file. If no lines follow, also its size, why it may be
