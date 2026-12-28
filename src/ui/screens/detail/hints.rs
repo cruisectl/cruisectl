@@ -30,6 +30,7 @@ const LIMITS: &str =
     "It got only the changed lines and those around them. It can be wrong and miss things.";
 const OLDER: &str = "These hints are about an older commit. :hints asks again.";
 const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is none.";
+const ONE_MADE_UP: &str = "1 more hint was about a file that it didn't get, so it isn't here.";
 const NOT_SEEN: &str = "It didn't get these, so look at them yourself:";
 
 /// The hints for the pull request in front.
@@ -78,9 +79,7 @@ impl<'a> Hints<'a> {
         }
         match said.made_up {
             0 => {}
-            1 => {
-                doc.prose_note("1 more hint was about a file that it didn't get, so it isn't here.")
-            }
+            1 => doc.prose_note(ONE_MADE_UP),
             some => doc.prose_note(&format!(
                 "{some} more hints were about files that it didn't get, so they aren't here."
             )),
@@ -127,7 +126,7 @@ impl<'a> Hints<'a> {
         match &self.known.said.places.get(index)?.at {
             HintPlace::Texts => None,
             HintPlace::File(path) | HintPlace::UnknownLine(path) => Some((path, None)),
-            HintPlace::Line(path, line) => Some((path, Some(*line).filter(|_| self.is_current))),
+            HintPlace::Line(path, line) => Some((path, self.is_current.then_some(*line))),
         }
     }
 }

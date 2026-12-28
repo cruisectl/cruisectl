@@ -179,11 +179,8 @@ impl App {
             let given = self.give_comment();
             return given.unwrap_or_else(|| self.begin_agent());
         }
-        if let Cmd::Ready(cmd) = cmd {
-            return self.run_ready(cmd);
-        }
-        if cmd == Cmd::Hints {
-            return self.run_hints();
+        if let Some(effects) = self.run_with_ai(cmd) {
+            return effects;
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
@@ -257,6 +254,16 @@ impl App {
             self.messages.inform_with(&text, offer);
         }
         self.dispatch(effects)
+    }
+
+    /// What an AI says about a story or a pull request. `None` if the command is for
+    /// something else.
+    fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        match cmd {
+            Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
+            Cmd::Hints => Some(self.run_hints()),
+            _ => None,
+        }
     }
 
     /// For the way to another pane, and for a pane whose story isn't there yet.
