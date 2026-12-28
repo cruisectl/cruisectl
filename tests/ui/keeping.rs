@@ -69,6 +69,7 @@ fn answer(ui: &mut Ui, ask: u64, failed: Option<&str>, moved: Option<&str>) {
             },
             StoryAnswer::Kept {
                 id: stories::ID,
+                version: stories::SAVED,
                 remarks: Vec::new(),
                 moved,
             },

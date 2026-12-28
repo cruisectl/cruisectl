@@ -252,6 +252,10 @@ impl Engine {
         if draft.title.trim().is_empty() {
             draft.title = template.title_prefix;
         }
+        // Another window that knows the version of before hasn't seen this.
+        if !draft.has_content_of(&entry.draft) {
+            draft.version = typed.typing.now;
+        }
         entry.draft = draft.clone();
         let notes = claim.moved.into_iter().chain(notes);
         Ok(page(&draft, form, notes.collect()))
