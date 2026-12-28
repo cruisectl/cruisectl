@@ -850,6 +850,18 @@ fn an_answer_about_a_suggested_setup_goes_too_if_new_data_takes_the_place_of_the
     assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
 }
 
+#[test]
+fn what_the_tests_have_printed_goes_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    let run = SavedMainRun::new("shop/pay", String::new(), samples::last_run());
+    store.save_main_run(&run).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, []);
+}
+
 /// It has no table for them.
 #[test]
 fn an_older_copy_without_comments_is_still_the_same_users() {
