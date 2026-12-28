@@ -34,6 +34,8 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
+    /// What a reviewer should look at. Only this one gets code.
+    Hints,
 }
 
 impl Purpose {
@@ -42,8 +44,8 @@ impl Purpose {
         *self == Self::Write
     }
 
-    /// The start of the question, for a program and a project. A model on this computer
-    /// (`is_here`) costs nothing.
+    /// The start of the question, for a program and a project, or a repo for its code. A model
+    /// on this computer (`is_here`) costs nothing.
     fn question(self, name: &str, project: &str, is_here: bool) -> String {
         match self {
             Self::Write => format!(
@@ -67,7 +69,37 @@ impl Purpose {
                  improve: its title and its description from Jira. It also gets your note and \
                  your template. You see each change before Jira gets it."
             ),
+            Self::Hints => {
+                let cost = if is_here {
+                    ""
+                } else {
+                    " Each look counts towards your usage."
+                };
+                format!(
+                    "May {name} look at pull requests of {project} for you? It gets each one \
+                     that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story from Jira, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. A yes counts for all repos that let \
+                     {name} see their code.{cost}"
+                )
+            }
         }
+    }
+
+    /// Why no program of the settings may do it, if the rules don't know it better.
+    fn refusal(self, project: &str) -> String {
+        if self == Self::Hints {
+            return format!(
+                "Your settings don't let the program that you said yes to see the code of \
+                 {project} any more, so nothing was sent. Ask again."
+            );
+        }
+        format!(
+            "Your settings allow no AI program for {project}. Look at \"programs\" under [ai], and \
+             at \"agents\" of its repos."
+        )
     }
 }
 
@@ -155,10 +187,8 @@ impl AiDesk {
             }));
         }
         if problems.is_empty() {
-            return Err(format!(
-                "Your settings allow no AI program for {project}. Look at \"programs\" under \
-                 [ai], and at \"agents\" of its repos."
-            ));
+            let refusal = rules.refusal.clone();
+            return Err(refusal.unwrap_or_else(|| purpose.refusal(project)));
         }
         Err(problems.join(" "))
     }
@@ -223,15 +253,13 @@ fn problem(status: &Status) -> Option<String> {
 
 /// Why the text may not go to this program, if it has to stay on this computer.
 fn leaves(rules: &Rules, status: &Status) -> Option<String> {
-    let project = rules.stays_here.as_ref()?;
+    let reason = rules.stays_here.as_ref()?;
     let why = match &status.place {
         Some(Place::Here { .. }) => return None,
         Some(place) => place.note(),
         None => format!("{} asks an AI service.", status.program.name()),
     };
-    Some(format!(
-        "{why} Your settings allow only models on this computer for {project}, so nothing was sent."
-    ))
+    Some(format!("{why} {reason}"))
 }
 
 pub(super) fn target(choice: &Choice) -> AiTarget {
@@ -251,26 +279,20 @@ fn shown(service: &Service) -> String {
     }
 }
 
-/// Only the model tells where the texts for `OpenCode` go.
+/// For some programs, only the model tells where the texts go.
 fn provider(choice: &Choice) -> Option<&str> {
     let model = choice.model.as_deref()?;
     let provider = model.split('/').next()?;
-    (choice.program == Program::OpenCode).then_some(provider)
+    choice.program.has_providers().then_some(provider)
 }
 
 fn question(choice: &Choice, status: &Status, ask: &str) -> String {
-    let own = match choice.program {
-        Program::Claude => "Anthropic, or the service you logged in to",
-        Program::Copilot => "GitHub",
-        Program::OpenCode => "the provider of its model",
-        Program::Codex => "OpenAI",
-    };
     let mut places: Vec<String> = choice.services.iter().map(shown).collect();
     if let Some(provider) = provider(choice) {
         places.insert(0, format!("the provider {provider}"));
     }
     let place = if places.is_empty() {
-        own.to_string()
+        choice.program.receiver().to_string()
     } else {
         places.join(", ")
     };

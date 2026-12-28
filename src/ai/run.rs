@@ -5,10 +5,6 @@ use std::sync::Arc;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use super::claude::Claude;
-use super::codex::Codex;
-use super::copilot::{self, Copilot};
-use super::open_code::OpenCode;
 use super::prompt::{draft, judge};
 use super::talk::{Talk, agreed, agreed_place, place};
 use super::{AiError, Answer, Choice, Host, Job, Program, Reply, Writer};
@@ -34,13 +30,13 @@ pub async fn run(
 }
 
 fn not_logged_in(host: &Host, program: Program, left_out: Vec<&'static str>) -> AiError {
-    match program {
-        Program::Copilot => AiError::LogInOnce {
+    match program.about().login_for_us {
+        Some(command) => AiError::LogInOnce {
             program,
-            command: copilot::login_command(host),
+            command: command(host),
             left_out,
         },
-        _ => AiError::NotLoggedIn { program, left_out },
+        None => AiError::NotLoggedIn { program, left_out },
     }
 }
 
@@ -90,16 +86,10 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
     if !choice.allowed.contains(&choice.program) {
         return Err(AiError::NotAllowed(choice.program));
     }
-    let model = choice.model.clone();
-    if let Some(name) = model.as_ref().filter(|name| !is_model(name)) {
+    if let Some(name) = choice.model.as_ref().filter(|name| !is_model(name)) {
         return Err(AiError::BadModel(name.clone()));
     }
-    Ok(match choice.program {
-        Program::Claude => Arc::new(Claude { model }),
-        Program::Copilot => Arc::new(Copilot::new(host, model)?),
-        Program::OpenCode => Arc::new(OpenCode::new(host, choice)?),
-        Program::Codex => Arc::new(Codex::new(host, choice)),
-    })
+    (choice.program.about().writer)(host, choice)
 }
 
 /// The name becomes a part of an argument and of a configuration.
