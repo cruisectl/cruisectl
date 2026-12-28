@@ -214,11 +214,10 @@ fn names(names: &[String]) -> String {
 
 /// Whole, since nobody knows where they differ. The question can be scrolled.
 fn both(service: StoryService, theirs: &str, ours: &str) -> String {
-    let name = service.name();
+    let changed = service.says("This comment changed in Jira since you opened it.\nIn Jira now:");
     let whole = |text: &str| quoted(&clean_lines(text.trim()));
     format!(
-        "This comment changed in {name} since you opened it.\nIn {name} now:\n{}\nYours:\n{}\n\
-         Yours would take its place.",
+        "{changed}\n{}\nYours:\n{}\nYours would take its place.",
         whole(theirs),
         whole(ours),
     )
