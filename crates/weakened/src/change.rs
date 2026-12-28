@@ -275,8 +275,8 @@ pub struct ControlFile {
     /// The path before, if it is another one.
     pub old_path: Option<String>,
     /// Only if nothing but a name in another file, or in a command, says that the checks
-    /// use this one. It can be a part of a check then, or just what is checked: nobody can
-    /// tell from the name.
+    /// use this one. The name can be the one of its folder, or of a file with the same name
+    /// in another folder. So it can be a part of a check, or just what is checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub named_by: Option<ControlFileNamer>,
     /// Sentences of cruisectl. They never contain text from a file.
@@ -289,7 +289,7 @@ pub struct ControlFile {
     pub hidden_new: usize,
 }
 
-/// What names a file that the checks may use.
+/// What names a file that the checks may use, its folder, or a file with the same name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ControlFileNamer {
     /// The path of a file that controls the checks, in the base branch. Characters that

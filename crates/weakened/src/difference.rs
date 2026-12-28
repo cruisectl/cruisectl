@@ -1,6 +1,6 @@
 //! The lines that differ in two texts, ready to be shown.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::reading::extension;
 use super::tree::has;
@@ -59,6 +59,7 @@ pub(super) fn changed_lines(
         left: [max_old, max_new],
         room,
         has_sections: has("cfg coveragerc ini toml", extension(path)),
+        shown: Default::default(),
     };
     for ([old_at, new_at], [gone, added]) in gaps {
         found.add(false, &old, old_at, [gone, added]);
@@ -87,6 +88,8 @@ struct Found<'r> {
     room: &'r mut usize,
     /// Whether a line belongs to the last `[name]` above it.
     has_sections: bool,
+    /// The places of the old and of the new lines that are shown so far.
+    shown: [HashSet<usize>; 2],
 }
 
 impl Found<'_> {
@@ -102,7 +105,9 @@ impl Found<'_> {
             let difference = same.take_while(|(one, other)| one == other).count();
             let above = self.above(&all[..start + at], line);
             // One that changed too is shown already.
-            let is_shown = above.is_some_and(|(above, _)| above >= start);
+            let places = &mut self.shown[usize::from(is_new)];
+            let is_shown = above.is_some_and(|(above, _)| places.contains(&above));
+            places.insert(start + at);
             let above = above.map(|(_, text)| text);
             self.lines.push(ChangedLine {
                 is_new,

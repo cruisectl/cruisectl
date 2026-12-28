@@ -136,8 +136,10 @@ pub(super) fn accepted(seen: &SeenChange) -> Option<Left> {
             let more = controls.files.len() - names.len() + controls.more;
             let more = (more > 0).then(|| format!(" and {more} more"));
             let names = names.join(", ");
-            let what = if controls.has_named() {
-                "Files that the checks use or name"
+            let what = if controls.are_only_named() {
+                "Files that checks may use"
+            } else if controls.has_named() {
+                "Files that control the checks, or that checks may use"
             } else {
                 "Files that control the checks"
             };

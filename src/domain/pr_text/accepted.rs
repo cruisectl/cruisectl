@@ -8,7 +8,7 @@ use crate::domain::weakened::{
 const START: &str = "### Weakened checks\n\nThis branch changes what is checked. \
     The person who started the agent has accepted each of these changes.\n";
 /// If nobody can say of any of them that it changes what is checked.
-const START_NAMED: &str = "### Changed files that checks name\n\nEach of these files can be a part of \
+const START_NAMED: &str = "### Changed files that checks may use\n\nEach of these files can be a part of \
     a check, or only what is checked. The person who started the agent has accepted each of these \
     changes.\n";
 /// If the list got lost. Without a word, it would look as if there were none.
@@ -90,7 +90,9 @@ impl Entry {
         let (title, lines) = match change {
             WeakChange::Check(weak) => (title_of(weak), shown(vec![part_of(weak)], 0)),
             WeakChange::Controls(controls) => {
-                let parts = controls.files.iter().map(part_of_file).collect();
+                let is_mixed = controls.has_named() && !controls.are_only_named();
+                let files = controls.files.iter();
+                let parts = files.map(|file| part_of_file(file, is_mixed)).collect();
                 (title_of_files(controls), shown(parts, controls.more))
             }
         };
@@ -217,8 +219,11 @@ fn title_of_files(controls: &Controls) -> String {
     let names = names.join(", ");
     match all {
         1 => names,
+        count if controls.are_only_named() => {
+            format!("{count} files that checks may use: {names}{more}")
+        }
         count if controls.has_named() => {
-            format!("{count} files that the checks use or name: {names}{more}")
+            format!("{count} files that control the checks, or that checks may use: {names}{more}")
         }
         count => format!("{count} files that control the checks: {names}{more}"),
     }
@@ -236,14 +241,17 @@ fn part_of(weak: &Weakened) -> Part {
     }
 }
 
-fn part_of_file(file: &ControlFile) -> Part {
+/// `is_mixed` if checks may only use some of the files, so that each says what it is.
+fn part_of_file(file: &ControlFile, is_mixed: bool) -> Part {
     let mut said = vec![format!("File: {}", line(&file.path))];
     let before = file.old_path.as_deref();
     said.extend(before.map(|path| format!("Before: {}", line(path))));
-    said.extend(file.named_by.as_ref().map(|namer| match namer {
-        ControlFileNamer::File(path) => format!("Named in: {}", line(path)),
-        ControlFileNamer::TestCommand => "Named in: the command for the tests".into(),
-    }));
+    let named = "It, its folder or a file with the same name is named in";
+    said.extend(match &file.named_by {
+        Some(ControlFileNamer::File(path)) => Some(format!("{named}: {}", line(path))),
+        Some(ControlFileNamer::TestCommand) => Some(format!("{named} the command for the tests.")),
+        None => is_mixed.then(|| "It controls the checks.".into()),
+    });
     said.extend(file.words.iter().map(|words| line(words)));
     let mut lines = Vec::new();
     for changed in &file.lines {

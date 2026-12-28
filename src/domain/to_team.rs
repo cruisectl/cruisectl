@@ -187,7 +187,7 @@ impl AboutWork {
         let findings = self.findings.iter().filter(|left| !left.is_needless);
         let parts = [
             (
-                "You accepted these weakened checks:",
+                "You accepted these changes that may weaken the checks:",
                 self.accepted.iter().collect(),
             ),
             (

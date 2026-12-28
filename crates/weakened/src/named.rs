@@ -52,6 +52,9 @@ impl Named {
     pub fn add(&mut self, path: &str, text: &str, has_commands: bool) {
         let is_between = |c: char| c.is_whitespace() || "\"'`;|&()=<>,{}[]:#!".contains(c);
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        if self.cut.is_some() {
+            return;
+        }
         if self.namers.last().is_none_or(|last| last != path) {
             self.namers.push(path.to_string());
         }
@@ -143,8 +146,10 @@ impl Named {
             }
             return;
         }
+        let Some(namer) = self.namer() else {
+            return;
+        };
         if is_folder {
-            let namer = self.namer();
             self.folders.entry(path.clone()).or_insert(namer);
         }
         let is_module = |c: char| c.is_alphanumeric() || "._".contains(c);
@@ -157,27 +162,29 @@ impl Named {
         }
         for at in 1..parts.len().saturating_sub(1) {
             let end = parts[at..].join("/");
-            let (size, namer) = (end.len() + PER_TEXT, self.namer());
+            let size = end.len() + PER_TEXT;
             if let Entry::Vacant(place) = self.ends.entry(end) {
                 place.insert(namer);
                 self.kept += size;
             }
         }
-        let (size, namer) = (path.len() + PER_TEXT, self.namer());
+        let size = path.len() + PER_TEXT;
         if let Entry::Vacant(place) = self.words.entry(path) {
             place.insert(namer);
             self.kept += size;
         }
     }
 
-    /// The place of the text that is read now.
-    fn namer(&self) -> usize {
-        self.namers.len().saturating_sub(1)
+    /// The place of the text that is read now. `None` after giving up: every file counts
+    /// then, so nothing is kept any more.
+    fn namer(&self) -> Option<usize> {
+        self.namers.len().checked_sub(1)
     }
 
     fn keep_word(&mut self, word: String) {
-        let namer = self.namer();
-        self.words.entry(word).or_insert(namer);
+        if let Some(namer) = self.namer() {
+            self.words.entry(word).or_insert(namer);
+        }
     }
 
     /// Nobody knows which file it is, so each one in the folder may be used.
@@ -204,8 +211,7 @@ impl Named {
     fn pattern(&mut self, pattern: String) {
         if self.patterns.len() >= MAX_PATTERNS {
             self.give_up(TOO_MANY);
-        } else if self.cut.is_none() {
-            let namer = self.namer();
+        } else if let Some(namer) = self.namer() {
             self.patterns.entry(pattern).or_insert(namer);
         }
     }

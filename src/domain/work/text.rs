@@ -69,10 +69,10 @@ impl fmt::Display for Hold {
             Self::TakenOver => f.write_str("You have taken over. Hand it back when you are done."),
             Self::AskPush => f.write_str("Ready to push. Look at the commits, then go on."),
             Self::Weakened(ids) => {
-                let checks = count(ids.len(), "check was", "checks were");
+                let changes = count(ids.len(), "change", "changes");
                 write!(
                     f,
-                    "{checks} weakened. Accept that with a reason, or have it undone."
+                    "{changes} may weaken the checks. Accept that with a reason, or have it undone."
                 )
             }
             Self::Needs(need) => need.fmt(f),

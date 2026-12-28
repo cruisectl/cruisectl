@@ -586,8 +586,8 @@ fn a_file_that_a_check_only_names_says_where() {
     let one = all_of(weakened_page(vec![named(vec![script()])]));
     for part in [
         "Changed file in PAY-155",
-        "This file has changed, and a check names it.",
-        "It is named in this file:",
+        "This file has changed, and a check may use it.",
+        "This file names it, its folder, or a file with the same name:",
         ".github/st<U+202E>yle.py",
         "It can be a part of a check, or only what is checked.",
     ] {
@@ -595,13 +595,24 @@ fn a_file_that_a_check_only_names_says_where() {
     }
     assert!(!one.contains("decides what is checked"), "{one}");
     let command = Some(ControlFileNamer::TestCommand);
-    let two = all_of(weakened_page(vec![named(vec![None, command])]));
+    let two = all_of(weakened_page(vec![named(vec![script(), command.clone()])]));
     for part in [
-        "Weakened check in PAY-155",
-        "These 2 files have changed, and the checks use or name them.",
-        "The command for the tests names it.",
+        "Changed file in PAY-155",
+        "These 2 files have changed, and checks may use them.",
+        "The command for the tests names it, its folder, or a file with the same name.",
     ] {
         assert!(two.contains(part), "{part}\n{two}");
+    }
+    assert!(!two.contains("decides what is checked"), "{two}");
+    // One that does decide it is still called so.
+    let mixed = all_of(weakened_page(vec![named(vec![None, command])]));
+    for part in [
+        "Weakened check in PAY-155",
+        "These 2 files have changed. They decide what is checked, or a check may use them.",
+        "This file decides what is checked.",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert_eq!(mixed.matches(part).count(), 1, "{part}\n{mixed}");
     }
 }
 

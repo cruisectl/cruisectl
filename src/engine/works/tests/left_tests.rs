@@ -56,22 +56,32 @@ async fn an_accepted_check_is_named_with_the_reason() {
 /// Nobody can say of a file that a check only names that it controls the check.
 #[test]
 fn an_accepted_file_that_is_only_named_is_not_called_more() {
-    let what = |named_by: Value| {
-        let file = json!({
-            "path": "calc.py", "old_path": null, "named_by": named_by, "words": [],
-            "lines": [], "hidden_old": 0, "hidden_new": 0,
-        });
+    let what = |namers: &[Value]| {
+        let file = |named_by: &Value| {
+            json!({
+                "path": "calc.py", "old_path": null, "named_by": named_by, "words": [],
+                "lines": [], "hidden_old": 0, "hidden_new": 0,
+            })
+        };
+        let files: Vec<Value> = namers.iter().map(file).collect();
         let seen = json!({
-            "change": {"Controls": {"id": "w1", "files": [file], "more": 0}},
+            "change": {"Controls": {"id": "w1", "files": files, "more": 0}},
             "agreed": {"reason": "It is fine.", "at": "2026-03-01T09:00:00Z"},
         });
         let seen = serde_json::from_value(seen).expect("a change");
         accepted(&seen).expect("a yes").what.expect("words")
     };
     let script = json!({"File": ".github/style.py"});
-    assert_eq!(what(script), "Files that the checks use or name: calc.py");
-    let by_itself = what(Value::Null);
+    let by_itself = what(&[Value::Null]);
     assert_eq!(by_itself, "Files that control the checks: calc.py");
+    assert_eq!(
+        what(&[script.clone()]),
+        "Files that checks may use: calc.py"
+    );
+    assert_eq!(
+        what(&[Value::Null, script]),
+        "Files that control the checks, or that checks may use: calc.py, calc.py"
+    );
 }
 
 /// The reviewer agrees with the agent, so nobody has asked the user.

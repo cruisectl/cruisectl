@@ -100,7 +100,7 @@ fn named(path: &str, namer: ControlFileNamer) -> ControlFile {
 fn a_file_that_a_check_only_names_is_no_weakened_check() {
     let calc = || named("calc.py", ControlFileNamer::File(".github/style.py".into()));
     let expected = "\
-### Changed files that checks name
+### Changed files that checks may use
 
 Each of these files can be a part of a check, or only what is checked. The person who started \
 the agent has accepted each of these changes.
@@ -111,19 +111,19 @@ Accepted because: `It was a bad test.`
 
 ```diff
 File: calc.py
-Named in: .github/style.py
+It, its folder or a file with the same name is named in: .github/style.py
 ```
 ";
     assert_eq!(text(&[controls(vec![calc()])]), expected);
     let by_command = named("test.sh", ControlFileNamer::TestCommand);
     let both = text(&[controls(vec![calc(), by_command])]);
     assert!(
-        both.starts_with("### Changed files that checks name\n"),
+        both.starts_with("### Changed files that checks may use\n"),
         "{both}"
     );
-    assert!(both.contains("**2 files that the checks use or name: `calc.py`, `test.sh`**"));
+    assert!(both.contains("**2 files that checks may use: `calc.py`, `test.sh`**"));
     assert!(
-        both.contains("Named in: the command for the tests\n"),
+        both.contains("same name is named in the command for the tests.\n"),
         "{both}"
     );
     // One that does change it is still called by its name.
@@ -141,8 +141,16 @@ Named in: .github/style.py
     ] {
         let text = text(&seen);
         assert!(text.starts_with("### Weakened checks\n"), "{text}");
-        assert!(text.contains("Named in: .github/style.py\n"), "{text}");
+        assert!(text.contains(" is named in: .github/style.py\n"), "{text}");
     }
+    let mixed = text(&[controls(vec![calc(), file("justfile")])]);
+    for part in [
+        "**2 files that control the checks, or that checks may use: `calc.py`, `justfile`**",
+        "File: justfile\nIt controls the checks.\n",
+    ] {
+        assert!(mixed.contains(part), "{mixed}");
+    }
+    assert_eq!(mixed.matches("It controls the checks.").count(), 1);
     // What nobody has accepted isn't in the text, so it doesn't count for the heading.
     let open = SeenChange {
         agreed: None,
