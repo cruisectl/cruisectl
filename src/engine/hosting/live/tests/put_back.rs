@@ -38,6 +38,7 @@ impl AsideFolders for OneAside {
     async fn branch_aside(&self, id: &AsideId) -> Result<String, Failure> {
         match &*id.folder {
             "gone" => Err(failure("It isn't there any more")),
+            "other" => Ok("feat/PAY-156".into()),
             _ => Ok(BRANCH.into()),
         }
     }
@@ -125,6 +126,8 @@ async fn nothing_is_put_back_beside_an_agent_that_works_by_itself() {
                Finish or drop that work first.";
     assert_eq!(answer, Err(why.into()));
     assert_eq!(aside.was_put_back(), []);
+    let other = stage.engine.put_back(&id("other")).await;
+    assert_eq!(other, Ok(back()), "it is of another branch");
     let work = stage.snapshot().works.clone().expect("loaded")[0].clone();
     let request = WorkRequest::Tell {
         work: work.id,
