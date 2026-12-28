@@ -97,6 +97,8 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking, but not if nobody knows where a model of Ollama runs. If the first program in your settings doesn't work, it asks again each time before it uses another one.
 
+cruisectl looks for tokens, keys and logins of forms that it knows in these texts. For `:ready`, and when `:ai` looks for missing issues, it puts `(hidden)` in their place. For the text that `:ai` or `:improve` writes from, it asks you each time and says where the secret seems to be, because what it hides there would be missing in the issue. If you say yes, the text goes out as it is. A password in an ordinary sentence isn't found.
+
 ### Only models on your computer
 
 [Ollama](https://ollama.com) is a program that runs models on your computer. cruisectl uses it through OpenCode, so you need both. Let one of its models be the only entry in `programs`, and in `agents` of every repo that has any:
