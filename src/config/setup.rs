@@ -16,7 +16,7 @@ pub use talk::{
     wait_for, wait_for_thread,
 };
 
-use super::edit::{Added, EditError, add_repo, has_repo};
+use super::edit::{Added, EditError, add_repo, close_login, has_repo};
 use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
 
 const SEARCH_DEPTH: usize = 3;
@@ -39,17 +39,63 @@ pub enum SetupError {
 pub struct Target<'a> {
     pub file: &'a Path,
     pub home: Option<&'a Path>,
+    /// Where to look for repos first, if there is a screen to choose from them.
+    pub started_in: Option<PathBuf>,
+    /// Whether the question about the login of gh comes only after the repos. The engine takes
+    /// that login as soon as there is a repo, unless the settings say something else by then.
+    pub is_login_open: bool,
 }
 
-/// Asks for a folder and saves each of its repos as soon as its projects are known.
+const NO_AGENT_YET: &str = "No agent may see their code yet. List agents for a repo to allow them.";
+
+/// Offers the repos of the usual folders, or asks for a folder. Saves each of the wanted
+/// ones as soon as its projects are known.
 /// `settings` are those of now, whose repos are left out. Returns whether one was saved.
 pub fn add_repos(
     target: &Target,
     settings: &Config,
     talk: &mut dyn Talk,
 ) -> Result<bool, SetupError> {
+    if talk.has_screen() {
+        let suggested = match look_around(target, settings, talk) {
+            Err(SetupError::Skipped) => {
+                left_out(talk)?;
+                return Ok(false);
+            }
+            suggested => suggested?,
+        };
+        if !suggested.is_empty() {
+            return add_new(target, settings, suggested, talk);
+        }
+    }
     let found = ask_repos(talk, target.home, !settings.repos.is_empty())?;
     add_found(target, settings, &found, talk)
+}
+
+/// None of these is wanted before the user says so.
+fn look_around(
+    target: &Target,
+    settings: &Config,
+    talk: &mut dyn Talk,
+) -> Result<Vec<NewRepo>, SetupError> {
+    let home = target.home.map(Path::to_path_buf);
+    let (started_in, settings) = (target.started_in.clone(), settings.clone());
+    let looking = move |_: &dyn Fn() -> bool| suggest(started_in, home, &settings);
+    let Suggested { repos, gap } = wait_for_thread(talk, Wait::Folders, looking)?;
+    if let Some(gap) = gap {
+        let next = "so there may be more repos. To find them, name their folder.";
+        talk.say(&format!("{}, {next}", gap.text()))?;
+    }
+    let new = |SuggestedRepo {
+                   path,
+                   folder,
+                   github,
+               }| NewRepo {
+        found: FoundRepo { path, github },
+        short: Some(folder),
+        is_wanted: false,
+    };
+    Ok(repos.into_iter().map(new).collect())
 }
 
 /// A repo that the settings don't have yet.
@@ -82,6 +128,15 @@ fn add_found(
     if new.is_empty() && !found.is_empty() {
         talk.say("All repos there are in your settings already.")?;
     }
+    add_new(target, settings, new, talk)
+}
+
+fn add_new(
+    target: &Target,
+    settings: &Config,
+    new: Vec<NewRepo>,
+    talk: &mut dyn Talk,
+) -> Result<bool, SetupError> {
     let mut has_added = false;
     for NewRepo { found, short, .. } in tick_repos(target.home, settings, new, talk)? {
         let path = &found.path;
@@ -106,6 +161,9 @@ fn add_found(
         };
         let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
         let projects: Vec<_> = projects.map(str::to_string).collect();
+        if target.is_login_open {
+            close_login(target.file, target.home)?;
+        }
         let said = match add_repo(target.file, target.home, path, &projects)? {
             Added::Now => {
                 has_added = true;
@@ -116,8 +174,9 @@ fn add_found(
         };
         talk.say(&format!("{short} {said}."))?;
     }
-    if has_added {
-        talk.say("No agent may see their code yet. List agents for a repo to allow them.")?;
+    // On a screen, the agents are asked for later.
+    if has_added && !talk.has_screen() {
+        talk.say(NO_AGENT_YET)?;
     }
     Ok(has_added)
 }
@@ -340,7 +399,7 @@ fn name_in_settings(path: &Path, home: Option<&Path>) -> Option<String> {
     (expand_home(&short, home) == path).then_some(short)
 }
 
-pub(super) fn shorten(path: &Path, home: Option<&Path>) -> String {
+pub fn shorten(path: &Path, home: Option<&Path>) -> String {
     let inside = home.and_then(|home| path.strip_prefix(home).ok());
     match inside {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
