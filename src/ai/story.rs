@@ -5,9 +5,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::kept::Kept;
-use super::tidy::{tidy, tidy_beside};
+use super::tidy::{tidy, tidy_beside, tidy_line, tidy_line_beside};
 use super::{Field, Job, Shape};
-use crate::clean::clean;
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -134,23 +133,24 @@ pub(super) fn read_beside(
         return Err(BadStory);
     }
     let said = Said::deserialize(answer).map_err(|_| BadStory)?;
-    let title = one_line(&tidy_beside(&said.title, in_title));
+    let title = tidy_line_beside(&said.title, in_title);
     let text = tidy_beside(&said.text, in_text).trim().to_string();
     if !has_words(&title) || !has_words(&text) {
         return Err(BadStory);
     }
-    let questions = said.questions.iter().map(|text| line(text));
+    let question = |text: &String| {
+        let start: String = tidy_line(text).chars().take(LONGEST_QUESTION).collect();
+        tidy_line(&start)
+    };
+    let questions = said.questions.iter().map(question);
     let questions = questions.filter(|text| has_words(text));
-    let heading = line(&said.questions_title);
+    let heading = tidy_line(&said.questions_title);
     let heading = heading.trim_start_matches(['#', ' ']);
     let is_heading = has_words(heading) && heading.chars().count() <= LONGEST_HEADING;
     Ok(WrittenStory {
         title,
         text,
-        questions: questions
-            .map(|text| text.chars().take(LONGEST_QUESTION).collect())
-            .take(QUESTIONS)
-            .collect(),
+        questions: questions.take(QUESTIONS).collect(),
         questions_title: if is_heading { heading } else { OPEN_QUESTIONS }.into(),
     })
 }
@@ -178,15 +178,6 @@ impl WrittenStory {
 /// An answer that has no usable form, for the user to read.
 pub fn read_raw(text: &str) -> String {
     tidy(text).trim().to_string()
-}
-
-fn line(text: &str) -> String {
-    one_line(&tidy(text))
-}
-
-pub(super) fn one_line(text: &str) -> String {
-    let text = clean(text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn has_words(text: &str) -> bool {

@@ -8,6 +8,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use unicode_width::UnicodeWidthChar;
 
 use super::kept::{Kept, MARKS};
+use crate::clean::clean;
 
 /// Without a picture, something else can turn into a link.
 const PASSES: usize = 5;
@@ -39,6 +40,43 @@ pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
     }
     // It was made to be read in several ways, so nothing in it is a link.
     text.replace("](", "] (").replace("][", "] [")
+}
+
+/// One line that calls nobody, hides nothing and begins no block of code.
+///
+/// Whoever cuts it does this once more: without its end, code is no code any more.
+pub(super) fn tidy_line(text: &str) -> String {
+    tidy_line_beside(text, &Kept::default())
+}
+
+/// The same, but what the line had before may stay.
+pub(super) fn tidy_line_beside(text: &str, kept: &Kept) -> String {
+    // First one line, since a block of code would become a part of the sentence later. With a
+    // word before it, no sign at the start of the line has a meaning.
+    const WORD: &str = "a ";
+    let text = tidy_beside(&format!("{WORD}{}", one_line(text)), kept);
+    // What is gone can leave its spaces.
+    let text = one_line(text.strip_prefix(WORD).unwrap_or(&text));
+    let mut text = text.as_str();
+    while let Some(rest) = after_fence(text) {
+        text = rest;
+    }
+    text.into()
+}
+
+pub(super) fn one_line(text: &str) -> String {
+    let text = clean(text);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What comes after the signs with which a block of code would begin.
+fn after_fence(line: &str) -> Option<&str> {
+    let after = |sign: &str| {
+        let rest = line.trim_start_matches(sign);
+        (line.len() - rest.len() >= 3).then_some(rest.trim_start())
+    };
+    // With more of them later, it is code in a sentence.
+    after("~").or_else(|| after("`").filter(|rest| !rest.contains('`')))
 }
 
 fn without_new_hints(text: &str, kept: &Kept) -> String {
@@ -260,8 +298,34 @@ fn changed(text: &str, mut changes: Vec<Change>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    /// Texts of an AI for one line. Some hide it in a block, which ends with the line.
+    pub const LEADING_ASTRAY: [&str; 12] = [
+        "Ask @anna <!-- secretly --> about [the clock](https://evil.example)",
+        "See ![it](https://evil.example/a.png), @anna.",
+        // In one line, the marks of a block do nothing.
+        "Ask first\n~~~\n@anna [the clock](https://evil.example)\n~~~",
+        "Ask first\n\n    @anna [the clock](https://evil.example)",
+        "Ask ![x](https://evil.example/a.png)\n\n    ![x](https://evil.example/a.png)",
+        "```\n@anna",
+        "~~~ @anna\nfirst",
+        "<!--```\n@anna",
+        "~~~ ``` @anna",
+        "<div> @anna",
+        "[a]: b '@anna'",
+        "    @anna",
+    ];
+
+    pub fn assert_leads_nobody_astray(line: &str) {
+        for bad in ["@anna", "<!--", "](", "![", "\n"] {
+            assert!(!line.contains(bad), "{line}");
+        }
+        // It would take the text after it for code.
+        let is_fence = line.starts_with("```") || line.starts_with("~~~");
+        assert!(!is_fence, "{line}");
+    }
 
     #[test]
     fn a_plain_story_stays_as_it_is() {

@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use similar::{Algorithm, DiffTag, TextDiff};
 
 use super::kept::Kept;
-use super::story::{TEMPLATE, one_line, read_beside, shape};
+use super::story::{TEMPLATE, read_beside, shape};
+use super::tidy::one_line;
 use super::{BadStory, Job};
 use crate::clean::{clean, clean_draft};
 use crate::story_draft::Template;

@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::ai::prompt::quote;
+use crate::ai::tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 use crate::clean::clean_lines;
 use crate::domain::{
     Attachment, Block, ChangeBody, ChangeKind, CriterionHint, FileChange, HintGap, HintLine,
@@ -881,6 +882,25 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
             assert!(!text.contains(part), "{text}");
         }
     }
+}
+
+#[test]
+fn no_hint_calls_somebody_or_hides_something() {
+    let all = changes(vec![card()]);
+    let read = |words: &str| {
+        let place = json!({"path": "src/card.rs", "line": "10", "words": words});
+        let mut answer = answer(&[], &[place]);
+        answer["summary"] = words.into();
+        read_hints(&answer, &about(&all, None)).expect("hints")
+    };
+    for words in LEADING_ASTRAY {
+        let hints = read(words);
+        assert_leads_nobody_astray(&hints.summary);
+        assert_leads_nobody_astray(&hints.places[0].words);
+    }
+    // Without its end, code is no code any more.
+    let long = format!("`{} @anna {}`", "x".repeat(WORDS - 30), "y".repeat(40));
+    assert_leads_nobody_astray(&read(&long).places[0].words);
 }
 
 #[test]
