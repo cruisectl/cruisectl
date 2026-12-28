@@ -17,7 +17,6 @@ use crate::engine::account::{Access, Account};
 use crate::engine::github_account::{GitHubAccess, GitHubAccount};
 use crate::engine::lifecycle::{EngineError, run_engine};
 use crate::engine::lock::Lock;
-use crate::engine::log::Hidden;
 use crate::engine::remove_all_copies;
 use crate::engine::settings_file::SettingsFile;
 use crate::files::is_missing;
@@ -26,6 +25,7 @@ use crate::jira::Web;
 use crate::paths::Paths;
 use crate::ports::{Ports, not_connected};
 use crate::protocol::{PROTOCOL, ToEngine, ToUi};
+use crate::secrets::Hidden;
 use crate::store::{self, Copies, Store, StoreError};
 use crate::ui::client::{self, Client, ClientError};
 

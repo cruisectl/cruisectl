@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{doc, inline, node, one, para, shown, text};
+use crate::adf::read;
 use crate::domain::{Block, Missing, SpanKind};
-use crate::jira::adf::read;
 
 fn part(kind: &str) -> Value {
     json!({"type":kind,"attrs":{"id":"1"}})

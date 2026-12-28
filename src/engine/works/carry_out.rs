@@ -13,15 +13,15 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
-use crate::agent::{AgentEnd, AgentPlace, PriceBefore, Rights, StepJob};
+use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
 use crate::domain::proof::CriterionId;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
-    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, Refusal, Spent, Step, StepEnd, StepRecord,
-    WorkPlace, Yield,
+    COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, PriceBefore, Refusal, Spent, Step,
+    StepEnd, StepRecord, WorkPlace, Yield,
 };
 use crate::domain::{PrState, Sha};
 use crate::ports::PortError;

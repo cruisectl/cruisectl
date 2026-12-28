@@ -142,7 +142,7 @@ pub(crate) mod tests {
     }
 
     /// From now on, it takes this long to read the file, and then it has this text.
-    pub(in crate::engine) fn slow_down(file: &Path, by: Duration, text: &str) {
+    pub(crate) fn slow_down(file: &Path, by: Duration, text: &str) {
         let _ = fs::remove_file(file);
         mkfifoat(CWD, file, Mode::RUSR | Mode::WUSR).expect("should make a pipe");
         let (file, text) = (file.to_path_buf(), text.to_string());
@@ -158,7 +158,7 @@ pub(crate) mod tests {
         });
     }
 
-    pub(in crate::engine) const HANGS: Duration = Duration::from_secs(12);
+    pub(crate) const HANGS: Duration = Duration::from_secs(12);
 
     #[test]
     fn a_quick_call_returns_its_result() {

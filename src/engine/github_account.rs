@@ -12,9 +12,8 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Mutex;
 
-use super::blocking::NoAnswer;
-use super::log::Hidden;
 use super::settings_file::{Look, SettingsFile, too_slow};
+use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
@@ -26,7 +25,7 @@ use crate::ports::{
     PrTexts, Sent,
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
-use crate::secrets::{Reading, Secret, SecretError, SecretStore, or_variable};
+use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
 
 const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
