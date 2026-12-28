@@ -423,7 +423,11 @@ async fn what_the_user_does_goes_on_if_another_repo_is_taken_out() {
     two.t.fake.on_change(after(5));
     let moving = {
         let (engine, me) = (engine.clone(), two.t.me);
-        tokio::spawn(async move { engine.act(me, 0, move_to("PAY-139", "Done"), true).await })
+        tokio::spawn(async move {
+            engine
+                .act(me, 0, move_to("PAY-155", "In Progress"), true)
+                .await
+        })
     };
     sleep(Duration::from_secs(1)).await;
     two.t.fake.on_fetch(failing(PortError::Offline));
@@ -435,7 +439,7 @@ async fn what_the_user_does_goes_on_if_another_repo_is_taken_out() {
     assert!(!keys(engine).is_empty());
     assert_eq!(
         moving.await.expect("no panic"),
-        done("Moved PAY-139 to Done.")
+        done("Moved PAY-155 to In Progress.")
     );
     assert_eq!(*engine.logins().borrow(), login);
     assert!(!engine.lock().whose.left_for_good);

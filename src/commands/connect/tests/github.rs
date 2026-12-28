@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use super::super::super::background::tests::engine_of;
 use super::*;
 use crate::domain::samples::{account, account_on_github, alex, pr, stories};
-use crate::domain::{BoardKind, Pr, Story};
+use crate::domain::{BoardKind, JiraAccount, Pr, Story};
 use crate::github::fake as github;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::SecretStore;
@@ -200,6 +200,19 @@ fn a_logout_without_an_engine_deletes_the_saved_pull_requests() {
     assert!(store.load::<Pr>().expect("load").items.is_empty());
 }
 
+fn save_story_of(account: JiraAccount, paths: &Paths) {
+    let mut store = Store::open(&paths.database).expect("store");
+    let meta = Meta {
+        columns: Vec::new(),
+        me: alex(),
+        board: BoardKind::default(),
+        synced_at: None,
+        account: Some(account),
+    };
+    let saved = store.save_board(&meta, &[], &stories()[..1]);
+    saved.expect("save");
+}
+
 /// The board of Jira has a login of its own.
 #[test]
 fn a_logout_without_an_engine_deletes_the_saved_issues_too() {
@@ -207,17 +220,7 @@ fn a_logout_without_an_engine_deletes_the_saved_issues_too() {
         let world = with_repos("", &["shop/pay"]);
         let paths = world.paths();
         paths.create_dirs().expect("folders");
-        let mut store = Store::open(&paths.database).expect("store");
-        let meta = Meta {
-            columns: Vec::new(),
-            me: alex(),
-            board: BoardKind::default(),
-            synced_at: None,
-            account: Some(account),
-        };
-        let saved = store.save_board(&meta, &[], &stories()[..1]);
-        saved.expect("save");
-        drop(store);
+        save_story_of(account, &paths);
 
         let outcome = world.run(&["logout", "github"], "");
 
@@ -338,6 +341,25 @@ fn a_logout_names_the_issues_that_are_left() {
 
     let left = "the saved pull requests and issues are still on the disk: ";
     assert!(error.contains(left), "{error}");
+}
+
+/// The settings can name Jira again by now.
+#[test]
+fn a_logout_finds_out_what_is_left_from_the_board() {
+    let issues = "the saved pull requests and issues are still on the disk: ";
+    let only_prs = "the saved pull requests are still on the disk: ";
+    for (account, left) in [(account_on_github(), issues), (account(), only_prs)] {
+        let world = with_repos("", &["shop/pay"]);
+        let paths = world.paths();
+        paths.create_dirs().expect("folders");
+        save_story_of(account, &paths);
+        let other = Connection::open(&paths.database).expect("open");
+        other.execute_batch("BEGIN IMMEDIATE").expect("lock");
+
+        let error = failure(world.run(&["logout", "github"], ""));
+
+        assert!(error.contains(left), "{error}");
+    }
 }
 
 /// The setup adds an account to settings that have repos already.
