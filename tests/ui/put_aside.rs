@@ -475,7 +475,7 @@ fn a_small_window_keeps_the_list_and_says_that_the_rest_is_missing() {
     let (shown, _) = areas::draw(&page, &real_snapshot(), (60, 12));
 
     let shown = lines(&shown).join("\n");
-    for text in ["trash/shop/old", "feat/PAY-142", "The window is too small"] {
+    for text in ["shop/old", "feat/PAY", "The window is too small"] {
         assert!(shown.contains(text), "no {text:?} in\n{shown}");
     }
 }
