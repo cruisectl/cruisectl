@@ -9,7 +9,8 @@ use crate::ports::{LOOK_LIMIT, PortError};
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
-    /// Works and what agents noticed are here, and what a proof needs is in their folder and in the logs of GitHub.
+    /// Works and what agents noticed are here, and what a proof needs is in their folder and in
+    /// the logs of GitHub.
     /// Jira knows where a story goes, and a report needs all of them. For the rest it asks
     /// GitHub, but not as long as for a sync: somebody waits for it. Nothing of it is kept
     /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
