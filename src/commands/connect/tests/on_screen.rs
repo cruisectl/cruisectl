@@ -400,7 +400,7 @@ fn wrong_answers_can_be_corrected() {
         .frames
         .iter()
         .filter(|frame| frame.contains("Your Jira site"));
-    let mut again = sites.filter(|frame| frame.contains("Type the address of your site"));
+    let mut again = sites.filter(|frame| frame.contains("This isn't a site in Jira Cloud."));
     assert!(!again.next().expect("asked again").contains("typed"));
     let mut frames = shown.frames.iter();
     let again = frames.find(|frame| frame.contains("Please type your email"));
