@@ -90,7 +90,11 @@ pub fn draw(doc: &mut Doc, story: &Story, theme: Theme) {
     if !questions.is_empty() {
         doc.gap();
         let is_asked = mark.is_some_and(|mark| mark.is_asked);
-        let asked = if is_asked { "asked in Jira" } else { "" };
+        let asked = match (is_asked, &story.on_github) {
+            (false, _) => "",
+            (true, None) => "asked in Jira",
+            (true, Some(_)) => "asked on GitHub",
+        };
         doc.heading("Open questions", asked);
     }
     for (number, question) in (1..).zip(questions) {

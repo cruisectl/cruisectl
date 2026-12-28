@@ -413,7 +413,7 @@ impl<'a> Round<'a> {
                     lacks.some(why.first().map(|denied| denied.why.to_string()));
                 }
             }
-            if matches!(missing, Some(Missing::Items)) {
+            if missing.as_ref().is_some_and(Missing::lacks_items) {
                 lacks.some(None);
             }
             self.abouts.insert(repo.into(), about);
@@ -464,6 +464,7 @@ impl<'a> Round<'a> {
                 // Of what isn't missing.
                 synced_at: Some(now),
                 knows_prs: self.read.contains(id),
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             });
         }

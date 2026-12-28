@@ -3,7 +3,9 @@
 
 mod draw;
 mod local;
+mod notes;
 mod reader;
+mod suggested;
 mod told;
 
 use std::cell::Cell;
@@ -12,6 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(in crate::ui) use self::draw::draw_waiting;
 use self::reader::Reader;
+use self::suggested::SetupChoice;
 pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use crate::clean::in_one_line;
@@ -53,6 +56,8 @@ enum Row {
     Agent,
     /// Whether it works in a terminal or by itself.
     How,
+    /// The setup that the repo suggests.
+    Setup,
     Move,
     /// What the user tells the agent.
     Told,
@@ -77,6 +82,8 @@ pub(in crate::ui) struct AgentSheet {
     agent: usize,
     /// Whether the agent works by itself.
     is_alone: bool,
+    /// What they want with the setup that this repo suggests.
+    setup: SetupChoice,
     /// The name of the login on GitHub.
     me: Option<String>,
     way: Option<WayToWork>,
@@ -93,10 +100,17 @@ pub(in crate::ui) struct AgentSheet {
 }
 
 #[derive(Debug)]
+struct Command {
+    text: String,
+    /// What the agent needs, as in [`AgentNote::needs`].
+    gets: Option<String>,
+}
+
+#[derive(Debug)]
 struct Problem {
     why: String,
     /// What the user has to run in a terminal first.
-    command: Option<String>,
+    command: Option<Command>,
     /// Why the agent needs a fresh Git folder, exactly as the engine has said it. So the yes
     /// is only for this.
     fresh: Option<String>,
@@ -132,6 +146,7 @@ impl AgentSheet {
             repo: 0,
             agent: 0,
             is_alone: false,
+            setup: SetupChoice::default(),
             me: None,
             is_moved: way.is_some(),
             moved_to: None,
@@ -172,6 +187,9 @@ impl AgentSheet {
         self.task = Reader::new(offer.task.clone());
         self.is_alone &= offer.by_itself.is_some();
         self.offer = offer;
+        // It can be another command by now.
+        self.setup = SetupChoice::default();
+        self.keep_focus();
         self.say_problem(&format!(
             "Nothing has started, because {what} changed meanwhile. Look at it again first."
         ));
@@ -182,8 +200,8 @@ impl AgentSheet {
         let other = repo.and_then(|name| now.repo(name));
         let has_repo = other.is_some();
         let is_same_branch = other.map(|repo| &repo.branch) == self.repo().map(|repo| &repo.branch);
-        let is_same_setup =
-            other.map(|repo| &repo.prepare) == self.repo().map(|repo| &repo.prepare);
+        // The settings can have what the user said yes to, though nothing has started.
+        let is_same_setup = other.is_some_and(|repo| repo.prepare == self.preparing());
         let agent = self.agent();
         let is_same_agent = other.zip(agent).and_then(|(repo, x)| repo.agent(&x.id)) == agent;
         let what = [
@@ -232,9 +250,15 @@ impl AgentSheet {
 
     /// The user has to run this first.
     pub fn say_login(&mut self, why: &str, command: String, notes: &[String]) {
+        let agent = self.agent();
+        let note = agent.and_then(|agent| self.offer.note(&agent.id, agent.model.as_deref()));
+        let gets = note.and_then(|note| note.needs.clone());
         self.problem = Some(Problem {
             why: format!("{why} Run this in a terminal, then start the agent again:"),
-            command: Some(command),
+            command: Some(Command {
+                text: command,
+                gets,
+            }),
             fresh: None,
             more: notes.join(" "),
             written: None,
@@ -294,8 +318,8 @@ impl AgentSheet {
 
     /// How long the setup may take, if there is one.
     pub fn setup_minutes(&self) -> Option<u32> {
-        let prepare = &self.repo()?.prepare;
-        prepare.setup.as_ref().map(|_| prepare.minutes)
+        let prepare = self.preparing();
+        prepare.setup.map(|_| prepare.minutes)
     }
 
     /// The user goes on, so a problem is old. Only a command is still needed.
@@ -312,6 +336,11 @@ impl AgentSheet {
             return;
         }
         self.moved_to = column.filter(|_| self.way.is_none()).map(Into::into);
+        self.keep_focus();
+    }
+
+    /// The row with the keys may be gone.
+    fn keep_focus(&mut self) {
         if !self.rows().contains(&self.focus) {
             self.focus = Row::Told;
         }
@@ -355,7 +384,8 @@ impl AgentSheet {
             branch: repo.branch.clone()?,
             instructions: self.told().into(),
             task: self.offer.task.clone(),
-            prepare: repo.prepare.clone(),
+            prepare: self.preparing(),
+            setup: self.setup_answer(),
             fresh,
         })
     }
@@ -381,6 +411,8 @@ impl AgentSheet {
             words,
             asks_copilot: repo.asks_copilot,
             only_here: self.is_only_here(),
+            prepare: self.preparing(),
+            setup: self.setup_answer(),
         })
     }
 
@@ -426,6 +458,7 @@ impl AgentSheet {
             (self.repos() > 1, Row::Repo),
             (self.agents() > 1, Row::Agent),
             (self.offer.by_itself.is_some(), Row::How),
+            (self.suggested().is_some(), Row::Setup),
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
@@ -453,8 +486,10 @@ impl AgentSheet {
                 }
                 KeyCode::Char('y') => {
                     let problem = self.problem.as_ref();
-                    let command = problem.and_then(|problem| problem.command.clone());
-                    return command.map_or(AgentWish::Nothing, AgentWish::Copy);
+                    let command = problem.and_then(|problem| problem.command.as_ref());
+                    return command.map_or(AgentWish::Nothing, |command| {
+                        AgentWish::Copy(command.text.clone())
+                    });
                 }
                 KeyCode::Char('e') => return AgentWish::Edit,
                 _ => {}
@@ -501,12 +536,14 @@ impl AgentSheet {
             Row::Repo => {
                 self.repo = next(self.repo, self.repos());
                 self.agent = 0;
+                self.setup = SetupChoice::default();
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
             Row::How => {
                 self.is_alone = !self.is_alone;
                 self.told.go_to(self.is_alone);
             }
+            Row::Setup => self.setup = self.setup.next(forward),
             Row::Move => self.is_moved = !self.is_moved,
             Row::Told | Row::Task => return,
         }

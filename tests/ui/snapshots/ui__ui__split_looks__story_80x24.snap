@@ -7,7 +7,7 @@ expression: look(size).ui.text()
  PAY-151  Add rate limit                                            In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
- claude   ● working   12m   billing-api
+ claude   ● working   12m   shop/billing-api
  Recorded output. Live terminals are in :agents.
 
  I'll add the limiter as middleware so every
@@ -19,7 +19,7 @@ expression: look(size).ui.text()
    + }
 
  ● Run   cargo test limit
-▌  running 6 tests...
+❯  running 6 tests...
 
 
 

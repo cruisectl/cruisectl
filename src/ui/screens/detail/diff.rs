@@ -4,8 +4,9 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::doc::{About, Doc, code, removed};
+use super::hints::Hints;
 use super::said::{self, Said};
-use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind};
+use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind, with_names};
 use crate::ui::text::width;
 
 /// The least columns of a line number, so that most files look alike.
@@ -17,6 +18,9 @@ const YOURS: &str = "Your note: ";
 pub struct Below<'a> {
     /// The user's own.
     pub notes: &'a [LineRemark],
+    pub hints: Option<Hints<'a>>,
+    /// Whether only the new changes are here.
+    pub is_new: bool,
     pub said: Said<'a>,
     pub reader: said::Reader<'a>,
 }
@@ -29,7 +33,7 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     };
     let columns = number_columns(hunks.iter().flat_map(|hunk| &hunk.lines));
     for (at, hunk) in hunks.iter().enumerate() {
-        doc.note(&code(&hunk.header));
+        doc.note(&code(hunk.named.as_ref().unwrap_or(&hunk.header)));
         let mut was_change = false;
         for (line, row) in hunk.lines.iter().enumerate() {
             draw_row(doc, row, columns);
@@ -45,6 +49,9 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
             }
             let first = doc.rows.len();
             below.said.draw_below(doc, at, line, below.reader);
+            if let Some(hints) = below.hints {
+                hints.draw_below(doc, &file.path, row, below.is_new);
+            }
             let notes = below.notes.iter();
             for note in notes.filter(|note| note.ends_at(&file.path, row)) {
                 draw_note(doc, YOURS, &note.body);
@@ -128,8 +135,17 @@ pub fn draw_row(doc: &mut Doc, row: &Row, columns: usize) {
         let number = number.map(|number| number.to_string());
         format!("{:>columns$} ", number.unwrap_or_default())
     };
-    doc.line(vec![
-        doc.dim(number(row.old) + &number(row.new)),
-        Span::styled(format!("{sign} {}", code(&row.text)), style),
-    ]);
+    let numbers = doc.dim(number(row.old) + &number(row.new));
+    let mut spans = vec![numbers, Span::styled(format!("{sign} "), style)];
+    let line = code(row.to_judge());
+    if row.named.is_some() {
+        let parts = with_names(&line).into_iter();
+        let warning = doc.theme.warning();
+        spans.extend(parts.map(|(part, is_name)| {
+            Span::styled(part.to_owned(), if is_name { warning } else { style })
+        }));
+    } else {
+        spans.push(Span::styled(line, style));
+    }
+    doc.line(spans);
 }

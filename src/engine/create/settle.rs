@@ -3,9 +3,11 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until};
 use uuid::Uuid;
 
+use super::super::text::one_line;
+use super::super::trouble::Source;
 use super::desk::{Entry, Search, at_stage};
 use super::send::gone;
 use super::{Account, Engine, GONE};
@@ -26,9 +28,14 @@ const LOOKS: [Duration; 5] = [
 /// After Jira was away for longer than all [`LOOKS`].
 const NOW: [Duration; 1] = [Duration::ZERO];
 
+/// The user may only come back the next morning.
+const TOLD_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// What a look says.
 pub(super) enum Look {
     Settled(StoryAnswer),
+    /// Jira has the story. The answer says what it lacks.
+    Found(StoryAnswer),
     /// Not found, which proves nothing yet.
     TooEarly,
 }
@@ -99,10 +106,40 @@ impl Engine {
             sleep_until(start + *after).await;
             match self.look(account, id).await {
                 Ok(Look::Settled(_)) => return,
+                Ok(Look::Found(answer)) => return self.tell_later(account, id, answer),
                 Ok(Look::TooEarly) => {}
                 Err(why) => tracing::warn!("could not look for a new story: {why}"),
             }
         }
+    }
+
+    /// Tells everybody what a found story lacks. No window waits for this answer.
+    fn tell_later(&self, account: &Account, id: Uuid, answer: StoryAnswer) {
+        let StoryAnswer::Failed(why) = answer else {
+            return;
+        };
+        let line = one_line(&why);
+        let mut is_told = false;
+        self.change(|state| {
+            // With a draft, the rest is still to come.
+            let is_over = state.new_stories.find(id, account.as_ref()).is_none();
+            is_told = is_over && state.whose.account == *account;
+            if is_told {
+                state.trouble.add(Source::NewStories, [line.clone()]);
+            }
+        });
+        if !is_told {
+            return;
+        }
+        let engine = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = sleep(TOLD_FOR) => {
+                    engine.change(|state| state.trouble.end(Source::NewStories, &line));
+                }
+                () = engine.wait_for_stop() => {}
+            }
+        });
     }
 
     /// Looks for the story now. An error says why that wasn't possible.
@@ -132,7 +169,7 @@ impl Engine {
             let answer = self
                 .finish_story(account, &draft, mark, created, true)
                 .await;
-            return Ok(Look::Settled(answer));
+            return Ok(Look::Found(answer));
         }
         if !is_proof {
             return Ok(Look::TooEarly);
@@ -175,7 +212,7 @@ impl Engine {
         id: Uuid,
     ) -> Result<StoryAnswer, String> {
         match self.look(account, id).await? {
-            Look::Settled(answer) => Ok(answer),
+            Look::Settled(answer) | Look::Found(answer) => Ok(answer),
             Look::TooEarly => {
                 self.seek(id, account.clone());
                 let text = "It can't be known yet whether there is a story: Jira can take two \

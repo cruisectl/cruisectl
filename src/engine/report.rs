@@ -21,8 +21,10 @@ use super::Engine;
 use super::details::LOGIN_CHANGED;
 use super::linking::{LinkStories, Links};
 use super::text::one_line;
-use crate::domain::report::{Done, Facts, Item, Missing, Period, Report, ReportOf, Unread, Who};
-use crate::domain::{Link, PrId, SprintState, StoryKey};
+use crate::domain::report::{
+    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who, Zone,
+};
+use crate::domain::{Link, PrId, SprintFacts, SprintState, StoryKey, StoryService};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
 
 mod board;
@@ -30,6 +32,7 @@ mod from_log;
 mod from_works;
 mod past;
 mod same_repo;
+pub(in crate::engine) mod slides;
 #[cfg(test)]
 pub mod tests;
 
@@ -52,7 +55,7 @@ impl Engine {
             let is_same = *self.logins().borrow() == login;
             is_same && *self.github_logins().borrow() == github_login
         };
-        let period = self.period_of(of, &jira, login).await?;
+        let (period, is_cut) = self.period_of(of, &jira, login).await?;
         let time = period.to_read();
         let ask_jira = {
             let (jira, time) = (jira.clone(), time.clone());
@@ -108,19 +111,44 @@ impl Engine {
                 why: MAYBE_TWICE.into(),
             });
         }
+        if is_cut {
+            parts.unread.insert(
+                0,
+                Unread {
+                    what: Missing::Something,
+                    place: None,
+                    why: format!(
+                        "The sprint is longer than a report can be, so only its last {MOST_DAYS} \
+                     days are here."
+                    ),
+                },
+            );
+        }
         Ok(Report::new(period, parts.facts(&state.links)))
     }
 
+    /// Whether it lacks the first days of its sprint too.
     async fn period_of(
         &self,
         of: ReportOf,
         jira: &Arc<dyn Jira>,
         login: u64,
-    ) -> Result<Period, String> {
-        let id = match of {
-            ReportOf::Days(period) => return Ok(period),
-            ReportOf::Sprint(id) => id,
+    ) -> Result<(Period, bool), String> {
+        let (id, zone) = match of {
+            ReportOf::Days(period) => return Ok((period, false)),
+            ReportOf::Sprint(id, zone) => (id, here(&zone)),
         };
+        self.sprint_of(id, &zone, jira, login).await.map(|x| x.1)
+    }
+
+    /// The sprint, its days, and whether they lack its first ones.
+    async fn sprint_of(
+        &self,
+        id: u64,
+        zone: &TimeZone,
+        jira: &Arc<dyn Jira>,
+        login: u64,
+    ) -> Result<(SprintFacts, (Period, bool)), String> {
         let jira = jira.clone();
         let sprint = self.read_jira(login, async move { jira.sprint(id).await });
         let sprint = sprint.await.map_err(|why| why.to_string())?;
@@ -132,8 +160,8 @@ impl Engine {
             // Jira doesn't have the day for every old one.
             SprintState::Closed => sprint.closed.or(sprint.ends).ok_or(NO_END)?.min(now),
         };
-        let period = Period::around(starts.ok_or(NOT_STARTED)?, ends, &TimeZone::system());
-        period.map_err(|why| why.to_string())
+        let period = Period::end_of(starts.ok_or(NOT_STARTED)?, ends, zone);
+        Ok((sprint, period.map_err(|why| why.to_string())?))
     }
 
     /// The keys that these stories have now, and the stories of which nobody knows. A story
@@ -174,6 +202,11 @@ impl Engine {
         }
         (keys, unknown)
     }
+}
+
+/// If it isn't known here, the pages say that the days don't fit.
+fn here(zone: &Zone) -> TimeZone {
+    zone.find().unwrap_or_else(TimeZone::system)
 }
 
 fn unread_past(past: &Past, problem: Option<&String>) -> Vec<Unread> {
@@ -254,7 +287,12 @@ impl Parts {
             board,
         } = self;
         let has_gap = |unread: &[Unread]| !unread.is_empty();
-        let in_jira = in_jira.unwrap_or_else(|why| not_read("Jira", &why, &OF_JIRA));
+        // GitHub has answers in issues and in pull requests.
+        let place = match board.service {
+            StoryService::Jira => "Jira",
+            StoryService::GitHub => "issues",
+        };
+        let in_jira = in_jira.unwrap_or_else(|why| not_read(place, &why, &OF_JIRA));
         if has_gap(&in_jira.unread) {
             unread.extend(logged.unsure_in_jira);
         }
@@ -282,7 +320,7 @@ impl Parts {
         let stories = board.stories.iter().chain(&in_jira.stories);
         let stories = stories.map(|story| story.key.clone());
         let of_works = works.traces.iter().filter_map(|x| x.story.clone());
-        let stories: LinkStories = stories.chain(of_works).collect();
+        let stories = LinkStories::of(board.service, stories.chain(of_works));
         let prs = KnownPrs::new(&on_github.prs, &works.traces, &stories, links);
         unread.extend(prs.unread());
         for item in &mut on_github.facts.items {

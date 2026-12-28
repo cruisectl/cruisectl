@@ -64,7 +64,7 @@ fn every_screen_opens() {
         (":pipelines", ["Failed", "Running"]),
         (":agents", ["DEMO", "Agents"]),
         (":log", ["start claude", "PAY-151"]),
-        (":help", ["Open My work", "Left pane"]),
+        (":help", ["Open My work", "Go to My work"]),
     ] {
         ui.command(command);
         ui.wait_for(&texts);
@@ -117,13 +117,13 @@ fn the_first_steps_in_the_guide_work() {
     let home = Home::new();
     let mut ui = demo(&home);
     ui.command(":board");
-    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
+    ui.wait_for(&["To Do 3", "❯ ○ PAY-155"]);
     ui.press("L");
-    ui.wait_for(&["To Do 2", "In Progress 4", "▌ ○ PAY-155"]);
+    ui.wait_for(&["To Do 2", "In Progress 4", "❯ ○ PAY-155"]);
     ui.press("u");
-    ui.wait_for(&["To Do 3", "In Progress 3", "▌ ○ PAY-155"]);
+    ui.wait_for(&["To Do 3", "In Progress 3", "❯ ○ PAY-155"]);
     ui.press("llj");
-    ui.wait_for(&["▌ ○ PAY-133"]);
+    ui.wait_for(&["❯ ○ PAY-133"]);
     ui.press("L");
     ui.wait_for(&["PAY-133 needs one more approval first."]);
     ui.quit();

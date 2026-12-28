@@ -17,7 +17,7 @@ impl Stage {
     }
 
     /// Whether what can be checked of this one has come back.
-    fn has_taken(&self, name: &str) -> bool {
+    pub(super) fn has_taken(&self, name: &str) -> bool {
         self.counts() == half_renewed(name) && self.copies() == 0
     }
 }
@@ -41,10 +41,7 @@ async fn a_renewed_login_of_the_same_account_is_taken_back() {
     assert!(stage.has_taken("renewed"));
     // And no result may hold the old or the new one.
     for name in ["the first login", "renewed"] {
-        let found = stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, &[&a_token(name)], &[]);
-        assert!(found.expect("can be read"), "{name}");
+        assert!(stage.holds(WORK, &a_token(name)), "{name}");
     }
 }
 
@@ -316,7 +313,8 @@ async fn nothing_else_comes_back_from_a_step() {
 
     stage.play("cat \"$CLAUDE_CONFIG_DIR/.claude.json\" >\"$TMPDIR/seen\"");
     assert!(is_done(&stage.run(job()).await));
-    assert_eq!(stage.note("seen"), ACCOUNT);
+    let ours = ACCOUNT.replacen('{', r#"{"hasCompletedOnboarding":true,"#, 1);
+    assert_eq!(stage.note("seen"), ours);
 }
 
 /// The service takes each one only once to make a new one, so the slower step can't

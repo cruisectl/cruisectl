@@ -8,7 +8,7 @@ use cruisectl::ui::keymap::KeyMap;
 /// Scrolls through the help and collects every line.
 fn whole_help(ui: &mut Ui) -> String {
     let mut seen = ui.text();
-    for _ in 0..120 {
+    for _ in 0..160 {
         ui.keys("j");
         seen.push_str(&ui.text());
     }
@@ -147,15 +147,13 @@ fn the_help_starts_with_the_commands() {
 }
 
 #[test]
-fn the_help_says_which_keys_come_later() {
+fn the_help_has_the_key_for_a_column_beside_the_other_ones_for_cards() {
     let mut ui = Ui::demo();
     ui.size = (80, 140);
     ui.keys("?");
     let lines = ui.lines();
-    let later = lines.iter().position(|line| line.contains("Later"));
-    let later = lines[later.expect("a heading")..].join("\n");
-    assert!(later.contains("Change status"), "{}", ui.text());
-    for text in ["Undo", "Take over", "Start an agent", "Open in the browser"] {
-        assert!(!later.contains(text), "{text}\n{}", ui.text());
-    }
+    let find = |text: &str| lines.iter().position(|line| line.contains(text));
+    let sprint = find("Move to a sprint").expect("a row");
+    assert_eq!(find("Move to a column"), Some(sprint - 1), "{}", ui.text());
+    assert_eq!(find("Later"), None, "{}", ui.text());
 }

@@ -1,7 +1,7 @@
 //! Every key action with its setting name, help text and default keys.
 
 use super::layout::{Arrangement, Direction, Flow};
-use super::{Cmd, PaneCmd};
+use super::{Cmd, PaneCmd, ScreenId};
 
 #[derive(Debug)]
 pub struct Action {
@@ -55,6 +55,14 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Tab(6), "tab_6", "Detail tab 6", "Tabs", &["6"]),
     action(Cmd::NextTab, "next_tab", "Next tab", "Tabs", &["tab"]),
     action(Cmd::PreviousTab, "previous_tab", "Previous tab", "Tabs", &["shift+tab"]),
+    action(Cmd::NextNeed, "next_need", "Go to what needs you", "Screens", &["g n"]),
+    action(Cmd::Show(ScreenId::Work), "go_to_work", "Go to My work", "Screens", &["g w"]),
+    action(Cmd::Show(ScreenId::Board), "go_to_board", "Go to the board", "Screens", &["g b"]),
+    action(Cmd::Show(ScreenId::Backlog), "go_to_backlog", "Go to the backlog", "Screens", &["g l"]),
+    action(Cmd::Show(ScreenId::Pipelines), "go_to_pipelines", "Go to the pipelines", "Screens", &["g p"]),
+    action(Cmd::Show(ScreenId::Agents), "go_to_agents", "Go to the agents", "Screens", &["g a"]),
+    action(Cmd::Show(ScreenId::Queue), "go_to_queue", "Go to the queue", "Screens", &["g q"]),
+    action(Cmd::Show(ScreenId::Log), "go_to_log", "Go to the log", "Screens", &["g o"]),
     action(Cmd::Select, "select", "Select several items", "Select", &["v"]),
     action(Cmd::SelectLines, "select_lines", "Select lines", "Select", &["V"]),
     action(Cmd::CardLeft, "card_left", "Card left", "Cards", &["H"]),
@@ -89,14 +97,18 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Pane(PaneCmd::PreviousTab), "previous_pane_tab", "Previous tab of panes", "Panes", &["ctrl+w p"]),
     action(Cmd::Pane(PaneCmd::Choose), "choose_pane", "Choose this pane", "Panes", &["ctrl+w a"]),
     action(Cmd::Pane(PaneCmd::TypeTogether), "type_together", "Type in chosen panes", "Panes", &["ctrl+w b"]),
-    action(Cmd::NextChange, "next_change", "Next change", "Search", &["] c"]),
-    action(Cmd::PreviousChange, "previous_change", "Previous change", "Search", &["[ c"]),
+    action(Cmd::NextChange, "next_change", "Next change", "Search", &[")", "] c"]),
+    action(Cmd::PreviousChange, "previous_change", "Previous change", "Search", &["(", "[ c"]),
     action(Cmd::OnlyNew, "only_new", "Show only what is new", "Search", &["d"]),
     action(Cmd::Help, "help", "Show all keys", "General", &["?"]),
+    action(Cmd::Mute, "mute", "Mute notifications", "General", &["Q"]),
+    action(Cmd::OpenNews, "open_news", "Open the last news", "General", &["g m"]),
     action(Cmd::Redraw, "redraw", "Draw the screen anew", "General", &["ctrl+l"]),
     action(Cmd::ToggleSprint, "toggle_sprint", "Toggle sprint", "Cards", &["b"]),
+    action(Cmd::Status, "status", "Move to a column", "Cards", &["m"]),
     action(Cmd::ToSprint, "move_to_sprint", "Move to a sprint", "Cards", &["M"]),
     action(Cmd::Sprints, "sprints", "Start or end a sprint", "Actions", &["B"]),
+    action(Cmd::Why, "why", "See why it is stuck", "Actions", &["W"]),
     action(Cmd::StartAgent, "start_agent", "Start an agent", "Actions", &["s"]),
     action(Cmd::Approve, "approve", "Approve or accept", "Actions", &["a"]),
     action(Cmd::Stop, "stop", "Stop or reject", "Actions", &["x"]),
@@ -105,7 +117,6 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::EditComment, "edit_comment", "Edit your comment", "Actions", &["E"]),
     action(Cmd::LogTime, "log_time", "Log time", "Actions", &["T"]),
     action(Cmd::Edit, "edit", "Edit a story or code", "Actions", &["e"]),
-    action(Cmd::Status, "status", "Change status", "Actions", &["m"]),
     action(Cmd::Rerun, "rerun", "Run again or go on", "Actions", &["r"]),
     action(Cmd::WithoutCopilot, "without_copilot", "Go on without Copilot", "Actions", &["A"]),
     action(Cmd::Pause, "pause", "Pause an agent's work", "Actions", &["P"]),
@@ -117,6 +128,6 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Shell, "shell", "Open a shell", "Actions", &["S"]),
     action(Cmd::Undo, "undo", "Undo the last change", "Actions", &["u"]),
     action(Cmd::Type, "type", "Type in the terminal", "Terminals", &["i"]),
-    action(Cmd::Copy, "copy", "Copy selected text", "Terminals", &["y"]),
+    action(Cmd::Copy, "copy", "Copy text", "Terminals", &["y"]),
     action(Cmd::Story, "story", "Open an agent's story", "Terminals", &["g s"]),
 ];

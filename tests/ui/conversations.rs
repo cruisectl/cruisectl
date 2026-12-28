@@ -148,12 +148,14 @@ fn an_outdated_thread_shows_its_old_lines() {
                 old: Some(3),
                 new: Some(11),
                 text: "#[test]".into(),
+                named: None,
             },
             Row {
                 kind: RowKind::Added,
                 old: None,
                 new: Some(12),
                 text: "fn the_name_of_long_ago() {".into(),
+                named: None,
             },
         ];
     });
@@ -162,6 +164,22 @@ fn an_outdated_thread_shows_its_old_lines() {
     let line = position(&ui, "fn the_name_of_long_ago() {");
     assert!(line > head, "{}", ui.text());
     assert!(ui.lines()[line].contains("12 + fn"), "{}", ui.text());
+}
+
+/// Also in what a suggestion would take away.
+#[test]
+fn hidden_characters_in_the_code_of_a_conversation_have_a_name() {
+    let ui = people_with(|all| {
+        for row in &mut jonas(all).lines {
+            row.named = row
+                .text
+                .contains("customer_ref")
+                .then(|| "\"customer<U+200B>_ref\",".into());
+        }
+    });
+
+    let shown = ui.text().matches("customer<U+200B>_ref").count();
+    assert_eq!(shown, 2, "{}", ui.text());
 }
 
 #[test]
@@ -517,8 +535,7 @@ fn github_is_asked_again_as_soon_as_something_was_done() {
 fn later(ui: &mut Ui, change: impl Fn(&mut Vec<Thread>)) {
     let later = now() + SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(later).expect("a question");
-    let github = cruisectl::demo::ports(now()).github;
-    let mut content = wait(github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     threads(change)(&mut content);
     let answer = Ok(Box::new(content));
     ui.app.on_message(ToUi::Look { ask, at, answer });
@@ -742,6 +759,7 @@ fn about_lines(all: &mut [Thread], count: u32, text: &str) {
         old: None,
         new: Some(line),
         text: format!("line {line}"),
+        named: None,
     };
     let thread = jonas(all);
     thread.about = Some((1, count));
@@ -877,7 +895,7 @@ fn what_an_agent_has_settled_is_told_as_its_word() {
         });
         go_to(&mut ui, "src/date.rs:22");
         ui.key(ENTER);
-        let shown = ui.text().replace(['│', '┃', '▌'], " ");
+        let shown = ui.text().replace(['│', '┃', '❯'], " ");
         let shown: Vec<_> = shown.split_whitespace().collect();
         assert!(shown.join(" ").contains(text), "{}", ui.text());
     }

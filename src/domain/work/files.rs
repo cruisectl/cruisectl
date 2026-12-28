@@ -11,7 +11,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Merged, Open, OrderId, Standstill, StepRecord, Tree, Work, Yield};
+use super::{
+    GivenBack, Merged, Open, OrderId, Phase, Standstill, Step, StepRecord, Tree, Work, Yield,
+};
 
 /// So many different files of one folder are remembered.
 pub(super) const LONGEST_HISTORY: usize = 200;
@@ -183,6 +185,41 @@ impl Files {
         }
     }
 
+    /// After a merge has ended that the work doesn't need any more. Its files were in the
+    /// folder, so nobody may bring them back unnoticed.
+    pub(super) fn with_late(self, merged: &Tree) -> Self {
+        let folder = match &self.folder {
+            Folder::Known => return self.with_earlier(merged),
+            Folder::Theirs { .. } => Folder::Theirs { was_known: true },
+            Folder::Unread { .. } => self.folder.clone(),
+        };
+        Self {
+            folder,
+            ..self.with(merged)
+        }
+    }
+
+    /// With files that were there right before the newest ones, which may be there twice for
+    /// an answer. The first ones stay the first.
+    fn with_earlier(self, tree: &Tree) -> Self {
+        if self.trees.contains(tree) {
+            return self;
+        }
+        let newest = self.trees.last().cloned();
+        let is_newest = |one: &&Tree| Some(*one) == newest.as_ref();
+        let answers = self.trees.iter().rev().take_while(is_newest).count();
+        let mut before = self.trees.clone();
+        let newest = before.split_off(before.len().saturating_sub(answers));
+        let first = before.is_empty().then(|| newest.first().cloned()).flatten();
+        let trees = (before.into_iter().chain(first))
+            .chain([tree.clone()])
+            .chain(newest);
+        Self {
+            trees: trees.collect(),
+            ..self
+        }
+    }
+
     /// After this step has begun to change them.
     pub(super) fn begun(self, record: &StepRecord) -> Self {
         let told = &record.before.told;
@@ -220,6 +257,13 @@ impl Work {
     pub fn tree(&self) -> Option<&Tree> {
         self.files.now()
     }
+
+    /// Whether no agent has written anything yet. Whatever a setup or the user has undone by
+    /// then is no loss, so nobody asks about older files.
+    fn is_before_agents(&self) -> bool {
+        let has_begun = self.conversation.is_some() || self.head.is_some();
+        self.phase == Phase::Doing(Step::Prepare) && !has_begun
+    }
 }
 
 /// The files of the folder, compared with those since the last push and those
@@ -255,10 +299,21 @@ fn see(work: Work, tree: &Tree, seen: Seen) -> (Work, Seen) {
     )
 }
 
-/// The work after the user has given back the folder with these files. If they
-/// are older ones and a step was cut short right before, that may have brought
-/// them back, and the user has to hear of it.
-pub(super) fn see_theirs(work: Work, tree: &Tree) -> (Work, Option<Standstill>) {
+/// The work after the user has given back the folder. If its files are older ones and a step
+/// was cut short right before, that may have brought them back, and the user has to hear of
+/// it.
+pub(super) fn see_theirs(work: Work, back: &GivenBack) -> (Work, Option<Standstill>) {
+    let (work, doubt) = see_their_files(work, &back.files);
+    // An agent that goes back to a commit of the user takes away what they changed since.
+    let files = work.files.with_earlier(&back.commit);
+    (Work { files, ..work }, doubt)
+}
+
+fn see_their_files(work: Work, tree: &Tree) -> (Work, Option<Standstill>) {
+    if work.is_before_agents() {
+        let files = work.files.with(tree);
+        return (Work { files, ..work }, None);
+    }
     let was_known = work.files.folder == Folder::Theirs { was_known: true };
     let seen = compare(&work, tree);
     let had_answer = work.files.has_answer();
@@ -300,7 +355,12 @@ pub(super) fn with_all_open(work: Work) -> Work {
 pub(super) fn see_result(work: Work, result: &Yield) -> (Work, Seen) {
     let files = work.files.clone();
     let files = match result {
-        Yield::Files { tree, .. } | Yield::OnlyWords { tree, .. } => {
+        Yield::Read(tree) | Yield::Prepared { tree, .. } if work.is_before_agents() => {
+            files.with(tree)
+        }
+        Yield::Files { tree, .. }
+        | Yield::OnlyWords { tree, .. }
+        | Yield::Reworded { tree, .. } => {
             let seen = match compare(&work, tree) {
                 // The user has answered for the files that the agent began with.
                 Seen::MaybeOld if files.has_answer() => Seen::New,
@@ -316,7 +376,7 @@ pub(super) fn see_result(work: Work, result: &Yield) -> (Work, Seen) {
             };
             return see(work, tree, seen);
         }
-        Yield::Read(tree) => {
+        Yield::Read(tree) | Yield::Prepared { tree, .. } => {
             let seen = compare(&work, tree);
             return see(work, tree, seen);
         }

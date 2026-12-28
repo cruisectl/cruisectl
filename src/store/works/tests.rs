@@ -101,6 +101,7 @@ fn full() -> Work {
             reviews: 1,
             is_merged: true,
             is_retitled: false,
+            lost: 0,
             more: 1,
             rounds: 0,
             is_round_due: false,
@@ -118,6 +119,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -246,6 +248,16 @@ fn from_the_form() -> SavedWork {
     }
 }
 
+fn with_weak_changes() -> SavedWork {
+    SavedWork {
+        work: queued(100),
+        beside: Beside {
+            weakened: Some(weakened()),
+            ..Beside::default()
+        },
+    }
+}
+
 fn without_story() -> SavedWork {
     let story = OwnTaskKind::TidyUp.key(Uuid::nil());
     SavedWork {
@@ -256,6 +268,16 @@ fn without_story() -> SavedWork {
         beside: Beside {
             account: None,
             own_task: Some(Box::new(own_task())),
+            ..Beside::default()
+        },
+    }
+}
+
+fn with_known_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(405),
+        beside: Beside {
+            known_secrets: vec![".env.test".into()],
             ..Beside::default()
         },
     }
@@ -349,6 +371,121 @@ fn is_elsewhere(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
 }
 
+/// Its merge lacks something of the main branch, and the agent has said why.
+fn without_lost_lines() -> SavedWork {
+    let point = Open::Lost(lost_file());
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Test),
+            hold: holds().into_iter().find(is_about_lost),
+            open: vec![point.clone()],
+            rejected: vec![Rejection {
+                point,
+                reason: "It is meant so.".into(),
+            }],
+            counts: Counts {
+                lost: 1,
+                ..Counts::default()
+            },
+            ..queued(117)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// The user has agreed to one file and wants the other one back.
+fn with_agreed_loss() -> SavedWork {
+    let agreed = AgreedLoss {
+        file: LostFile {
+            id: LostId("l2".into()),
+            name: "b.rs".into(),
+        },
+        seal: LostSeal("s2".into()),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Fix),
+            open: vec![Open::Lost(lost_file())],
+            agreed_losses: vec![agreed],
+            left_out: vec![LeftOut {
+                name: "c.rs".into(),
+                lines: Some(2),
+            }],
+            ..queued(130)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_lost(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::LinesLost { .. }))
+}
+
+fn is_about_conflicts(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::WaitedTooLong(Why::Conflicts)))
+}
+
+/// Each of these questions belongs to a work of its own, after those of earlier versions.
+fn has_own_work(hold: &Hold) -> bool {
+    let kinds = [
+        is_about_price,
+        is_elsewhere,
+        is_about_checks,
+        is_about_notes,
+        is_about_lost,
+        is_about_conflicts,
+        is_about_story,
+    ];
+    kinds.iter().any(|is_one| is_one(hold))
+}
+
+/// GitHub never said whether there are conflicts.
+fn without_word_on_conflicts() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_conflicts),
+            ..queued(131)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_notes(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotesRefused(_)))
+}
+
+/// It asks about notes that its agent did nothing about.
+fn with_refused_notes() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_notes),
+            refused_notes: refused_notes(),
+            done_notes: vec![OrderId(1)],
+            ..queued(119)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_checks(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
+}
+
+/// The questions about how the criteria will be checked.
+fn works_about_checks() -> impl Iterator<Item = SavedWork> {
+    let asking = holds().into_iter().filter(is_about_checks).zip(120..);
+    asking.map(|(hold, number)| SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: Some(hold),
+            ..queued(number)
+        },
+        beside: Beside::default(),
+    })
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -420,6 +557,14 @@ fn work_with_rounds() -> SavedWork {
     }
 }
 
+/// One that says that the user never had the folder.
+fn never_taken() -> SavedWork {
+    SavedWork {
+        work: queued(118),
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -451,10 +596,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later = |hold: &Hold| {
-        let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
-    };
+    let is_later = |hold: &Hold| has_own_work(hold) || *hold == about_copilot;
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -468,13 +610,6 @@ pub fn saved_works() -> Vec<SavedWork> {
         work,
         beside: Beside::default(),
     });
-    let with_checks = SavedWork {
-        work: queued(100),
-        beside: Beside {
-            weakened: Some(weakened()),
-            ..Beside::default()
-        },
-    };
     let read = SavedWork {
         work: Work {
             counts: Counts {
@@ -497,7 +632,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         beside: Beside::default(),
     });
     let works = std::iter::once(first).chain(rest);
-    let works = works.chain([with_checks, read]).chain(new);
+    let works = works.chain([with_weak_changes(), read]).chain(new);
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
@@ -509,9 +644,26 @@ pub fn saved_works() -> Vec<SavedWork> {
         failed_elsewhere(),
         with_note(),
         work_with_rounds(),
+    ];
+    // These rows are from before a work said whether the user had the folder.
+    let works = works.chain(last).chain(works_about_checks());
+    let works = works
+        .chain([without_lost_lines(), with_refused_notes()])
+        .chain([with_known_secrets()]);
+    let works = works.map(|saved| SavedWork {
+        work: Work {
+            was_taken: true,
+            ..saved.work
+        },
+        ..saved
+    });
+    let later = [
+        never_taken(),
+        with_agreed_loss(),
+        without_word_on_conflicts(),
         without_story(),
     ];
-    works.chain(last).collect()
+    works.chain(later).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -524,6 +676,22 @@ fn ended_checks() -> [(Step, Yield); 3] {
         (Step::Readiness, Yield::Judged(unclear)),
         (Step::Readiness, Yield::NotJudged("no answer".into())),
         (Step::Plan, Yield::Outdated),
+    ]
+}
+
+/// What can be left to do about the checks for the criteria.
+fn ends_about_checks() -> [(Step, Yield); 7] {
+    let plan = Yield::PlanWithChecks("First the form".into());
+    let list = crate::domain::agreed::Agreed::of(&["Visa works".into()]);
+    let judged = |left| (Step::Agree, Yield::Checks(left));
+    [
+        (Step::Plan, plan),
+        judged(ChecksLeft::Reply),
+        judged(ChecksLeft::Plan),
+        judged(ChecksLeft::Nothing),
+        judged(ChecksLeft::Unread),
+        (Step::Reply, Yield::Checks(ChecksLeft::Reading)),
+        (Step::Reply, Yield::Checks(ChecksLeft::Decision(list))),
     ]
 }
 
@@ -552,6 +720,49 @@ fn told_fix() -> (Step, Yield) {
         to_know: Some("Somebody has answered".into()),
     };
     (Step::Fix, files)
+}
+
+/// A fix that says what has become of a note.
+fn noted_fix() -> (Step, Yield) {
+    let point = refused_notes()[0].point();
+    let how = Settled::Changed("Named after the card".into());
+    let files = Yield::Files {
+        tree: Tree("t1".into()),
+        answers: vec![Answer { point, how }],
+        not_told: Vec::new(),
+        to_know: None,
+    };
+    (Step::Fix, files)
+}
+
+/// A setup after which the user has to know something.
+fn told_setup() -> (Step, Yield) {
+    let prepared = Yield::Prepared {
+        tree: Tree("t1".into()),
+        to_know: Some("All changes in a.rs are gone.".into()),
+    };
+    (Step::Prepare, prepared)
+}
+
+/// A commit that would have lost lines of the main branch.
+fn lacks() -> (Step, Yield) {
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
+    (Step::Commit, lacks)
+}
+
+/// A commit without lines that the user has agreed to lose.
+fn without() -> (Step, Yield) {
+    let without = Yield::CommitWithout {
+        commit: sha(),
+        left_out: vec![LeftOut {
+            name: "c.rs".into(),
+            lines: None,
+        }],
+    };
+    (Step::Commit, without)
 }
 
 /// The beginning and the end of each kind of step.
@@ -627,7 +838,8 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let later = later.chain([told_fix()]);
+    let later = later.chain([told_fix()]).chain(ends_about_checks());
+    let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -783,7 +995,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 14] = [
+const PARTS: [&str; 15] = [
     "me",
     "earlier",
     "account",
@@ -797,6 +1009,7 @@ const PARTS: [&str; 14] = [
     "kind",
     "words",
     "only_here",
+    "known_secrets",
     "own_task",
 ];
 
@@ -821,6 +1034,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then it asks once more.
+        "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -834,6 +1049,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     saved.beside.own_task = Some(Box::new(own_task()));

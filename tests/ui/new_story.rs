@@ -92,6 +92,7 @@ fn what_is_typed_is_saved_step_by_step() {
         asked(&first).0,
         StoryAnswer::Kept {
             id: new,
+            version: SAVED,
             remarks,
             moved: None,
         },
@@ -290,6 +291,22 @@ fn another_work_type_keeps_what_was_typed() {
     assert_eq!(typed(&tick(&mut ui, 1)).kind, "Bug");
 }
 
+/// A form in which only the work type was chosen.
+#[test]
+fn a_story_with_another_work_type_is_asked_about() {
+    let mut ui = form();
+    ui.key(KeyCode::Up);
+    ui.key(ENTER);
+    let (ask, _) = asked(&ui.keys("2"));
+    let mut bug = page();
+    bug.form.kind = "Bug".into();
+    bug.input.kind = "Bug".into();
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(bug)));
+
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+}
+
 /// The engine has the words of a waiting form only in memory.
 #[test]
 fn closing_while_jira_answers_keeps_the_words() {
@@ -346,6 +363,16 @@ fn closing_keeps_a_draft_only_if_there_is_something_to_keep() {
     let (_, request) = asked(&ui.keys("y"));
     assert!(matches!(request, StoryRequest::Drop { id: ID, .. }));
     assert!(!ui.shows("Ctrl+s Create"));
+}
+
+#[test]
+fn a_story_without_a_word_closes_without_a_question() {
+    let mut ui = form();
+    let effects = ui.ctrl('x');
+    assert!(!ui.shows("Throw this story away?"), "{}", ui.text());
+    assert!(!ui.shows("Ctrl+s Create"), "{}", ui.text());
+    let (_, request) = asked(&effects);
+    assert!(matches!(request, StoryRequest::Drop { id: ID, .. }));
 }
 
 #[test]

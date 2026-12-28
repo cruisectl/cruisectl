@@ -181,7 +181,7 @@ impl Sources for Now {
             ));
         };
         let agent = match step {
-            Step::Review => reviewer_of(&config, repo, agent),
+            step if step.is_by_reviewer() => reviewer_of(&config, repo, agent),
             _ => agent_of(&config, repo, Some(agent)),
         };
         let agent = agent.map_err(|why| question(&why))?;

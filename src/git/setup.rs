@@ -27,7 +27,7 @@ use super::given_area::Area;
 use super::refused::listed;
 use super::staged::LeftBehind;
 use super::stand_in::StandIn;
-use super::state::check_idle;
+use super::state::{check_idle, look};
 use super::status::facts_and_path;
 use super::submodules::index;
 use super::tree::tip_of;
@@ -133,6 +133,12 @@ struct Notes {
     /// Where changes are gone since one of them, as long as the user may not know it.
     #[serde(default)]
     lost: BTreeSet<String>,
+    /// What Git ignored before the one that has begun. `None` if nobody knows.
+    #[serde(default)]
+    ignored: Option<BTreeSet<String>>,
+    /// Folders that Git ignores and that came with one of them.
+    #[serde(default)]
+    made: BTreeSet<String>,
 }
 
 impl Notes {
@@ -252,6 +258,7 @@ impl WorkFolders {
         notes.done = None;
         notes.last = Some(command.into());
         notes.begun = Some((wanted, now.open));
+        notes.ignored = Some(ignored_in(&own, folder).await?);
         // Last, so that it is only there if the command can have run.
         save(folder, &notes, &before).await?;
         Ok(Setup::Ready(AgentGit {
@@ -289,6 +296,13 @@ impl WorkFolders {
         };
         notes.lost.extend(lost);
         notes.changed.extend(other);
+        if let Some(before) = notes.ignored.take() {
+            let now = ignored_in(&own, folder).await?;
+            notes.made.retain(|path| now.contains(path));
+            // The setup can have made Git ignore a file of the user that was only new before.
+            let before: BTreeSet<&String> = before.iter().chain(open.keys()).collect();
+            notes.made.extend(new_folders(folder, &before, now).await?);
+        }
         let files = Some(files).filter(|files| *files != SetupFiles::default());
         notes.done = (has_worked && files.is_none()).then_some(wanted);
         save(folder, &notes, &before).await?;
@@ -301,6 +315,12 @@ impl WorkFolders {
     pub async fn lost_by_setup(&self, folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let lost = load(folder).await?.lost;
         Ok(lost.into_iter().map(PathBuf::from).collect())
+    }
+
+    /// Folders that came with a setup, such as those with installed packages.
+    pub(super) async fn made_by_setup(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
+        let made = load(folder).await?.made;
+        Ok(made.into_iter().map(PathBuf::from).collect())
     }
 
     /// The user knows it now.
@@ -343,6 +363,41 @@ async fn wanted(folder: &WorkFolder, command: &str) -> Result<Wanted, GitError> 
         command: command.into(),
         given: Area::new(folder).list().await?.placed_ids(),
     })
+}
+
+/// All that Git ignores there. A folder stands for all that is in it.
+async fn ignored_in(own: &StandIn<'_>, folder: &WorkFolder) -> Result<BTreeSet<String>, GitError> {
+    let ignored = look(&folder.path, own).await?.ignored;
+    // Without a slash at the end. One whose name is no text is never known later, and asks.
+    let names = ignored.iter().filter_map(|path| {
+        let path: PathBuf = path.components().collect();
+        path.to_str().map(str::to_string)
+    });
+    Ok(names.collect())
+}
+
+/// Those of `now` that are folders, and in which nothing was before.
+async fn new_folders(
+    folder: &WorkFolder,
+    before: &BTreeSet<&String>,
+    now: BTreeSet<String>,
+) -> Result<Vec<String>, GitError> {
+    let is_near = |path: &Path| {
+        before
+            .iter()
+            .any(|old| Path::new(old).starts_with(path) || path.starts_with(old))
+    };
+    let new: Vec<String> = now
+        .into_iter()
+        .filter(|path| !is_near(Path::new(path)))
+        .collect();
+    let root = folder.path.clone();
+    on_disk(move || {
+        let is_folder =
+            |path: &String| fs::symlink_metadata(root.join(path)).is_ok_and(|x| x.is_dir());
+        Ok(new.into_iter().filter(is_folder).collect())
+    })
+    .await
 }
 
 /// `files` is an index with all that a commit would take now.

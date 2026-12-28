@@ -258,6 +258,35 @@ fn ticket_finds_story() {
     assert_eq!(found("pr")[..3], [Cmd::OpenPr, Cmd::Link, Cmd::Merge]);
 }
 
+#[test]
+fn the_setup_is_found_by_every_name_for_it() {
+    for typed in ["setup", "set up", "settings", "login", "log in", "account"] {
+        assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
+    }
+}
+
+/// They are what there is to connect, and not another word for the setup.
+#[test]
+fn an_account_is_found_by_its_service() {
+    for typed in [
+        "connect jira",
+        "jira login",
+        "set up jira",
+        "connect github",
+    ] {
+        assert_eq!(found(typed), [Cmd::Connect], "{typed}");
+    }
+    for typed in ["jira", "github"] {
+        assert!(found(typed).contains(&Cmd::Connect), "{typed}");
+    }
+
+    let connect = "Connect your accounts";
+    let texts = ["Show what isn't on GitHub yet", connect];
+    assert_eq!(among("setup", &texts), [connect]);
+    assert_eq!(among("connect github", &texts), [connect]);
+    assert_eq!(among("github", &texts), texts);
+}
+
 /// How other programs call it.
 #[test]
 fn words_that_people_bring_along_find_it() {

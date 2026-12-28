@@ -16,7 +16,7 @@ use crate::ui::Cmd;
 use crate::ui::command;
 use crate::ui::hits::{Hit, Pane, RowId, Spot, Target};
 use crate::ui::screens::post::PostWish;
-use crate::ui::screens::prompt::{Kind, Prompt, Typed};
+use crate::ui::screens::prompt::{Kind, Typed};
 
 /// Two clicks within this time open what the first one selected.
 const DOUBLE: SignedDuration = SignedDuration::from_millis(400);
@@ -55,7 +55,7 @@ impl App {
         // Some terminals report every move.
         if event.kind != MouseEventKind::Moved {
             self.note_seen(now);
-            self.forget_way_out();
+            self.panes.forget_way_out();
             self.made = None;
         }
         if let Some(effects) = self.on_story_mouse(event, now) {
@@ -88,7 +88,7 @@ impl App {
                 self.take_story(place);
                 effects
             }
-            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place),
+            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place, now),
             MouseEventKind::ScrollDown => self.on_wheel(place, KeyCode::Down, now),
             MouseEventKind::ScrollUp => self.on_wheel(place, KeyCode::Up, now),
             _ => Vec::new(),
@@ -146,7 +146,7 @@ impl App {
     }
 
     fn on_click(&mut self, place: Position, now: Timestamp) -> Vec<Effect> {
-        let Some(hit) = self.take_hit(place) else {
+        let Some(hit) = self.take_hit(place, now) else {
             return Vec::new();
         };
         if self.is_left_over(&hit.target, place, now) {
@@ -164,8 +164,8 @@ impl App {
             return self.on_dialog_click(&hit, place, is_double, now);
         }
         if self.is_repeated(&hit.target, now) {
-            // Nobody misses a second step back.
-            if hit.target != Target::Cmd(Cmd::Back) {
+            // Nobody misses a second step back, or news that they haven't read yet.
+            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -195,6 +195,8 @@ impl App {
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
             Target::Undo(_) => Cmd::Undo,
+            // The next message lies where the first one was.
+            Target::News(_) => Cmd::OpenNews,
             // It does nothing at all, or nothing that must not happen twice.
             _ => return false,
         };
@@ -210,11 +212,13 @@ impl App {
     }
 
     /// What is there, and forgets what a key would forget as well.
-    pub(super) fn take_hit(&mut self, place: Position) -> Option<Hit> {
+    pub(super) fn take_hit(&mut self, place: Position, now: Timestamp) -> Option<Hit> {
         let hit = self.hits.at(place)?;
         self.note = None;
         self.forget_keys();
         self.messages.drop_seen();
+        let goes_on = self.is_on_way_to_news();
+        self.messages.engine.on_input(goes_on, now);
         Some(hit)
     }
 
@@ -328,6 +332,12 @@ impl App {
                 }
                 Vec::new()
             }
+            (Target::Choice(id), Some(Dialog::Why(why))) => {
+                if why.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
@@ -366,6 +376,11 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
+            Target::Unmute => self.unmute(),
+            Target::Suggested(name) => {
+                self.fill_in(name);
+                Vec::new()
+            }
             Target::Restart if self.can_restart() => self.on_restart_key(),
             Target::Spot(spot) => {
                 let opens = is_double && !matches!(spot, Spot::Near(_) | Spot::Column(_));
@@ -378,9 +393,20 @@ impl App {
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
-            Target::ToSprint(name, plan) => self.move_to_sprint(&name, &plan),
+            Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
+                Vec::new()
+            }
+            Target::News(about) => {
+                self.open_news(&about);
+                Vec::new()
+            }
+            Target::SaveReport(format) => self.save_report(format),
+            Target::SaveSlides(path, agents) => self.write_slides(path, agents),
+            Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::OpenSlides(of) => {
+                self.read_slides(Some(of));
                 Vec::new()
             }
             Target::Folder(folder) => self.start_shell(folder),
@@ -391,8 +417,7 @@ impl App {
 
     /// A change needs a screen to be for something.
     fn say_what_help_is_for(&mut self, cmd: Cmd) {
-        let keys = self.keys_for(cmd).filter(|_| !cmd.is_later());
-        if let Some(keys) = keys {
+        if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
@@ -408,11 +433,17 @@ impl App {
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),
             _ => return self.run_typed(text),
         }
-        let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
-        prompt.fill_in(text.trim_start_matches(':'));
-        prompt.is_clicked = true;
-        self.prompt = Some(prompt);
+        self.fill_in(text.trim_start_matches(':'));
         Vec::new()
+    }
+
+    /// Opens the command line with this command in it.
+    fn fill_in(&mut self, name: &str) {
+        self.run(Cmd::CommandPrompt);
+        if let Some(prompt) = &mut self.prompt {
+            prompt.fill_in(name);
+            prompt.is_clicked = true;
+        }
     }
 
     pub(super) fn select(&mut self, spot: &Spot) -> bool {

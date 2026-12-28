@@ -35,33 +35,44 @@ pub fn address(text: &str, site: &str) -> Option<String> {
     (is_plain && is_ours).then(|| url.into())
 }
 
-/// Where Jira shows the story, for as long as Jira has not said so itself.
+/// Where its site shows the story, for as long as it has not said so itself.
 pub fn page_of(key: &StoryKey, site: &str) -> Option<String> {
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
-    let page = format!("https://{site}/browse/{key}");
-    address(&page, site).filter(|_| key.0.chars().all(is_plain))
+    address(&key.page_on(site)?, site)
 }
 
 /// The same with one of its comments in view, if its ID is known.
 pub fn page_of_comment(key: &StoryKey, comment: Option<&str>, site: &str) -> Option<String> {
     let page = page_of(key, site)?;
     let is_number = |id: &&str| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit());
-    let id = comment.filter(is_number);
-    Some(id.map_or_else(
-        || page.clone(),
-        |id| format!("{page}?focusedCommentId={id}"),
-    ))
+    let Some(id) = comment.filter(is_number) else {
+        return Some(page);
+    };
+    Some(if key.issue().is_some() {
+        format!("{page}#issuecomment-{id}")
+    } else {
+        format!("{page}?focusedCommentId={id}")
+    })
+}
+
+/// Whether pages of GitHub are there: on its own site or on a company's part of `ghe.com`.
+fn is_github(site: &str) -> bool {
+    site == "github.com" || site.ends_with(".ghe.com")
+}
+
+/// The address in its normal form, if it is a page of GitHub.
+pub fn page_on_github(text: &str) -> Option<String> {
+    let site = Url::parse(text).ok()?.domain()?.to_string();
+    address(text, &site).filter(|_| is_github(&site))
 }
 
 /// Where GitHub shows the pull request or its changes, if the address in it is
 /// that page on `github.com` or on a company's own part of `ghe.com`.
 pub fn page_of_pr(pr: &Pr, has_changes: bool) -> Option<String> {
     let site = Url::parse(&pr.url).ok()?.domain()?.to_string();
-    let is_github = site == "github.com" || site.ends_with(".ghe.com");
     let expected = format!("https://{site}/{}/pull/{}", pr.id.repo, pr.id.number);
     let page = address(&pr.url, &site).filter(|page| {
         // GitHub takes both, and the settings can have either.
-        is_github && page.eq_ignore_ascii_case(&expected)
+        is_github(&site) && page.eq_ignore_ascii_case(&expected)
     })?;
     Some(page + if has_changes { "/files" } else { "" })
 }
@@ -140,6 +151,18 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_on_an_issue_has_one_too() {
+        let key = StoryKey("shop/pay#12".into());
+        let page = |comment| page_of_comment(&key, comment, "github.com");
+        let issue = "https://github.com/shop/pay/issues/12";
+        assert_eq!(page(Some("502")), Some(format!("{issue}#issuecomment-502")));
+        for odd in [None, Some(""), Some("502/../..")] {
+            assert_eq!(page(odd).as_deref(), Some(issue));
+        }
+        assert_eq!(page_of_comment(&key, Some("502"), "shop.example"), None);
+    }
+
+    #[test]
     fn an_opener_that_fails_or_is_missing_is_an_error() {
         let page = "https://shop.example/browse/PAY-1";
 
@@ -179,5 +202,8 @@ mod tests {
         for key in ["../admin", "PAY-1?x=1", "PAY 1", "PAY-1#a", "PÄY-1"] {
             assert_eq!(page(key), None, "{key}");
         }
+        let issue = page_of(&StoryKey("shop/pay#12".into()), "github.com");
+        let expected = "https://github.com/shop/pay/issues/12";
+        assert_eq!(issue.as_deref(), Some(expected));
     }
 }

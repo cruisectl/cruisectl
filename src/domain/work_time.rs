@@ -1,6 +1,11 @@
 //! Time spent, as people write it.
 
+use jiff::civil::DateTime;
+
 use super::WorkDay;
+
+/// How the start of work is written.
+pub const DAY_AND_TIME: &str = "%Y-%m-%d %H:%M";
 
 /// Nobody logs more than this at once: it's a typing mistake.
 const MOST_WEEKS: u32 = 52;
@@ -69,6 +74,13 @@ fn whole(minutes: f64, day: Option<WorkDay>) -> Result<u32, String> {
 
 fn odd(text: &str) -> String {
     format!("\"{text}\" is no time. Write it like 1h 30m, 45m or 2d.")
+}
+
+/// When the work began, in the time zone of the user.
+pub fn work_start(typed: &str) -> Result<DateTime, String> {
+    let typed = typed.trim();
+    DateTime::strptime(DAY_AND_TIME, typed)
+        .map_err(|_| format!("\"{typed}\" is no day and time. Write it like 2026-12-24 09:30."))
 }
 
 /// Such as `1h 30m`. Days would mean something else at each site.

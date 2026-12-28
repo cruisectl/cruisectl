@@ -10,18 +10,27 @@ const PAGE: &str = include_str!("../docs/data-and-access.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 
 /// Hosts in the code to which nothing of the user is sent.
-const NOT_CONTACTED: [(&str, &str); 9] = [
+const NOT_CONTACTED: [(&str, &str); 14] = [
+    ("anthropic.com", SIGNATURE),
     ("api.business.githubcopilot.com", NO_COPILOT),
     ("api.enterprise.githubcopilot.com", NO_COPILOT),
     ("api.githubcopilot.com", NO_COPILOT),
     ("api.individual.githubcopilot.com", NO_COPILOT),
+    ("claude.ai", SIGNATURE),
+    ("claude.com", SIGNATURE),
     ("cli.github.com", "a link"),
     ("id.atlassian.com", "a link"),
     ("ollama.com", "a link"),
+    ("openai.com", SIGNATURE),
     ("registry.npmjs.org", "an example in a message"),
     ("ssh.github.com", "addresses of repos"),
+    ("users.noreply.github.com", SIGNATURE),
 ];
+const SIGNATURE: &str = "known by it, a line with which an agent program signs is left out";
 const NO_COPILOT: &str = "agents with Copilot don't start yet";
+
+/// Hosts that only `OpenCode` itself contacts, for its list of models. The code names none of them.
+const ASKED_BY_OPEN_CODE: [&str; 2] = ["models.dev", "models.opencode.ai"];
 
 #[test]
 fn every_host_in_the_code_is_on_the_page() {
@@ -39,7 +48,10 @@ fn every_host_in_the_code_is_on_the_page() {
 fn every_host_on_the_page_is_in_the_code() {
     let code = hosts_in_code();
     let named = quoted(PAGE).into_iter().flat_map(hosts_in);
-    let gone: Vec<_> = named.filter(|host| !code.contains(host)).collect();
+    let known = |host: &String| ASKED_BY_OPEN_CODE.contains(&host.as_str());
+    let gone: Vec<_> = named
+        .filter(|host| !code.contains(host) && !known(host))
+        .collect();
     assert!(gone.is_empty(), "{gone:?}");
 }
 
@@ -48,6 +60,11 @@ fn no_exception_is_left_over() {
     let code = hosts_in_code();
     for (host, why) in NOT_CONTACTED {
         assert!(code.contains(host), "{host} ({why})");
+    }
+    let named = hosts_in(PAGE);
+    for host in ASKED_BY_OPEN_CODE {
+        assert!(named.contains(host), "the page doesn't name {host}");
+        assert!(!code.contains(host), "the code names {host}");
     }
 }
 
@@ -113,7 +130,7 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
     fs::create_dir_all(home.path().join("work/web")).expect("create");
     let example = PAGE.split("```toml\n").nth(1).expect("an example");
     let example = example.split("```").next().expect("a first part");
-    let config = Config::parse(example, Some(home.path())).expect("valid settings");
+    let mut config = Config::parse(example, Some(home.path())).expect("valid settings");
     let is_local = |model: &Option<String>| {
         let model = model.as_ref();
         model.is_some_and(|model| model.starts_with("ollama/"))
@@ -129,6 +146,11 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
     let agents = &config.repos[0].agents;
     assert!(!agents.is_empty());
     assert!(agents.iter().all(|agent| is_local(&agent.model)));
+
+    // Without the projects of the repo, only `programs` would limit its issues.
+    config.ai.programs = None;
+    let allowed = config.ai.allowed("PAY", &["claude", "copilot", "codex"]);
+    assert_eq!(allowed, []);
 }
 
 #[test]

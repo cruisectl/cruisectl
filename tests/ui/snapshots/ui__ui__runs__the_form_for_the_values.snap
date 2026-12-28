@@ -7,7 +7,7 @@ expression: ui.text()
  Start "Deploy staging" (staging.yml) in shop/billing-api on "main"
  It has to be filled in. The tag or branch to deploy.
 
- ▌ version  main
+ ❯ version  main
    size     (nothing chosen)
    notify   no
 

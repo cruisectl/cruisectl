@@ -17,8 +17,8 @@ use super::{App, Effect, Engine, Note};
 use crate::domain::{Right, Sprint, SprintAnswer, SprintReport, SprintRequest};
 use crate::protocol::ToEngine;
 use crate::ui::SprintCmd;
-use crate::ui::hits::{Plan, SprintStep, Target};
-use crate::ui::screens::{NO_SPRINTS, Way, may_not, not_loaded};
+use crate::ui::hits::{SprintStep, Target};
+use crate::ui::screens::{NO_SPRINTS, may_not, not_loaded};
 
 const NONE_ACTIVE: &str = "No sprint is active, so there is none to complete.";
 const NONE_TO_START: &str = "There is no sprint to start. Create one with :sprint create.";
@@ -85,52 +85,6 @@ impl App {
             }
         }
         Vec::new()
-    }
-
-    /// Lists where the stories can go. `false` if they can go nowhere, which the
-    /// screen explains.
-    pub(super) fn choose_sprint(&mut self) -> bool {
-        let ways = self.ways();
-        if !ways.is_empty() && self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
-            return true;
-        }
-        let entry = |(way, plan): (Way, _)| (way.label, Target::ToSprint(way.name, Box::new(plan)));
-        let entries = ways.into_iter().map(entry).collect();
-        let subject = self.subject();
-        let name = subject.name().unwrap_or_else(|| "it".into());
-        let menu = Menu::new(format!("Move {name} to"), entries, subject);
-        let has_ways = menu.is_some();
-        self.dialogs.extend(menu.map(Dialog::Menu));
-        has_ways
-    }
-
-    fn ways(&self) -> Vec<(Way, Plan)> {
-        let page = self.pages.get(self.open).filter(|_| self.detail.is_none());
-        let Some((page, s)) = page.zip(self.snapshot.as_ref()) else {
-            return Vec::new();
-        };
-        let with_plan = |way: Way| {
-            let plan = Plan::new(way.action.clone(), s);
-            (way, plan)
-        };
-        page.screen.ways(s).into_iter().map(with_plan).collect()
-    }
-
-    /// The same as a drop on the name of the sprint. The name counts too, because
-    /// it is what the user chose.
-    pub(super) fn move_to_sprint(&mut self, name: &str, plan: &Plan) -> Vec<Effect> {
-        let is_same = |(way, now): &(Way, Plan)| way.name == name && now == plan;
-        if !self.ways().iter().any(is_same) {
-            self.say_changed();
-            return Vec::new();
-        }
-        let page = self.pages.get(self.open);
-        let drags = page.and_then(|page| page.screen.drags());
-        if let Some((drags, s)) = drags.zip(self.snapshot.as_ref()) {
-            drags.on_drop(&plan.action, s);
-        }
-        self.dispatch(vec![Effect::act(plan.action.clone())])
     }
 
     /// Those of the board. `None` if nothing can be done with them, which the user
@@ -325,7 +279,6 @@ impl App {
                 self.show_sprint(form);
             }
             SprintAnswer::End { report, note } => {
-                self.close_sprint_box();
                 let name = self.named(report.sprint.id, &report.sprint.name);
                 let text = words::report(&name, &report, note.as_deref());
                 let yes = if report.blocking.is_empty() {
@@ -334,6 +287,7 @@ impl App {
                     Yes::Look(report.sprint.id)
                 };
                 self.ask_sprint_question(&text, yes);
+                self.close_sprint_box();
             }
             SprintAnswer::NeedsConfirmation { question, active } => {
                 let sprint = self.sprint_box();
@@ -372,9 +326,9 @@ impl App {
         };
         let request = sprint.stop_waiting();
         if let Some(SprintRequest::Complete { seen, .. }) = request {
-            self.close_sprint_box();
             let text = [why.into(), String::new(), LOOK_AGAIN.into()];
             self.ask_sprint_question(&text, Yes::Look(seen.sprint.id));
+            self.close_sprint_box();
         } else if !sprint.say_problem(why) {
             self.close_sprint_box();
             self.messages.fail(why);
@@ -383,7 +337,7 @@ impl App {
 
     fn ask_sprint_question(&mut self, text: &[String], yes: Yes) {
         let question = Question::sprint(text, yes);
-        self.dialogs.push_front(question.into());
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Sprint(_)));
     }
 
     /// Nobody will answer any more.

@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use jiff::Timestamp;
 use serde_json::Value;
 
 use super::*;
@@ -416,6 +417,26 @@ async fn what_github_leaves_out_is_said() {
     assert_eq!(details.older_comments, 1);
 }
 
+/// The comments say so for themselves, so an error about them is no word about the rest.
+#[tokio::test(start_paused = true)]
+async fn what_an_organization_hides_is_said_beside_an_error_about_comments() {
+    let partial = "partial-results; organizations=21955855";
+    for (header, lacks_some) in [(None, false), (Some(partial), true)] {
+        let issue = Issue {
+            comments: vec![comment(1), Value::Null],
+            errors: vec![("FORBIDDEN", "repository.issue.comments.nodes.1")],
+            ..Issue::default()
+        };
+        let world = World::answering(move |asked| match header {
+            Some(header) => issue.answer(asked).header("X-GitHub-SSO", header),
+            None => issue.answer(asked),
+        });
+        let description = world.await.details().await.description;
+        let label = Block::Label(LACKS_SOME.into());
+        assert_eq!(description.contains(&label), lacks_some);
+    }
+}
+
 /// An author that GitHub refuses would look like a deleted account.
 #[tokio::test(start_paused = true)]
 async fn whatever_may_be_wrong_with_the_comments_is_said() {
@@ -454,11 +475,14 @@ async fn what_is_missing_on_a_later_page_of_comments_is_said() {
         });
         Reply::graph(&json!({"repository": repo}), errors)
     };
+    let elsewhere = || page(&[("FORBIDDEN", "repository.isArchived")]);
     let partial = "partial-results; organizations=21955855";
     for (later, is_whole) in [
         (page(&[]), true),
         (page(&[("FORBIDDEN", "")]), false),
         (page(&[]).header("X-GitHub-SSO", partial), false),
+        (elsewhere(), true),
+        (elsewhere().header("X-GitHub-SSO", partial), false),
     ] {
         let issue = Issue {
             comments: (1..=101).map(comment).collect(),
@@ -546,4 +570,15 @@ async fn a_key_that_is_none_is_never_asked_for() {
         assert_eq!(error, Err(PortError::Refused(NO_KEY.into())), "{key}");
     }
     assert!(questions(&world.fake).is_empty());
+}
+
+#[tokio::test]
+async fn what_the_user_did_is_not_read_yet() {
+    let world = Issue::default().world().await;
+    let now = Timestamp::now();
+
+    let did = world.issues.activity(now..now).await;
+
+    let why = "cruisectl can't read yet what you did in your issues. Look at them on GitHub.";
+    assert_eq!(did, Err(PortError::Refused(why.into())));
 }

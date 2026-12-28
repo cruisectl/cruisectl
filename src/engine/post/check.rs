@@ -1,14 +1,14 @@
 //! What has to be right before something is sent, and what the user is asked.
 
-use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use uuid::Uuid;
 
-use super::desk::{Asked, DAY_AND_TIME};
+use super::desk::Asked;
 use crate::clean::{clean, clean_lines};
 use crate::domain::{
-    PostForm, PostInput, PostKind, StoryKey, named, quoted, readers, work_minutes, work_time,
+    DAY_AND_TIME, PostForm, PostInput, PostKind, StoryKey, StoryService, named, quoted, readers,
+    work_minutes, work_start, work_time,
 };
 use crate::engine::text::Label;
 use crate::jira::{PostText, post_text};
@@ -95,15 +95,8 @@ pub(super) fn ready(draft: &PostDraft, form: &PostForm) -> Result<Ready, String>
 
 /// The day and time in the user's time zone.
 fn begun(typed: &str) -> Result<ZonedDateTime, String> {
-    let odd = || {
-        format!(
-            "\"{}\" is no day and time. Write it like 2026-12-24 09:30.",
-            typed.trim()
-        )
-    };
-    let at = DateTime::strptime(DAY_AND_TIME, typed.trim()).map_err(|_| odd())?;
-    let at = at.to_zoned_datetime(TimeZone::system());
-    let at = at.map_err(|_| odd())?;
+    let at = work_start(typed)?.to_zoned_datetime(TimeZone::system());
+    let at = at.map_err(|_| format!("{} is very far away. Check the year.", typed.trim()))?;
     let ahead = at.timestamp().duration_since(Timestamp::now());
     if ahead > FUTURE || ahead < -PAST {
         let typed = typed.trim();
@@ -149,6 +142,7 @@ pub struct Why {
 /// Everything the user should know before the whole team can read it.
 pub(super) fn question(draft: &PostDraft, form: &PostForm, ready: &Ready, why: &Why) -> String {
     let key = &draft.key;
+    let service = StoryService::of(draft.account.as_ref());
     let first = match &ready.post {
         NewPost::Time(entry) => format!(
             "Log {} on {key}, from {} on?",
@@ -169,12 +163,12 @@ pub(super) fn question(draft: &PostDraft, form: &PostForm, ready: &Ready, why: &
     };
     let mut lines = Vec::new();
     if !draft.tries.is_empty() {
-        lines.push(TRIED.into());
+        lines.push(service.says(TRIED));
     } else if draft.is_from_before && !matches!(draft.kind, PostKind::Edit(_)) {
         lines.push(FROM_BEFORE.into());
     }
     if let Some(now) = &why.changed {
-        lines.push(both(&now.text, &draft.input.text));
+        lines.push(both(service, &now.text, &draft.input.text));
     }
     lines.push(first);
     let begins = ready.started();
@@ -211,11 +205,11 @@ fn names(names: &[String]) -> String {
 }
 
 /// Whole, since nobody knows where they differ. The question can be scrolled.
-fn both(theirs: &str, ours: &str) -> String {
+fn both(service: StoryService, theirs: &str, ours: &str) -> String {
+    let changed = service.says("This comment changed in Jira since you opened it.\nIn Jira now:");
     let whole = |text: &str| quoted(&clean_lines(text.trim()));
     format!(
-        "This comment changed in Jira since you opened it.\nIn Jira now:\n{}\nYours:\n{}\nYours \
-         would take its place.",
+        "{changed}\n{}\nYours:\n{}\nYours would take its place.",
         whole(theirs),
         whole(ours),
     )

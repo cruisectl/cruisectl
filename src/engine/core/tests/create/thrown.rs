@@ -94,6 +94,7 @@ async fn a_field_with_a_hostile_name_cant_write_our_question() {
         account: None,
         edits: None,
         field: Some("labels".into()),
+        noticed: None,
         input: page.input.clone(),
     };
     let file = drafts(&w.t.dir).editing().lend(&about, "").expect("a file");

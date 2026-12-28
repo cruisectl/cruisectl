@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::ai::prompt::quote;
+use crate::ai::tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 use crate::clean::clean_lines;
 use crate::domain::{
     Attachment, Block, ChangeBody, ChangeKind, CriterionHint, FileChange, HintGap, HintLine,
@@ -17,6 +18,7 @@ fn row(kind: RowKind, old: u32, new: u32, text: &str) -> Row {
         old: (!matches!(kind, RowKind::Added | RowKind::Cut)).then_some(old),
         new: (!matches!(kind, RowKind::Removed | RowKind::Cut)).then_some(new),
         text: text.into(),
+        named: None,
     }
 }
 
@@ -24,6 +26,7 @@ fn file(path: &str, body: ChangeBody) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -34,6 +37,7 @@ fn file(path: &str, body: ChangeBody) -> FileChange {
 
 fn rows(lines: Vec<Row>) -> ChangeBody {
     ChangeBody::Rows(vec![Hunk {
+        named: None,
         header: "@@ -9,2 +9,2 @@ fn pay()".into(),
         lines,
     }])
@@ -123,7 +127,19 @@ fn is_at(at: HintPlace) -> RiskyPlace {
     RiskyPlace {
         at,
         words: "The card isn't checked any more.".into(),
+        line: None,
+        is_away: false,
     }
+}
+
+/// Without the lines, which have tests of their own.
+fn without_lines(places: &[RiskyPlace]) -> Vec<RiskyPlace> {
+    let places = places.iter().cloned();
+    let without = |place| RiskyPlace {
+        line: None,
+        ..place
+    };
+    places.map(without).collect()
 }
 
 fn read(files: Vec<FileChange>, places: &[Value]) -> ReviewHints {
@@ -255,7 +271,60 @@ fn comments_and_files_of_the_story_are_missed() {
 
 #[test]
 fn a_token_is_hidden_wherever_it_stands() {
-    let token = token();
+    for token in [token(), token().replacen("a1", "a\u{200b}1", 1)] {
+        hides_a_token(&token);
+    }
+}
+
+/// Each line is a criterion of its own then.
+#[test]
+fn a_key_is_hidden_across_criteria() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let last = first.replace("BEGIN", "END");
+    let line = "a1B2".repeat(16);
+    let files = changes(vec![card()]);
+    let told = |lines: &[&str]| data(&about(&files, Some(&story(lines))))["story"].clone();
+
+    let whole = told(&["Visa works", &first, &line, "Zz9=", &last, "Refunds work"]);
+    let end = told(&["Visa works", &line, "Zz9=", &last, "Refunds work"]);
+
+    for story in [whole, end] {
+        let criteria = story["criteria"].as_array().expect("a list");
+        let texts: Vec<_> = criteria.iter().map(|one| &one["text"]).collect();
+        let (first, last) = (texts[0], texts[texts.len() - 1]);
+        assert_eq!([first, last], ["Visa works", "Refunds work"]);
+        let between = &texts[1..texts.len() - 1];
+        assert!(between.iter().all(|text| **text == "(hidden)"), "{texts:?}");
+    }
+}
+
+/// Nobody can tell where it ends, so all that follows is hidden.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let sentence = format!("The upload refuses a file with {first} in it.");
+    let files = changes(vec![card()]);
+    let left_out = |about: &ToReviewWithHints| data(about)["left_out"].clone();
+    let usual = left_out(&about(&files, Some(&story(&[]))));
+    assert_eq!(usual, json!([]));
+
+    let of_pr = ToReviewWithHints {
+        text: &sentence,
+        ..about(&files, None)
+    };
+    assert_eq!(left_out(&of_pr), json!([HintGap::TextOfPr.words()]));
+    let mut described = story(&[]);
+    described.description = text(&sentence);
+    for (story, part) in [
+        (described, LeftOut::Description),
+        (story(&[&sentence, "Refunds work"]), LeftOut::Criteria),
+    ] {
+        let words = HintGap::Story(part).words();
+        assert_eq!(left_out(&about(&files, Some(&story))), json!([words]));
+    }
+}
+
+fn hides_a_token(token: &str) {
     let with = |before: &str| format!("{before} {token}");
     let mut story = story(&[&with("Works with")]);
     story.title = with("Title");
@@ -279,7 +348,7 @@ fn a_token_is_hidden_wherever_it_stands() {
     let data = data(&about);
 
     let whole = data.to_string();
-    assert!(!whole.contains(&token), "{whole}");
+    assert!(!whole.contains(token), "{whole}");
     assert_eq!(whole.matches("(hidden)").count(), 10, "{whole}");
     assert_eq!(data["files"][0]["lines"][1], "1 +let key = \"(hidden)\";");
     // The AI names the file as it got it, and the user sees the real one.
@@ -289,7 +358,12 @@ fn a_token_is_hidden_wherever_it_stands() {
         side: Side::New,
         number: 1,
     };
-    assert_eq!(hints.places, [is_at(HintPlace::Line(path, line))]);
+    assert_eq!(
+        without_lines(&hints.places),
+        [is_at(HintPlace::Line(path, line))]
+    );
+    // It would be saved with the hint.
+    assert_eq!(hints.places[0].line, None);
 }
 
 #[test]
@@ -377,19 +451,87 @@ fn a_hint_is_at_the_line_that_it_names() {
     ] {
         let hints = read(vec![card()], &[place(" src/card.rs ", named)]);
         assert_eq!(
-            (hints.places, hints.made_up),
+            (without_lines(&hints.places), hints.made_up),
             (vec![is_at(at)], 0),
             "{named}"
         );
     }
 }
 
+/// Only so can it be found again after new commits.
+#[test]
+fn a_hint_has_its_line_as_the_ai_got_it() {
+    let line = |named| {
+        let hints = read(vec![card()], &[place("src/card.rs", named)]);
+        hints.places[0].line.clone().map(|line| *line)
+    };
+    let seen = line("-10").expect("a line");
+    assert_eq!((seen.path.as_str(), seen.line), ("src/card.rs", 10));
+    assert_eq!((seen.side, seen.body.as_str()), (Side::Old, ""));
+    assert_eq!(seen.code, "\tcheck(card);");
+    assert_eq!(seen.now_in(&changes(vec![card()])), Some(seen));
+    assert_eq!(line("10").expect("a line").code, "\tsend(card);");
+    for named in ["", "11"] {
+        assert_eq!(line(named), None, "{named}");
+    }
+}
+
+/// The lines beside it are saved too.
+#[test]
+fn no_secret_beside_a_line_is_saved() {
+    let mut file = card();
+    let ChangeBody::Rows(hunks) = &mut file.body else {
+        panic!("no lines");
+    };
+    hunks[0].lines[0].text = format!("let key = \"{}\";", token());
+    let hints = read(vec![file], &[place("src/card.rs", "10")]);
+    assert!(matches!(hints.places[0].at, HintPlace::Line(..)));
+    assert_eq!(hints.places[0].line, None);
+}
+
+/// Such as the end of each line of a file from Windows.
+#[test]
+fn signs_that_nobody_sees_are_no_secret() {
+    for text in ["send(card);\r", "\u{feff}send(card);", "send(card);\u{c}"] {
+        let mut file = card();
+        let ChangeBody::Rows(hunks) = &mut file.body else {
+            panic!("no lines");
+        };
+        hunks[0].lines[0].text = text.into();
+        let hints = read(vec![file], &[place("src/card.rs", "10")]);
+        assert!(hints.places[0].line.is_some(), "{text:?}");
+    }
+}
+
 /// A text that wants to mislead a reviewer can stand there.
 #[test]
 fn a_hint_can_be_about_the_texts_around_the_files() {
-    let hints = read(vec![card()], &[place(" ", ""), place("", "3")]);
-    let wanted = vec![is_at(HintPlace::Texts), is_at(HintPlace::Texts)];
-    assert_eq!((hints.places, hints.made_up), (wanted, 0));
+    for said in [place(" ", ""), place("", "3")] {
+        let hints = read(vec![card()], &[said]);
+        let wanted = vec![is_at(HintPlace::Texts)];
+        assert_eq!((hints.places, hints.made_up), (wanted, 0));
+    }
+}
+
+/// Nobody could tell them apart, or put one of them away.
+#[test]
+fn the_same_hint_is_there_only_once() {
+    let all = [
+        place("src/card.rs", "9998"),
+        place("src/card.rs", "9999"),
+        place("src/card.rs", ""),
+        place("src/card.rs", "10"),
+        place("src/card.rs", "10"),
+    ];
+    let hints = read(vec![card()], &all);
+    let at: Vec<_> = hints.places.into_iter().map(|place| place.at).collect();
+    let path = || "src/card.rs".to_string();
+    assert_eq!(
+        at[..2],
+        [HintPlace::UnknownLine(path()), HintPlace::File(path())]
+    );
+    assert!(matches!(at[2..], [HintPlace::Line(..)]), "{at:?}");
+    assert_eq!(hints.made_up, 0);
 }
 
 #[test]
@@ -456,17 +598,31 @@ fn what_looks_like_a_key_is_never_sent() {
         old_path: Some(".env".into()),
         ..secret("env.txt", "SECRET=1")
     };
-    let key = "-----BEGIN PRIVATE KEY-----";
+    let key = format!("-----BEGIN {}-----", "PRIVATE KEY");
     let files = vec![
         card(),
         secret("app/.env", "SECRET=1"),
-        secret("notes.md", key),
+        secret("notes.md", &key),
+        secret("copied.md", &key.replace(' ', " \u{200b}")),
+        secret("page.md", &key.replace("E K", "E\u{a0}K")),
+        // Only the last lines were changed.
+        secret("end.md", &key.replace("BEGIN", "END")),
         renamed,
     ];
     let whole = data(&about(&changes(files.clone()), None)).to_string();
     assert!(whole.contains("send(card)"), "{whole}");
-    assert!(!whole.contains("SECRET") && !whole.contains(key), "{whole}");
-    let wanted = ["app/.env", "notes.md", "env.txt"];
+    assert!(
+        !whole.contains("SECRET") && !whole.contains("PRIVATE"),
+        "{whole}"
+    );
+    let wanted = [
+        "app/.env",
+        "notes.md",
+        "copied.md",
+        "page.md",
+        "end.md",
+        "env.txt",
+    ];
     assert_eq!(
         gaps(files),
         wanted.map(|path| no_lines(path, NoLines::Private))
@@ -865,9 +1021,32 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
 }
 
 #[test]
+fn no_hint_calls_somebody_or_hides_something() {
+    let all = changes(vec![card()]);
+    let read = |words: &str| {
+        let place = json!({"path": "src/card.rs", "line": "10", "words": words});
+        let mut answer = answer(&[], &[place]);
+        answer["summary"] = words.into();
+        read_hints(&answer, &about(&all, None)).expect("hints")
+    };
+    for words in LEADING_ASTRAY {
+        let hints = read(words);
+        assert_leads_nobody_astray(&hints.summary);
+        assert_leads_nobody_astray(&hints.places[0].words);
+    }
+    // Without its end, code is no code any more.
+    let long = format!("`{} @anna {}`", "x".repeat(WORDS - 30), "y".repeat(40));
+    assert_leads_nobody_astray(&read(&long).places[0].words);
+}
+
+#[test]
 fn only_the_first_places_are_kept() {
-    let places: Vec<_> = (0..16).map(|_| place("src/card.rs", "10")).collect();
-    assert_eq!(read(vec![card()], &places).places.len(), 8);
+    let words: Vec<_> = (0..16).map(|number| format!("Reason {number}.")).collect();
+    let said = |words| json!({"path": "src/card.rs", "line": "10", "words": words});
+    let places: Vec<_> = words.iter().map(said).collect();
+    let kept = read(vec![card()], &places).places;
+    let kept: Vec<_> = kept.into_iter().map(|place| place.words).collect();
+    assert_eq!(kept, words[..8]);
 }
 
 #[test]

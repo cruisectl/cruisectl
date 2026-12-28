@@ -49,7 +49,7 @@ fn screen(app: &App) -> String {
 
 /// Runs the loop until it ends. Returns its result, the effects and the frames.
 /// `on_frame` gets the number of each frame and may send more.
-fn run_with(on_frame: impl Fn(usize, &Sender)) -> (io::Result<()>, Vec<Effect>, Vec<String>) {
+fn run_with(on_frame: impl Fn(usize, &Sender)) -> (io::Result<Leaving>, Vec<Effect>, Vec<String>) {
     let (sender, receiver) = channel();
     let mut app = App::new(KeyMap::default());
     let (mut effects, mut frames) = (Vec::new(), Vec::new());
@@ -107,8 +107,30 @@ fn quitting_ends_the_loop_after_the_earlier_effects() {
         type_command(inputs, ":sync");
     });
 
-    assert!(result.is_ok());
+    assert_eq!(result.expect("no error"), Leaving::ForGood);
     assert_eq!(effects, [Effect::Send(ToEngine::Sync)]);
+}
+
+#[test]
+fn whoever_opened_the_ui_hears_that_the_setup_is_wanted() {
+    let (result, effects, _) = run_with(|_, inputs| {
+        type_command(inputs, ":sync");
+        type_command(inputs, ":connect");
+        type_command(inputs, ":sync");
+    });
+
+    assert_eq!(result.expect("no error"), Leaving::ForSetup);
+    assert_eq!(effects, [Effect::Send(ToEngine::Sync)]);
+}
+
+#[test]
+fn a_signal_right_behind_the_command_goes_before_the_setup() {
+    let (result, ..) = run_with(|_, inputs| {
+        type_command(inputs, ":connect");
+        inputs.send(Input::Ended).expect("still open");
+    });
+
+    assert_eq!(result.expect("no error"), Leaving::ForGood);
 }
 
 #[test]
@@ -573,7 +595,7 @@ mod crashes {
     #[ignore = "started by a test below, in a process of its own"]
     fn in_two_threads_at_once() {
         on_panic(String::new(), |text, crash| {
-            let place = crash.place().unwrap_or_default().to_string();
+            let place = crash.place.unwrap_or_default();
             end_after_crash(text, move || {
                 say(&format!("kept {place}."));
                 Ok(())

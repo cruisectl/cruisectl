@@ -247,6 +247,7 @@ impl Said {
             has_pending_review,
             is_cut: is_cut || has_long_thread,
             is_refused: false,
+            for_others: Vec::new(),
         };
         let talk = talk.with_open(&around.author, &approvals);
         Self {

@@ -68,14 +68,10 @@ fn of_other_repos(name: &str) -> impl Iterator<Item = StoryKey> {
     })
 }
 
-/// Within a part of the branch, such a word can come from the title of another issue. So with
-/// another number in the branch, it is only a guess.
+/// Such a word can come from the title of another issue. So with another number in the branch,
+/// it is only a guess, unless a part of the branch begins with it and no such number comes
+/// before that.
 fn after_a_word(branch: &str) -> impl Iterator<Item = (&str, Link)> {
-    let mut alone = branch
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()));
-    let first = alone.next();
-    let is_only = alone.all(|other| Some(other) == first);
     let ends = branch.match_indices('-').map(|(at, _)| at + 1);
     ends.filter_map(move |end| {
         let before = WORDS.iter().find_map(|word| {
@@ -84,10 +80,19 @@ fn after_a_word(branch: &str) -> impl Iterator<Item = (&str, Link)> {
             let before = &branch[..start];
             (is_word && !before.ends_with(char::is_alphanumeric)).then_some(before)
         })?;
-        let is_sure = is_only || before.is_empty() || before.ends_with('/');
+        let number = number(&branch[end..])?;
+        let is_start = before.is_empty() || before.ends_with('/');
+        // What comes after the start of a part belongs to a title, such as `part-2`.
+        let others = if is_start { before } else { branch };
+        let is_sure = lone_numbers(others).all(|other| other == number);
         let link = if is_sure { Link::Branch } else { Link::Number };
-        Some((number(&branch[end..])?, link))
+        Some((number, link))
     })
+}
+
+fn lone_numbers(text: &str) -> impl Iterator<Item = &str> {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    words.filter(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// The number at the start of this part of a branch. A version, such as `12.3`, is none.

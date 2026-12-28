@@ -8,6 +8,7 @@
 use std::ops::Range;
 
 use jiff::civil::Date;
+use jiff::fmt::temporal::{DateTimeParser, DateTimePrinter};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -29,11 +30,12 @@ pub use item::{
     Who,
 };
 pub use markdown::markdown;
+pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
 pub(super) use words::one_line;
 
 /// A quarter of a year.
-const MOST_DAYS: i64 = 92;
+pub const MOST_DAYS: i64 = 92;
 /// The day may be longer on which clocks go back.
 const LONGEST: SignedDuration = SignedDuration::from_hours(24 * MOST_DAYS + 1);
 
@@ -42,11 +44,29 @@ const LONGEST: SignedDuration = SignedDuration::from_hours(24 * MOST_DAYS + 1);
 const NEAR: SignedDuration = SignedDuration::from_mins(2);
 
 /// What somebody wants a report about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReportOf {
-    /// All days of this sprint. If it is still open, they end today.
-    Sprint(u64),
+    /// All days of this sprint, as they are in this time zone. If it is still open, they end
+    /// today.
+    Sprint(u64, Zone),
     Days(Period),
+}
+
+/// The time zone of a window. The engine can have another one, such as the one from before
+/// a journey. `None` if it has no name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Zone(Option<String>);
+
+impl Zone {
+    pub fn of(zone: &TimeZone) -> Self {
+        Self(DateTimePrinter::new().time_zone_to_string(zone).ok())
+    }
+
+    /// `None` if this computer doesn't know it.
+    pub fn find(&self) -> Option<TimeZone> {
+        let name = self.0.as_deref()?;
+        DateTimeParser::new().parse_time_zone(name).ok()
+    }
 }
 
 /// The time that a report is about. It has only whole days in the time zone of the user:
@@ -123,6 +143,25 @@ impl Period {
         Self::of_days(day(starts), last, zone)
     }
 
+    /// The same, but of a time that is too long only the last days. Then this is `true`.
+    pub fn end_of(
+        starts: Timestamp,
+        ends: Timestamp,
+        zone: &TimeZone,
+    ) -> Result<(Self, bool), PeriodProblem> {
+        match Self::around(starts, ends, zone) {
+            Err(PeriodProblem::TooLong) => {
+                let last = zone
+                    .to_datetime(ends - SignedDuration::from_nanos(1))
+                    .date();
+                let first = last.checked_sub(jiff::Span::new().days(MOST_DAYS - 1));
+                let first = first.map_err(|_| PeriodProblem::TooFar)?;
+                Ok((Self::of_days(first, last, zone)?, true))
+            }
+            period => Ok((period?, false)),
+        }
+    }
+
     pub fn starts(&self) -> Timestamp {
         self.from
     }
@@ -142,6 +181,11 @@ impl Period {
 
     pub fn contains(&self, at: Timestamp) -> bool {
         self.from <= at && at < self.until
+    }
+
+    /// Whether it begins and ends with a day of this time zone.
+    fn is_whole(&self, zone: &TimeZone) -> bool {
+        Self::around(self.from, self.until, zone) == Ok(*self)
     }
 
     /// All of its days, in their order.

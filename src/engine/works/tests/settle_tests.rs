@@ -2,12 +2,17 @@
 
 use serde_json::json;
 
+use super::folders::lost_line;
 use super::review_tests::*;
 use super::*;
 use crate::ai::Program;
 use crate::domain::review::{Described, FindingState, Reply, Said};
+use crate::domain::samples::refused_notes;
 use crate::domain::weakened::{ChangedLine, ControlFile, Controls, LinePart};
+use crate::domain::work::RefusedNote;
 use crate::engine::works::settle::to_settle;
+
+const EVIL: &str = "a\u{1b}[2J\u{202e}b";
 
 async fn asked(stage: &Stage, id: WorkId) -> Option<ToSettle> {
     stage.works.page(id).await.expect("a page").to_settle
@@ -43,6 +48,10 @@ fn changes(asked: Option<ToSettle>) -> Vec<AskedChange> {
     }
 }
 
+fn asked_now(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSettle> {
+    to_settle(saved, notes, &Ok(LostInMerge::default()))
+}
+
 fn no_notes() -> Loaded<Note> {
     Loaded {
         items: Vec::new(),
@@ -69,11 +78,11 @@ async fn a_page_shows_the_weakened_checks_that_the_work_asks_about() {
 async fn a_work_that_is_over_has_nothing_to_settle() {
     let (stage, id) = weakened().await;
     let mut saved = stage.saved(id);
-    assert!(to_settle(&saved, &no_notes()).is_some());
+    assert!(asked_now(&saved, &no_notes()).is_some());
 
     saved.work.phase = Phase::Dropped;
 
-    assert!(to_settle(&saved, &no_notes()).is_none());
+    assert!(asked_now(&saved, &no_notes()).is_none());
 }
 
 /// Those that are accepted are no question any more.
@@ -95,7 +104,7 @@ async fn a_change_that_nobody_knows_is_named_as_such() {
     saved.beside.weakened.as_mut().expect("checks").clear();
     for lost in [Some(Vec::new()), None] {
         saved.beside.weakened = lost;
-        let [change] = &changes(to_settle(&saved, &no_notes()))[..] else {
+        let [change] = &changes(asked_now(&saved, &no_notes()))[..] else {
             panic!("one change");
         };
         assert_eq!(change.id, WeakId("w1".into()));
@@ -259,7 +268,7 @@ async fn an_answer_that_nobody_can_read_is_named() {
     };
     saved.beside.weakened = None;
 
-    let dispute = dispute(to_settle(&saved, &notes));
+    let dispute = dispute(asked_now(&saved, &notes));
 
     assert!(dispute.points[0].is_answer_lost);
 }
@@ -267,7 +276,6 @@ async fn an_answer_that_nobody_can_read_is_named() {
 /// All of these come from a repo or from an agent.
 #[tokio::test(start_paused = true)]
 async fn what_is_to_settle_is_safe_to_show() {
-    const EVIL: &str = "a\u{1b}[2J\u{202e}b";
     let (stage, id) = weakened().await;
     let mut saved = stage.saved(id);
     let part = || LinePart {
@@ -305,7 +313,7 @@ async fn what_is_to_settle_is_safe_to_show() {
     for change in [controls, check] {
         let agreed = None;
         saved.beside.weakened = Some(vec![SeenChange { change, agreed }]);
-        all.push(to_settle(&saved, &no_notes()));
+        all.push(asked_now(&saved, &no_notes()));
     }
     // A line break in it is one of the file.
     let shown = changes(all[1].clone());
@@ -329,6 +337,18 @@ async fn what_is_to_settle_is_safe_to_show() {
     let place = finding.place.as_ref().expect("a place");
     assert_eq!(place.path, "src/It forgets<U+001B>[2J yen");
 
+    saved.work.hold = Some(Hold::Needs(Need::NotesRefused(Vec::new())));
+    let refused = |reason: &str| RefusedNote {
+        reason: Some(reason.into()),
+        ..refused_notes().remove(0)
+    };
+    saved.work.refused_notes = vec![refused(EVIL), refused("\u{200b} ")];
+    all.push(asked_now(&saved, &no_notes()));
+    let Some(Unsettled::Notes(notes)) = all[3].as_ref().map(|asked| &asked.what) else {
+        panic!("a question about notes");
+    };
+    assert!(notes[0].reason.is_some() && notes[1].reason.is_none());
+
     let named = |asked| serde_json::to_string(asked).expect("json");
     let named = |asked| named(asked).matches("a<U+001B>[2J<U+202E>b").count();
     assert_eq!([named(&all[0]), named(&all[1])], [5, 5]);
@@ -337,4 +357,127 @@ async fn what_is_to_settle_is_safe_to_show() {
     for hidden in ["\\u001b", "\u{202e}"] {
         assert!(!json.contains(hidden), "{json}");
     }
+}
+
+/// A line above has moved the place since, and nobody may miss it because of that.
+#[tokio::test(start_paused = true)]
+async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let left = |id: &str| LeftWithout {
+        file: LostFile {
+            id: LostId(id.into()),
+            name: "a.rs".into(),
+        },
+        reason: Some(EVIL.into()),
+    };
+    // The second is still there as it was.
+    let files = vec![left("before"), left("second"), left("put back")];
+    let main = Sha("main".into());
+    saved.work.hold = Some(Hold::Needs(Need::LinesLost { files, main }));
+    let mut change = lost_line(EVIL);
+    change.elsewhere = vec![(EVIL.into(), 3)];
+    let second = lost_line("second");
+
+    let lost = Ok(LostInMerge {
+        changes: vec![second.clone(), change],
+        ..LostInMerge::default()
+    });
+    let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
+
+    let Unsettled::Lost(losses) = asked.what else {
+        panic!("another question");
+    };
+    let LossNow::Lacks(change) = &losses[0].now else {
+        panic!("it lacks nothing");
+    };
+    assert!(losses[1].now == LossNow::Lacks(second));
+    assert!(losses[2].now == LossNow::Nothing, "each is shown once");
+    let shown = "a<U+001B>[2J<U+202E>b";
+    assert_eq!(change.places[0].missing, [shown]);
+    assert_eq!(change.elsewhere, [(shown.into(), 3)]);
+    assert!(
+        !losses[0]
+            .reason
+            .as_deref()
+            .expect("a reason")
+            .contains('\u{1b}')
+    );
+}
+
+/// What is decided already must not take the room of the files that are left.
+#[tokio::test(start_paused = true)]
+async fn the_file_in_front_always_has_its_lines() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let name = |number: usize| format!("file {number}");
+    let lacks = |number: usize| {
+        let mut change = lost_line("a line");
+        change.file.name = name(number);
+        change.file.id = LostId(name(number));
+        change.places[0].missing = vec!["a line".into(); 20];
+        change
+    };
+    let changes: Vec<LostChange> = (1..=12).map(lacks).collect();
+    let mut shown = |asked: &[usize]| {
+        let files = asked.iter().map(|number| LeftWithout {
+            file: changes[number - 1].file.clone(),
+            reason: None,
+        });
+        saved.work.hold = Some(Hold::Needs(Need::LinesLost {
+            files: files.collect(),
+            main: Sha("main".into()),
+        }));
+        let lost = Ok(LostInMerge {
+            changes: changes.clone(),
+            ..LostInMerge::default()
+        });
+        let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
+        let Unsettled::Lost(losses) = asked.what else {
+            panic!("another question");
+        };
+        let lines = losses.iter().map(|one| match &one.now {
+            LossNow::Lacks(change) => {
+                let shown = change.places.iter().map(|place| place.missing.len());
+                (shown.sum::<usize>(), change.more)
+            }
+            _ => panic!("it lacks nothing"),
+        });
+        lines.collect::<Vec<_>>()
+    };
+
+    let all: Vec<usize> = (1..=12).collect();
+    assert_eq!(shown(&all)[9..], [(20, 0), (0, 20), (0, 20)]);
+    assert_eq!(shown(&[11, 12]), [(20, 0), (20, 0)]);
+}
+
+/// Four spaces in the file aren't the tab that the main branch has there.
+#[tokio::test(start_paused = true)]
+async fn a_tab_of_a_missing_line_stays_one() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let change = lost_line("\tpay()\u{200b}");
+    let files = vec![LeftWithout {
+        file: change.file.clone(),
+        reason: None,
+    }];
+    let main = Sha("main".into());
+    saved.work.hold = Some(Hold::Needs(Need::LinesLost { files, main }));
+    let lost = Ok(LostInMerge {
+        changes: vec![change],
+        ..LostInMerge::default()
+    });
+
+    let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
+
+    let Unsettled::Lost(losses) = asked.what else {
+        panic!("another question");
+    };
+    let LossNow::Lacks(change) = &losses[0].now else {
+        panic!("it lacks nothing");
+    };
+    assert_eq!(change.places[0].missing, ["\tpay()<U+200B>"]);
 }

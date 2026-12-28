@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha};
@@ -41,6 +42,9 @@ fn ends_of_steps_are_kept() {
         }),
         Yield::NotJudged("no answer".into()),
         Yield::Plan("First the form".into()),
+        Yield::PlanWithChecks("First the form".into()),
+        Yield::Checks(ChecksLeft::Reply),
+        Yield::Checks(ChecksLeft::Decision(Agreed::of(&["Visa works".into()]))),
         Yield::Outdated,
         Yield::Files {
             tree: tree(),
@@ -54,12 +58,29 @@ fn ends_of_steps_are_kept() {
         Yield::OnlyWords {
             tree: tree(),
             points: vec![Open::Finding(FindingId("f".into()))],
+            says: Some("Only you can.".into()),
+        },
+        Yield::NotDescribed(Some("Somebody changed it.".into())),
+        Yield::Reworded {
+            tree: tree(),
+            answers: vec![Answer {
+                point: Open::Finding(FindingId("f".into())),
+                how: Settled::Fixed,
+            }],
+            has_words: true,
         },
         Yield::Tested {
             tree: tree(),
             passed: false,
         },
         Yield::Commit(None),
+        Yield::Lacks {
+            files: vec![LostFile {
+                id: LostId("l1".into()),
+                name: "a.rs".into(),
+            }],
+            main: sha(),
+        },
         Yield::Inspected(vec![WeakId("w1".into())]),
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),
@@ -111,6 +132,10 @@ fn questions_are_kept() {
         Open::Remark(RemarkId("r".into())),
         Open::Finding(FindingId("f".into())),
         Open::Conflict(Vec::new()),
+        Open::Lost(LostFile {
+            id: LostId("l1".into()),
+            name: "a.rs".into(),
+        }),
         wish("Use the old form"),
         Open::Weakened(WeakId("w".into())),
         Open::Undo {
@@ -137,6 +162,8 @@ fn questions_are_kept() {
             questions: vec!["Who pays?".into()],
         })),
         Hold::Needs(Need::NotChecked("no answer".into())),
+        Hold::Needs(Need::ChecksOpen(Agreed::of(&["Visa works".into()]))),
+        Hold::Needs(Need::ChecksUnread),
         Hold::Needs(Need::MergesUsed),
         Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
         Hold::Needs(Need::NotFinished {

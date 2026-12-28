@@ -192,6 +192,7 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f12\"\nnotifications = false\n",
         "leave_terminal = \"f12\"\n[notifications]\ncomments = false\n",
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
+        "leave_terminal = \"f12\"\ndemo_template = \"/look.pptx\"\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {
         let new = parse(&format!("{other}{table}"));
@@ -746,4 +747,194 @@ fn an_agent_is_allowed_above_topics_for_tidying_up() {
         let after = before.replace("# mine\n", "# mine\nagents = [\"claude\"]\n");
         assert_eq!(settings.text(), after);
     }
+}
+
+impl Settings {
+    fn set_up(&self, repo: &str, seen: Option<&str>, setup: &str) -> Result<SetupSaved, EditError> {
+        let home = self.folder.path();
+        save_setup(&self.file, Some(home), &home.join(repo), seen, setup)
+    }
+}
+
+#[test]
+fn a_setup_is_saved_and_all_the_rest_stays() {
+    let cases = [
+        (
+            "# Mine\n[[repos]]\npath = \"~/pay\" # here\ntest = \"just test\"\n\n[keys]\n# vim\n",
+            "# Mine\n[[repos]]\npath = \"~/pay\" # here\nsetup = \"npm ci\"\ntest = \"just test\"\n\n\
+             [keys]\n# vim\n",
+        ),
+        (
+            "[[repos]]\r\n  path = \"~/pay\"\r\n",
+            "[[repos]]\r\n  path = \"~/pay\"\r\n  setup = \"npm ci\"\r\n",
+        ),
+        (
+            "repos = [{ path = \"~/pay\", agents = [] }]\n",
+            "repos = [{ path = \"~/pay\", setup = \"npm ci\", agents = [] }]\n",
+        ),
+    ];
+    for (before, after) in cases {
+        let settings = Settings::new(before);
+        settings.repo("pay");
+
+        let saved = settings.set_up("pay", None, "npm ci").expect(before);
+
+        assert_eq!(saved, SetupSaved::Yes);
+        assert_eq!(settings.text(), after);
+        let setup = settings.config().repos[0].prepare.setup.clone();
+        assert_eq!(setup.as_deref(), Some("npm ci"));
+        // Another yes to the same changes nothing.
+        let again = settings.set_up("pay", None, "npm ci").expect(before);
+        assert_eq!(again, SetupSaved::Yes);
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn a_new_setup_takes_the_place_of_the_one_before() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/web\"\nsetup = \"npm ci\"\n\n[[repos]]\npath = \"~/pay\"\n\
+         setup = 'npm ci' # as before\nsetup_minutes = 5\n",
+    );
+    for repo in ["web", "pay"] {
+        settings.repo(repo);
+    }
+
+    let command = "bash -c 'a \"b\" \\ é'";
+    let saved = settings.set_up("pay", Some("npm ci"), command);
+
+    assert_eq!(saved.expect("no failure"), SetupSaved::Yes);
+    let config = settings.config();
+    let setups: Vec<_> = config
+        .repos
+        .iter()
+        .map(|x| x.prepare.setup.as_deref())
+        .collect();
+    assert_eq!(setups, [Some("npm ci"), Some(command)]);
+    assert_eq!(config.repos[1].prepare.minutes, 5);
+    assert!(
+        settings
+            .text()
+            .contains(" # as before\nsetup_minutes = 5\n")
+    );
+}
+
+/// The user can have written one of their own meanwhile.
+#[test]
+fn a_setup_that_the_user_has_not_seen_stays() {
+    let with = |setup: &str| format!("[[repos]]\npath = \"~/pay\"\n{setup}");
+    for (setup, seen) in [
+        ("setup = \"make\"\n", None),
+        ("setup = \"make\"\n", Some("npm ci")),
+        ("", Some("npm ci")),
+    ] {
+        let settings = Settings::new(&with(setup));
+        settings.repo("pay");
+        let saved = settings
+            .set_up("pay", seen, "yarn install")
+            .expect("no failure");
+        assert_eq!(saved, SetupSaved::Changed, "{setup}{seen:?}");
+        assert_eq!(settings.text(), with(setup));
+    }
+
+    let settings = Settings::new(&with(""));
+    // Its folder is missing, or it isn't in the settings at all.
+    for repo in ["pay", "web"] {
+        let saved = settings.set_up(repo, None, "npm ci").expect("no failure");
+        assert_eq!(saved, SetupSaved::Changed);
+    }
+    assert_eq!(settings.text(), with(""));
+}
+
+#[test]
+fn the_setup_to_add_is_named_if_the_file_can_not_change() {
+    let settings = Settings::new("[[repos]]\npath = \"~/pay\"\n");
+    settings.repo("pay");
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o400)).expect("chmod");
+
+    let error = settings
+        .set_up("pay", None, "npm ci")
+        .expect_err("should fail");
+
+    let wanted = "it is read-only. Give the repo in ~/pay this line:\nsetup = \"npm ci\"";
+    assert!(error.to_string().ends_with(wanted), "{error}");
+}
+
+#[test]
+fn a_setup_without_settings_leaves_nothing_behind() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("new/default.toml");
+    let saved = save_setup(&file, None, &folder.path().join("pay"), None, "npm ci");
+    assert_eq!(saved.expect("no failure"), SetupSaved::Changed);
+    assert!(!folder.path().join("new").exists());
+}
+
+/// Somebody may have written an answer since the settings were read.
+#[test]
+fn a_login_is_closed_only_if_there_is_none() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        ("[github]\nlogin = \"gh\"\n", "[github]\nlogin = \"gh\"\n"),
+        ("[github]\nlogin = \"own\"\n", "[github]\nlogin = \"own\"\n"),
+    ] {
+        let settings = Settings::new(text);
+        close_login(&settings.file, None).expect("no error");
+        assert_eq!(settings.text(), expected);
+    }
+}
+
+fn with_login(text: &str, login: TokenFrom) -> Result<String, EditError> {
+    let settings = Settings::new(text);
+    set_login(&settings.file, None, login).map(|()| settings.text())
+}
+
+#[test]
+fn a_login_for_github_is_set_in_every_way_to_write_a_table() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        (JIRA, &*format!("{JIRA}\n[github]\nlogin = \"own\"\n")),
+        (
+            "[github] # work\nuser = \"alex\" # me\n\n[keys]\n",
+            "[github] # work\nuser = \"alex\" # me\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        (
+            "[github]\nlogin = \"gh\" # mine\n",
+            "[github]\nlogin = \"own\" # mine\n",
+        ),
+        (
+            "[github]\n\n[keys]\n",
+            "[github]\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        ("[github]", "[github]\nlogin = \"own\""),
+        (
+            "github.user = \"alex\"\n",
+            "github.user = \"alex\"\ngithub.login = \"own\"\n",
+        ),
+        (
+            "github = { user = \"alex\" }\n",
+            "github = { user = \"alex\", login = \"own\" }\n",
+        ),
+        ("github = {}\n", "github = {login = \"own\"}\n"),
+        (
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\n",
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\nlogin = \"own\"\r\n",
+        ),
+    ] {
+        let after = with_login(text, TokenFrom::Own).expect(text);
+        assert_eq!(after, expected, "{text:?}");
+    }
+}
+
+#[test]
+fn a_login_for_github_that_is_there_changes_nothing() {
+    let text = "[github]\nlogin = 'gh'\n";
+    let after = with_login(text, TokenFrom::Gh).expect("should succeed");
+    assert_eq!(after, text);
+}
+
+#[test]
+fn the_login_to_set_is_named_if_the_file_can_not_change() {
+    let error = with_login("[github", TokenFrom::Gh).expect_err("a mistake");
+    let end = "it has a mistake. Set login = \"gh\" below [github].";
+    assert!(error.to_string().ends_with(end), "{error}");
 }

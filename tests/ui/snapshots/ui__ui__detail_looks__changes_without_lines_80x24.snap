@@ -9,7 +9,7 @@ expression: ui.text()
 
  #83 Add audit log endpoint   open
 
-▌3 files   +2622 -12
+❯3 files   +2622 -12
    src/audit.rs    +5 -0
    docs/audit.md   +0 -0
    Cargo.lock      +2617 -12
@@ -25,4 +25,4 @@ expression: ui.text()
         18 +     Ok(Json(admin.store.audit_entries(id).await?))
                                                                      1-14 of 23
 
- Esc Back   a Review   o Browser   ]c Next change   Space Menu   ? Keys
+ Esc Back   a Review   o Browser   ) Next change   Space Menu   ? Keys

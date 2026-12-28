@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use super::key;
 use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
-use crate::agent::plain::{self, is_file_with_text};
+use crate::agent::leak::{self, LoginValues};
+use crate::agent::plain;
 use crate::agent::steps;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -79,16 +80,18 @@ pub(super) fn open(
     conversation: Conversation,
     service: Option<&'static str>,
     company: PathBuf,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
     take_new_login(&folders)?;
     let key = service.map(|service| key_for(&folders, service));
     let key = key.transpose()?;
+    let (key, values) = key.unzip();
+    let values = values.unwrap_or_default();
+    had::note(&folders, work, &values)?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
-
     if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
         return Err(HomeError::Unusable(why.into()));
@@ -99,9 +102,8 @@ pub(super) fn open(
         folders,
         folder,
         _lock: lock.clone(),
-        used: service.zip(key.as_ref().map(|(key, _)| digest(key.as_bytes()))),
+        used: service.zip(key.as_ref().map(|key| digest(key.as_bytes()))),
     };
-    let (key, values) = key.unzip();
     match fill(&step.folder, key.as_deref(), own) {
         Ok(home) => {
             let home = AgentHome {
@@ -109,7 +111,7 @@ pub(super) fn open(
                 reads: vec![company],
                 ..home
             };
-            Ok((home, step, values.unwrap_or_default()))
+            Ok((home, step, values))
         }
         Err(error) => {
             delete(&step.folder);
@@ -118,7 +120,7 @@ pub(super) fn open(
     }
 }
 
-fn key_for(folders: &Folders, service: &'static str) -> Result<(String, Values), HomeError> {
+fn key_for(folders: &Folders, service: &'static str) -> Result<(String, LoginValues), HomeError> {
     let logins = plain::read(&folders.login.join(LOGIN));
     let logins = logins.map_err(|_| HomeError::NoLogin)?;
     let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;
@@ -171,11 +173,26 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
 
 /// Moves a new login of the user to its place. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    let new = folders.sign_in.join(LOGIN);
-    // The program may still be writing it.
-    let is_there = is_file_with_text(&new);
-    if is_there && plain::read(&new).is_ok_and(|logins| key::is_complete(&logins)) {
+    if let Some((new, _)) = new_logins(folders) {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
+}
+
+/// The file of the logins that wait for the next agent, and what is in it.
+fn new_logins(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
+    let new = folders.sign_in.join(LOGIN);
+    let logins = plain::read(&new).ok()?;
+    // The program may still be writing it.
+    key::is_complete(&logins).then_some((new, logins))
+}
+
+/// Whether the next agent would get a key for this service. Nobody has tried whether it works.
+pub(super) fn finds_key(folders: &Folders, service: &str) -> bool {
+    let logins = match new_logins(folders) {
+        Some((_, logins)) => Ok(logins),
+        None => plain::read(&folders.login.join(LOGIN)),
+    };
+    let key = logins.ok().and_then(|logins| key::find(&logins, service));
+    key.is_some_and(|key| leak::one(&key).is_some())
 }

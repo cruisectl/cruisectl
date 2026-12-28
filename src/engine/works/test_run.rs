@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::outside::{TestRun, Tested};
-use crate::agent::{TestStop, names_of_passed};
+use crate::agent::{TestStop, is_unittest_sum, names_of_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
@@ -14,6 +14,8 @@ use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
 const ID: &str = "tests";
+/// The same for the setup of the work folder.
+const SETUP: &str = "setup";
 const VERSION: u32 = 1;
 /// In bytes, of what the user sees of it.
 const MOST_OUTPUT: usize = 64 * 1024;
@@ -61,6 +63,43 @@ pub(super) fn note(tested: &Tested, at: Timestamp) -> Note {
         version: VERSION,
         json: json!(keep(tested.tree.clone(), tested.run.clone(), at)),
     }
+}
+
+/// Of the setup in the work folder, before the first agent.
+pub(super) fn setup_note(run: TestRun, at: Timestamp) -> Note {
+    Note {
+        id: SETUP.into(),
+        version: VERSION,
+        json: json!(keep(nowhere(), Some(run), at)),
+    }
+}
+
+/// It is about no files in particular.
+fn nowhere() -> Tree {
+    Tree(String::new())
+}
+
+/// For the question to the user, who sees the output below it. `left` is what else is wrong
+/// in the folder since then, and `to_know` is in whole sentences.
+pub(super) fn why_not_set_up(
+    run: &TestRun,
+    left: Option<String>,
+    to_know: Option<String>,
+) -> String {
+    let why = match (run.end.how, run.end.code) {
+        (TestStop::TimeUp, _) => "your setup took too long. If it needs more time, raise \
+             \"setup_minutes\" in your settings"
+            .into(),
+        (_, Some(code)) => format!("your setup failed with exit code {code}"),
+        (_, None) => "your setup was ended from outside".into(),
+    };
+    with_more(why, left, to_know)
+}
+
+/// Without a full stop, as every reason.
+pub(super) fn with_more(why: String, left: Option<String>, to_know: Option<String>) -> String {
+    let all: Vec<String> = [Some(why), left, to_know].into_iter().flatten().collect();
+    all.join(". ").trim_end_matches('.').into()
 }
 
 fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
@@ -148,6 +187,8 @@ pub(super) enum Named {
         tests: Vec<Written>,
         /// Whether these are all.
         is_whole: bool,
+        /// Whether Python's unittest ran, and only wrote a dot for each test.
+        has_dots: bool,
     },
     /// The settings name no command.
     NoCommand,
@@ -158,12 +199,13 @@ pub(super) enum Named {
 
 /// The tests that the last run on exactly these files has named.
 pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
-    match last(notes) {
+    match last(notes, ID) {
         Err(()) => Named::Unread,
         Ok(Some(kept)) if kept.tree == *files && kept.what == What::Tests => match kept.passed {
             None => Named::NoCommand,
             Some(has_passed) => Named::Ran {
                 has_passed,
+                has_dots: has_dots(&kept),
                 tests: kept.tests,
                 is_whole: kept.is_whole,
             },
@@ -172,9 +214,20 @@ pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
     }
 }
 
+/// Unittest writes one sign for each test, and says at the end how many there were.
+fn has_dots(kept: &Kept) -> bool {
+    let is_dots = |line: &str| {
+        let line = line.trim();
+        line.contains('.') && line.chars().all(|c| ".sxuFE".contains(c))
+    };
+    let mut lines = kept.output.lines();
+    // The sum is the last of the two.
+    lines.any(is_dots) && lines.any(is_unittest_sum)
+}
+
 /// The last run. An error means that nobody can read what it said.
-fn last(notes: &Loaded<Note>) -> Result<Option<Kept>, ()> {
-    let Some(note) = notes.items.iter().find(|note| note.id == ID) else {
+fn last(notes: &Loaded<Note>, id: &str) -> Result<Option<Kept>, ()> {
+    let Some(note) = notes.items.iter().find(|note| note.id == id) else {
         // It can be the one that couldn't be read.
         return if notes.problems.is_empty() {
             Ok(None)
@@ -190,17 +243,17 @@ fn last(notes: &Loaded<Note>) -> Result<Option<Kept>, ()> {
 
 /// The last run, for the user. An error means the same as in [`failure`].
 pub(super) fn seen(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
-    let Some(kept) = last(notes)? else {
-        return Ok(None);
-    };
-    Ok(Some(show(&kept)))
+    Ok(last(notes, ID)?.as_ref().map(show))
+}
+
+/// The last setup of the work folder, in the same way.
+pub(super) fn seen_setup(notes: &Loaded<Note>) -> Result<Option<SeenTests>, ()> {
+    Ok(last(notes, SETUP)?.as_ref().map(show))
 }
 
 /// A run that isn't kept, such as that of a setup before an agent in a terminal.
 pub fn seen_now(run: TestRun, at: Timestamp) -> SeenTests {
-    // It is about no files in particular.
-    let nowhere = Tree(String::new());
-    show(&keep(nowhere, Some(run), at))
+    show(&keep(nowhere(), Some(run), at))
 }
 
 fn show(kept: &Kept) -> SeenTests {
@@ -232,7 +285,7 @@ fn end_of(text: &str, most: usize) -> &str {
 /// How the last run failed, for the agent that has to repair it. An error means that
 /// nobody can read what it said.
 pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
-    let failed = last(notes)?.filter(|kept| kept.passed == Some(false));
+    let failed = last(notes, ID)?.filter(|kept| kept.passed == Some(false));
     let Some(kept) = failed else {
         return Ok(None);
     };
@@ -363,6 +416,35 @@ mod tests {
         assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
     }
 
+    #[test]
+    fn unittest_without_names_is_noticed() {
+        let has_dots = |output: &str| {
+            let mut kept = kept(Some((TestStop::Ended, 0)));
+            let note = kept.items[0].json.as_object_mut().expect("an object");
+            note.insert("output".into(), json!(output));
+            let Named::Ran { has_dots, .. } = named(&kept, &Tree("now".into())) else {
+                panic!("it ran");
+            };
+            has_dots
+        };
+        let sum = "..s\n-----\nRan 3 tests in 0.003s\n\nOK (skipped=1)";
+        assert!(has_dots(sum));
+        assert!(has_dots("paid.\n.\nRan 2 tests in 0.003s"));
+        for other in [
+            "3 passed in 0.12s",
+            "Ran all tests in 3s",
+            "Ran 3 tests.",
+            "...\nRan 3 tests.",
+            "Ran 3 tests in 0.003s\n...",
+            "test_a (a.B.test_a) ... ok\n\n-----\nRan 1 test in 0.003s",
+            // With `-v`, but each test has written something itself.
+            "test_a (a.B.test_a) ... paid\nok\n-----\nRan 1 test in 0.003s",
+            "",
+        ] {
+            assert!(!has_dots(other), "{other}");
+        }
+    }
+
     /// Notes of an older version only name those that passed, and not how they are written.
     #[test]
     fn single_tests_are_known_from_a_run_on_the_same_files() {
@@ -372,6 +454,7 @@ mod tests {
             has_passed,
             tests: vec![pays()],
             is_whole: true,
+            has_dots: false,
         };
         assert_eq!(named(&passed, &now), ran(true));
         assert_eq!(named(&passed, &before), Named::NotRun);
@@ -388,6 +471,7 @@ mod tests {
             has_passed: true,
             tests: Vec::new(),
             is_whole: false,
+            has_dots: false,
         };
         assert_eq!(named(&passed, &now), unknown);
         let said = said_about(&passed, &now).expect("it is about these files");

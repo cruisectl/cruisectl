@@ -16,14 +16,16 @@ impl Snapshot {
         }
     }
 
-    /// The works that belong on the screen and aren't over. One without a story belongs to no
-    /// site, so it does with every login.
+    /// The works that belong on the screen and aren't over.
     pub fn open_works(&self) -> impl Iterator<Item = &WorkView> {
-        let is_here = |work: &WorkView| {
-            work.story.own_task().is_some() || self.is_same_site(work.account.as_ref())
-        };
         let works = self.works.iter().flatten();
-        works.filter(move |work| !work.phase.is_over() && is_here(work))
+        works.filter(|work| !work.phase.is_over() && self.has_here(work))
+    }
+
+    /// Whether the work belongs on the screen. One without a story belongs to no site, so it
+    /// does with every login.
+    pub fn has_here(&self, work: &WorkView) -> bool {
+        work.story.own_task().is_some() || self.is_same_site(work.account.as_ref())
     }
 
     /// The key, with the site and the login of the session if others are shown.

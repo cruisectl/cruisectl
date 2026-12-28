@@ -122,7 +122,7 @@ async fn jiras_own_text_for_a_description_becomes_markdown() {
         let is_it = |x: &&mut Value| x["fieldId"] == "description";
         let description = fields.iter_mut().find(is_it).expect("a description");
         description["hasDefaultValue"] = json!(true);
-        description["defaultValue"] = crate::jira::adf::from_markdown("## Goal\n\nWhat for?");
+        description["defaultValue"] = crate::adf::from_markdown("## Goal\n\nWhat for?");
     });
 
     let text = reader.story_form().await.text;
@@ -151,7 +151,7 @@ async fn a_story_is_created_with_its_mark_and_can_be_found_by_it() {
     assert_eq!(fields["summary"], "Pay by card");
     assert_eq!(
         fields["description"],
-        crate::jira::adf::from_markdown(&story.text)
+        crate::adf::from_markdown(&story.text)
     );
     assert_eq!(fields["customfield_2"]["type"], "doc");
     assert_eq!(fields["labels"], json!(["cards"]));
@@ -282,7 +282,10 @@ async fn a_required_reporter_is_the_user_and_other_people_can_be_chosen() {
     assert_eq!(form.fields.iter().filter(|x| x.is_required).count(), 1);
     assert_eq!(tester.options().expect("people").len(), 1);
     let mut story = story();
-    let lena = tester.value("lena-2").expect("a value").expect("a value");
+    let lena = tester
+        .value("lena-2", None)
+        .expect("a value")
+        .expect("a value");
     story.fields.insert("customfield_8".into(), lena);
 
     reader.jira.create(&story).await.expect("created");

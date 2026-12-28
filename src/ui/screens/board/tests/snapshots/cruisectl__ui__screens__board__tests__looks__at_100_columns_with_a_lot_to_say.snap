@@ -6,7 +6,7 @@ expression: "Ui::showing(snapshot, (100, 30)).text()"
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [To Do 3]              │  In Progress 3          │  In Review 3           │  Done 1
                         │                         │                        │
- ▌ ○ PAY-155      3 pts │   ! PAY-142  #88  5 pts │   ! PAY-139  #85 2 pts │   ✓ PAY-130       1 pt
+ ❯ ○ PAY-155      3 pts │   ! PAY-142  #88  5 pts │   ! PAY-139  #85 2 pts │   ✓ PAY-130       1 pt
      Cache customer     │     Retry failed        │     Rename export      │     Clean up old jobs
      lookup             │     webhooks            │     columns            │     Jonas · Released
      ready              │     your check, 35m     │     Jonas commented    │
@@ -14,7 +14,7 @@ expression: "Ui::showing(snapshot, (100, 30)).text()"
    ! PAY-157      5 pts │                         │                        │
      Improve errors     │   ● PAY-151       3 pts │   ○ PAY-133  #83 5 pts │
      unclear            │     Add rate limit      │     Audit log endpoint │
-                        │     claude works        │     waits too long: 5d │
+                        │     claude works        │     late: 5d           │
    ○ PAY-158      2 pts │                         │     not proven         │
      Update API docs    │   ✗ PAY-148  #90  2 pts │     waiting for Lena   │
      nobody has it      │     Fix date parsing    │                        │

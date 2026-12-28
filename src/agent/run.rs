@@ -1,7 +1,6 @@
 //! Runs a real agent for one step, in the sandbox and with nobody watching.
 
 use std::ffi::OsString;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,7 +15,7 @@ use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
-use super::leak::{self, Seen};
+use super::leak::Seen;
 use super::lines::Lines;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
@@ -43,8 +42,8 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 /// **Call [`Runner::settle_logins`] when the engine starts.** If an engine ends while a
 /// step runs, the copy of its login stays until then. Show what it says.
 ///
-/// **Don't use it for the user yet.** Nobody has tried with the real program whether
-/// it renews its login as we expect, and what it writes beside it.
+/// Nobody has tried with the real program whether it renews its login as we expect, and
+/// what it writes beside it.
 ///
 /// One command of an agent can fill the disk within a moment, before anybody
 /// looks. It is ended then, but what it wrote stays.
@@ -87,47 +86,6 @@ impl Runner {
             ollama: OLLAMA_PORT,
             ollama_wait: Duration::from_secs(30),
         }
-    }
-
-    /// Whether one of these texts or files of a work holds a value of a login of the
-    /// agents. Folders are searched with all that is in them, also the names. Ask before
-    /// anything that an agent made is shown, committed or sent.
-    ///
-    /// It is an error if something can't be read, also the login itself. Then
-    /// nobody knows, so treat it like a yes. The answer says nothing else on purpose: don't
-    /// tell where it was found together with the text there.
-    ///
-    /// With `only_local`, there may be no login at all. Say so only if every step of the work
-    /// had a model on this computer. Otherwise a key can be in a result that the user has
-    /// taken away since, and nobody knows it any more.
-    ///
-    /// It knows the login of now, those with which steps of this runner began, and
-    /// those that they renewed, so it helps an agent nothing to replace it. What an
-    /// agent put there and nobody confirmed counts only for its own work. Keep one
-    /// runner for all steps: a new one knows only the login of now.
-    ///
-    /// This is a net and no wall. It doesn't find a value that was split or encoded,
-    /// nor one that came and went within moments. It reads files, so it may not be
-    /// called where others wait.
-    pub fn holds_login(
-        &self,
-        program: ai::Program,
-        only_local: bool,
-        work: &WorkId,
-        texts: &[&str],
-        files: &[PathBuf],
-    ) -> io::Result<bool> {
-        let now = match leak::in_use(&self.data_dir, program) {
-            Err(error) if only_local && error.kind() == io::ErrorKind::NotFound => {
-                leak::Values::default()
-            }
-            now => now?,
-        };
-        let now = now.and(leak::waiting(&self.data_dir, program)?);
-        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let values = seen.of(work).and(now);
-        drop(seen);
-        leak::holds(&values, texts, files)
     }
 
     pub(super) fn launch(
@@ -305,10 +263,11 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = matches!(end.end, StepEnd::Failed { .. });
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        AgentEnd {
+        let end = AgentEnd {
             is_conversation_lost: is_lost,
             ..explain(end, &errors)
-        }
+        };
+        self.without_login(work, end).await
     }
 }
 

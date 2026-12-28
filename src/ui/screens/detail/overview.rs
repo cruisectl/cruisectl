@@ -12,7 +12,7 @@ use super::waiting::{Wait, waits};
 use super::words::{age, link_text, open_threads, pr_state, run_mark, verdict_mark};
 use super::{Context, agent, proofs, readiness, work};
 use crate::domain::sprint_name::called_in_a_row;
-use crate::domain::{Cleanliness, Link, MergeState, Pr, RunState, Story};
+use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, pad, width};
 use crate::ui::theme::{Theme, Tone};
@@ -76,7 +76,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, context: &Context) {
     };
     let ages = waits.iter().map(|wait| {
         let since = wait.since.map(|since| age(context.now, since));
-        let mark = if is_late(wait) { ", too long" } else { "" };
+        let mark = if is_late(wait) { ", late" } else { "" };
         since.unwrap_or_default() + mark
     });
     let ages: Vec<String> = ages.collect();
@@ -143,9 +143,27 @@ fn draw_story(doc: &mut Doc, subject: &Subject, story: &Story) {
     for (label, value) in rows.into_iter().chain(place) {
         doc.field(label, vec![Span::raw(value)]);
     }
+    if let Some(parts) = &story.on_github {
+        draw_parts(doc, parts);
+    }
     match readiness::row(story) {
         Some((sign, text)) => doc.signed_field("Readiness", sign, &text),
         None => doc.field("Readiness", vec![Span::raw("Not checked yet")]),
+    }
+}
+
+/// What only an issue has, as far as this one has it.
+fn draw_parts(doc: &mut Doc, parts: &IssueParts) {
+    let people = parts.also_assigned.iter().map(|person| &*person.name);
+    let people = people.collect::<Vec<_>>().join(", ");
+    let milestone = parts.milestone.as_deref().unwrap_or_default();
+    for (label, text) in [
+        ("Also assigned", &*people),
+        ("Labels", &parts.labels.join(", ")),
+        ("Milestone", milestone),
+    ] {
+        // Nothing is written for an empty one.
+        doc.long_field(label, text, Style::new());
     }
 }
 

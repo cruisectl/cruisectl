@@ -1,7 +1,6 @@
 //! Talks to Jira Cloud over HTTP.
 
 mod activity;
-pub mod adf;
 mod board;
 mod client;
 mod cloud;
@@ -25,10 +24,12 @@ mod post_text;
 mod rank;
 mod reading;
 mod refusal;
+mod relate;
 mod rights;
 mod round;
 mod sprint_changes;
 mod sprint_contents;
+mod sprint_stories;
 mod sprints;
 mod statuses;
 mod stories;

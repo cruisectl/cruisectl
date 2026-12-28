@@ -10,6 +10,7 @@
 
 mod answer;
 mod guide;
+mod kept;
 #[cfg(test)]
 mod tests;
 
@@ -19,10 +20,13 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::pr_text::without_secrets;
 use super::review::Said;
 use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
-pub use answer::{NoRuleSuggestions, read_suggestions, shape};
+use crate::clean::clean_draft;
+pub use answer::{NoRuleSuggestions, read_suggestions};
+pub use kept::{CommentHand, CommentHands, KeptComment, comments_to_keep, finding_to_keep};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
@@ -173,6 +177,12 @@ pub enum WhyRuleDropped {
     TooMany,
 }
 
+/// A part of the guide as the AI gets it. What it copies is compared with this.
+pub(crate) fn as_sent(text: &str) -> String {
+    // What nobody sees could stand in a secret, so it goes first.
+    without_secrets(&clean_draft(text))
+}
+
 impl RuleComment {
     fn counts(&self) -> bool {
         self.speaker != CommentSpeaker::Stranger && !self.is_rejected
@@ -208,7 +218,7 @@ impl CommentSource {
 }
 
 impl<'a> RuleQuestion<'a> {
-    /// `declined` is all that the user didn't want so far.
+    /// `declined` is all that the user didn't want so far, the newest last.
     pub fn new(
         comments: &'a [RuleComment],
         guide: &'a [GuideFile],
@@ -235,6 +245,10 @@ impl<'a> RuleQuestion<'a> {
 
     pub fn guide(&self) -> &'a [GuideFile] {
         self.guide
+    }
+
+    pub fn declined(&self) -> &'a [RuleSuggestion] {
+        self.declined
     }
 
     /// Whether the comments could make a rule at all. Otherwise nobody has to pay for a

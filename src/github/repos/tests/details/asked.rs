@@ -165,6 +165,49 @@ async fn rules_that_can_not_be_read_are_unknown() {
     assert_eq!(unproven(&pr), [Gap::RequiredUnknown]);
 }
 
+/// Whoever may not see them any more doesn't know them either.
+#[tokio::test(start_paused = true)]
+async fn known_rules_stay_only_if_nobody_refuses_them() {
+    let path = "/repos/shop/pay/rules/branches/main";
+    for (status, need) in [
+        (500, Need::Optional),
+        (403, Need::Unknown),
+        (404, Need::Unknown),
+    ] {
+        let world = world(fine()).await;
+        world.fetch(&whole()).await;
+        after(605).await;
+        world.fake.on("GET", API, path, Reply::says(status, "No."));
+
+        let fetched = world.fetch(&next()).await;
+
+        assert_eq!(fetched.problems.len(), 1, "{:?}", fetched.problems);
+        assert_eq!(only(fetched).checks[0].need, need, "{status}");
+    }
+}
+
+/// The same for all that was read of a pull request in full.
+#[tokio::test(start_paused = true)]
+async fn a_known_look_stays_only_if_nobody_refuses_the_next_one() {
+    for (status, stays) in [(500, true), (403, false), (404, false)] {
+        let world = world(fine()).await;
+        assert!(is_clean(&only(world.fetch(&whole()).await)));
+        world.answers_in_full(Reply::says(status, "No."));
+        // Whoever has it on the screen looks again soon.
+        let shown = GitHubAsk {
+            on_screen: Some(ItemRef::Pr(id(PAY, 7))),
+            ..next()
+        };
+        after(65).await;
+
+        let fetched = world.fetch(&shown).await;
+
+        assert_eq!(fetched.problems.len(), 1, "{:?}", fetched.problems);
+        let pr = only(fetched);
+        assert_eq!(is_clean(&pr), stays, "{status}: {:?}", pr.clean);
+    }
+}
+
 /// Nobody can compare them with the checks.
 #[tokio::test(start_paused = true)]
 async fn rules_that_name_no_check_leave_a_doubt() {
@@ -217,5 +260,18 @@ async fn rules_are_read_every_ten_minutes() {
 
     after(100).await;
     world.fetch(&next()).await;
+    assert_eq!(world.asked("Protection").len(), 2);
+}
+
+/// Such as after somebody changed them.
+#[tokio::test(start_paused = true)]
+async fn a_sync_by_hand_reads_the_rules_at_once() {
+    let world = world(fine()).await;
+    world.fetch(&whole()).await;
+    assert_eq!(world.asked("Protection").len(), 1);
+
+    world.cloud.try_login_again();
+    world.fetch(&next()).await;
+
     assert_eq!(world.asked("Protection").len(), 2);
 }

@@ -9,16 +9,17 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
+use super::header::{self, MUTED};
 use super::pane_frame::HELD;
-use super::{App, Engine, Note, header};
-use crate::domain::{BoardKind, ItemRef, work_list};
-use crate::problem::command;
+use super::{App, Engine, Note};
+use crate::cli::report_command;
+use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::pane::Pane;
 use crate::ui::screens::detail::Tab;
-use crate::ui::screens::{AGENTS, GITHUB, is_about_connection, misses};
+use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::{Cmd, ScreenId, below};
@@ -30,6 +31,7 @@ const QUIT: &str = ":q";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
+const WAITS_BEHIND: &str = "Something needs your answer. It comes once you close this.";
 
 /// What the message line says.
 struct Message {
@@ -170,7 +172,7 @@ impl App {
         // The names of the screens bring their own padding.
         let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
-        let numbers = self.names.numbers();
+        let numbers = self.panes.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
         let view = view.map(|(snapshot, work)| View {
             snapshot,
@@ -186,9 +188,7 @@ impl App {
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.is_dragging();
         let columns = usize::from(bottom.width);
-        // Asking for it counts as showing it.
-        let is_told = !is_dragging && self.prompt.is_none();
-        let message = is_told.then(|| self.message()).flatten();
+        let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));
         let extra = u16::try_from(words.rows.len() - 1).unwrap_or(0);
         let bottom = Rect {
@@ -227,12 +227,17 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
-            let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
+            let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
+            self.hide_cursor(frame);
             let body = match dialog {
-                Dialog::All(_) => {
+                Dialog::All(_) | Dialog::Why(_) => {
                     let area = below::area(window, body, bottom);
+                    let area = match dialog {
+                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
+                        _ => area,
+                    };
                     self.make_room(frame, body, area);
                     area
                 }
@@ -251,19 +256,22 @@ impl App {
         self.remember_frame();
     }
 
-    /// Moves what the cursor is on above the `area` that will cover it, and takes the sign
-    /// of the cursor away, because there is another one now. The screen itself doesn't
-    /// scroll, so it is as it was afterwards.
-    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
-        let Some(chosen) = self.hits.chosen() else {
-            return;
-        };
-        let buffer = frame.buffer_mut();
-        if let Some(cell) = buffer.cell_mut(chosen.as_position())
+    /// Takes the sign of the cursor away, because the keys go to something else.
+    pub(super) fn hide_cursor(&self, frame: &mut Frame) {
+        let place = self.hits.chosen().map(Rect::as_position);
+        if let Some(cell) = place.and_then(|place| frame.buffer_mut().cell_mut(place))
             && cell.symbol() == signs::CURSOR
         {
             cell.set_symbol(" ");
         }
+    }
+
+    /// Moves what the cursor is on above the `area` that will cover it. The screen itself
+    /// doesn't scroll, so it is as it was afterwards.
+    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
+        let Some(chosen) = self.hits.chosen() else {
+            return;
+        };
         // The panes beside it would move too.
         if self.has_panes_in_view() && self.panes.count() > 1 {
             return;
@@ -274,6 +282,7 @@ impl App {
         if by == 0 {
             return;
         }
+        let buffer = frame.buffer_mut();
         for y in body.y..area.y {
             for x in across(body).columns().map(|column| column.x) {
                 buffer[(x, y)] = buffer[(x, y + by)].clone();
@@ -289,8 +298,18 @@ impl App {
         };
         // One column stays free on both sides.
         let room = usize::from(area.width).saturating_sub(taken + 2);
-        let sprint = header::sprint_in(view, room).right_aligned();
-        frame.render_widget(sprint, area.inner(Margin::new(1, 0)));
+        let (right, is_muted) = header::right_side(view, room);
+        let area = area.inner(Margin::new(1, 0));
+        if is_muted {
+            let columns = |columns| u16::try_from(columns).unwrap_or(area.width);
+            let word = Rect {
+                x: area.right().saturating_sub(columns(right.width())),
+                width: columns(MUTED.len()),
+                ..area
+            };
+            self.hits.add(word, Target::Unmute);
+        }
+        frame.render_widget(right.right_aligned(), area);
     }
 
     /// The keys that work now, and the age of the data or what an AI is doing.
@@ -404,9 +423,12 @@ impl App {
         };
         let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
         let has_works = works.is_some_and(|works| !works.is_empty());
-        // Most of the time, nobody has to know that this one exists.
-        let is_shown = |(index, page): &(usize, &Page)| {
-            page.id != ScreenId::Queue || has_works || *index == self.open
+        // Most of the time, nobody has to know that these exist.
+        let is_shown = |(index, page): &(usize, &Page)| match page.id {
+            _ if *index == self.open => true,
+            ScreenId::Queue => has_works,
+            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed | ScreenId::PutAside => false,
+            _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
         let names: Vec<Vec<Span>> = pages().map(tab).collect();
@@ -530,8 +552,55 @@ impl App {
         }
     }
 
+    /// The message for before the rest is drawn. Asking for it counts as showing it, so there
+    /// is none while the line is needed for something else.
+    fn first_message(&self, is_dragging: bool) -> Option<Message> {
+        if is_dragging || self.prompt.is_some() {
+            self.messages.engine.is_covered();
+            return None;
+        }
+        self.message()
+    }
+
     /// The most important message. It counts as seen.
     fn message(&self) -> Option<Message> {
+        let urgent = self.urgent_message();
+        if urgent.is_some() {
+            self.messages.engine.is_covered();
+            return urgent;
+        }
+        // Without an engine the news are old, and the advice how to send needs the line.
+        let has_advice = self.how_to_send.is_some() && self.dialog().is_some_and(Dialog::is_form);
+        let has_room = self.engine == Engine::Connected && !has_advice;
+        if let Some(shown) = self.messages.show(self.drawn_at.get(), has_room) {
+            let style = if shown.failed {
+                self.theme.danger()
+            } else {
+                Style::new()
+            };
+            let text = match shown.offer {
+                Some(Target::News(about)) => self.with_way(shown.text, about),
+                _ => shown.text.into(),
+            };
+            return Some(Message {
+                more: shown.more,
+                offer: shown
+                    .offer
+                    .filter(|offer| self.still_offers(offer))
+                    .cloned(),
+                offers_agent: shown
+                    .agent_for
+                    .is_some_and(|story| self.can_start_agent(story)),
+                may_grow: shown.is_ours,
+                name: shown.name.map(Into::into),
+                ..Message::new(text, style)
+            });
+        }
+        self.standing_message()
+    }
+
+    /// What can't wait for what is said about actions.
+    fn urgent_message(&self) -> Option<Message> {
         if let Some(landing) = self.landing() {
             return Some(Message::new(landing.text, self.theme.key()));
         }
@@ -550,26 +619,11 @@ impl App {
             let message = Message::new(self.note_text(note), style);
             return Some(Message { offer, ..message });
         }
-        if let Some(shown) = self.messages.show() {
-            let style = if shown.failed {
-                self.theme.danger()
-            } else {
-                Style::new()
-            };
-            return Some(Message {
-                more: shown.more,
-                offer: shown
-                    .offer
-                    .filter(|offer| self.still_offers(offer))
-                    .cloned(),
-                offers_agent: shown
-                    .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
-                may_grow: shown.is_ours,
-                name: shown.name.map(Into::into),
-                ..Message::new(shown.text.into(), style)
-            });
-        }
+        None
+    }
+
+    /// What is so until something changes: how the engine and the services are.
+    fn standing_message(&self) -> Option<Message> {
         let first = if self.is_typing() {
             "Esc and then "
         } else {
@@ -580,7 +634,7 @@ impl App {
                 let key = self.restart_key();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
-                    format!("{short} To report it: {}", command(&self.flags))
+                    format!("{short} To report it: {}", report_command(&self.flags))
                 } else {
                     short.clone()
                 };
@@ -606,6 +660,9 @@ impl App {
             let offer = self.offer_restart();
             return Some(Message { offer, ..message });
         }
+        if self.has_question_behind() {
+            return Some(Message::new(WAITS_BEHIND.into(), self.theme.warning()));
+        }
         let problems = self.problems();
         let first = Message::new(clean(problems.first()?), self.theme.warning());
         Some(Message {
@@ -614,6 +671,14 @@ impl App {
             may_grow: !self.has_panes_in_view(),
             ..first
         })
+    }
+
+    /// Whether a question waits until something else is closed. A question in front says so
+    /// itself. How to send a form matters more, because nothing else tells that.
+    fn has_question_behind(&self) -> bool {
+        let front = self.dialog().filter(|dialog| !dialog.is_question());
+        let has_advice = self.how_to_send.is_some() && front.is_some_and(Dialog::is_form);
+        front.is_some() && !has_advice && self.dialogs.iter().any(Dialog::is_question)
     }
 
     fn has_panes_in_view(&self) -> bool {
@@ -655,26 +720,21 @@ impl App {
         let is_covered = self.help.is_some() || self.detail.is_some();
         let page = self.pages.get(self.open).filter(|_| !is_covered);
         let is_said = page.is_some_and(|page| page.screen.says_not_connected(snapshot));
-        let is_jira = page.is_some_and(|page| {
-            matches!(
-                page.id,
-                ScreenId::Work | ScreenId::Board | ScreenId::Backlog
-            )
-        });
         let is_github = self.shows_github();
         // Where a service has no place, nobody misses it.
         let is_needless = |problem: &str| {
-            (is_said && is_about_connection(problem))
-                || (!is_github && misses(problem, GITHUB))
-                || (is_jira && misses(problem, AGENTS))
+            (is_said && is_about_connection(problem)) || (!is_github && misses(problem, GITHUB))
         };
         let problems = snapshot.problems.iter();
         let problems = problems.filter(|problem| !is_needless(problem));
         self.pauses().into_iter().chain(problems.cloned()).collect()
     }
 
-    /// Whether pull requests, reviews or runs belong to what is open.
+    /// Whether pull requests, reviews or runs belong to what is open, or stories of GitHub.
     fn shows_github(&self) -> bool {
+        if self.service() == StoryService::GitHub {
+            return true;
+        }
         let Some(detail) = &self.detail else {
             let page = self.pages.get(self.open);
             return page.is_some_and(|page| page.id == ScreenId::Pipelines);

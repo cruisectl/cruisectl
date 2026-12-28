@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 use super::request::Refusal;
-use crate::http::names::{self, is_public};
+use crate::host_names::{self, is_public};
 
 const HTTPS: u16 = 443;
 /// How long the system may look for a name.
@@ -39,7 +39,7 @@ pub(crate) struct Internet;
 #[async_trait]
 impl Outside for Internet {
     async fn look_up(&self, host: &str) -> io::Result<Vec<IpAddr>> {
-        let found = names::look_up(names::system, host.into()).await?;
+        let found = host_names::look_up(host_names::system, host.into()).await?;
         Ok(found.into_iter().map(|address| address.ip()).collect())
     }
 

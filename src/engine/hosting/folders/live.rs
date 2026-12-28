@@ -185,8 +185,7 @@ impl LiveFolders for GitFolders {
     }
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
-        let (folders, folder) = GitFolders::open(self, work).await?;
-        folders.told_of_lost(&folder).await.map_err(failed)
+        Folders::told_of_lost(self, work).await
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
@@ -588,7 +587,7 @@ impl LiveFolders for Beside<GitFolders> {
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
         let work = work.clone();
-        self.run(|inner| async move { inner.told_of_lost(&work).await })
+        self.run(|inner| async move { LiveFolders::told_of_lost(&*inner, &work).await })
             .await
             .map_err(without_work)
     }
@@ -691,7 +690,9 @@ async fn left_behind(folders: &WorkFolders, folder: &WorkFolder, git: &AgentGit)
     let old = folders.old_agents().await.ok();
     let is_here = |old: &&Trashed| old.branch == folder.branch();
     // The newest comes first.
-    let old = old.as_ref().and_then(|old| old.iter().find(is_here));
+    let old = old
+        .as_ref()
+        .and_then(|old| old.entries.iter().find(is_here));
     let place = old.map_or_else(String::new, |old| {
         format!(" cruisectl keeps them in {}.", old.path.display())
     });

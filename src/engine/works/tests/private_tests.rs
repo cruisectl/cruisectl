@@ -4,7 +4,10 @@ use serde_json::json;
 
 use super::draft_tests::{TITLE, opened, says, with_message};
 use super::review_tests::finds_nothing;
+use super::story_tests::failed_check;
 use super::*;
+use crate::clean::without_colors;
+use crate::domain::fixtures::pr_id;
 use crate::domain::samples::noted;
 use crate::secrets::Secret;
 
@@ -210,6 +213,93 @@ async fn what_an_agent_says_elsewhere_stays() {
     assert!(pr.body.contains("Nobody could pay."), "{}", pr.body);
 }
 
+/// What the agent said is harmless, but our own way to write it would make the login whole.
+#[tokio::test(start_paused = true)]
+async fn no_way_to_write_it_brings_the_login_of_an_agent_to_github() {
+    const VALUE: &str = "xmade-up-value-0123456789";
+    let mut told = Vec::new();
+    for is_public in [false, true] {
+        for (words, title) in [
+            (VALUE.to_string(), "Add ***"),
+            (VALUE.replace('-', r"\-"), NAMELESS),
+            (VALUE.replace("made", "**made**"), NAMELESS),
+            (VALUE.replace("made", "&#109;ade"), NAMELESS),
+            (VALUE.replace("made", "ma\u{200b}de"), "Add ***"),
+            // What is left of a code for a color.
+            (VALUE.replace("made", "ma\u{1b}[31mde\u{1b}[0m"), "Add ***"),
+            (VALUE.replace("made", "ma[1;32mde"), "Add ***"),
+            (
+                VALUE.replace("-up", "-/home/alex/works/feat/pay-1/up"),
+                "Add ***",
+            ),
+        ] {
+            let said = json!({
+                "title": format!("Add {words}"),
+                "summary": format!("It is {words}, see."),
+                "sections": [{ "heading": "Why", "text": format!("For {words}.") }],
+            });
+            let title = if is_public {
+                title
+            } else {
+                "PAY-1 Pay by card"
+            };
+            let plan = Plan {
+                is_public,
+                template: Some("## Why\n".into()),
+                agents_login: Some(VALUE),
+                ..with_message(title)
+            };
+            let pr = opened(plan, says(&said), |_| {}).await;
+            let texts = [&pr.body, &without_colors(&pr.body)];
+            let is_told = texts.map(|text| letters(text).contains(&letters(VALUE)));
+            if pr.title != title || is_told.contains(&true) {
+                told.push(format!("{words:?}: {}\n{}", pr.title, pr.body));
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n\n"));
+}
+
+/// Everybody could read it there, and nobody could take it back.
+#[tokio::test(start_paused = true)]
+async fn no_text_goes_out_while_nobody_knows_the_logins_of_agents() {
+    let stage = Stage::with_team(Plan::default(), settings(), Some(Team::new([])));
+    let (mut saved, mut record) = failed_check();
+    record.before.head = Some(Sha("c1".into()));
+    saved.work.pr = Some(pr_id(1));
+    for hides_logins in [false, true] {
+        stage.world.truth().plan.hides_logins = hides_logins;
+        let words = stage.words();
+        let message = words.message(&saved).await;
+        let mut failures: Vec<_> = message.err().into_iter().collect();
+        for step in [Step::Open, Step::Describe] {
+            record.step = step;
+            failures.extend(words.deed(&saved, &record).await.err());
+        }
+        let expected = if hides_logins { 3 } else { 0 };
+        let is_it = |failure: &Failure| failure.why == "nobody knows the logins";
+        assert!(failures.iter().all(is_it), "{failures:?}");
+        assert_eq!(failures.len(), expected);
+    }
+}
+
+/// The other parts of a text can have one too, such as the title of the story.
+#[tokio::test(start_paused = true)]
+async fn a_finished_text_with_a_login_does_not_go_out() {
+    let team = Team::new([Turn::plans(), says(&json!({}))]);
+    team.change_story(|now| now.title = "Hunt~~er~~22 opens it".into());
+    team.hidden.add(vec![Secret::new(LOGIN)]);
+    let stage = Stage::with_team(Plan::default(), settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+
+    let hold = stage.until_held(id).await.to_string();
+
+    assert!(hold.contains("one of your logins"), "{hold}");
+    assert!(!hold.contains("Hunt"), "{hold}");
+    assert_eq!(stage.world.truth().deeds, Vec::<String>::new());
+}
+
 /// The public pull request of an agent whose story has these lines, and that says this.
 async fn quoting(title: &str, words: &str, message: &str) -> FakePr {
     let said = json!({
@@ -395,7 +485,8 @@ async fn own_words_stay_out_of_a_public_title_and_commit() {
 async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
     let first = json!({ "title": NAMELESS, "summary": "It has a form.", "sections": [] });
     let said = json!({ "title": title, "summary": summary, "sections": [] });
-    let answer = json!({ "answers": [], "pull_request": said, "cannot": null });
+    let answers = json!([{ "number": 1, "how": "fixed", "reason": OWN_WORDS }]);
+    let answer = json!({ "answers": answers, "pull_request": said, "cannot": null });
     let fix = Turn {
         adds: "+visa",
         ..Turn::answers(answer)

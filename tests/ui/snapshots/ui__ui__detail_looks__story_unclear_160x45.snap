@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-157  Improve errors                                                                                                                                  To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌! Unclear
+❯! Unclear
  No acceptance criteria. Two imports exist: customers and invoices.
 
  Description

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{PrId, Sha, StoryKey};
+use super::{PrId, PutAway, Sha, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -23,6 +23,9 @@ pub struct AiTarget {
     pub provider: Option<String>,
     /// Services that the user's own settings name, with their addresses.
     pub services: Vec<String>,
+    /// The hashes of the texts that seem to show a secret. A yes is only about these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<String>,
 }
 
 /// What a story should be about.
@@ -99,6 +102,17 @@ pub enum AiRequest {
         head: Sha,
         agreed: Option<AiTarget>,
     },
+    /// Prepares an answer to each comment of a colleague that waits in a pull request of the
+    /// user. The answers are only for them, see
+    /// [`Subject::Replies`](super::Subject::Replies).
+    Replies {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        pr: PrId,
+        agreed: Option<AiTarget>,
+    },
+    /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
+    PutAway(Box<PutAway>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].

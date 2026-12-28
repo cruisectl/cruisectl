@@ -1,9 +1,9 @@
 //! What the works of the automatic loop say. No story of another site counts here.
 
 use super::index::Index;
-use super::{WorkItem, item_of_pr, work_item};
+use super::{WorkItem, WorkReason, item_of_pr, work_item};
 use crate::domain::ItemRef;
-use crate::domain::work::{Phase, WorkView};
+use crate::domain::work::{Hold, Phase, WorkView};
 
 /// Works that do nothing until the user acts.
 pub(super) fn held_works(s: &Index) -> Vec<WorkItem> {
@@ -37,7 +37,12 @@ pub(super) fn works_waiting(s: &Index) -> Vec<WorkItem> {
 fn items(s: &Index, reason: impl Fn(&WorkView) -> Option<String>) -> Vec<WorkItem> {
     let works = s.open_works().filter_map(|work| {
         let reason = reason(work)?;
-        Some(work_item(item_of_work(s, work), reason, work.since))
+        let hold = work.hold.as_ref().filter(|_| work.trouble.is_none());
+        let kind = match hold {
+            Some(Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_)) => WorkReason::Question,
+            Some(Hold::Paused | Hold::TakenOver) | None => WorkReason::Other,
+        };
+        Some(work_item(item_of_work(s, work), reason, work.since).of(kind))
     });
     works.collect()
 }

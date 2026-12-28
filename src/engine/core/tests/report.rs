@@ -1,6 +1,6 @@
 //! What was done in some days, as the log, the works, Jira and GitHub know it together.
 
-use jiff::tz::TimeZone;
+use jiff::tz::{Offset, TimeZone};
 use jiff::{SignedDuration, Timestamp, civil::Date};
 
 use super::fake::after;
@@ -10,7 +10,7 @@ use super::noted::{BREAK, run_sql};
 use super::*;
 use crate::domain::report::{
     AgentTime, Done as Did, Facts, Item, Missing, Period, Place, Report, ReportOf, Source,
-    StoryLine, Unread, Who,
+    StoryLine, Unread, Who, Zone,
 };
 use crate::domain::samples::account;
 use crate::domain::work::{Phase, Step as LoopStep, Yield};
@@ -29,14 +29,14 @@ mod in_log;
 mod on_github;
 
 impl Setup {
-    fn write_log(&self, lines: &[LogEntry]) {
+    pub(super) fn write_log(&self, lines: &[LogEntry]) {
         let mut store = open_store(&self.dir);
         for line in lines {
             store.append_log(line).expect("append");
         }
     }
 
-    fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
+    pub(super) fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
         let mut store = open_store(&self.dir);
         store.save_work(saved, steps).expect("save");
     }
@@ -337,6 +337,36 @@ async fn a_refused_login_is_not_used_again() {
     assert_eq!(second.unread, first.unread);
 }
 
+fn sprint() -> ReportOf {
+    ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))
+}
+
+/// The engine can run since before a journey.
+#[tokio::test(start_paused = true)]
+async fn a_sprint_has_the_days_of_the_window() {
+    let t = synced_engine().await;
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        sprint.state = SprintState::Closed;
+        sprint.starts = Some(at("2026-12-07T12:00:00Z"));
+        sprint.closed = Some(at("2026-12-09T12:00:00Z"));
+    };
+    for hours in [-11, 0, 13] {
+        let zone = TimeZone::fixed(Offset::constant(hours));
+        let of = ReportOf::Sprint(42, Zone::of(&zone));
+        let report = t.try_report(of).await.expect("a report");
+        let period = Period::around(
+            at("2026-12-07T12:00:00Z"),
+            at("2026-12-09T12:00:00Z"),
+            &zone,
+        );
+        assert_eq!(report.period, period.expect("a period"), "{hours}");
+    }
+    // The window says it if the days don't fit.
+    let unknown = serde_json::from_str("\"Not/There\"").expect("a zone");
+    let report = t.try_report(ReportOf::Sprint(42, unknown)).await;
+    assert!(report.is_ok());
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_open_sprint_ends_today() {
     let t = synced_engine().await;
@@ -346,7 +376,7 @@ async fn an_open_sprint_ends_today() {
         sprint.ends = Some(Timestamp::now() + SignedDuration::from_hours(96));
     };
 
-    let report = t.try_report(ReportOf::Sprint(42)).await.expect("a report");
+    let report = t.try_report(sprint()).await.expect("a report");
 
     let now = Timestamp::now();
     let (starts, ends) = (report.period.starts(), report.period.ends());
@@ -361,7 +391,7 @@ async fn a_closed_sprint_ends_when_somebody_closed_it() {
     let ends = async |change: fn(&mut SprintFacts)| {
         let t = synced_engine().await;
         *t.fake.sprint_dates.lock().expect("lock") = change;
-        let report = t.try_report(ReportOf::Sprint(42)).await;
+        let report = t.try_report(sprint()).await;
         report.expect("a report").period.ends()
     };
     let late = ends(|sprint| {
@@ -393,7 +423,7 @@ async fn a_sprint_closed_nobody_knows_when_ends_as_planned() {
         sprint.ends = Some(at("2026-12-09T12:00:00Z"));
     };
 
-    let report = t.try_report(ReportOf::Sprint(42)).await.expect("a report");
+    let report = t.try_report(sprint()).await.expect("a report");
 
     let end = at("2026-12-09T12:00:00Z");
     let ends = report.period.ends();
@@ -409,7 +439,7 @@ async fn a_sprint_that_has_not_started_has_no_report() {
         sprint.starts = Some(at(NOON));
     };
 
-    let report = t.try_report(ReportOf::Sprint(42)).await;
+    let report = t.try_report(sprint()).await;
 
     let why = "This sprint hasn't started yet, so there is nothing to tell about it.";
     assert_eq!(report.expect_err("no report"), why);
@@ -423,7 +453,7 @@ async fn an_open_sprint_with_a_start_to_come_has_no_report() {
         sprint.starts = Some(Timestamp::now() + SignedDuration::from_hours(48));
     };
 
-    let report = t.try_report(ReportOf::Sprint(42)).await;
+    let report = t.try_report(sprint()).await;
 
     let why = report.expect_err("no report");
     assert!(why.contains("hasn't started yet"), "{why}");
@@ -438,7 +468,26 @@ async fn a_sprint_that_was_closed_early_ends_today() {
         sprint.ends = Some(Timestamp::now() + SignedDuration::from_hours(240));
     };
 
-    let report = t.try_report(ReportOf::Sprint(42)).await.expect("a report");
+    let report = t.try_report(sprint()).await.expect("a report");
 
     assert!(report.period.ends() <= Timestamp::now() + SignedDuration::from_hours(25));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sprint_that_is_too_long_shows_its_last_days() {
+    let t = synced_engine().await;
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        sprint.state = SprintState::Closed;
+        sprint.starts = Some(at("2026-01-05T12:00:00Z"));
+        sprint.closed = Some(at("2026-12-10T12:00:00Z"));
+    };
+
+    let report = t.try_report(sprint()).await.expect("a report");
+
+    let days = report.pages(&TimeZone::UTC, Date::MAX).len() - 1;
+    assert_eq!(days, 92);
+    assert!(report.period.contains(at("2026-12-10T11:00:00Z")));
+    let why = "The sprint is longer than a report can be, so only its last 92 days are here.";
+    let named = report.facts.unread.iter().find(|unread| unread.why == why);
+    assert_eq!(named.map(|unread| unread.what), Some(Missing::Something));
 }

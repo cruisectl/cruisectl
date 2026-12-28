@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, Noted, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId,
-    Why, Work, Yield,
+    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
+    StepRecord, Tree, WeakId, Why, Work, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -36,6 +36,15 @@ pub enum Event {
     /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
     /// question, unless the engine ended between two steps and the next one asks it.
     Time,
+}
+
+/// The folder as the user gives it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GivenBack {
+    /// The files that it has now.
+    pub files: Tree,
+    /// The files of its newest commit. The user may have made it, and changed more since.
+    pub commit: Tree,
 }
 
 /// What really happened to a step.
@@ -144,9 +153,8 @@ pub enum Wish {
     /// Look again whether the story is ready. An agent may have to do that.
     CheckAgain,
     TakeOver,
-    /// The user is done in the folder, and nothing runs there any more. These
-    /// are the files that it has now.
-    HandBack(Tree),
+    /// The user is done in the folder, and nothing runs there any more.
+    HandBack(GivenBack),
     /// The user gave a reason for these weakened checks.
     Accept(Vec<WeakId>),
     /// The agent has to undo the weakened checks.
@@ -158,6 +166,12 @@ pub enum Wish {
         /// It has to be fixed, whatever the agent says. Otherwise nobody has to do anything
         /// about it.
         is_wanted: bool,
+    },
+    /// What the user says about a file that lacks something of the main branch.
+    DecideLoss {
+        file: LostFile,
+        /// It may stay as they saw it. `None` if the agent has to put back what is missing.
+        agreed: Option<LostSeal>,
     },
     /// Ask Copilot, or ask it once more. The user knows that this can cost money.
     AskCopilot,

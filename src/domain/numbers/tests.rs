@@ -438,6 +438,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Hold::Needs(need) => match need {
             Need::NotReady(_) => "StoryNotReady",
             Need::NotChecked(_) => "StoryNotChecked",
+            Need::ChecksOpen(_) => "ChecksNotAgreed",
             Need::StepFailed { .. } => "StepFailed",
             Need::Stalled(_) => "Stalled",
             Need::PriceUnknown {
@@ -466,10 +467,11 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             | Need::StepUnclear(_)
             | Need::WaitedTooLong(Why::StepUnclear) => "Unclear",
             Need::WaitedTooLong(_) => "WaitedTooLong",
-            Need::Disputed(_) => "Disputed",
+            Need::Disputed(_) | Need::LinesLost { .. } => "Disputed",
+            Need::NotesRefused(_) => "NotesRefused",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
             Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
-            Need::NotReadable(_) => "NotReadable",
+            Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",
         },
     };
     let waits = [
@@ -483,6 +485,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Why::OwnReview,
         Why::Answers,
         Why::Unreachable,
+        Why::Conflicts,
         Why::Jira,
         Why::OwnData,
         Why::OtherHead,
@@ -501,7 +504,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         names.insert(name(&hold));
     }
     // All but the one that no question has.
-    assert_eq!(names.len(), 25, "{names:?}");
+    assert_eq!(names.len(), 27, "{names:?}");
     let other = serde_json::to_string(&StopKind::Other).expect("JSON");
     assert_eq!(other, r#""Other""#);
 }

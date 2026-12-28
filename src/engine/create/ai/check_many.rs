@@ -247,7 +247,11 @@ impl Entries {
     pub(in crate::engine) fn checks(&self) -> Option<ChecksUnderWay> {
         self.looks.iter().find_map(|look| match look.kind {
             LookKind::Checks(how_far) => how_far,
-            LookKind::Ideas | LookKind::Check | LookKind::Improve | LookKind::Hints => None,
+            LookKind::Ideas
+            | LookKind::Check
+            | LookKind::Improve
+            | LookKind::Hints
+            | LookKind::Replies => None,
         })
     }
 
@@ -537,6 +541,7 @@ mod tests {
             program: "claude".into(),
             provider: None,
             services: Vec::new(),
+            secrets: Vec::new(),
         }
     }
 
