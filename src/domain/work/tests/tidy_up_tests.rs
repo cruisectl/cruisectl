@@ -54,7 +54,8 @@ fn what_the_user_has_said_meanwhile_is_not_thrown_away() {
     let next = finds_nothing(&work);
 
     assert_eq!(next.work.phase, Phase::Doing(Step::Plan));
-    let told = &next.work.step.as_ref().expect("a plan").before.told;
+    let again = until(next.work, Step::Plan);
+    let told = &again.step.as_ref().expect("a plan").before.told;
     assert_eq!(*told, [order(1, "Look at the sums")]);
-    assert_eq!(finds_nothing(&next.work).work.phase, Phase::Dropped);
+    assert_eq!(finds_nothing(&again).work.phase, Phase::Dropped);
 }

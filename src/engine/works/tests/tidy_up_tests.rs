@@ -110,8 +110,16 @@ async fn an_agent_with_a_story_or_a_rule_hears_nothing_of_it() {
     for kind in [None, Some(OwnTaskKind::Rule)] {
         let turns = [finds_nothing(), finds_nothing(), finds_nothing()];
         let (stage, team, id) = office(kind, turns).await;
-        // Its answer has no plan.
-        stage.until_held(id).await;
+        // It should have given a plan.
+        let hold = stage.until_held(id).await;
+        let is_failed = matches!(
+            hold,
+            Hold::Needs(Need::StepFailed {
+                step: Step::Plan,
+                ..
+            })
+        );
+        assert!(is_failed, "{hold:?}");
         for job in team.jobs() {
             assert!(!job.instructions.contains("`nothing`"));
             assert!(!job.instructions.contains("200 lines"));
