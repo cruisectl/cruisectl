@@ -162,6 +162,8 @@ pub enum Cmd {
     AskAi,
     /// Let an AI rewrite a story. The note comes with [`improve`].
     Improve,
+    /// Let an AI say what to look at in the changes of a pull request.
+    Hints,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -169,6 +171,8 @@ pub enum Cmd {
     Mute,
     /// Opens what the last message of the engine is about.
     OpenNews,
+    /// The next entry of what needs the user.
+    NextNeed,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -250,6 +254,7 @@ impl Cmd {
                 | Cmd::Sprint(_)
                 | Cmd::Sync
                 | Cmd::OpenNews
+                | Cmd::NextNeed
                 | Cmd::Report(_)
                 | Cmd::Slides(_)
                 | Cmd::Quit
@@ -305,6 +310,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
+    command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -662,6 +668,7 @@ mod tests {
                 "board",
                 "demo",
                 "help",
+                "hints",
                 "improve",
                 "link",
                 "log",

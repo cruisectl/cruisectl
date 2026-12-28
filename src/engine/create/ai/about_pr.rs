@@ -2,11 +2,12 @@
 
 use super::consent::Purpose;
 use super::inquiry::{Answered, Asked, Inquiry, Logins};
-use super::rules::Rules;
+use super::rules::{NamedProjects, Rules};
 use super::suggest::LookKind;
 use super::{Account, Engine};
-use crate::domain::{AboutPr, PrId, Sha, StoryAnswer, StoryKey};
+use crate::domain::{AboutPr, PrId, Sha, StoryAnswer};
 use crate::engine::create::desk::Desk;
+use crate::engine::linking::NamedByPr;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::store::SavedSaid;
@@ -40,8 +41,7 @@ pub(super) trait Wish: Sync {
 }
 
 pub(super) struct Question<T> {
-    /// All keys that the pull request names, whether they are stories or not.
-    pub keys: Vec<StoryKey>,
+    pub named: NamedByPr,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -49,7 +49,7 @@ pub(super) struct Question<T> {
 
 /// What of a [`Question`] the AI doesn't get.
 pub(super) struct BesidePr {
-    keys: Vec<StoryKey>,
+    named: NamedByPr,
     head: Sha,
 }
 
@@ -82,8 +82,8 @@ impl<W: Wish> Inquiry for W {
         account: &Account,
         logins: &Logins,
     ) -> Result<(BesidePr, Asked<Self::Said>), String> {
-        let Question { keys, head, asked } = self.question(engine, account, logins).await?;
-        Ok((BesidePr { keys, head }, asked))
+        let Question { named, head, asked } = self.question(engine, account, logins).await?;
+        Ok((BesidePr { named, head }, asked))
     }
 
     async fn rules(
@@ -93,11 +93,10 @@ impl<W: Wish> Inquiry for W {
         desk: &Desk,
         beside: &BesidePr,
     ) -> Result<Rules, String> {
-        let projects = beside.keys.iter().filter_map(StoryKey::project);
-        let projects = projects.map(String::from).collect();
+        let projects = NamedProjects::of(&beside.named);
         let mut rules = desk.rules_for_code(&self.pr().repo, projects).await?;
         if rules.stays_here.is_none() {
-            let promise = engine.promise_about_pr(account, self.pr(), &beside.keys);
+            let promise = engine.promise_about_pr(account, self.pr(), &beside.named.keys);
             rules.stays_here = promise.await?;
         }
         Ok(rules)

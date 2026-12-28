@@ -35,8 +35,11 @@ impl Engine {
         let mut list = self.aside()?.put_aside().await.map_err(|why| whole(&why))?;
         let works = self.updates().borrow().works.clone();
         let works = works.unwrap_or_default();
-        let stories = self.lock().shown_stories();
-        let stories: LinkStories = stories.into_iter().map(|story| story.key).collect();
+        let stories = {
+            let state = self.lock();
+            let keys = state.shown_stories().into_iter().map(|story| story.key);
+            LinkStories::of(state.service(), keys)
+        };
         for entry in &mut list.entries {
             entry.story = story_of(entry, &works, &stories);
         }
@@ -213,6 +216,7 @@ mod tests {
     use jiff::Timestamp;
 
     use super::*;
+    use crate::domain::StoryService;
     use crate::domain::fixtures::{pr, pr_id, snapshot, work};
     use crate::domain::put_aside::AsideKind;
     use crate::domain::work::Phase;
@@ -236,7 +240,7 @@ mod tests {
     fn what_was_put_aside_has_the_story_of_its_work_or_else_of_its_branch() {
         let works = [work("PAY-1", Phase::Clean, 1)];
         let on_board = ["PAY-2", "shop/pay#12"].map(|key| StoryKey(key.into()));
-        let stories = LinkStories::from_iter(on_board);
+        let stories = LinkStories::of(StoryService::GitHub, on_board);
         let story = |repo: &str, branch: &str| {
             let id = AsideId {
                 repo: repo.into(),

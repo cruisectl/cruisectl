@@ -12,7 +12,7 @@ use super::consent::consent;
 use super::hints::{done, elsewhere, failed, here, repo, runs_at};
 use super::*;
 use crate::agent::Logins;
-use crate::ai::local::Place;
+use crate::ai::Place;
 use crate::config::Config;
 use crate::domain::review::Said;
 use crate::domain::rule::{

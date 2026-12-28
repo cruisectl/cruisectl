@@ -36,7 +36,6 @@ pub(in crate::engine) struct World {
     pub(in crate::engine) connecting: Duration,
     logins: Arc<StdMutex<Vec<Asked>>>,
     gh: Gh,
-    pub(in crate::engine) with_issues: bool,
 }
 
 impl World {
@@ -60,7 +59,6 @@ impl World {
             connecting: Duration::ZERO,
             logins: Arc::default(),
             gh: no_gh(),
-            with_issues: false,
         };
         world.write("", &["shop/pay"]);
         world.save(TOKEN);
@@ -156,7 +154,6 @@ impl World {
                 })
             }),
             hidden: self.hidden.clone(),
-            with_issues: self.with_issues,
         })
     }
 

@@ -6,6 +6,7 @@ use super::State;
 use crate::domain::{OwnAnswer, Person, Pr, PrId, RemarkId, Repo, Story};
 use crate::engine::deeds::is_told;
 use crate::engine::hub::Hub;
+use crate::engine::linking::LinkStories;
 use crate::engine::trouble::Source;
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched, PortError};
 use crate::store::{OldGitHub, RemarkAnswer, SavedDeed, Store, StoreError};
@@ -48,7 +49,8 @@ impl State {
     /// The pull requests with the user's own answers and with their stories, which
     /// can change with the news of either side.
     pub(in crate::engine) fn linked_prs(&self, stories: &[Story]) -> Vec<Pr> {
-        let keys = stories.iter().map(|story| story.key.clone()).collect();
+        let keys = stories.iter().map(|story| story.key.clone());
+        let keys = LinkStories::of(self.service(), keys);
         let prs = self.github.shown_prs().into_iter();
         prs.map(|pr| self.links.linked(pr, &keys)).collect()
     }

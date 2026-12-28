@@ -16,6 +16,7 @@ mod checks;
 mod deeds;
 mod details;
 mod github;
+mod hints;
 mod posts;
 mod sprints;
 

@@ -2,7 +2,10 @@ use super::*;
 use crate::domain::fixtures::{key, pr, pr_id};
 
 fn stories(keys: &[&str]) -> LinkStories {
-    keys.iter().map(|name| key(name)).collect()
+    let service = keys
+        .first()
+        .map_or(StoryService::Jira, |name| service_of(&key(name)));
+    LinkStories::of(service, keys.iter().map(|name| key(name)))
 }
 
 /// With PAY-1, PAY-2 and PAY-3 in Jira.
@@ -215,4 +218,32 @@ fn what_the_user_said_wins_over_what_github_closes() {
     let pr = links.linked(pr, &stories(&["shop/pay#1"]));
     let expected = (Link::Manual, None, vec![key("shop/pay#1")]);
     assert_eq!((pr.link, pr.story, pr.also), expected);
+}
+
+/// The same repo can be on a board of Jira first and on one with its issues later, and the
+/// other way round.
+#[test]
+fn a_link_to_a_story_of_the_other_service_waits_for_its_board() {
+    let mut links = Links::default();
+    let said = [(1, "PAY-9"), (2, "shop/pay#9")].map(|(number, story)| PrLink {
+        pr: pr_id(number),
+        story: Some(key(story)),
+    });
+    links.load(said);
+    let story = |number, board: &LinkStories| {
+        let pr = Pr {
+            id: pr_id(number),
+            title: "PAY-1: Card".into(),
+            ..with_issues(&[("shop/pay#1", Link::Closes)], true)
+        };
+        let pr = links.linked(pr, board);
+        (pr.link, pr.story, pr.also)
+    };
+    let (jira, issues) = (stories(&["PAY-1"]), stories(&["shop/pay#1"]));
+
+    assert_eq!(story(1, &issues), to(Link::Closes, "shop/pay#1", &[]));
+    assert_eq!(story(1, &jira), to(Link::Manual, "PAY-9", &["PAY-1"]));
+    assert_eq!(story(2, &jira), to(Link::Title, "PAY-1", &[]));
+    let manual = to(Link::Manual, "shop/pay#9", &["shop/pay#1"]);
+    assert_eq!(story(2, &issues), manual);
 }
