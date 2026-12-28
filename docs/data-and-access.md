@@ -132,12 +132,12 @@ Before an AI program looks at a pull request, or prepares answers to its comment
 
 ```toml
 [ai]
-programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve, :ready and pull requests
+programs = ["opencode: ollama/qwen3.5:9b"] # for :ai, :improve, :ready and pull requests
 
 [[repos]]
 path = "~/work/web"
 jira_projects = ["PAY"] # the Jira projects of this repo
-agents = ["opencode: ollama/qwen3:8b"] # who may see the code
+agents = ["opencode: ollama/qwen3.5:9b"] # who may see the code
 ```
 
 - **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. Before the start, the form says: "As far as Ollama says, cruisectl sends your code to no AI service." If this sentence is missing, Ollama hasn't confirmed it, or the agent uses a service. The servers under `package_servers` can still receive data, so leave that empty. If you change these settings, agents that are already running go on with the AI they started with.
