@@ -30,7 +30,7 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING, try_again};
+use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
     FoundText, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
@@ -196,7 +196,7 @@ impl Engine {
         sprint: Option<u64>,
     ) -> Result<StoryAnswer, String> {
         let form = self.form(account, None, None).await;
-        let form = form.map_err(|error| error.to_string())?;
+        let form = form.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?;
         let (template, notes) = self.template(&form).await?;
         let mut draft = Draft::new(&form.project, &form.kind, &template);
         draft.sprint = sprint;
