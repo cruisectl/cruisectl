@@ -176,7 +176,7 @@ fn a_session_from_the_list_opens_where_it_is_dropped() {
 
     // From a list without the focus.
     let from = split.ui.place_of("/work/delta");
-    split.drag(from, (158, 43));
+    split.drag(from, (158, 42));
     assert_eq!(split.titles().len(), 2, "{}", split.ui.text());
 }
 

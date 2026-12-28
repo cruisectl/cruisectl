@@ -112,7 +112,7 @@ fn no_sprint(cmd: SprintCmd) -> &'static str {
     }
 }
 
-fn cmd_of(target: &Target) -> Option<Cmd> {
+pub(super) fn cmd_of(target: &Target) -> Option<Cmd> {
     match target {
         Target::Cmd(cmd) | Target::Change(cmd, _) => Some(*cmd),
         Target::Undo(_) => Some(Cmd::Undo),

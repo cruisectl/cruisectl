@@ -2,13 +2,12 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
+   And the order of the columns?
 
  Alex   1d
    It stays as it is. Some people read them by number.
@@ -45,4 +44,6 @@ expression: ui.text()
 
  Build robot   1h
 ▌  The preview of the export is ready.
-                                                                                                                                                    49-84 of 84
+                                                                                                                                                    48-84 of 84
+
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   Space Menu   ? Keys

@@ -2,11 +2,10 @@
 source: tests/ui/unheard.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  cursor=0 ┌ Please confirm ──────────────────────────────────────────┐
+          │ A long line of text about this.                          │
           │ A long line of text about this.                          │
           │ A long line of text about this.                          │
           │ A long line of text about this.                          │
@@ -25,3 +24,5 @@ expression: ui.text()
           │ Read to the end, then you can say yes.                   │
           │ n No   j Read on   k Back up                             │
           └──────────────────────────────────────────────────────────┘
+
+                                                                synced just now

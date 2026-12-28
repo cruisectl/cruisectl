@@ -13,6 +13,7 @@ use super::editing::EditorFiles;
 use super::order::Order;
 use super::record::write_through;
 use crate::domain::{Audience, JiraAccount, PostInput, PostKind, PostNotice, StoryKey};
+use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 use crate::ports::OpenedComment;
 
@@ -162,10 +163,7 @@ impl PostStore {
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
         self.editing.clear()?;
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// Writes a new file and gives it the name of the old one, so a crash leaves
@@ -189,7 +187,7 @@ impl PostStore {
     fn write(&self, id: Uuid, bytes: &[u8]) -> io::Result<()> {
         create_private_dir(&self.folder)?;
         let (path, partial) = (self.path(id), self.folder.join(format!("{id}.{PARTIAL}")));
-        remove(&partial)?;
+        remove_if_there(&partial)?;
         let mut options = OpenOptions::new();
         options.write(true).create_new(true).mode(0o600);
         let mut file = options.open(&partial)?;
@@ -205,7 +203,7 @@ impl PostStore {
 
     pub fn remove(&self, id: Uuid) -> Result<(), String> {
         self.order.next(id, || {
-            remove(&self.path(id)).map_err(|error| {
+            remove_if_there(&self.path(id)).map_err(|error| {
                 format!(
                     "Could not remove this from this computer: {}.",
                     error.kind()
@@ -261,13 +259,6 @@ fn read(path: &Path) -> Result<PostDraft, String> {
         return Err("Its name doesn't fit.".into());
     }
     Ok(record.post)
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]
