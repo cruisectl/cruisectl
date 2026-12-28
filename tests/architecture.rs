@@ -59,6 +59,13 @@ fn the_recipes_of_the_way_in_are_there() {
     }
 }
 
+/// What stands behind an option such as `-p`.
+fn option<'a>(command: &'a str, name: &str) -> Option<&'a str> {
+    let mut words = command.split(' ');
+    words.find(|word| *word == name)?;
+    words.next()
+}
+
 /// If no test has the name, Cargo runs none and is content.
 #[test]
 fn the_first_test_of_the_way_in_is_there() {
@@ -71,15 +78,33 @@ fn the_first_test_of_the_way_in_is_there() {
     };
     let name = command.split(' ').next_back().expect("a name");
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let code = paths_in(section)
-        .into_iter()
-        .find_map(|path| fs::read_to_string(root.join(path)).ok())
-        .expect("the file with the test");
+    let files = paths_in(section).into_iter().map(|path| root.join(path));
+    let file = files.into_iter().find(|path| path.is_file());
+    let file = file.expect("the file with the test");
+    let code = fs::read_to_string(&file).expect("the code");
     let test = code
         .split("#[test]\n")
         .find(|test| test.starts_with(&format!("fn {name}() {{")));
     let test = test.unwrap_or_else(|| panic!("CONTRIBUTING.md names the test {name}"));
     assert!(test.contains("Some(2)"), "CONTRIBUTING.md changes it there");
+
+    let mut folders = file.ancestors().skip(1);
+    let its_crate = folders.find_map(|folder| fs::read_to_string(folder.join("Cargo.toml")).ok());
+    let package = option(command, "-p").expect("a crate");
+    let is_there = its_crate.is_some_and(|its| its.contains(&format!("\nname = \"{package}\"\n")));
+    assert!(is_there, "CONTRIBUTING.md looks for {name} in {package}");
+}
+
+#[test]
+fn the_other_tests_of_the_way_in_are_found() {
+    let commands = commands_in(WAY_IN, "cargo test");
+    let ours = |command: &&&str| option(command, "-p") == Some(env!("CARGO_PKG_NAME"));
+    assert_eq!(commands.iter().filter(ours).count(), 2, "{commands:?}");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for program in commands.iter().filter_map(|text| option(text, "--test")) {
+        let code = root.join(format!("tests/{program}.rs"));
+        assert!(code.is_file(), "CONTRIBUTING.md names the tests {program}");
+    }
 }
 
 #[test]

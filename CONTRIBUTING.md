@@ -10,7 +10,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please re
 - Terminals and Linux distributions where something looks wrong or doesn't work
 - What the [roadmap](README.md#roadmap) names, after we have talked about it in an issue
 
-To report an error, run `cruisectl bug-report`. It shows you the whole report first, and nothing is sent by itself.
+To report an error, run `cruisectl bug-report`, or `cargo run -- bug-report` if you only have the code. It shows you the whole report first, and nothing is sent by itself.
 
 ## Your first test
 
@@ -22,7 +22,7 @@ To report an error, run `cruisectl bug-report`. It shows you the whole report fi
    | Debian 13, Ubuntu 24.04 or newer | `sudo apt install git build-essential rustup bubblewrap perl` |
    | Fedora | `sudo dnf install git gcc rustup bubblewrap perl`, then `rustup-init` and a new terminal |
 
-   With [Nix](https://nixos.org), skip this step and run `nix develop` in the folder of step 2.
+   With [Nix](https://nixos.org) and its flakes turned on, Git is enough: in step 2, run `nix develop` in the folder `cruisectl` before you use `cargo`.
 
 2. Get the code and look at the demo, which has made-up data and needs no account. The first build takes some minutes. rustup installs the Rust version of this repository by itself.
 
@@ -46,15 +46,24 @@ To report an error, run `cruisectl bug-report`. It shows you the whole report fi
 
 4. Find the test in `crates/weakened/src/tests.rs`, change its `Some(2)` to `Some(3)` and run it again. It fails and shows both values. Change it back, and you are ready for a change of your own.
 
-The same works for the program itself, with `-p cruisectl` and the name of one of its tests. That is one large build: about five minutes on four cores, and 11 GB of memory. If your computer has less, open a draft PR and let GitHub run the tests.
+## Your own change
 
-New behavior needs a test. Write it first, see it fail, and then change the code.
+New behavior needs a test. Write it first, see it fail, and then change the code. To run a test, take the command for its place, with its name or a part of it at the end:
+
+| The test is in | Command |
+|---|---|
+| `src` | `cargo test --lib -p cruisectl <name>` |
+| `tests/ui`, as most tests of the screens | `cargo test --test ui -p cruisectl <name>` |
+
+If it says `0 passed`, no test in that place has this name. The first command is one large build: about seven minutes on four cores, and 11 GB of memory. If your computer has less, let GitHub run the tests.
+
+To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then runs all tests. For your first PR, one of us may have to allow that first.
 
 ## Where a change goes
 
 | What you want to change | Where | Good to know |
 |---|---|---|
-| A text or the layout of a screen | `src/ui/screens`, and for messages, questions and the hints `src/ui/app` | The tests compare the screens with pictures made of text, in `tests/ui/snapshots`. Look at each new one with `cargo insta review`, after `cargo install --locked cargo-insta` |
+| A text or the layout of a screen | Search for the words with `git grep`. Screens are in `src/ui/screens`, forms in `src/ui/forms`, messages, questions and hints in `src/ui/app`, and what the engine says in `src/engine` | The tests compare the screens with pictures made of text, most of them in `tests/ui/snapshots`. Look at each new one with `cargo insta review`, after `cargo install --locked cargo-insta` |
 | A color or a sign | `src/ui/theme.rs`, `src/ui/signs.rs` | A word near it has to say the same |
 | A setting | `src/config` | Describe it in `docs/reference.md`. `src/problem/settings.rs` decides what a report about a problem says of it |
 | The reason that is shown for a failed job | `src/github/first_error.rs`, `src/github/failed_tests.rs` | If the reason isn't clear, show none |
