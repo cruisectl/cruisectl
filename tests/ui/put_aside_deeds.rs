@@ -228,6 +228,23 @@ fn it_is_deleted_only_after_a_yes_to_what_would_be_lost() {
     assert!(reads_the_list_again(&mut ui));
 }
 
+/// A work folder can be put aside twice for one branch.
+#[test]
+fn the_question_says_which_of_two_with_one_name() {
+    let mut list = three();
+    list.entries[1].branch = list.entries[0].branch.clone();
+    list.entries[1].path = "/home/me/other-place".into();
+    let mut ui = showing(list);
+    ui.size = (80, 45);
+    ui.keys("jr");
+    assert_asks(&ui, "Put back feat/PAY-142-card-form in shop/pay?");
+    assert_asks(&ui, "This is about /home/me/other-place.");
+    ui.keys("n");
+    let (ask, ..) = delete(&ui.keys("x"));
+    asks(&mut ui, ask, nothing(), mark("one"));
+    assert_asks(&ui, "This is about /home/me/other-place.");
+}
+
 #[test]
 fn a_no_deletes_nothing() {
     let mut ui = asked_about(nothing());
@@ -445,10 +462,12 @@ fn hidden_letters_stay_out_of_the_question_and_the_answer() {
     let mut list = three();
     list.entries[0].branch = hidden.into();
     list.entries[0].id.repo = hidden.into();
+    list.entries[0].path = hidden.into();
     let mut ui = showing(list);
     ui.size = (80, 45);
     ui.keys("r");
     assert_asks(&ui, "Put back ab in ab?");
+    assert_asks(&ui, "This is about ab.");
     let (ask, _) = put_back(&ui.keys("y"));
     let answer = Ok(Box::new(PutBack::WorkFolder(hidden.into())));
     ui.app.on_message(ToUi::PutBack { ask, answer });

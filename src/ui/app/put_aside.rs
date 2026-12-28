@@ -11,6 +11,7 @@ use crate::protocol::ToEngine;
 use crate::ui::screens::Screen;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
+use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
 const NOTHING_HERE: &str = "there is no saved work";
@@ -189,6 +190,11 @@ impl App {
     }
 }
 
+/// The same branch can be there more than once.
+fn which(entry: &AsideEntry) -> String {
+    format!("This is about {}.", clean(&entry.path))
+}
+
 /// What happens after a yes, for each kind.
 fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
     let texts: &[&str] = match entry.id.kind {
@@ -209,8 +215,8 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
         ],
     };
     let head = [format!("Put back {}?", name(entry)), String::new()];
-    head.into_iter()
-        .chain(texts.iter().map(|text| (*text).to_owned()))
+    let head = head.into_iter().chain([which(entry)]);
+    head.chain(texts.iter().map(|text| (*text).to_owned()))
         .collect()
 }
 
@@ -222,6 +228,7 @@ fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<St
         lines.extend([text.into(), String::new()]);
     }
     lines.extend([format!("Delete {} for good?", name(entry)), String::new()]);
+    lines.extend([which(entry), String::new()]);
     lines.extend(what_is_only_there(only));
     lines.extend([String::new(), "Nothing can bring it back.".into()]);
     lines
