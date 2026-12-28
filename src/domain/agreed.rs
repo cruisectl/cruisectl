@@ -206,6 +206,11 @@ impl Point {
         }
     }
 
+    /// The check, if nobody has to say anything about it any more.
+    pub fn settled(&self) -> Option<&Way> {
+        self.way().filter(|_| self.left() == Left::Nothing)
+    }
+
     /// The check as it stands beside the proof. The first of these targets is the shown one. The
     /// others show the criterion too, so it is enough if one of them is the planned one.
     pub fn beside(&self, targets: &[&Target]) -> SeenCheck {
