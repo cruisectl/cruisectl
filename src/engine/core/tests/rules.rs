@@ -443,10 +443,12 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
 
     assert!(known.contains(&StoryKey(names.into())), "{known:?}");
     // The same comments, but now it names more.
-    let mut renamed = listed;
+    let mut renamed = listed.clone();
     renamed.title.push_str(" (also PAY-999)");
-    t.engine.change(|state| state.github.data.prs.push(renamed));
-    t.engine.keep_comments(login, &pr, &said);
+    for now in [listed, renamed] {
+        t.engine.change(|state| state.github.data.prs = vec![now]);
+        t.engine.keep_comments(login, &pr, &said);
+    }
     t.engine.saved().await;
     let known = named().expect("known");
     assert!(known.contains(&StoryKey("PAY-999".into())), "{known:?}");
