@@ -2,15 +2,14 @@
 source: tests/ui/hints.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   c Note   a Review   e Open in editor   o Browser   ]c Next change   Enter Fold   / Search   V Select lines   …   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
  #88 Retry failed webhooks   draft
 
+   The texts of the pull request or its story
      │ The title promises more.
  1 more hint was about a file that it didn't get, so it isn't here.
 
@@ -60,4 +59,6 @@ expression: ui.text()
     4      - timeout_seconds = 10
          4 + timeout_seconds = 30
          5 + max_retries = 5
-                                                                                                                                                    23-71 of 71
+                                                                                                                                                    22-71 of 71
+
+ p Send to the team   Esc Back   c Note   a Review   e Open in editor   o Browser   ) Next change   Enter Fold   / Search   W Why stuck   Space Menu   ? Keys

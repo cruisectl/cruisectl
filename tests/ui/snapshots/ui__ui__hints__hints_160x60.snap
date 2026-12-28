@@ -2,9 +2,7 @@
 source: tests/ui/hints.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   a Review   o Browser   ]c Next change   / Search   Tab Next tab   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                                                                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -60,4 +58,7 @@ expression: ui.text()
         44 +         }
         45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
      Copilot (AI)   resolved   Raise the alert only once.
-                                                                                                                                                     1-49 of 71
+     AI hint │ Nobody hears when the alert fails.
+                                                                                                                                                     1-50 of 71
+
+ p Send to the team   Esc Back   a Review   o Browser   ) Next change   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
