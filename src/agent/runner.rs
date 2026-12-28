@@ -1,6 +1,7 @@
 //! Where an agent works, and who lets it.
 
 use std::env::{join_paths, split_paths};
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
@@ -95,7 +96,7 @@ impl AgentPlace {
             home: home.map(Box::new),
             temp: self.temp.clone(),
             network,
-            most_memory: self.most_memory,
+            most_memory: self.most_memory.and_then(NonZeroU64::new),
         }
     }
 }

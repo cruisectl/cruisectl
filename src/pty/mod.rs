@@ -66,6 +66,7 @@ pub(crate) mod tests;
 
 use std::ffi::OsString;
 use std::io;
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
@@ -147,7 +148,7 @@ pub enum Limits {
         network: Network,
         /// How much memory it may take with all its children, in bytes. Without it, that is
         /// half of the computer's. Only [`start_piped`] limits it.
-        most_memory: Option<u64>,
+        most_memory: Option<NonZeroU64>,
     },
 }
 

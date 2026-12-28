@@ -2,6 +2,7 @@
 
 use std::future::pending;
 use std::io;
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -67,7 +68,7 @@ pub(crate) fn start_piped_with(
         let why = "only an agent in a sandbox can run without a terminal.";
         return Err(StartError::Unsafe(why.into()));
     };
-    let (home, most_memory) = (home.clone(), *most_memory);
+    let (home, most_memory) = (home.clone(), most_memory.map(NonZeroU64::get));
     let left_out = proxies(&launch.env);
     let bus = memory::bus(&launch.env);
     let mut plan = plan(launch, bwrap, &left_out, false, outside)?;

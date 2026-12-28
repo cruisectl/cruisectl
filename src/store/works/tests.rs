@@ -650,13 +650,17 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    let later = [
+    works.chain(later_works()).collect()
+}
+
+/// These rows say whether the user had the folder.
+fn later_works() -> [SavedWork; 4] {
+    [
         never_taken(),
         with_agreed_loss(),
         without_word_on_conflicts(),
         without_enough_memory(),
-    ];
-    works.chain(later).collect()
+    ]
 }
 
 /// How a check can end, and a plan that needs another one.

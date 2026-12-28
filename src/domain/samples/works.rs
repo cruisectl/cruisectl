@@ -365,22 +365,23 @@ pub fn work_views() -> Vec<WorkView> {
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
-    let without_memory = [own_memory_full(), OutOfMemory::Shared]
-        .into_iter()
-        .zip(100..);
-    let without_memory = without_memory.map(|(full, number)| WorkView {
+    let without_memory = views_without_memory(&rest[0]);
+    std::iter::once(first)
+        .chain(rest)
+        .chain(without_memory)
+        .collect()
+}
+
+/// Each way how the memory can run out for an agent.
+fn views_without_memory(like: &WorkView) -> [WorkView; 2] {
+    [(100, own_memory_full()), (101, OutOfMemory::Shared)].map(|(number, full)| WorkView {
         id: WorkId(Uuid::from_u128(number)),
         last_run: Some(RunNotes {
             out_of_memory: Some(full),
             ..run_notes()
         }),
-        ..rest[0].clone()
-    });
-    let without_memory: Vec<_> = without_memory.collect();
-    std::iter::once(first)
-        .chain(rest)
-        .chain(without_memory)
-        .collect()
+        ..like.clone()
+    })
 }
 
 pub fn own_words() -> OwnWords {

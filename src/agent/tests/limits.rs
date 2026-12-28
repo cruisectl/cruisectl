@@ -1,5 +1,6 @@
 //! What holds whatever an agent does or says.
 
+use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -195,7 +196,7 @@ fn a_place_can_have_its_own_limit_for_the_memory() {
         let Limits::Agent { most_memory, .. } = limits else {
             panic!("no agent");
         };
-        assert_eq!(most_memory, most);
+        assert_eq!(most_memory.map(NonZeroU64::get), most);
     }
 }
 
