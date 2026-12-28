@@ -2,6 +2,7 @@
 
 mod after;
 mod before;
+mod half_merge;
 mod notifications;
 mod prepared;
 mod put_back;
@@ -9,4 +10,5 @@ mod real;
 mod resume;
 mod shells;
 mod stage;
+mod suggested;
 mod together;

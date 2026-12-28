@@ -96,6 +96,23 @@ pub fn to_settle() -> Vec<Unsettled> {
     all.chain([words]).chain(asked).collect()
 }
 
+pub fn lost_change(what: LostWhat) -> LostChange {
+    LostChange {
+        file: lost_file(),
+        seal: LostSeal("s1".into()),
+        what,
+        places: vec![LostPlace {
+            line: 4,
+            was_in_conflict: true,
+            missing: vec!["  tax(2);".into()],
+            still_there: vec!["  tax(1);".into()],
+        }],
+        more: 2,
+        elsewhere: vec![("src/tax.rs".into(), 9)],
+        is_gone: what == LostWhat::Content,
+    }
+}
+
 fn losses() -> Vec<AskedLoss> {
     let all = [
         LostWhat::Lines,
@@ -106,22 +123,7 @@ fn losses() -> Vec<AskedLoss> {
         LostWhat::TooLong,
         LostWhat::Besides,
     ];
-    let lacks = all.map(|what| {
-        LossNow::Lacks(LostChange {
-            file: lost_file(),
-            seal: LostSeal("s1".into()),
-            what,
-            places: vec![LostPlace {
-                line: 4,
-                was_in_conflict: true,
-                missing: vec!["  tax(2);".into()],
-                still_there: vec!["  tax(1);".into()],
-            }],
-            more: 2,
-            elsewhere: vec![("src/tax.rs".into(), 9)],
-            is_gone: what == LostWhat::Content,
-        })
-    });
+    let lacks = all.map(|what| LossNow::Lacks(lost_change(what)));
     let unread = LossNow::Unread("the disk takes too long".into());
     let all = lacks
         .into_iter()

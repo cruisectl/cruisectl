@@ -10,7 +10,8 @@ const MAY_BE_THERE: &str = "Jira may have this already, because its answer got l
 impl App {
     pub(super) fn drop_post_question(&mut self) -> String {
         let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
-        if sheet.is_some_and(|sheet| sheet.page().may_be_there) {
+        let open = sheet.map(|sheet| (sheet.id, sheet.page().may_be_there));
+        if open.is_some_and(|(id, may_be_there)| may_be_there || self.has_sent_hours(id)) {
             self.says(MAY_BE_THERE)
         } else {
             "Throw this text away?".into()

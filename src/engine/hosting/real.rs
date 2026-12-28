@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
 use super::folders::{Beside, GitFolders};
-use super::live::Live;
+use super::live::{Live, NewSetup, SaveSetup};
 use super::sources::Now;
 use super::{Host, ReadSettings};
 use crate::agent::Runner;
+use crate::config::edit::save_setup;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
 use crate::engine::works::{Clock, Folders, Outside, RealClock, ReasonTurn, Words};
@@ -32,7 +33,8 @@ impl Host {
             hidden,
             clock: Arc::new(RealClock),
         };
-        Self::put_together(engine, &paths.data_dir, parts)
+        let host = Self::put_together(engine, &paths.data_dir, parts);
+        host.saving_setups(saver_of(paths.config_file.clone()))
     }
 
     /// Everything that the works use, one part connected to the other.
@@ -46,7 +48,7 @@ impl Host {
         } = parts;
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
-        let aside = folders.clone();
+        let (aside, merges) = (folders.clone(), folders.clone());
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -70,7 +72,8 @@ impl Host {
             book,
         };
         let host = Self::new(outside, runner, settings);
-        host.with_live(live).with_aside(aside)
+        let host = host.with_live(live).with_aside(aside);
+        host.with_merges(merges)
     }
 }
 
@@ -82,6 +85,15 @@ struct Parts {
     settings: ReadSettings,
     hidden: Hidden,
     clock: Arc<dyn Clock>,
+}
+
+fn saver_of(file: PathBuf) -> SaveSetup {
+    Arc::new(move |new: &NewSetup| {
+        let home = std::env::home_dir();
+        let seen = new.instead_of.as_deref();
+        let saved = save_setup(&file, home.as_deref(), &new.folder, seen, &new.command);
+        saved.map_err(|error| error.to_string())
+    })
 }
 
 /// If settings are gone that were there once, the usual ones must not count: those of the

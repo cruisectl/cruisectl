@@ -108,6 +108,7 @@ mod ui {
     mod ready_many;
     mod refreshing;
     mod report;
+    mod report_hours;
     mod reviewing;
     mod reviewing_team;
     mod rows;
@@ -142,6 +143,7 @@ mod ui {
     mod starting;
     mod starting_care;
     mod starting_setup;
+    mod starting_suggested;
     mod sub_tasks;
     mod support;
     mod telling_sessions;

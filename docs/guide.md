@@ -83,6 +83,12 @@ If you log in to GitHub or Jira as somebody else, the report is gone and is made
 
 `y` copies the page as Markdown, and `:report save` offers a name for a file. `:report save ~/week.csv` saves it for a spreadsheet, and a name that ends with `.md` as Markdown. cruisectl asks before it replaces a file, and names the one behind a link. `:report client` leaves out agents, the IDs of commits and the names of repos, on the screen, in the copy and in the file, until you type `:report full`. Titles stay as they are, so read them before you send it to anybody.
 
+`T` on a line with a story enters hours for it. The day of the page is filled in, but never how long it took. `Ctrl+s` logs the time in Jira, after the question that you know from the board. `Ctrl+o` puts it only into this report, and there it says that it isn't logged in Jira. `T` on such a line changes the hours, logs them after all or takes them out with `Ctrl+x`. Once Jira has them, they count only once. For a day without such a line, press `T` on one of another day and change the day in the form.
+
+If Jira's answer gets lost, the line says that it's unclear whether Jira has the hours, and cruisectl looks for them. Press `R` after a moment to read the report again. As long as it's unclear, `T` opens what was sent, so that you don't log it twice. If no report can tell what became of it, `T` lets you take the hours out.
+
+Hours that aren't in Jira are only in the open window, so save the report before you close it. cruisectl asks before they get lost.
+
 If something couldn't be read, the report says so above the list. How long an agent ran is no time of work, so it never counts as such. This is what a report can't know:
 
 - stories in projects from which your board shows nothing
@@ -369,7 +375,7 @@ First you see the repo, the branch and everything that the agent is told. If the
 
 If the story isn't where the work is on your board, it moves there once the agent has started. The form says so and lets you turn that off, and `u` undoes it. After you move a story there yourself, the message offers **Start an agent**. It never starts an agent by itself.
 
-If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. [Prepare a repo](reference.md#prepare-a-repo) says more.
+If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. If it has no `setup`, the form may suggest a command from the repo, which only runs if you choose it. [Prepare a repo](reference.md#prepare-a-repo) says more.
 
 The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. Gemini CLI asks for every command and every change of a file, each time. It gets no settings, hooks, MCP servers, skills or variables of the repo, and no search on the web. It doesn't start either if it wouldn't ask. What an agent can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
 

@@ -1,0 +1,41 @@
+//! Ends a merge of the main branch that waits in a work folder, for a user who asks for it, while
+//! nobody else works there.
+
+use std::sync::Arc;
+
+use super::HalfMerges;
+use super::put_back::NO_WORKS;
+use super::shown::whole;
+use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded, WaitingMerge};
+use crate::engine::Engine;
+
+const NO_FOLDERS: &str = "The demo has no work folders.";
+
+impl Engine {
+    /// Only looks, also beside an agent. An error is for the user.
+    pub(in crate::engine) async fn waiting_merge(
+        &self,
+        at: &MergeAt,
+    ) -> Result<Option<WaitingMerge>, String> {
+        let merge = self.merges()?.waiting(at).await;
+        merge.map_err(|why| whole(&why))
+    }
+
+    /// It goes on even if nobody waits for the answer. An error is for the user.
+    pub(in crate::engine) async fn end_merge(
+        &self,
+        at: &MergeAt,
+        how: &MergeEnd,
+    ) -> Result<MergeEnded, String> {
+        let _at_work = self.begin_work();
+        let merges = self.merges()?;
+        let host = self.host().ok_or(NO_WORKS)?;
+        let _claim = self.claim_alone(&host, &at.repo, &at.branch).await?;
+        merges.end(at, how).await.map_err(|why| whole(&why))
+    }
+
+    fn merges(&self) -> Result<Arc<dyn HalfMerges>, String> {
+        let merges = self.host().and_then(|host| host.merges.clone());
+        merges.ok_or_else(|| NO_FOLDERS.into())
+    }
+}

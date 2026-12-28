@@ -1210,19 +1210,30 @@
             }
           }
         }
-      }
-    ],
-    {
-      "PutBack": {
-        "ask": 1,
-        "id": {
-          "folder": "1767225600000~feat~card",
-          "kind": "WorkFolder",
-          "repo": "shop/pay"
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "HalfMerge": {
+              "branch": "feat/card",
+              "repo": "shop/pay"
+            }
+          }
         }
       }
-    },
+    ],
     [
+      {
+        "PutBack": {
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      },
       {
         "DeleteAside": {
           "agreed": null,
@@ -1242,6 +1253,40 @@
             "folder": "1767225600000~feat~card",
             "kind": "WorkFolder",
             "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": "Undo"
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": null
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": "5f70bf18"
           }
         }
       }
@@ -2346,6 +2391,15 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
+              "setup": {
+                "Use": {
+                  "instead_of": "npm install",
+                  "setup": {
+                    "command": "npm ci",
+                    "file": "package-lock.json"
+                  }
+                }
+              },
               "story": "PAY-2",
               "words": "Only Visa for now.\nNo new form."
             }
@@ -2375,6 +2429,7 @@
                 "model": null,
                 "name": "OpenCode"
               },
+              "setup": null,
               "story": "PAY-2",
               "words": null
             }
@@ -3512,6 +3567,7 @@
                 "setup": "npm ci"
               },
               "repo": "shop/pay",
+              "setup": "Never",
               "story": "PAY-1",
               "task": "# Rules"
             }
@@ -10859,6 +10915,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "Conflicts"
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002f",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -16666,6 +16765,14 @@
                       "minutes": 90,
                       "source": "Typed",
                       "story": "PAY-1"
+                    },
+                    {
+                      "day": {
+                        "On": "1970-01-03"
+                      },
+                      "minutes": 90,
+                      "source": "Unclear",
+                      "story": "PAY-1"
                     }
                   ],
                   "items": [
@@ -17414,6 +17521,103 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": "Another Git works.",
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "InConflict"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "CutOff"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "Unchecked"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -17592,6 +17796,136 @@
       },
       {
         "DeleteAside": {
+          "answer": {
+            "Err": "It isn't there."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Undone": {
+                "commits": 2,
+                "is_agent_aside": true,
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "left_out": {
+                  "first": [
+                    ".env"
+                  ],
+                  "total": 1
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "to": "a1b2c3"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Forgotten": {
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "path": "/data/works/shop/pay/feat~card"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Asks": {
+                "mark": "5f70bf18",
+                "open": {
+                  "lacking": {
+                    "first": [
+                      {
+                        "elsewhere": [
+                          [
+                            "src/tax.rs",
+                            9
+                          ]
+                        ],
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "is_gone": false,
+                        "more": 2,
+                        "places": [
+                          {
+                            "line": 4,
+                            "missing": [
+                              "  tax(2);"
+                            ],
+                            "still_there": [
+                              "  tax(1);"
+                            ],
+                            "was_in_conflict": true
+                          }
+                        ],
+                        "seal": "s1",
+                        "what": "Lines"
+                      }
+                    ],
+                    "total": 1
+                  },
+                  "marks": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "uncommitted": {
+                    "first": [
+                      "src/total.rs"
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
           "answer": {
             "Err": "It isn't there."
           },
@@ -18893,7 +19227,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -18923,7 +19264,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19011,7 +19383,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19041,7 +19420,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {

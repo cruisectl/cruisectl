@@ -911,3 +911,14 @@ async fn a_review_counts_for_the_program_that_does_it() {
         assert_eq!(does(step), "claude");
     }
 }
+
+/// A draft of the description once went into a pull request like this, and nobody named it.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_looks_for_files_that_an_agent_made_only_for_itself() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    assert!(words.contains("a new file with only notes, a plan or a draft of the pull request"));
+}

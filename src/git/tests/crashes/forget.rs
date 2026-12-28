@@ -93,7 +93,7 @@ async fn forget_a_cut_off_undo(by_agent: bool, each: usize) {
         if half.is_some() {
             match story.forget(None).await {
                 Err(GitError::Refused(Refused::StillOpen(open))) => {
-                    assert!(!open.lacking.is_empty(), "{after}");
+                    assert!(!open.files.lacking.is_empty(), "{after}");
                     asked += 1;
                 }
                 forgotten => {

@@ -73,7 +73,9 @@ async fn a_half_rebase_is_not_taken_back() {
     let begun = std::path::Path::new(data.trim()).join("rebase-merge");
     fs::create_dir(&begun).expect("a rebase");
     let failure = site.folders.tree(&place()).await.expect_err("no");
-    assert_eq!(failure.why, "The work folder is in the middle of a rebase");
+    let text = "The work folder is in the middle of a rebase. Finish it there, or throw it away \
+         with \"git rebase --abort\"";
+    assert_eq!(failure.why, text);
     fs::remove_dir(&begun).expect("its end");
     site.folders.tree(&place()).await.expect("the files");
 }
