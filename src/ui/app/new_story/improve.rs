@@ -116,7 +116,6 @@ impl App {
         Some((text.into(), Target::Cmd(Cmd::Improve)))
     }
 
-    /// The user may be in the middle of something else, so it waits behind that.
     pub(super) fn on_improved(
         &mut self,
         ai: Option<Request>,
@@ -127,7 +126,7 @@ impl App {
         let account = ai.and_then(|one| one.account);
         let yes = Yes::SaveImproved(account, page);
         let question = Question::story(question, yes).after_no(KEPT);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// The form shows what becomes of it, and asks if somebody else changed the same.
@@ -140,7 +139,6 @@ impl App {
             self.messages.fail(NO_ENGINE);
             return Vec::new();
         }
-        let left = self.leave_form_below();
         let key = page.edit.as_ref().map(|edit| edit.key.clone());
         let writing = Writing::new(account, key, self.last_ask, true);
         self.dialogs.push_front(Dialog::Story(Box::new(writing)));
@@ -149,7 +147,6 @@ impl App {
             // It has its page already.
             writing.waits_for = None;
         }
-        let sent = self.send_story(true);
-        left.into_iter().chain(sent).collect()
+        self.send_story(true)
     }
 }
