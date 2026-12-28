@@ -626,6 +626,25 @@ fn what_a_presentation_lacks_is_said() {
     );
 }
 
+/// The line of the message goes to the terminal as it is.
+#[test]
+fn names_of_files_are_made_safe() {
+    let mut ui = showing(material());
+    ui.size = (160, 40);
+    ui.command(":demo save demo.pptx");
+    let mut file = written(&ui.click("Without agents"));
+    let gaps = SavedGaps {
+        unfit: vec!["/home/alex/a\u{202e}b.svg".into()],
+        ..SavedGaps::default()
+    };
+    ui.app.on_saved(file.clone(), Ok(SavedFile::WithGaps(gaps)));
+    assert_shows(&ui, &["can be read: /home/alex/ab.svg"]);
+
+    file.path = "/home/alex/x\u{202e}y.pptx".into();
+    ui.app.on_saved(file, Ok(SavedFile::NeedsPandoc));
+    assert_shows(&ui, &["1  Save xy.md instead (text)"]);
+}
+
 /// Whoever has chosen about agents isn't asked again.
 #[test]
 fn without_pandoc_markdown_is_offered() {

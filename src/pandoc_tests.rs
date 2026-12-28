@@ -80,7 +80,12 @@ fn pandoc_gets_no_token() {
     let fake = Fake::new(&format!("env > \"$HOME/env\"\npwd > \"$HOME/pwd\"\n{MADE}"));
     fake.make().expect("a file");
     let variables = fake.read("env");
-    assert!(!variables.contains("secret"), "{variables}");
+    let names = variables.lines().filter_map(|line| line.split_once('='));
+    let mut names: Vec<_> = names.map(|(name, _)| name).collect();
+    // The shell adds these to its own.
+    names.retain(|name| !["PWD", "OLDPWD", "SHLVL", "_"].contains(name));
+    names.sort_unstable();
+    assert_eq!(names, ["HOME", "LC_ALL", "PATH"]);
     // It can't read the name of a picture such as "Übersicht.png" without that.
     assert!(variables.contains("LC_ALL=C.UTF-8\n"), "{variables}");
     assert_eq!(fake.read("pwd"), "/\n");
@@ -100,7 +105,23 @@ fn without_pandoc_there_is_a_reason_of_its_own() {
 /// Whoever starts cruisectl in a strange folder must not run a program from there.
 #[test]
 fn a_relative_folder_in_the_path_does_not_count() {
-    let pandoc = Pandoc::of_system(|name| (name == "PATH").then(|| ".:bin:".into()));
+    let fake = Fake::new(MADE);
+    let here = std::env::current_dir().expect("a folder");
+    let up = "../".repeat(here.components().count());
+    let folder = fake.folder.path().strip_prefix("/").expect("a whole path");
+    let relative = Path::new(&up).join(folder);
+    assert!(relative.join(COMMAND).is_file());
+    let pandoc = Pandoc::of_system(|name| (name == "PATH").then(|| relative.clone().into()));
+    assert_eq!(pandoc.program(), None);
+}
+
+#[test]
+fn a_file_that_nobody_can_run_does_not_count() {
+    let fake = Fake::new(MADE);
+    let folder = fake.folder.path();
+    let pandoc = Pandoc::of_system(|name| (name == "PATH").then(|| folder.into()));
+    assert_eq!(pandoc.program(), Some(fake.path(COMMAND)));
+    fs::set_permissions(fake.path(COMMAND), fs::Permissions::from_mode(0o644)).expect("closed");
     assert_eq!(pandoc.program(), None);
 }
 
@@ -179,6 +200,21 @@ fn long_slides_and_long_warnings_hold_up_nobody() {
     let slides = "- a line\n".repeat(50_000);
     let made = fake.pandoc().powerpoint(slides, None).expect("a file");
     assert_eq!(made.bytes.len(), 300_010);
+}
+
+#[test]
+fn only_the_start_of_long_warnings_is_kept() {
+    let said = vec![b'w'; MOST_SAID + 5000];
+    assert_eq!(start_of(&said[..]).len(), MOST_SAID);
+}
+
+/// A program that it started can still hold the pipe for warnings.
+#[test]
+fn a_file_that_is_there_waits_for_nobody() {
+    let fake = Fake::new(&format!("sleep 30 > /dev/null &\n{MADE}"));
+    let start = Instant::now();
+    assert_eq!(fake.make().expect("a file").bytes, b"PK\x03\x04slides");
+    assert!(start.elapsed() < Duration::from_secs(20));
 }
 
 /// It can also have read enough before the end.

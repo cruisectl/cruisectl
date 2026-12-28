@@ -453,6 +453,26 @@ mod tests {
     }
 
     #[test]
+    fn a_presentation_only_names_agents_if_the_user_wants_it() {
+        let folder = TempDir::new().expect("a folder");
+        let pandoc = Fake::new(&format!("cat > \"$HOME/slides\"\n{MADE}"));
+        for (name, agents) in [
+            ("a.pptx", AgentsOnSlides::Named),
+            ("b.pptx", AgentsOnSlides::LeftOut),
+        ] {
+            let mut new = slides(&folder, name, &[None]);
+            let FileAbout::Slides(about) = &mut new.about else {
+                panic!("no slides")
+            };
+            about.deck.slides[0].by_agent = true;
+            about.agents = agents;
+            assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::Done));
+            let names_them = pandoc.read("slides").contains("agent");
+            assert_eq!(names_them, agents == AgentsOnSlides::Named, "{name}");
+        }
+    }
+
+    #[test]
     fn a_failed_run_leaves_the_old_file() {
         let folder = TempDir::new().expect("a folder");
         let new = NewFile {
