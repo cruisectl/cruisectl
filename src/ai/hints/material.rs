@@ -132,7 +132,7 @@ impl Story {
         // In the criteria, a name is a word like any other.
         let description = plain_without_names(&story.description);
         let (description, is_description_cut) = safe_start(&description, TEXT);
-        let (texts, is_rest_hidden) = all_without_secrets(&story.criteria);
+        let (texts, has_more) = all_without_secrets(&story.criteria);
         let mut room = TEXT_OF_CRITERIA;
         let mut criteria = Vec::new();
         // Half of one would ask for something else.
@@ -143,7 +143,7 @@ impl Story {
                 criteria.push((at + 1, text));
             }
         }
-        let are_criteria_cut = is_rest_hidden || criteria.len() < story.criteria.len();
+        let are_criteria_cut = has_more || criteria.len() < story.criteria.len();
         let is_description_cut = is_description_cut || is_cut(&story.description);
         let parts = [
             (LeftOut::Title, is_title_cut),
@@ -359,10 +359,10 @@ fn size_of(line: &str) -> usize {
 /// The start of the text with a mark, if it is longer than `most` characters, and whether
 /// any of it is missing.
 fn safe_start(text: &str, most: usize) -> (String, bool) {
-    let (texts, is_rest_hidden) = all_without_secrets(&[text.into()]);
+    let (texts, has_more) = all_without_secrets(&[text.into()]);
     let text = texts.concat();
     match start(&text, most) {
         Some(start) => (format!("{start} {CUT}"), true),
-        None => (text, is_rest_hidden),
+        None => (text, has_more),
     }
 }

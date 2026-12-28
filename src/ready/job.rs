@@ -254,7 +254,7 @@ fn has_older(details: &StoryDetails) -> bool {
 /// The first texts that have `most` characters together, and whether that is
 /// not all of them. The last one ends with the mark then.
 fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
-    let (texts, is_rest_hidden) = all_without_secrets(texts);
+    let (texts, has_more) = all_without_secrets(texts);
     let mut room = most;
     let mut out = Vec::new();
     for text in texts {
@@ -266,7 +266,7 @@ fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
         room -= length;
         out.push(text);
     }
-    (out, is_rest_hidden)
+    (out, has_more)
 }
 
 /// The start of the text with a mark, if it is longer than `most` characters,
@@ -275,7 +275,7 @@ fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
 /// Secrets go first, since the part that is left of one can't be found any more. Nothing of
 /// an answer gets into the story by itself, so the user doesn't have to be asked.
 fn cut(text: &str, most: usize) -> (String, bool) {
-    let (texts, is_rest_hidden) = all_without_secrets(&[text.into()]);
+    let (texts, has_more) = all_without_secrets(&[text.into()]);
     let (text, is_cut) = cut_with(&texts.concat(), most, CUT);
-    (text, is_cut || is_rest_hidden)
+    (text, is_cut || has_more)
 }

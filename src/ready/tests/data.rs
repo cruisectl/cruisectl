@@ -597,6 +597,23 @@ fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
         assert_eq!(data["left_out"], json!([part.words()]));
     }
 
+    // Between a first and a last line that only words name, there can be others too.
+    let told = [
+        format!("The file starts with {}", first_line()),
+        "Refunds take three days".into(),
+        format!("The file ends with {}", last_line()),
+    ];
+    let in_criteria = StoryDetails {
+        criteria: told.to_vec(),
+        ..details()
+    };
+    assert_eq!(left_out(&in_criteria, None), [LeftOut::Criteria]);
+    let in_text = StoryDetails {
+        description: told.iter().map(|text| paragraph(text)).collect(),
+        ..details()
+    };
+    assert_eq!(left_out(&in_text, None), [LeftOut::Description]);
+
     // Nothing is lost behind it here.
     let sentence = format!("The upload refuses {}.", first_line());
     let details = StoryDetails {

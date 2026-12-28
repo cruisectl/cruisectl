@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use crate::clean::{clean_but_tabs, without_colors};
-use crate::domain::{key_edges, start_of_rest};
+use crate::domain::{has_others, key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
 const HIDDEN: &str = "(hidden)";
@@ -71,21 +71,21 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 }
 
 /// The same for texts that stood below each other, such as the entries of a list: a key can
-/// go through several of them. It also says whether what followed a key was hidden with it,
-/// because nobody can tell where it ends.
+/// go through several of them. It also says whether other words were hidden with one, such as
+/// all that follows a first line: nobody can tell where that key ends.
 pub(crate) fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
     let texts = texts.iter().map(|text| clean_but_tabs(text)).collect();
-    let (safe, is_rest_hidden) = without_shared_keys(texts);
+    let (safe, has_more) = without_shared_keys(texts);
     // As for a single text.
     let plain: Vec<_> = safe.iter().map(|text| without_colors(text)).collect();
-    let (safe_plain, is_rest_of_plain_hidden) = without_shared_keys(plain.clone());
+    let (safe_plain, has_more_in_plain) = without_shared_keys(plain.clone());
     let safe = if safe_plain == plain {
         safe
     } else {
         safe_plain
     };
     let safe = safe.iter().map(|text| without_secrets(text)).collect();
-    (safe, is_rest_hidden || is_rest_of_plain_hidden)
+    (safe, has_more || has_more_in_plain)
 }
 
 /// For a text that goes out as it is, or not at all. The path of a home is no secret here.
@@ -316,8 +316,7 @@ fn without_keys(text: &str) -> String {
     hide(text, 0, &Keys::of(text).places)
 }
 
-/// The same for texts that stand below each other, and whether the last key hides more than
-/// itself.
+/// The same for texts that stand below each other, and whether other words were hidden too.
 fn without_shared_keys(texts: Vec<String>) -> (Vec<String>, bool) {
     let whole = texts.join("\n");
     let keys = Keys::of(&whole);
@@ -330,15 +329,16 @@ fn without_shared_keys(texts: Vec<String>) -> (Vec<String>, bool) {
         start += text.len() + 1;
         safe
     });
-    (safe.collect(), keys.hide_rest)
+    (safe.collect(), keys.hide_others)
 }
 
 /// Where private keys are, each up to its end or else all that follows. Of one without its
 /// beginning, the lines before its end count.
 struct Keys {
     places: Vec<Range<usize>>,
-    /// The last one has no end, and there are words behind its first line.
-    hide_rest: bool,
+    /// There are other words between the first and the last line of one, or the last one has no
+    /// end and any words behind it.
+    hide_others: bool,
 }
 
 impl Keys {
@@ -346,7 +346,9 @@ impl Keys {
         let mut places: Vec<Range<usize>> = Vec::new();
         let mut done = 0;
         let mut open = None;
+        let mut hide_others = false;
         for edge in key_edges(text) {
+            hide_others |= open.is_some() && has_others(&text[done..edge.at.start]);
             let start = open.unwrap_or_else(|| {
                 if edge.is_begin {
                     edge.at.start
@@ -361,8 +363,11 @@ impl Keys {
             }
         }
         places.extend(open.map(|start| start..text.len()));
-        let hide_rest = open.is_some() && text[done..].contains(char::is_alphanumeric);
-        Self { places, hide_rest }
+        hide_others |= open.is_some() && text[done..].contains(char::is_alphanumeric);
+        Self {
+            places,
+            hide_others,
+        }
     }
 }
 
@@ -744,7 +749,7 @@ mod tests {
         let owned =
             |texts: &[&str]| -> Vec<String> { texts.iter().copied().map(Into::into).collect() };
         let safe = |texts: &[&str]| all_without_secrets(&owned(texts));
-        let known = |texts: &[&str], is_rest_hidden: bool| (owned(texts), is_rest_hidden);
+        let known = |texts: &[&str], has_more: bool| (owned(texts), has_more);
         for (begin, end) in [(begin, end.clone()), colored] {
             let first = format!("a {begin}");
             let last = format!("{end} b");
@@ -781,6 +786,45 @@ mod tests {
         assert_eq!(safe(&[]), known(&[], false));
         let token = format!("a ghp_{long} /home/anna/b");
         assert_eq!(safe(&[&token, "c"]), known(&["a (hidden) ~/b", "c"], false));
+    }
+
+    #[test]
+    fn what_is_hidden_with_a_key_is_told() {
+        let dashes = "-----";
+        let begin = format!("{dashes}BEGIN PRIVATE KEY{dashes}");
+        let end = begin.replace("BEGIN", "END");
+        let long = "a1B2".repeat(16);
+        let is_told = |between: &str| {
+            let text = format!("a {begin}{between}{end} b");
+            let (texts, is_told) = all_without_secrets(&[text]);
+            assert_eq!(texts, ["a (hidden) b"]);
+            is_told
+        };
+        for of_key in [
+            format!("\n{long}\n{long}\nab+/=\n=a1B\n"),
+            format!("\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,A1B2\n\n{long}\nab=\n"),
+            format!("\nVersion: GnuPG v2\nComment: made up for this\n\n{long}\n"),
+            // As programs show the lines of a file, or a part of code.
+            format!("\n+{long}\n+ab=\n+"),
+            format!("\na.pem-30-{long}\na.pem-31-ab=\na.pem:32:"),
+            format!("\n    30\t{long}\n    31\tab=\n    32\t"),
+            format!("\\n' +\n  '{long}\\n' +\n  'ab=\\n' +\n  '"),
+            format!("\n> - {long}\n> - ab=\n> - "),
+            format!(" {long} {long} ab= "),
+            " and ends with ".into(),
+            "\n".into(),
+        ] {
+            assert!(!is_told(&of_key), "{of_key}");
+        }
+        for other in [
+            "\nRefunds take three days\n".into(),
+            "\nVisa works\n".into(),
+            format!("\n{long}\nab=\n\nNote: it is old\n"),
+            format!("\nIt is {long}\n"),
+            " in it.\nIt ends with ".into(),
+        ] {
+            assert!(is_told(&other), "{other}");
+        }
     }
 
     #[test]
