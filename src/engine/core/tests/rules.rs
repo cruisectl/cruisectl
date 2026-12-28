@@ -422,8 +422,9 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
         let named: Option<Vec<StoryKey>> = known.into_iter().find_map(|known| known.named);
         named
     };
+    let said = talk();
     let login = *t.engine.github_logins().borrow();
-    t.engine.keep_comments(login, &pr, &talk());
+    t.engine.keep_comments(login, &pr, &said);
     let is_merged = |state: &mut State| {
         let mut prs = state.github.data.prs.iter_mut();
         let known = prs.find(|known| known.id == pr).expect("the pull request");
@@ -433,7 +434,7 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
     assert!(t.engine.lock().keys_in_pr(&pr).is_some());
     t.engine.change(|state| state.github.data.prs.clear());
     // The disk hasn't got the first one yet, and the second one takes its place.
-    t.engine.keep_comments(login, &pr, &talk());
+    t.engine.keep_comments(login, &pr, &said);
     let waiting = t.engine.lock().comments.waiting().to_vec();
     assert_eq!(waiting.len(), 1);
     t.engine.saved().await;
@@ -445,7 +446,7 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
     let mut renamed = listed;
     renamed.title.push_str(" (also PAY-999)");
     t.engine.change(|state| state.github.data.prs.push(renamed));
-    t.engine.keep_comments(login, &pr, &talk());
+    t.engine.keep_comments(login, &pr, &said);
     t.engine.saved().await;
     let known = named().expect("known");
     assert!(known.contains(&StoryKey("PAY-999".into())), "{known:?}");
@@ -453,7 +454,7 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
         number: 999,
         ..pr.clone()
     };
-    t.engine.keep_comments(login, &other, &talk());
+    t.engine.keep_comments(login, &other, &said);
     t.engine.saved().await;
     let store = open_store(&t.dir);
     let known = store.commented_prs(&me(&t), &pr.repo).expect("load").items;

@@ -173,10 +173,11 @@ async fn the_user_hears_every_reason_why_they_are_too_few() {
     comments[0].hands = known(person("ghost"));
     let r = reviewed(&comments).await;
     let mut store = open_store(&r.a.w.t.dir);
+    let unnamed = comment(7, "Nobody knows its story.", known(person("anna")));
     let read = CommentsOfPr {
         whose: r.me(),
-        pr: comment(7, "", known(person("anna"))).from.pr,
-        comments: vec![comment(7, "Nobody knows its story.", known(person("anna")))],
+        pr: unnamed.from.pr.clone(),
+        comments: vec![unnamed],
         is_whole: false,
         named: None,
         read_at: Timestamp::now(),
