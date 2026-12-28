@@ -111,12 +111,16 @@ enum Read {
 
 /// If nobody pushed since the last look, this costs one request.
 pub(super) async fn read(on: &Reader, pr: &PrId) -> Result<Changes, Failed> {
+    read_until(on, pr, Instant::now() + WHOLE_READ_OF_USER).await
+}
+
+/// The same for somebody who has read something else before.
+pub(super) async fn read_until(on: &Reader, pr: &PrId, end: Instant) -> Result<Changes, Failed> {
     let Some((owner, name)) = pr.repo.split_once('/') else {
         return Err(Failed::Refused("This repo has no owner.".into()));
     };
     let number = pr.number.to_string();
     let at = ["repos", owner, name, "pulls", &number, "files"];
-    let end = Instant::now() + WHOLE_READ_OF_USER;
     let end_of_files = end - LAST_QUESTION;
     let on = on.until(end);
     let mut pull = newest(&on, &at).await?;

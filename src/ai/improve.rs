@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use similar::{Algorithm, DiffTag, TextDiff};
 
 use super::kept::Kept;
-use super::story::{TEMPLATE, one_line, read_beside, shape};
+use super::story::{TEMPLATE, read_beside, shape};
+use super::tidy::one_line;
 use super::{BadStory, Job};
-use crate::clean::{clean, clean_draft};
+use crate::clean::clean_draft;
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -95,7 +96,7 @@ pub fn improve_job(ask: &ImproveAsk) -> Job {
 pub fn read_improved(answer: &Value, title: &str, text: &str) -> Result<Improved, BadStory> {
     // The AI has seen them like this.
     let seen = seen(text);
-    let story = read_beside(answer, &Kept::of(&clean(title)), &Kept::of(&seen))?;
+    let story = read_beside(answer, &Kept::of(&one_line(title)), &Kept::of(&seen))?;
     let new_text = story.with_open_points();
     Ok(Improved {
         title: if story.title == one_line(title) {

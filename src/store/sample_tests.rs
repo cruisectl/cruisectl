@@ -6,15 +6,18 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::noticed::tests::{noticed, noticed_gaps};
 use super::numbers::tests::work_records;
+use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
+use crate::domain::replies::Replies;
 use crate::domain::repo_check::LastRun;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 13] = [
+const SAMPLES: [&str; 16] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -28,6 +31,9 @@ const SAMPLES: [&str; 13] = [
     include_str!("sample_v11.json"),
     include_str!("sample_v12.json"),
     include_str!("sample_v13.json"),
+    include_str!("sample_v14.json"),
+    include_str!("sample_v15.json"),
+    include_str!("sample_v16.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -79,7 +85,8 @@ fn current() -> Value {
         "remark_answer": answers(),
         "review_draft": drafts(),
         "last_look": [last_look()],
-        "review_hints": [saved_hints()],
+        "review_hints": all_hints(),
+        "prepared_replies": [saved_replies()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -92,9 +99,16 @@ fn current() -> Value {
         "ready": saved_ready(),
         "queue": queue(),
         "work_record": work_records(),
+        "noticed": noticed(),
+        "noticed_gap": noticed_gaps(),
+        "review_comment": kept_comments(),
         "setup_answer": setup_answers(),
         "main_run": main_runs(),
     })
+}
+
+fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
+    [saved_hints(), saved_said(hints_with_lines())]
 }
 
 fn setup_answers() -> [SavedSetupAnswer; 3] {
@@ -116,11 +130,19 @@ fn main_runs() -> [SavedMainRun; 2] {
     [first, SavedMainRun::new("shop/web", settings.into(), run)]
 }
 
-pub(super) fn saved_hints() -> SavedHints {
-    SavedHints {
+pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
+    saved_said(known_hints())
+}
+
+pub(super) fn saved_replies() -> SavedSaid<Replies> {
+    saved_said(known_replies())
+}
+
+fn saved_said<T>(told: AboutPr<T>) -> SavedSaid<T> {
+    SavedSaid {
         asked: "5ca1ab1e".into(),
         whose: Some("a1".into()),
-        told: known_hints(),
+        told,
     }
 }
 
@@ -129,7 +151,7 @@ fn queue() -> [WorkId; 2] {
 }
 
 /// The first one is as older versions saved it: its notes know only their lines.
-fn drafts() -> [ReviewDraft; 2] {
+fn drafts() -> [ReviewDraft; 3] {
     let new = review_draft();
     let mut old = ReviewDraft {
         lost: Vec::new(),
@@ -144,11 +166,13 @@ fn drafts() -> [ReviewDraft; 2] {
             ..note.clone()
         };
     }
-    let pr = PrId {
-        number: 13,
-        ..pr_id()
+    let of = |number| PrId { number, ..pr_id() };
+    let new = ReviewDraft { pr: of(13), ..new };
+    let given = ReviewDraft {
+        pr: of(14),
+        ..given_draft()
     };
-    [old, ReviewDraft { pr, ..new }]
+    [old, new, given]
 }
 
 fn links() -> [PrLink; 2] {
@@ -236,6 +260,15 @@ fn answers() -> [RemarkAnswer; 6] {
     })
 }
 
+fn insert_comment(store: &Store, row: &Value) -> rusqlite::Result<usize> {
+    let id = row["from"]["id"].as_object();
+    let (kind, id) = id.and_then(|id| id.iter().next()).expect("an ID");
+    let sql = "INSERT INTO review_comments VALUES ('shop/pay', 12, ?1, ?2, 'a1', 0, 0, ?3)";
+    store
+        .conn
+        .execute(sql, (kind, id.as_str(), row.to_string()))
+}
+
 /// A database of this version with the rows of its sample.
 fn database(path: &Path, version: usize, sample: &Value) {
     let store = Store::open_with(path, &MIGRATIONS[..version]).expect("open");
@@ -269,6 +302,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                 }
                 "review_hints" => {
                     let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
+                "prepared_replies" => {
+                    let sql = "INSERT INTO prepared_replies VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
                 "review_draft" => {
@@ -305,6 +342,16 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO work_records VALUES (?1 ->> '$.work', ?1)";
                     store.conn.execute(sql, [json])
                 }
+                "noticed" => {
+                    let sql =
+                        "INSERT INTO noticed VALUES (?1 ->> '$.from.step', ?1 ->> '$.nth', ?1)";
+                    store.conn.execute(sql, [json])
+                }
+                "noticed_gap" => {
+                    let sql = "INSERT INTO noticed_gaps VALUES (?1 ->> '$.from.step', ?1)";
+                    store.conn.execute(sql, [json])
+                }
+                "review_comment" => insert_comment(&store, row),
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
                     store.conn.execute(sql, [json])
@@ -397,8 +444,13 @@ fn rows_of_every_version_can_be_read() {
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),
         );
-        let hints = store.hints();
-        assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
+        let hints = store.said::<ReviewHints>();
+        assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
+        let replies = store.said::<Replies>();
+        assert_keeps(
+            &replies,
+            sample.known(&[saved_replies()], "prepared_replies"),
+        );
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));
@@ -411,6 +463,15 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.queue(), sample.known(&queue(), "queue"));
         let records = store.work_records();
         assert_keeps(&records, sample.known(&work_records(), "work_record"));
+        assert_keeps(&store.noticed(), sample.known(&noticed(), "noticed"));
+        let gaps = store.noticed_gaps();
+        assert_keeps(&gaps, sample.known(&noticed_gaps(), "noticed_gap"));
+        let kept = store.kept_comments("a1", &pr_id().repo);
+        let comments = kept.map(|kept| Loaded {
+            items: kept.items.into_iter().map(|(comment, _)| comment).collect(),
+            problems: kept.problems,
+        });
+        assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
     }
 }
 

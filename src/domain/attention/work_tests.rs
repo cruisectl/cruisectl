@@ -29,18 +29,19 @@ fn waits_for(why: Why) -> Waiting {
 
 #[test]
 fn each_hold_of_a_work_needs_you_with_its_question() {
-    for hold in [
-        Hold::AskPush,
-        Hold::Paused,
-        Hold::TakenOver,
-        Hold::Needs(Need::TestsRed),
+    for (hold, kind) in [
+        (Hold::AskPush, WorkReason::Question),
+        (Hold::Weakened(Vec::new()), WorkReason::Question),
+        (Hold::Needs(Need::TestsRed), WorkReason::Question),
+        (Hold::Paused, WorkReason::Other),
+        (Hold::TakenOver, WorkReason::Other),
     ] {
         let reason = hold.to_string();
         let list = work_list(&with(WorkView {
             hold: Some(hold),
             ..work("PAY-1", Phase::Doing(Step::Push), 5)
         }));
-        assert_eq!(list.needs_you, [row("PAY-1", &reason, 5)]);
+        assert_eq!(list.needs_you, [row("PAY-1", &reason, 5).of(kind)]);
         assert!(list.agents_working.is_empty() && list.waiting.is_empty());
         assert!(list.todo.is_empty());
     }
@@ -54,6 +55,8 @@ fn a_clean_work_and_one_that_can_not_go_on_need_you() {
 
     let stuck = WorkView {
         trouble: Some("The disk is full.".into()),
+        // The reason isn't its question then.
+        hold: Some(Hold::AskPush),
         ..work("PAY-1", Phase::Doing(Step::Build), 5)
     };
     let list = work_list(&with(stuck));
@@ -130,7 +133,10 @@ fn a_work_of_another_site_is_not_shown_as_a_story_of_this_one() {
         account: account("Other.atlassian.net"),
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 5)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 5).of(WorkReason::Question)]
+    );
 }
 
 /// Somebody can move the card while an agent still works on it.
@@ -148,7 +154,10 @@ fn a_question_of_a_work_is_shown_also_if_its_story_is_done() {
         stories: vec![done],
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 5)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 5).of(WorkReason::Question)]
+    );
 }
 
 /// It stands still until then, and nothing else says so.
@@ -172,7 +181,10 @@ fn the_question_of_a_work_comes_before_what_colleagues_say() {
         prs: vec![pr],
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 1_000)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 1_000).of(WorkReason::Question)]
+    );
 }
 
 /// The agent answers them itself. Once it has handed over, they are for the user.

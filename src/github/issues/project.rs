@@ -15,7 +15,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use self::fields::{Choice, Chosen, Field, Fields, Iteration, Unread, Used};
+pub(super) use self::fields::{Choice, Chosen};
+use self::fields::{Field, Fields, Iteration, Unread, Used};
 use super::list::{Issue, Node, Nodes, SHOWN_AFTER_CLOSE, key};
 use super::look::{Gaps, Look, NEARLY_USED_UP, TOO_SLOW, about, as_they_were, in_time, pause};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
@@ -39,9 +40,11 @@ const FIELDS_CHANGED: &str = "The fields of the Project changed while they were 
                               read again soon.";
 const LACKS_FIELDS: &str = "GitHub didn't give all fields of the Project.";
 const LACKS_SPRINTS: &str = "GitHub didn't give all sprints of the Project.";
-/// Reading needs less, but changes come with the same words.
 const NO_RIGHT: &str = "it has no right to read Projects. Run `gh auth refresh -s project`, or \
                         give your token that right.";
+
+const NO_RIGHT_TO_CHANGE: &str = "it may read Projects, but not change them. Run `gh auth refresh \
+                                  -s project`, or give your token that right.";
 
 /// The statuses of the owner are for a Project without a status of its own.
 macro_rules! fields {
@@ -56,6 +59,7 @@ macro_rules! fields {
             $of_owner,
             " }
     ...on ProjectV2Owner { projectV2(number: $number) {
+      id
       fields(first: 100) { nodes {
         ...on ProjectV2FieldCommon { id name dataType }
         ...on ProjectV2SingleSelectField { options { id name } }
@@ -148,6 +152,7 @@ struct Owner<P> {
 
 #[derive(Debug, Deserialize)]
 struct WithFields {
+    id: String,
     fields: Nodes<Field>,
 }
 
@@ -223,6 +228,16 @@ struct Card {
     points: Option<f32>,
 }
 
+/// The field whose choices are the columns of a Project.
+pub(super) struct StatusField {
+    /// The ID of the Project.
+    pub project: String,
+    pub id: String,
+    /// As GitHub has it, not for the screen.
+    pub name: String,
+    pub choices: Vec<Choice>,
+}
+
 /// A Project, and how to read it.
 pub(super) struct Project<'a> {
     pub on: &'a Reader,
@@ -288,9 +303,32 @@ impl Project<'_> {
         Ok(fetched)
     }
 
+    /// Whether it can be read.
+    pub async fn check(&self) -> Result<(), Failed> {
+        let (owner, number) = self.address()?;
+        let fields = self.fields(self.on, owner, number).await;
+        fields.map(drop).map_err(in_our_words)
+    }
+
+    /// `None` if it has none, or none with choices.
+    pub async fn status_field(&self) -> Result<Option<StatusField>, Failed> {
+        let (owner, number) = self.address()?;
+        let fields = self.fields(self.on, owner, number).await;
+        let (fields, _) = fields.map_err(in_our_words)?;
+        Ok(fields.status.map(|used| StatusField {
+            project: fields.project,
+            id: used.id,
+            name: used.name,
+            choices: fields.choices,
+        }))
+    }
+
+    fn address(&self) -> Result<(&str, i32), Failed> {
+        github_project(self.name).ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))
+    }
+
     async fn read(&self, on: &Reader, ends: Instant, pages: &mut u32) -> Result<Plan, Failed> {
-        let address = github_project(self.name);
-        let (owner, number) = address.ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))?;
+        let (owner, number) = self.address()?;
         *pages += 1;
         let (fields, statuses) = self.fields(on, owner, number).await?;
         let read = self
@@ -323,7 +361,10 @@ impl Project<'_> {
         }
         let fields: Option<Vec<_>> = project.fields.nodes.into_iter().collect();
         let fields = fields.ok_or_else(|| Failed::NoAnswer(LACKS_FIELDS.into()))?;
-        let fields = Fields::of(fields);
+        let fields = Fields {
+            project: project.id,
+            ..Fields::of(fields)
+        };
         if fields.status.is_some() {
             return Ok((fields, None));
         }
@@ -459,6 +500,15 @@ fn project<P>(
 /// Says what to do if the login lacks the right for Projects. GitHub names the rights that
 /// would do, and then those that are there.
 fn in_our_words(error: Failed) -> Failed {
+    with_right(error, NO_RIGHT)
+}
+
+/// The same for a change. Reading needs less, so a login can have the right for only that.
+pub(super) fn to_change(error: Failed) -> Failed {
+    with_right(error, NO_RIGHT_TO_CHANGE)
+}
+
+fn with_right(error: Failed, words: &str) -> Failed {
     let is_about_projects = |needs: &str| {
         let (_, scopes) = needs.split_once("following scopes:").unwrap_or_default();
         let (needed, _) = scopes.split_once(']').unwrap_or((scopes, ""));
@@ -466,7 +516,7 @@ fn in_our_words(error: Failed) -> Failed {
     };
     match error {
         Failed::MissingRight { needs } if is_about_projects(&needs) => Failed::MissingRight {
-            needs: NO_RIGHT.into(),
+            needs: words.into(),
         },
         error => error,
     }
@@ -559,7 +609,7 @@ struct Number {
 
 /// The value of a field, which is one of the Project or of the issue itself. It's empty if
 /// the field got another kind meanwhile.
-fn value<T: DeserializeOwned>(value: Option<Value>) -> Result<Option<T>, Unread> {
+pub(super) fn value<T: DeserializeOwned>(value: Option<Value>) -> Result<Option<T>, Unread> {
     let value = value.map(|mut value| match value.get_mut("issueFieldValue") {
         Some(inner) => inner.take(),
         None => value,
@@ -682,7 +732,10 @@ impl Plan {
             }
         }
         let stories = self.cards.iter().zip(0..).filter_map(|(card, rank)| {
-            let story = card.story(me, rank, self.today);
+            let mut story = card.story(me, rank, self.today);
+            if self.fields.status.is_some() && card.choice.is_none() {
+                story.status.id = status::on_project(&story.status.id);
+            }
             // It would be in the backlog, where nobody looks for it.
             let is_old = !sprints.is_empty() && story.sprint.is_none() && !card.is_open();
             (!is_old).then_some(story)
@@ -750,14 +803,15 @@ impl Plan {
             .into_iter()
             .map(|it| status::column(&it.name, vec![it.id]));
         let mut columns: Vec<_> = columns.collect();
-        let open: Vec<StatusId> = status::open_ones().into();
+        let ours = |ids: [StatusId; 3]| ids.map(|id| status::on_project(&id));
+        let open: Vec<StatusId> = ours(status::open_ones()).into();
         if self.has_backlog_column() {
             columns[0].statuses.extend(open);
         } else {
             columns.insert(0, status::column("No status", open));
         }
         if let Some(last) = columns.last_mut() {
-            last.statuses.extend(status::closed_ones());
+            last.statuses.extend(ours(status::closed_ones()));
         }
         (BoardKind::BacklogColumn, columns)
     }

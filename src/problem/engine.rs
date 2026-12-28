@@ -8,7 +8,7 @@ use tokio::time::{Instant, timeout_at};
 
 use super::{Part, Words};
 use crate::ai::Version;
-use crate::domain::Snapshot;
+use crate::domain::{Snapshot, StoryService};
 use crate::engine::lock::{LockError, holder};
 use crate::paths::Paths;
 use crate::protocol::{PROTOCOL, ToUi};
@@ -101,13 +101,19 @@ async fn ask(end: Instant, paths: &Paths, now: Timestamp) -> Part {
 /// All of it is counted here, since everything in it is the user's.
 fn tell(part: &mut Part, snapshot: &Snapshot, now: Timestamp) {
     let is_known = |is_known| if is_known { "known" } else { "not known" };
-    part.say("Account at Jira", is_known(snapshot.account.is_some()));
+    let last_answer = match snapshot.service {
+        StoryService::Jira => {
+            part.say("Account at Jira", is_known(snapshot.account.is_some()));
+            "Last answer of Jira"
+        }
+        StoryService::GitHub => "Last answer of GitHub about the issues",
+    };
     part.say("Account at GitHub", is_known(snapshot.github_me.is_some()));
     let answered = snapshot.synced_at.map_or("not known".into(), |at| {
         let minutes = now.duration_since(at).as_mins().max(0).unsigned_abs();
         Words::of(&[&minutes, &" minutes ago"])
     });
-    part.say("Last answer of Jira", answered);
+    part.say(last_answer, answered);
     let works = snapshot.works.as_ref().map(Vec::len);
     let counts = [
         ("Problems that it shows", Some(snapshot.problems.len())),
@@ -285,5 +291,12 @@ mod tests {
             part.to_string().contains(" Jira: 0 minutes ago\n"),
             "{part}"
         );
+
+        snapshot.service = StoryService::GitHub;
+        let mut part = Part::new(TITLE);
+        tell(&mut part, &snapshot, fixtures::at(150));
+        let text = part.to_string();
+        let answer = "Last answer of GitHub about the issues: 2 minutes ago";
+        assert!(text.contains(answer) && !text.contains("Jira"), "{text}");
     }
 }

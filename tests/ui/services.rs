@@ -7,12 +7,11 @@ use super::lists::*;
 use super::support::*;
 
 const GITHUB: &str = "No connection to GitHub yet.";
-const AGENTS: &str = "No connection to any agent yet.";
 
 fn only_jira() -> Snapshot {
     Snapshot {
         demo: false,
-        problems: vec![GITHUB.into(), AGENTS.into()],
+        problems: vec![GITHUB.into()],
         ..snapshot()
     }
 }
@@ -52,16 +51,6 @@ fn github_is_only_missed_where_its_data_would_be() {
     assert!(ui.shows(GITHUB), "{}", ui.text());
 }
 
-/// They only add to the stories there.
-#[test]
-fn agents_are_not_missed_on_the_screens_of_jira() {
-    for command in [":work", ":board", ":backlog"] {
-        let ui = open(command, only_jira());
-        assert_eq!(ui.bottom().trim(), "", "{command}");
-    }
-    assert_shows(&open(":log", only_jira()), &[AGENTS]);
-}
-
 #[test]
 fn real_problems_are_still_there() {
     let mut data = only_jira();
@@ -69,4 +58,18 @@ fn real_problems_are_still_there() {
     for command in [":work", ":board", ":backlog"] {
         assert_eq!(open(command, data.clone()).bottom(), " The disk is full.");
     }
+}
+
+/// An empty screen only speaks of its own service.
+#[test]
+fn jira_is_still_missed_on_an_empty_screen_of_github() {
+    const JIRA: &str = "No connection to Jira yet.";
+    let data = Snapshot {
+        demo: false,
+        problems: vec![JIRA.into()],
+        runs: Vec::new(),
+        ..snapshot()
+    };
+    let ui = open(":pipelines", data);
+    assert_eq!(ui.bottom().trim(), JIRA, "{}", ui.text());
 }

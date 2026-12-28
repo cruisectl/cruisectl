@@ -265,7 +265,9 @@ async fn the_model_is_handed_on_but_no_option_can_hide_in_it() {
 #[tokio::test]
 async fn an_unknown_version_of_open_code_gets_nothing() {
     for kind in [Kind::OpenCode1, Kind::OpenCode2] {
-        for version in ["3.0.0", "0.9.1", "2.2.5", "1.3.3", "dev", "none"] {
+        for version in [
+            "3.0.0", "0.9.1", "2.2.5", "1.3.4", "1.14.41", "1.16.2", "dev", "none",
+        ] {
             let fake = Fake::new(kind);
             fake.reply("--version", version);
 
@@ -276,7 +278,7 @@ async fn an_unknown_version_of_open_code_gets_nothing() {
             let is_number = version.contains('.');
             assert_eq!(is_number, error.to_string().contains(version), "{error}");
             let advice = match version {
-                "1.3.3" => "Update it to 1.3.4 or newer and try again.",
+                "1.3.4" | "1.14.41" | "1.16.2" => "Update it to 1.17.0 or newer and try again.",
                 "2.2.5" => "Update it to 2.2.6 or newer and try again.",
                 _ => "cruisectl knows OpenCode 1 and 2.",
             };
@@ -289,7 +291,7 @@ async fn an_unknown_version_of_open_code_gets_nothing() {
 
 #[tokio::test]
 async fn the_first_versions_of_open_code_with_all_safeguards_are_used() {
-    for (kind, version) in [(Kind::OpenCode1, "1.3.4"), (Kind::OpenCode2, "2.2.6")] {
+    for (kind, version) in [(Kind::OpenCode1, "1.17.0"), (Kind::OpenCode2, "2.2.6")] {
         let fake = Fake::new(kind);
         fake.reply("--version", version);
         ask(&fake).await.expect(version);

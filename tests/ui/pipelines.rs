@@ -31,8 +31,8 @@ fn it_shows_the_runs_by_what_became_of_them() {
         &ui,
         &[
             "Failed  2",
-            "✗  CI",
-            "✗  Nightly e2e",
+            "✗ CI",
+            "✗ Nightly e2e",
             "Waiting for approval  1",
             "Deploy production",
             "Running  2",
@@ -364,7 +364,7 @@ fn a_long_step_leaves_room_for_the_jobs() {
 #[test]
 fn a_failure_is_red_and_has_a_cross() {
     let ui = pipelines();
-    let y = u16::try_from(line_of(&ui, "✗  Nightly e2e")).expect("a small number");
+    let y = u16::try_from(line_of(&ui, "✗ Nightly e2e")).expect("a small number");
     let buffer = ui.buffer();
 
     let cross = (0..80).map(|x| &buffer[(x, y)]).find(|c| c.symbol() == "✗");
@@ -606,7 +606,7 @@ fn a_row_without_a_reason_begins_where_the_others_do() {
     });
     let ui = open(":pipelines", data);
     let lines = ui.lines();
-    let row = lines.iter().find(|x| x.contains("✓  Nightly e2e"));
+    let row = lines.iter().find(|x| x.contains("✓ Nightly e2e"));
     let row = row.expect("the run without a reason");
     assert!(row.contains("billing-api  main"), "{row}");
     assert_shows(&ui, &["billing-api  by schedule  main"]);
@@ -782,6 +782,25 @@ fn a_repo_that_was_never_read_is_named() {
     let ui = open(":pipelines", data);
     assert_shows(&ui, &["Nothing failed."]);
     assert!(!ui.shows("not read"), "{}", ui.text());
+}
+
+/// Only the newest runs of a repo are read, and an older one can have failed.
+#[test]
+fn a_cut_list_never_says_that_nothing_failed() {
+    let mut data = with_repo(one_repo(), "shop/docs");
+    data.runs.truncate(1);
+    data.runs[0].state = RunState::Cancelled;
+    data.repos[1].has_older_runs = true;
+
+    let ui = open(":pipelines", data.clone());
+    assert_shows(&ui, &["Failed  0", "None among the newest runs."]);
+    for claim in ["Nothing failed", "Nothing is", "Nothing passed"] {
+        assert!(!ui.shows(claim), "{}", ui.text());
+    }
+
+    data.repos[1].synced_at = None;
+    let ui = open(":pipelines", data);
+    assert_shows(&ui, &["Not all repos were read."]);
 }
 
 #[test]

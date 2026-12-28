@@ -9,7 +9,7 @@ use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::repo_check::BranchRules;
-use crate::domain::report::Facts;
+use crate::domain::report::{Facts, Unread};
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, RepoRoot, Run, Sha,
     StoryKey, Subject,
@@ -112,6 +112,20 @@ pub struct GitHubActivity {
     pub prs: Vec<ActivePr>,
 }
 
+/// The pull requests that were merged in some time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergedPrs {
+    pub prs: Vec<MergedPr>,
+    pub unread: Vec<Unread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergedPr {
+    pub pr: ActivePr,
+    /// Its page on GitHub.
+    pub url: String,
+}
+
 /// What tells to which story and to which agent a pull request belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivePr {
@@ -206,6 +220,12 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// What was merged in this time in the repos of the user, whoever did it. For what can't be
+    /// read, the same holds as in [`GitHub::activity`].
+    async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// Reads a file as it is in this commit of a pull request.
     async fn file_at(&self, _: &PrId, _commit: &Sha, _path: &str) -> Result<Vec<u8>, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
@@ -228,6 +248,12 @@ pub trait GitHub: Send + Sync {
     /// Where the stories of this repo wait for the team, as the settings say at this
     /// moment, or `None` if they say nothing. This can block just as long.
     fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
+
+    /// With more changed lines, a change of this repo is too big, if the settings say so at
+    /// this moment. 0 if the size doesn't matter. This can block just as long.
+    fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
     }
 }

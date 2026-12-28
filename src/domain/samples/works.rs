@@ -1,6 +1,10 @@
 //! Works of agents, for the messages and for the saved rows.
 
 use super::{account, at, key, pr_id, review_draft, sha};
+use crate::domain::agreed::Agreed;
+use crate::domain::noticed::{
+    Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
+};
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
@@ -11,7 +15,10 @@ use uuid::Uuid;
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
 const _: fn(WorkRequest, UserWish) = |request, wish| {
     match request {
-        WorkRequest::Start(_) | WorkRequest::Move { .. } | WorkRequest::Tell { .. } => {}
+        WorkRequest::Start(_)
+        | WorkRequest::Move { .. }
+        | WorkRequest::Tell { .. }
+        | WorkRequest::PutAway(_) => {}
     }
     match wish {
         UserWish::Pause
@@ -23,6 +30,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::HandBack
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
+        | UserWish::DecideLoss { .. }
         | UserWish::Undo
         | UserWish::AskCopilot
         | UserWish::WithoutCopilot
@@ -32,6 +40,44 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::Drop => {}
     }
 };
+
+/// One of each form that a file can have.
+fn noticed() -> Vec<Noticed> {
+    let one = |file: Option<&str>, why: Option<&str>| serde_json::json!({ "file": file, "line": 12, "what": "The refund rounds", "why": why });
+    let list = serde_json::json!([
+        one(
+            Some("src/refund.rs"),
+            Some("Customers get too little back.")
+        ),
+        one(Some("src/none.rs"), None),
+        one(Some("src/unread.rs"), None),
+        one(None, None),
+    ]);
+    Claims::read(&list, str::to_owned).keep(&origin(4), |path| match path {
+        "src/refund.rs" => InCommit::Yes { lines: None },
+        "src/none.rs" => InCommit::No,
+        _ => InCommit::Unknown,
+    })
+}
+
+fn origin(step: u128) -> Origin {
+    Origin {
+        site: Some("example.atlassian.net".into()),
+        repo: "shop/pay".into(),
+        story: key(),
+        step: Uuid::from_u128(step),
+        at: at(3),
+    }
+}
+
+pub fn noticed_page() -> NoticedPage {
+    let gap = NoticedGap {
+        from: origin(5),
+        left_out: Some(2),
+    };
+    let page = NoticedPage::new(noticed(), &[gap], vec!["One is damaged.".into()]);
+    NoticedPage { older: 1, ..page }
+}
 
 pub fn conversation() -> Conversation {
     Conversation {
@@ -64,13 +110,34 @@ pub fn noted() -> Noted {
         note: review_draft().lines[1].clone(),
         commit: Some(sha()),
         may_not_fit: true,
+        is_wanted: false,
     }
+}
+
+pub fn refused_notes() -> Vec<RefusedNote> {
+    let reasons = [Some("The name is used elsewhere.".to_owned()), None];
+    let all = (3..).zip(reasons).map(|(number, reason)| RefusedNote {
+        id: OrderId(number),
+        note: Noted {
+            is_wanted: reason.is_none(),
+            ..noted()
+        },
+        reason,
+    });
+    all.collect()
 }
 
 pub fn undo() -> Open {
     Open::Undo {
         id: OrderId(2),
         check: WeakId("w1".into()),
+    }
+}
+
+pub fn lost_file() -> LostFile {
+    LostFile {
+        id: LostId("l1".into()),
+        name: "a.rs".into(),
     }
 }
 
@@ -162,11 +229,21 @@ pub fn holds() -> Vec<Hold> {
         }),
         Need::NotChecked("The answer could not be read".into()),
         Need::WaitedTooLong(Why::CopilotReview),
+        Need::ChecksOpen(Agreed::of(&["Visa works".into()])),
+        Need::ChecksUnread,
         Need::CheckElsewhere {
             name: "sonar".into(),
             page: Some("https://sonar.example/pay/1".into()),
             more: vec!["vercel".into()],
         },
+        Need::LinesLost {
+            files: vec![LeftWithout {
+                file: lost_file(),
+                reason: Some("It is meant so.".into()),
+            }],
+            main: sha(),
+        },
+        Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
     ];
     let others = [
         Hold::Paused,
@@ -223,6 +300,7 @@ pub fn work_views() -> Vec<WorkView> {
         last_run: Some(run_notes()),
         has_begun: true,
         wrong_words: vec![points()[4].clone()],
+        puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
     };
@@ -272,6 +350,7 @@ pub fn work_views() -> Vec<WorkView> {
         trouble: None,
         last_run: None,
         wrong_words: Vec::new(),
+        puts_back: false,
         left: None,
         conflict: Vec::new(),
         ..first.clone()
@@ -354,6 +433,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
             point: Box::new(Open::Remark(RemarkId("r1".into()))),
             leave: None,
         },
+        UserWish::Decide {
+            point: Box::new(refused_notes()[0].point()),
+            leave: Some(String::new()),
+        },
         UserWish::Undo,
         UserWish::AskCopilot,
         UserWish::WithoutCopilot,
@@ -364,6 +447,14 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::SendNotes {
             text: "Also for Visa".into(),
             notes: vec![noted()],
+        },
+        UserWish::DecideLoss {
+            file: lost_file(),
+            agreed: Some(LostSeal("s1".into())),
+        },
+        UserWish::DecideLoss {
+            file: lost_file(),
+            agreed: None,
         },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {
@@ -376,5 +467,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         start(false),
         WorkRequest::Move { work, place: 1 },
     ];
-    first.into_iter().chain(wishes).collect()
+    let away = NoticedPutAway {
+        noticed: vec![noticed()[0].id()],
+        gaps: vec![Uuid::from_u128(5)],
+    };
+    let last = [WorkRequest::PutAway(away)];
+    first.into_iter().chain(wishes).chain(last).collect()
 }

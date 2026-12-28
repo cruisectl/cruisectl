@@ -7,14 +7,16 @@ mod cache;
 mod deeds;
 mod drafts;
 mod go_back;
-mod hints;
 mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
 mod main_runs;
+mod noticed;
 mod numbers;
 mod remarks;
+mod rules;
+mod said;
 mod sessions;
 mod setup_answers;
 mod wipe;
@@ -43,13 +45,16 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Progress};
 use rusqlite_migration::{M, Migrations};
 use thiserror::Error;
 
+use crate::files::remove_if_there;
+
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
-pub use hints::SavedHints;
 pub use links::PrLink;
 pub use main_runs::SavedMainRun;
 pub use remarks::RemarkAnswer;
+pub use rules::CommentsOfPr;
+pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
 pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
@@ -225,6 +230,44 @@ const MIGRATIONS: &[&str] = &[
         json TEXT NOT NULL
     );
 ",
+    // What agents noticed is kept until the user puts it away, also once the work is
+    // forgotten.
+    "
+    CREATE TABLE noticed (
+        step TEXT NOT NULL,
+        nth INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (step, nth)
+    );
+    CREATE TABLE noticed_gaps (
+        step TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
+    // What an AI prepared for the comments of colleagues. It costs usage to get it again.
+    "
+    CREATE TABLE prepared_replies (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
+    // Comments of reviews, from which rules for a repo can come. The times are numbers, so
+    // that old ones can be found.
+    "
+    CREATE TABLE review_comments (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        whose TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        kept INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number, kind, id)
+    );
+",
 ];
 
 #[derive(Debug, Error)]
@@ -396,12 +439,7 @@ fn back_up(conn: &Connection, target: &Path, version: i64) -> Result<(), StoreEr
     // Copy under another name first: neither a half copy nor upgraded data
     // must replace a good one.
     let partial = suffixed(target, ".partial");
-    match fs::remove_file(&partial) {
-        Err(source) if source.kind() != ErrorKind::NotFound => {
-            return Err(file_error(&partial, source));
-        }
-        _ => {}
-    }
+    remove_if_there(&partial).map_err(|source| file_error(&partial, source))?;
     let copied = copy_if_current(conn, &partial, target, version);
     if copied.is_err() {
         // Best effort: the error of the copy is the one the user needs.

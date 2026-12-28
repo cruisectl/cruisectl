@@ -12,6 +12,7 @@ mod deeds;
 mod every_variant;
 mod github;
 mod hints;
+mod replies;
 mod repo_check;
 mod report;
 mod settling;
@@ -21,6 +22,7 @@ pub use contents::*;
 pub use deeds::*;
 pub use github::*;
 pub use hints::*;
+pub use replies::*;
 pub use repo_check::*;
 pub use report::*;
 pub use works::*;
@@ -322,7 +324,7 @@ pub fn account_on_github() -> JiraAccount {
     JiraAccount {
         site: "github.com".into(),
         email: "alex".into(),
-        board: BoardId::of_issues(&["shop/pay".into()], Some("shop/7")),
+        board: BoardId::of_issues(Some("shop/7")),
     }
 }
 

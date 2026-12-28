@@ -113,6 +113,8 @@ impl Home {
         let target = Target {
             file: &self.file(),
             home: Some(self.home.path()),
+            started_in: None,
+            is_login_open: false,
         };
         let mut talk = Lines {
             input: &mut Cursor::new(answers),
@@ -202,42 +204,69 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
     use std::os::unix::ffi::OsStringExt;
     let home = Home::new();
     let odd = std::ffi::OsString::from_vec(b"pay\xe9".to_vec());
-    let odd = home.home.path().join(odd);
-    fs::create_dir(&odd).expect("create");
-    let found = FoundRepo {
-        path: odd,
-        github: "acme/web".into(),
+    let repo = |name: std::ffi::OsString| {
+        let path = home.home.path().join(name);
+        fs::create_dir(&path).expect("create");
+        FoundRepo {
+            path,
+            github: "acme/web".into(),
+        }
     };
-    let mut output = Vec::new();
-    let mut talk = Lines {
-        input: &mut Cursor::new("PAY\n"),
-        output: &mut output,
-        hidden: &NO_SECRET,
-    };
-    let target = Target {
-        file: &home.file(),
-        home: Some(home.home.path()),
-    };
+    let (odd, web) = (repo(odd), repo("web".into()));
+    // Beside another repo there is a question which ones to add.
+    for (found, answers, is_saved) in [
+        (vec![odd.clone()], "PAY\n", false),
+        (vec![odd, web], "\nPAY\n", true),
+    ] {
+        let mut output = Vec::new();
+        let mut talk = Lines {
+            input: &mut Cursor::new(answers),
+            output: &mut output,
+            hidden: &NO_SECRET,
+        };
+        let target = Target {
+            file: &home.file(),
+            home: Some(home.home.path()),
+            started_in: None,
+            is_login_open: false,
+        };
 
-    add_found(&target, &Config::default(), &[found], &mut talk).expect("should succeed");
+        add_found(&target, &Config::default(), &found, &mut talk).expect("should succeed");
 
-    let output = String::from_utf8(output).expect("utf-8");
-    let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
-    assert!(output.contains(why), "{output}");
-    assert!(!output.contains("Jira projects"), "{output}");
-    assert!(!home.file().exists());
+        let output = String::from_utf8(output).expect("utf-8");
+        let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
+        assert!(output.contains(why), "{output}");
+        assert_eq!(output.contains("Jira projects"), is_saved, "{output}");
+        assert_eq!(home.file().exists(), is_saved);
+    }
+}
+
+/// Else it would keep the disk busy for nobody.
+#[test]
+fn a_search_ends_once_nobody_waits_for_it() {
+    let root = tempfile::tempdir().expect("a folder");
+    for name in ["a", "b", "c"] {
+        fs::create_dir(root.path().join(name)).expect("create");
+    }
+    let asked = std::cell::Cell::new(0);
+    let found = find_repos_while(root.path(), 3, &|| {
+        asked.set(asked.get() + 1);
+        asked.get() < 2
+    });
+    assert!(found.is_empty());
+    assert_eq!(asked.get(), 2);
 }
 
 #[test]
 fn wrong_answers_are_asked_again() {
     let home = Home::new();
     let answers =
-        "https://a.atlassian.net\na.atlassian.net\n\nalex\na@example.com\n~/nope\n~/work\n\n\n";
+        "https://a.example.com\na.atlassian.net\n\nalex\na@example.com\n~/nope\n~/work\n\n\n";
 
     let (result, output) = home.run(answers);
 
     result.expect("should succeed");
-    assert!(output.contains("after https://"), "{output}");
+    assert!(output.contains("isn't a site in Jira Cloud"), "{output}");
     assert_eq!(output.matches("Please type your email").count(), 2);
     assert!(output.contains("is not a folder"), "{output}");
 }
@@ -405,6 +434,39 @@ fn enter_repeats_an_account_that_did_not_work() {
     );
     let output = String::from_utf8(output).expect("utf-8");
     assert!(output.contains("(Enter for a.atlassian.net)"), "{output}");
+}
+
+#[test]
+fn a_site_can_be_pasted_from_the_browser() {
+    let home = Home::new();
+    let answers = ANSWERS.replacen(
+        "example.atlassian.net",
+        "https://example.atlassian.net/jira/software/projects/PAY/boards/7",
+        1,
+    );
+
+    let (result, output) = home.run(&answers);
+
+    result.expect("should succeed");
+    let text = fs::read_to_string(home.file()).expect("written");
+    let config = Config::parse(&text, Some(home.home.path())).expect("loads");
+    assert_eq!(config.jira.expect("jira").site, "example.atlassian.net");
+    assert!(!output.contains("isn't a site"), "{output}");
+}
+
+/// Else somebody types the same again.
+#[test]
+fn a_refused_site_says_why_and_what_a_right_one_looks_like() {
+    let home = Home::new();
+
+    let (result, output) = home.run(&format!("https://jira.example.com/browse/PAY-1\n{ANSWERS}"));
+
+    result.expect("should succeed");
+    let why = "This isn't a site in Jira Cloud. The address of one has a name before \
+        .atlassian.net, like example.atlassian.net. A Jira on a server of its own doesn't work \
+        with cruisectl.";
+    assert!(output.contains(why), "{output}");
+    assert!(!output.contains("jira.example.com"), "{output}");
 }
 
 #[test]

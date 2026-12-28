@@ -151,14 +151,21 @@ impl WorkFolders {
     /// The part of [`WorkFolders::enter`] after the lock.
     pub(super) async fn look_after(&self, folder: &WorkFolder) -> Result<(), GitError> {
         self.check(folder).await?;
-        let (put_away, git) = (in_trash(&folder.path), self.agent_of(&folder.branch));
-        if put_away.exists() && !git.exists() {
-            rename(&put_away, &git).await?;
-        }
+        self.take_out(folder).await?;
         self.leave_unattended(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         recover(&own, folder).await?;
         guard(folder, &own, false).await?;
+        Ok(())
+    }
+
+    /// The Git folder of the agent goes to the trash inside of the work folder, and comes back
+    /// with it. Nobody looks for it there.
+    pub(super) async fn take_out(&self, folder: &WorkFolder) -> Result<(), GitError> {
+        let (put_away, git) = (in_trash(&folder.path), self.agent_of(&folder.branch));
+        if put_away.exists() && !git.exists() {
+            rename(&put_away, &git).await?;
+        }
         Ok(())
     }
 
@@ -243,14 +250,19 @@ pub(super) fn hash(text: &str) -> u64 {
 }
 
 /// `names` is the folder where the full names of cut ones are.
-pub(super) fn branch_in(names: &Path, name: &str) -> Option<String> {
+fn branch_in(names: &Path, name: &str) -> Option<String> {
+    read_branch(names, name).ok()?
+}
+
+/// The same, but a full name that is there and can't be read is an error.
+pub(super) fn read_branch(names: &Path, name: &str) -> Result<Option<String>, GitError> {
     let branch = if name.contains(CUT) {
-        String::from_utf8(read_small(&names.join(name)).ok()??).ok()?
+        read_small(&names.join(name))?.and_then(|full| String::from_utf8(full).ok())
     } else {
-        name.replace(SLASH, "/")
+        Some(name.replace(SLASH, "/"))
     };
-    let is_right = check_branch(&branch).is_ok() && name_of(&branch) == name;
-    is_right.then_some(branch)
+    let is_right = |branch: &String| check_branch(branch).is_ok() && name_of(branch) == name;
+    Ok(branch.filter(is_right))
 }
 
 /// Whether this branch belongs to everyone, so that no story may use it.
@@ -259,7 +271,7 @@ pub(super) fn is_shared(repo: &Repo, branch: &str) -> bool {
     shared.iter().any(|name| name.eq_ignore_ascii_case(branch))
 }
 
-fn check(path: &Path) -> Result<(), GitError> {
+pub(super) fn check(path: &Path) -> Result<(), GitError> {
     if fs::symlink_metadata(path).is_err() {
         return Err(GitError::Missing(path.to_path_buf()));
     }

@@ -17,6 +17,7 @@ mod rank;
 mod slow;
 mod sprint_ends;
 mod sprint_guards;
+mod sprint_stories;
 mod sprints;
 mod take_back;
 mod together;

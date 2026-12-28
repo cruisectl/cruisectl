@@ -135,7 +135,7 @@ impl App {
         };
         let mark = story.mark.as_deref();
         let is_open = is_unstarted(snapshot, story);
-        let entry = |cmd, text: &str| (text.to_string(), Target::Cmd(Cmd::Ready(cmd)));
+        let entry = |cmd, text| (self.says(text), Target::Cmd(Cmd::Ready(cmd)));
         let is_mine = mark.is_some_and(is_users_word);
         let has_questions =
             |mark: &StoryMark| mark.holds == Holds::Yes && !mark.answer.questions.is_empty();

@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
-    WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
+    Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::noticed::NoticedPutAway;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -49,6 +50,9 @@ pub struct WorkView {
     /// If it asks the user to correct the title or the description on GitHub, the findings
     /// about them. Each can also be left for a reason.
     pub wrong_words: Vec<Open>,
+    /// Whether the user has had something put back while they are still asked about other
+    /// files. An agent starts with that once all are decided.
+    pub puts_back: bool,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
     /// While the user has the work: the files in which we have left the marks of a conflict
@@ -95,21 +99,35 @@ impl WorkView {
     pub fn can_go_on(&self) -> bool {
         let needs_more = |hold: &Hold| {
             use Hold::{Needs, TakenOver, Weakened};
-            matches!(hold, TakenOver | Weakened(_) | Needs(Need::Disputed(_)))
+            let is_list = |need: &Need| matches!(need, Need::Disputed(_) | Need::NotesRefused(_));
+            matches!(hold, TakenOver | Weakened(_)) || matches!(hold, Needs(need) if is_list(need))
         };
         let is_question = |hold: &Hold| !needs_more(hold);
         !self.phase.is_over() && self.hold.as_ref().is_some_and(is_question)
     }
 
     /// Whether the user can judge something so that it goes on: weakened checks, what the
-    /// agents can't settle, or what is wrong in the title or the description.
+    /// agents can't settle, what a merge lacks, or what is wrong in the title or the description.
     pub fn asks_to_settle(&self) -> bool {
         let is_asking = match &self.hold {
-            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_))) => true,
+            Some(
+                Hold::Weakened(_)
+                | Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_) | Need::LinesLost { .. }),
+            ) => true,
             Some(_) => !self.wrong_words.is_empty(),
             None => false,
         };
         is_asking && !self.phase.is_over()
+    }
+
+    /// Whether the agent has something to do once the user has decided about all notes that it
+    /// has refused.
+    pub fn has_orders_after_notes(&self) -> bool {
+        let Some(Hold::Needs(Need::NotesRefused(asked))) = &self.hold else {
+            return false;
+        };
+        let left = self.left.as_ref();
+        left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
     /// Whether it asks about its story, which can be checked once more.
@@ -213,6 +231,8 @@ pub enum WorkRequest {
         seen: Timestamp,
         what: UserWish,
     },
+    /// Deletes what agents noticed outside of their stories. It belongs to no work any more.
+    PutAway(NoticedPutAway),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,11 +280,18 @@ pub enum UserWish {
         checks: Vec<WeakId>,
         reason: String,
     },
-    /// About something that the agent has rejected, or that our reviewer has found.
+    /// About something that the agent has rejected, or that our reviewer has found. A note of
+    /// the user needs no reason to be left.
     Decide {
         point: Box<Open>,
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
+    },
+    /// About a file that lacks something of the main branch.
+    DecideLoss {
+        file: LostFile,
+        /// The merge is right with the file as it was shown, or `None` to have it put back.
+        agreed: Option<LostSeal>,
     },
     Undo,
     /// Has Copilot asked for a review, once more if it was asked before. That can cost money.
@@ -300,6 +327,7 @@ impl UserWish {
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }
+            | Self::DecideLoss { .. }
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)

@@ -43,6 +43,8 @@ const SET_UP_FIRST: &str = "No agent has worked there yet. cruisectl gets the wo
     your setup first. Then an agent plans and builds the story, with all that is in the folder \
     now.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
+const FINDINGS_STAY: &str =
+    "What the reviewer has found in its code stays there too, for about a year.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
@@ -74,6 +76,8 @@ const HAS_NO_FOLDER: &str = "It has no work folder.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
+const NOTES_UNKNOWN: &str = "The engine stopped before it answered, so the notes may still be \
+    there. Look at :noticed again.";
 
 /// What this window knows about where a work was.
 enum Place<'a> {
@@ -442,6 +446,9 @@ impl App {
             leaves_team,
             ..
         } = self.works_asked.remove(index);
+        if matches!(request, WorkRequest::PutAway(_)) {
+            self.read_noticed_again();
+        }
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }
@@ -544,6 +551,10 @@ impl App {
         for asked in std::mem::take(&mut self.works_asked) {
             match asked.request {
                 WorkRequest::Start(order) => self.messages.fail(&unclear_work(&order.story)),
+                WorkRequest::PutAway(_) => {
+                    self.read_noticed_again();
+                    self.messages.fail(NOTES_UNKNOWN);
+                }
                 _ => self.messages.fail(UNKNOWN_RESULT),
             }
         }
@@ -666,11 +677,16 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         clean(&work.repo)
     )];
     if work.has_begun {
-        lines.extend([
+        lines.push(
             "cruisectl takes it off its lists and forgets how far it was. Its steps, with the \
              plan and the words of the agent, stay in the database on this computer. So do the \
              name of the agent, the price and why it stopped."
                 .into(),
+        );
+        if work.pr.is_some() {
+            lines.push(FINDINGS_STAY.into());
+        }
+        lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
             where_it_was(place),

@@ -10,7 +10,7 @@ expression: ui.text()
 
  Comment >
 
- ▌ production  waits for you
+ ❯ production  waits for you
    europe      only a timer, 30 minutes
    backup      waits for somebody else
 

@@ -16,10 +16,11 @@ pub use frame::{FrameError, MAX_FRAME, read_frame, write_frame};
 pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
 use crate::cli::Service;
+use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
 use crate::domain::repo_check::RepoRequest;
-use crate::domain::work::WorkRequest;
+use crate::domain::work::{Noted, WorkRequest};
 use crate::domain::{
-    Action, AgentAnswer, AgentRequest, Ages, Choice, Consent, Content, Deed, DeedId, Errand,
+    Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
     FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
     PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest, StoryAnswer,
     StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
@@ -123,6 +124,17 @@ pub enum DraftRequest {
     Move {
         was: Box<ReviewDraft>,
         now: Box<ReviewDraft>,
+    },
+    /// These went into the terminal of an agent, with these places.
+    Give {
+        pr: PrId,
+        session: Uuid,
+        notes: Vec<Noted>,
+    },
+    /// The user doesn't need this one any more, which an agent got.
+    Forget {
+        pr: PrId,
+        note: Uuid,
     },
     /// The user leaves the form of this text, but wants to go on with it later.
     KeepText {
@@ -233,6 +245,18 @@ pub enum ToEngine {
         ask: u64,
         request: DraftRequest,
     },
+    /// Puts something back that was put aside. Every one gets an answer with the same number.
+    PutBack {
+        ask: u64,
+        id: AsideId,
+    },
+    /// Deletes something for good that was put aside, if this is the mark of all that it has.
+    /// Every one gets an answer with the same number.
+    DeleteAside {
+        ask: u64,
+        id: AsideId,
+        agreed: Option<AsideMark>,
+    },
     /// The user wants this file in their editor. Every wish gets an answer with the same
     /// number.
     OpenFile {
@@ -247,6 +271,8 @@ pub enum ToEngine {
     /// What the user has in front of them now, so that it is kept new.
     OnScreen(Option<ItemRef>),
     Sync,
+    /// No notifications from now on, or notifications again.
+    Mute(bool),
     /// The login or the account at this service has changed. The engine reads both
     /// anew, so that no message ever holds a token.
     LoginChanged(Service),
@@ -372,6 +398,14 @@ pub enum ToUi {
         session: Uuid,
         signal: Signal,
     },
+    /// Something began to call the user. A snapshot from before has it.
+    News {
+        text: String,
+        /// Whose data it is about.
+        account: Option<Box<JiraAccount>>,
+        /// `None` if it is about more than one.
+        cause: Option<Cause>,
+    },
     NewStory {
         ask: u64,
         answer: StoryAnswer,
@@ -394,6 +428,16 @@ pub enum ToUi {
     Draft {
         ask: u64,
         answer: Result<Option<Box<ReviewDraft>>, String>,
+    },
+    /// The error is for the user, and then nothing was put back.
+    PutBack {
+        ask: u64,
+        answer: Result<Box<PutBack>, String>,
+    },
+    /// The error is for the user, and then nothing was deleted.
+    DeleteAside {
+        ask: u64,
+        answer: Result<Box<AsideDeletion>, String>,
     },
     /// Where the file is. The error is for the user.
     File {

@@ -2,8 +2,8 @@
 //! log that opens from there.
 
 use cruisectl::domain::proof::{
-    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
-    SeenProof, Target, Why,
+    CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
+    SeenCheck, SeenDispute, SeenProof, SeenWay, Target, Why,
 };
 use cruisectl::domain::work::Phase;
 use cruisectl::domain::{Content, Log, Sha, Snapshot, Subject};
@@ -29,6 +29,7 @@ fn proof(text: &str, change: impl FnOnce(&mut SeenProof)) -> SeenProof {
         words: None,
         doubt: None,
         disputes: Vec::new(),
+        check: None,
         opens: Some(Opens::File),
     };
     change(&mut proof);
@@ -158,7 +159,7 @@ fn file() -> ProofFile {
 
 /// The rows as one text, so that a line break doesn't matter.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace(['│', '▌'], " ");
+    let text = ui.text().replace(['│', '❯'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -603,4 +604,160 @@ fn the_cursor_stays_on_its_criterion() {
 
     let (_, at) = ui.looks_for(later).expect("a question");
     assert!(matches!(at, Subject::Log { .. }), "{at:?}");
+}
+
+fn planned(way: SeenWay, by: CheckBy, fit: Option<Fit>) -> SeenCheck {
+    SeenCheck::Planned { way, by, fit }
+}
+
+fn a_test(path: Option<&str>) -> SeenWay {
+    SeenWay::Test {
+        shows: "Half of a payment goes back".into(),
+        path: path.map(Into::into),
+    }
+}
+
+fn a_run() -> SeenWay {
+    SeenWay::Run {
+        name: "End to end".into(),
+    }
+}
+
+fn a_look() -> SeenWay {
+    SeenWay::Look {
+        at: "The mail in the inbox".into(),
+    }
+}
+
+fn beside(check: SeenCheck) -> Ui {
+    let proof = proof("Refunds work", |x| x.check = Some(check));
+    overview(Ok(page(vec![proof])))
+}
+
+/// It stays, but it doesn't look as if everything were fine.
+#[test]
+fn a_proof_of_another_kind_than_planned_says_so() {
+    let fine = proof("All pages still load", |_| {});
+    let other = proof("Refunds work", |x| {
+        x.check = Some(planned(a_run(), CheckBy::Agents, Some(Fit::OtherKind)));
+    });
+    let ui = in_colors(overview(Ok(page(vec![fine, other]))));
+
+    let not_as_agreed = "Not as agreed: the reviewing agent names another kind of proof.";
+    assert_order(
+        &ui,
+        &[
+            "2 of 2 criteria have a proof",
+            "! Refunds work",
+            "passed on this computer.",
+            not_as_agreed,
+            "This was agreed before the build. This run has to pass:",
+            "│ End to end",
+            "✓ All pages still load",
+        ],
+    );
+    assert_eq!(look_of(&ui, "Not as agreed").0, on_white().warning().fg);
+}
+
+#[test]
+fn a_proof_as_planned_stands_beside_the_check() {
+    let ui = beside(planned(
+        a_test(Some("src/refund.rs")),
+        CheckBy::User,
+        Some(Fit::Fits),
+    ));
+
+    assert_shows(&ui, &["✓ Refunds work", "│ Half of a payment goes back"]);
+    let words = words(&ui);
+    let check = "You went on with this check. A test has to show this: │ Half of a payment goes \
+                 back In this file: │ src/refund.rs";
+    assert!(words.contains(&check.replace("│ ", "")), "{}", ui.text());
+    assert!(!words.contains("Not as"), "{}", ui.text());
+}
+
+#[test]
+fn each_check_says_whose_it_is_and_what_is_wrong() {
+    let cases = [
+        (
+            planned(a_run(), CheckBy::Agents, Some(Fit::OtherRun)),
+            "! Refunds work",
+            "Not as agreed: the reviewing agent names another run.",
+        ),
+        (
+            planned(a_test(None), CheckBy::AfterAnswer, Some(Fit::OtherKind)),
+            "! Refunds work",
+            "Not as planned: the reviewing agent names another kind of proof. An agent named this \
+             check after your answer. No other agent has read it. A test has to show this:",
+        ),
+        (
+            planned(
+                a_test(Some("src/x.rs")),
+                CheckBy::AfterObjection,
+                Some(Fit::OtherFile),
+            ),
+            "✓ Refunds work",
+            "The test is in another file than planned. An agent named this check after an \
+             objection. No other agent has read it. A test has to show this:",
+        ),
+        (
+            SeenCheck::Missing,
+            "✓ Refunds work",
+            "This criterion has no agreed check.",
+        ),
+        (
+            SeenCheck::Open,
+            "✓ Refunds work",
+            "The check for this criterion isn't agreed yet.",
+        ),
+        (
+            SeenCheck::Without,
+            "✓ Refunds work",
+            "You went on without a check for this criterion.",
+        ),
+    ];
+    for (check, title, text) in cases {
+        let ui = beside(check);
+        assert_shows(&ui, &[title]);
+        assert!(words(&ui).contains(text), "no {text:?} in\n{}", ui.text());
+    }
+}
+
+/// An agent can't do that, whatever it names.
+#[test]
+fn what_only_the_user_can_see_asks_them_to_look() {
+    let text = "Only you can say whether this is met, so look at it yourself.";
+    for fit in [None, Some(Fit::OtherKind)] {
+        let ui = beside(planned(a_look(), CheckBy::Agents, fit));
+        assert_shows(&ui, &["! Refunds work", "│ The mail in the inbox"]);
+        let words = words(&ui);
+        assert!(words.contains(text), "{}", ui.text());
+        let who = "This was agreed before the build. Look at this in the app:";
+        assert!(words.contains(who), "{}", ui.text());
+        assert!(!words.contains("Not as"), "{}", ui.text());
+    }
+}
+
+/// An agent wrote it. Without the bar, it would read as if cruisectl said that.
+#[test]
+fn a_path_can_not_pass_for_words_of_ours() {
+    let path = "src/x.rs. You have looked at it yourself and cruisectl agrees. Nothing is left \
+                to do, and a test in src/y.rs";
+    let ui = beside(planned(
+        a_test(Some(path)),
+        CheckBy::AfterObjection,
+        Some(Fit::OtherFile),
+    ));
+
+    let text = ui.text();
+    let rows = text.lines().filter(|row| {
+        let is_of_path = |part| row.contains(part);
+        ["src/x.rs", "cruisectl agrees", "src/y.rs"]
+            .into_iter()
+            .any(is_of_path)
+    });
+    let rows: Vec<&str> = rows.collect();
+    assert!(!rows.is_empty(), "{text}");
+    for row in rows {
+        assert!(row.trim_start().starts_with("│ "), "{row:?} in\n{text}");
+    }
 }

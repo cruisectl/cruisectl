@@ -7,14 +7,17 @@ mod start;
 mod typing;
 
 use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::Path;
-use std::process::ExitCode;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{self, ExitCode};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ai::Environment;
 use crate::clean::clean_lines;
 use crate::cli::{Cli, Command, Service};
-use crate::config::setup::{Lines, Talk};
+use crate::config::Config;
+use crate::config::setup::{Lines, SetupError, Talk};
 use crate::files::is_missing;
 use crate::github::{Connecting, Wanted, connect as connect_to_github};
 use crate::jira::Web;
@@ -23,6 +26,9 @@ use crate::ports::PortError;
 use crate::secrets::{
     KEYRING_LIMIT, Keyring, SecretError, SecretStore, from_env, variable, within,
 };
+use crate::ui::guide::{Guide, GuideWindow};
+use crate::ui::link::{self, LinkError};
+use crate::ui::terminal::{can_ask, end_on_panic, for_questions};
 use background::Told;
 
 const DEMO_NEEDS_NOTHING: &str = "Demo mode needs no setup or login. Run: cruisectl --demo";
@@ -33,6 +39,10 @@ struct Context<'a> {
     /// The profile as an option for the commands in messages, or empty.
     flags: String,
     home: Option<&'a Path>,
+    /// The folder where the user started cruisectl.
+    started_in: Option<PathBuf>,
+    /// Where the programs of the user are.
+    programs: Environment,
     /// Whether the standard input is a terminal.
     interactive: bool,
     /// Whether the standard output is a terminal.
@@ -58,6 +68,11 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
+    /// Whether the setup can ask what needs more room than lines of text.
+    fn has_guide(&mut self) -> bool {
+        self.talk(|talk| talk.has_screen())
+    }
+
     /// Says or asks something.
     fn talk<T>(&mut self, work: impl FnOnce(&mut dyn Talk) -> T) -> T {
         match &mut self.other_talk {
@@ -69,34 +84,101 @@ impl Context<'_> {
             }),
         }
     }
+
+    /// Gives the terminal back if something else than lines of text had it, and writes
+    /// there what the user may not have seen. It is an error if the user wanted to stop
+    /// after the last answer.
+    fn end_talk(&mut self) -> Result<(), String> {
+        let left = self.other_talk.as_mut().map(|talk| talk.leave());
+        let left = left.unwrap_or_default();
+        for text in left.unseen {
+            let written = writeln!(self.output, "{}", clean_lines(&text));
+            written.map_err(|error| cannot_write(&error))?;
+        }
+        if left.is_stopped {
+            return Err(SetupError::Cancelled.to_string());
+        }
+        Ok(())
+    }
+}
+
+/// What follows once a command is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    End,
+    /// The demo opens.
+    Demo,
+    /// The UI opens with the settings of now.
+    Work,
+    /// The setup, for which the UI has closed.
+    SetUp,
+}
+
+/// Whether the command may ask something, and the user can see more than lines of text.
+fn has_guide(cli: &Cli) -> bool {
+    matches!(cli.command, None | Some(Command::Setup))
+        && !cli.demo
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && can_ask()
+}
+
+/// Takes the terminal for the questions of the setup.
+fn open_guide<'a>(paths: &Paths, home: Option<&Path>) -> io::Result<Box<dyn GuideWindow + 'a>> {
+    // Both before the terminal is taken, as they give it back if the program ends.
+    end_on_panic(paths);
+    typing::listen()?;
+    // What is wrong with the settings is said elsewhere.
+    let settings = Config::load_at(&paths.config_file, home).unwrap_or_default();
+    Ok(Box::new(for_questions(settings.mouse)?))
 }
 
 /// Runs the command with the real terminal, folders and keyring.
-pub fn run(cli: &Cli) -> ExitCode {
+pub fn run(cli: Cli) -> ExitCode {
     // It runs in a sandbox, where none of the folders below exist.
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
     }
     // It has to work without a home folder.
-    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
+    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
     }
-    let result = profile_of(cli)
+    let mut start = Start::of(cli);
+    loop {
+        let next = match run_once(&start.cli) {
+            Ok(next) => next,
+            Err(message) => return end(Err(message)),
+        };
+        if next == Next::SetUp {
+            return end(Err(start.become_setup()));
+        }
+        match start.then(next) {
+            Some(after) => start = after,
+            None => return ExitCode::SUCCESS,
+        }
+    }
+}
+
+fn run_once(cli: &Cli) -> Result<Next, String> {
+    profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
         .map_err(|error| error.to_string())
         .and_then(|(paths, profile)| {
             let stdin = io::stdin();
             let home = std::env::home_dir();
+            let mut guide = Guide::new(|| open_guide(&paths, home.as_deref()));
             let mut context = Context {
                 paths: &paths,
                 flags: profile.flags(),
                 home: home.as_deref(),
+                started_in: std::env::current_dir().ok(),
+                programs: Environment::of_this_process(),
                 interactive: stdin.is_terminal(),
                 has_screen: io::stdout().is_terminal(),
                 input: &mut stdin.lock(),
                 output: &mut io::stdout(),
                 hidden: &typing::read_hidden,
-                other_talk: None,
+                other_talk: has_guide(cli).then_some(&mut guide as &mut dyn Talk),
                 store: Arc::new(Keyring::new(profile.name())),
                 keyring_limit: KEYRING_LIMIT,
                 tell_limit: background::TELL_LIMIT,
@@ -105,9 +187,71 @@ pub fn run(cli: &Cli) -> ExitCode {
                 web: &Web::new,
                 github: &|wanted| Box::pin(connect_to_github(wanted)),
             };
-            dispatch(cli, &mut context)
-        });
-    end(result)
+            let result = dispatch(cli, &mut context);
+            // First, so that why it failed comes last.
+            let ended = context.end_talk();
+            result.and_then(|next| ended.map(|()| next))
+        })
+}
+
+/// What the program does, as if the user had typed it.
+struct Start {
+    cli: Cli,
+    /// The setup is for this profile. The demo has none that could be set up.
+    own_profile: Option<String>,
+}
+
+impl Start {
+    fn of(cli: Cli) -> Self {
+        let own_profile = cli.profile.clone();
+        Self { cli, own_profile }
+    }
+
+    /// `None` if the program ends.
+    fn then(self, next: Next) -> Option<Self> {
+        let (demo, profile) = match next {
+            Next::End | Next::SetUp => return None,
+            Next::Demo => (true, None),
+            Next::Work => (false, self.own_profile.clone()),
+        };
+        let cli = Cli {
+            demo,
+            profile,
+            command: None,
+        };
+        Some(Self { cli, ..self })
+    }
+
+    /// Replaces this process, since the threads of the UI go on: they would take keys and
+    /// signals from the setup. Returns only if that fails, and why.
+    fn become_setup(&self) -> String {
+        let error = match link::program() {
+            Ok(program) => LinkError::Start(self.setup(program).exec()),
+            Err(error) => error,
+        };
+        self.without_setup(&error)
+    }
+
+    fn without_setup(&self, error: &LinkError) -> String {
+        let profile = self.own_profile.as_deref().map(Profile::parse);
+        let flags = profile.and_then(Result::ok).map(|profile| profile.flags());
+        let flags = flags.unwrap_or_default();
+        let why = match error {
+            LinkError::Replaced => "cruisectl was updated or removed.".to_string(),
+            LinkError::Start(error) => format!("Could not open the setup: {}.", error.kind()),
+            LinkError::Client(error) => error.to_string(),
+        };
+        format!("{why} Run: cruisectl setup{flags}")
+    }
+
+    fn setup(&self, program: PathBuf) -> process::Command {
+        let mut command = process::Command::new(program);
+        command.arg("setup");
+        if let Some(profile) = &self.own_profile {
+            command.args(["--profile", profile]);
+        }
+        command
+    }
 }
 
 fn end(result: Result<(), String>) -> ExitCode {
@@ -138,13 +282,13 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
     }
 }
 
-fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
-    match cli.command {
+fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
+    let done = match cli.command {
         Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }
-        Some(Command::Setup) => connect::set_up(context),
+        Some(Command::Setup) => return connect::set_up(context),
         Some(Command::Login {
             service,
             token_stdin,
@@ -158,8 +302,9 @@ fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
                 "No settings yet. In a terminal, run: cruisectl setup{flags}"
             ))
         }
-        None => start::start(context, cli.demo),
-    }
+        None => return start::start(context, cli.demo),
+    };
+    done.map(|()| Next::End)
 }
 
 fn name_of(service: Service) -> &'static str {

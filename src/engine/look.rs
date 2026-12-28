@@ -9,7 +9,8 @@ use crate::ports::{LOOK_LIMIT, PortError};
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
-    /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
+    /// Works and what agents noticed are here, and what a proof needs is in their folder and in
+    /// the logs of GitHub.
     /// Jira knows where a story goes, and a report needs all of them. For the rest it asks
     /// GitHub, but not as long as for a sync: somebody waits for it. Nothing of it is kept
     /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
@@ -29,12 +30,28 @@ impl Engine {
                 return Ok(Box::new(Content::Proof(file)));
             }
             Subject::Hints(pr) => {
-                let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
+            }
+            Subject::Replies(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Replies(known.map(Box::new))));
+            }
+            Subject::Noticed => {
+                let page = self.noticed_page().await?;
+                return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
             Subject::Repo(repo) => {
                 let page = self.repo_page(repo).await?;
                 return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
+            Subject::PutAside => {
+                let list = self.put_aside().await?;
+                return Ok(Box::new(Content::PutAside(list)));
+            }
+            Subject::OnlyAside(id) => {
+                let only = self.only_aside(id).await?;
+                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
             }
             _ => {}
         }
@@ -50,20 +67,33 @@ impl Engine {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
         }
+        if let Subject::Slides(of) = at {
+            let material = self.demo_material(of).await?;
+            return Ok(Box::new(Content::Slides(Box::new(material))));
+        }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
         let since = self.lock().github.begins_look();
         let ask = async move { github.look(&asked).await };
         let content = self.ask_github_for_user(login, ask).await?;
-        let mut state = self.lock();
-        let is_same_login = *self.github_logins().borrow() == login;
-        if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
-            && is_same_login
-        {
-            state.github.keep_plan(id, plan, since);
-        }
-        Ok(Box::new(state.github.with_answers(&at, content)))
+        let content = {
+            let mut state = self.lock();
+            let is_same_login = *self.github_logins().borrow() == login;
+            if let (Subject::MergePlan(id), Content::MergePlan(plan)) = (&at, &content)
+                && is_same_login
+            {
+                state.github.keep_plan(id, plan, since);
+            }
+            state.github.with_answers(&at, content)
+        };
+        Ok(Box::new(match (&at, content) {
+            (Subject::Talk(pr), Content::Talk(talk)) => {
+                self.keep_comments(login, pr, &talk);
+                Content::Talk(self.with_reasons(pr, talk).await)
+            }
+            (_, content) => content,
+        }))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.

@@ -18,8 +18,8 @@ const MOST_SECTIONS: usize = 40;
 
 /// The part of an answer about the pull request.
 pub(super) const TASK: &str = "`pull_request`: what colleagues read about the whole change since \
-    the branch began, not only about this step. Strangers may read it too. So write what you \
-    changed in your own words, quote nothing from the story or from what the user has told you, and \
+    the branch began, not only about this step. It belongs only in your answer, so write no file \
+    for it. Strangers may read it too. So write what you changed in your own words, quote nothing from the story or from what the user has told you, and \
     never name the story, its title or its key, a person, a folder of this computer, a link, or anything that is confidential.\n\
     - `title`: the change in one line with at most 70 characters, like \"Add a form for cards\".\n\
     - `summary`: in a few short sentences what is different now, and what a reviewer should look \
@@ -51,6 +51,12 @@ impl Saying {
             sections: sections.take(MOST_SECTIONS).collect(),
         };
         (saying != Self::default()).then_some(saying)
+    }
+
+    /// Whether our part of the description says something else with it than with `old`. The
+    /// title and the sections count only when the pull request is opened.
+    pub fn is_other_description(&self, old: &Self) -> bool {
+        self.summary.is_some() && self.summary != old.summary
     }
 
     pub fn note(&self) -> Note {

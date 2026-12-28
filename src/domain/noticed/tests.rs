@@ -18,6 +18,7 @@ fn one(file: Value, line: Value, what: &str) -> Value {
 
 fn origin(step: u128, second: i64) -> Origin {
     Origin {
+        site: Some("example.atlassian.net".into()),
         repo: "shop/pay".into(),
         story: key("PAY-7"),
         step: Uuid::from_u128(step),
@@ -26,7 +27,7 @@ fn origin(step: u128, second: i64) -> Origin {
 }
 
 fn read(noticed: &Value) -> Claims {
-    Claims::read(noticed).expect("a list")
+    Claims::read(noticed, str::to_owned)
 }
 
 fn there(_: &str) -> InCommit {
@@ -58,7 +59,7 @@ mod reading {
     #[test]
     fn what_an_agent_noticed_is_kept_with_its_file_and_reason() {
         let claims = read(&json!([one(json!(REFUND), json!(12), WHAT)]));
-        assert_eq!(claims.left_out, 0);
+        assert_eq!(claims.left_out, Some(0));
         assert_eq!(claims.paths(), [REFUND]);
 
         let expected = Noticed {
@@ -73,7 +74,9 @@ mod reading {
 
     #[test]
     fn only_an_empty_list_is_nothing() {
-        assert_eq!(read(&json!([])), Claims::default());
+        let nothing = read(&json!([]));
+        assert_eq!(nothing.left_out, Some(0));
+        assert_eq!(nothing.keep(&origin(1, 1), there), []);
 
         let answer = json!({});
         for no_list in [
@@ -83,7 +86,9 @@ mod reading {
             &json!({ "what": WHAT }),
             &json!(true),
         ] {
-            assert_eq!(Claims::read(no_list), None, "{no_list}");
+            let claims = read(no_list);
+            assert_eq!(claims.left_out, None, "{no_list}");
+            assert_eq!(claims.keep(&origin(1, 1), there), [], "{no_list}");
         }
     }
 
@@ -97,7 +102,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 3);
+        assert_eq!(claims.left_out, Some(3));
         let kept = claims.keep(&origin(1, 1), there);
         let kept: Vec<(usize, &str)> = kept.iter().map(|it| (it.nth, it.what.as_str())).collect();
         let expected = [
@@ -121,7 +126,7 @@ mod reading {
             json!({ "file": REFUND, "line": 1, "what": 7, "why": WHY }),
         ] {
             let claims = read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
-            assert_eq!(claims.left_out, 1, "{broken}");
+            assert_eq!(claims.left_out, Some(1), "{broken}");
             let kept = claims.keep(&origin(1, 1), there);
             assert_eq!(kept.len(), 1, "{broken}");
             assert_eq!(kept[0].what.as_str(), WHAT);
@@ -135,7 +140,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 1);
+        assert_eq!(claims.left_out, Some(1));
         let kept = claims.keep(&origin(1, 1), there);
         let places: Vec<usize> = kept.iter().map(|it| it.nth).collect();
         assert_eq!(places, [1, 2, 3, 4, 5], "as in the answer");
@@ -528,6 +533,7 @@ mod saved {
     #[test]
     fn what_was_saved_stays_readable() {
         let from = json!({
+            "site": "example.atlassian.net",
             "repo": "shop/pay",
             "story": "PAY-7",
             "step": "00000000-0000-0000-0000-000000000001",
@@ -574,5 +580,142 @@ mod saved {
             assert!(!printed.contains(text), "{printed}");
         }
         assert!(printed.contains("There") && printed.contains("Unread"));
+    }
+}
+
+mod page {
+    use super::*;
+
+    fn noticed(step: u128, what: &str) -> Noticed {
+        let claims = read(&json!([one(Value::Null, Value::Null, what)]));
+        let second = i64::try_from(step).expect("small");
+        claims.keep(&origin(step, second), there).remove(0)
+    }
+
+    fn gap(step: u128, story: &str, left_out: Option<usize>) -> NoticedGap {
+        let second = i64::try_from(step).expect("small");
+        let story = key(story);
+        let from = Origin {
+            story,
+            ..origin(step, second)
+        };
+        NoticedGap { from, left_out }
+    }
+
+    #[test]
+    fn those_that_are_alike_are_in_one_group() {
+        let all = [
+            noticed(1, WHAT),
+            noticed(2, "The export has no test"),
+            noticed(3, WHAT),
+        ];
+
+        let page = NoticedPage::new(all.to_vec(), &[], vec!["One is damaged.".into()]);
+
+        let steps = |group: &Vec<Noticed>| group.iter().map(|it| it.id().step.as_u128()).collect();
+        let steps: Vec<Vec<u128>> = page.groups.iter().map(steps).collect();
+        assert_eq!(steps, [vec![1, 3], vec![2]]);
+        assert_eq!((page.older, page.gaps), (0, Vec::new()));
+        assert_eq!(page.problems, ["One is damaged."]);
+    }
+
+    /// Two sites can have a repo in common, but not a story.
+    #[test]
+    fn those_of_two_sites_are_never_in_one_group() {
+        let at_site = |site: &str, mut it: Noticed| {
+            it.from.site = Some(site.into());
+            it
+        };
+        let of_file = |step, what| {
+            let claims = read(&json!([one(json!("src/pay.rs"), Value::Null, what)]));
+            claims.keep(&origin(step, 1), there).remove(0)
+        };
+        let all = [
+            at_site("one.atlassian.net", noticed(1, WHAT)),
+            at_site("two.atlassian.net", noticed(2, WHAT)),
+            at_site("one.atlassian.net", of_file(3, "The export has no test")),
+            at_site("two.atlassian.net", of_file(4, "Invoices round twice")),
+        ];
+
+        let page = NoticedPage::new(all.to_vec(), &[], Vec::new());
+
+        assert!(page.groups.iter().all(|group| group.len() == 1), "{page:?}");
+    }
+
+    /// Or the user would take what is there for all of it.
+    #[test]
+    fn of_too_many_the_newest_are_there_and_the_others_are_counted() {
+        let most = u128::try_from(MOST_SHOWN).expect("small");
+        // Not in the order of their time.
+        let all = (1..=most + 2).rev().map(|step| noticed(step, WHAT));
+
+        let page = NoticedPage::new(all.collect(), &[], Vec::new());
+
+        assert_eq!(page.older, 2);
+        let steps = page
+            .groups
+            .iter()
+            .flatten()
+            .map(|it| it.id().step.as_u128());
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            (3..=most + 2).collect::<Vec<_>>()
+        );
+        let page = NoticedPage::new(
+            (1..=most).map(|step| noticed(step, WHAT)).collect(),
+            &[],
+            Vec::new(),
+        );
+        assert_eq!(page.older, 0);
+    }
+
+    #[test]
+    fn what_is_missing_is_told_once_for_each_story() {
+        let gaps = [
+            gap(2, "PAY-8", None),
+            gap(1, "PAY-7", Some(2)),
+            gap(3, "PAY-7", Some(1)),
+        ];
+
+        let page = NoticedPage::new(Vec::new(), &gaps, Vec::new());
+
+        let told = page.gaps.iter().map(|gap| {
+            let steps: Vec<u128> = gap.steps.iter().map(Uuid::as_u128).collect();
+            (
+                gap.story.0.as_str(),
+                steps,
+                gap.left_out,
+                gap.may_be_more,
+                gap.at,
+            )
+        });
+        let expected = [
+            ("PAY-7", vec![1, 3], 3, false, at(3)),
+            ("PAY-8", vec![2], 0, true, at(2)),
+        ];
+        assert_eq!(told.collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn the_same_key_at_another_site_or_in_another_repo_is_another_story() {
+        let here = gap(1, "PAY-7", Some(1));
+        let mut there = gap(2, "PAY-7", Some(1));
+        there.from.site = Some("other.atlassian.net".into());
+        let mut elsewhere = gap(3, "PAY-7", Some(1));
+        elsewhere.from.repo = "shop/web".into();
+
+        let page = NoticedPage::new(Vec::new(), &[here, there, elsewhere], Vec::new());
+
+        assert_eq!(page.gaps.len(), 3);
+    }
+
+    /// The number alone would look like all that is missing.
+    #[test]
+    fn a_step_that_nobody_could_read_makes_the_number_the_least() {
+        let gaps = [gap(1, "PAY-7", None), gap(2, "PAY-7", Some(4))];
+
+        let page = NoticedPage::new(Vec::new(), &gaps, Vec::new());
+
+        assert_eq!((page.gaps[0].left_out, page.gaps[0].may_be_more), (4, true));
     }
 }

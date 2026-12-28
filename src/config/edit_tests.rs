@@ -192,6 +192,7 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f12\"\nnotifications = false\n",
         "leave_terminal = \"f12\"\n[notifications]\ncomments = false\n",
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
+        "leave_terminal = \"f12\"\ndemo_template = \"/look.pptx\"\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {
         let new = parse(&format!("{other}{table}"));
@@ -866,4 +867,74 @@ fn a_setup_without_settings_leaves_nothing_behind() {
     let saved = save_setup(&file, None, &folder.path().join("pay"), None, "npm ci");
     assert_eq!(saved.expect("no failure"), SetupSaved::Changed);
     assert!(!folder.path().join("new").exists());
+}
+
+/// Somebody may have written an answer since the settings were read.
+#[test]
+fn a_login_is_closed_only_if_there_is_none() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        ("[github]\nlogin = \"gh\"\n", "[github]\nlogin = \"gh\"\n"),
+        ("[github]\nlogin = \"own\"\n", "[github]\nlogin = \"own\"\n"),
+    ] {
+        let settings = Settings::new(text);
+        close_login(&settings.file, None).expect("no error");
+        assert_eq!(settings.text(), expected);
+    }
+}
+
+fn with_login(text: &str, login: TokenFrom) -> Result<String, EditError> {
+    let settings = Settings::new(text);
+    set_login(&settings.file, None, login).map(|()| settings.text())
+}
+
+#[test]
+fn a_login_for_github_is_set_in_every_way_to_write_a_table() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        (JIRA, &*format!("{JIRA}\n[github]\nlogin = \"own\"\n")),
+        (
+            "[github] # work\nuser = \"alex\" # me\n\n[keys]\n",
+            "[github] # work\nuser = \"alex\" # me\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        (
+            "[github]\nlogin = \"gh\" # mine\n",
+            "[github]\nlogin = \"own\" # mine\n",
+        ),
+        (
+            "[github]\n\n[keys]\n",
+            "[github]\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        ("[github]", "[github]\nlogin = \"own\""),
+        (
+            "github.user = \"alex\"\n",
+            "github.user = \"alex\"\ngithub.login = \"own\"\n",
+        ),
+        (
+            "github = { user = \"alex\" }\n",
+            "github = { user = \"alex\", login = \"own\" }\n",
+        ),
+        ("github = {}\n", "github = {login = \"own\"}\n"),
+        (
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\n",
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\nlogin = \"own\"\r\n",
+        ),
+    ] {
+        let after = with_login(text, TokenFrom::Own).expect(text);
+        assert_eq!(after, expected, "{text:?}");
+    }
+}
+
+#[test]
+fn a_login_for_github_that_is_there_changes_nothing() {
+    let text = "[github]\nlogin = 'gh'\n";
+    let after = with_login(text, TokenFrom::Gh).expect("should succeed");
+    assert_eq!(after, text);
+}
+
+#[test]
+fn the_login_to_set_is_named_if_the_file_can_not_change() {
+    let error = with_login("[github", TokenFrom::Gh).expect_err("a mistake");
+    let end = "it has a mistake. Set login = \"gh\" below [github].";
+    assert!(error.to_string().ends_with(end), "{error}");
 }

@@ -8,9 +8,10 @@ use std::sync::Arc;
 use super::branch::check_branch;
 use super::call::{Call, Settings};
 use super::error::{GitError, Taken};
-use super::files::{on_disk, rename, stream};
+use super::files::{on_disk, stream};
 use super::filters::{QUESTION, has_filter};
 use super::layout::{Layout, core, quoted};
+use super::lock::Lock;
 use super::repo::Commit;
 use super::scratch::Temp;
 use super::stand_in::StandIn;
@@ -46,8 +47,18 @@ impl WorkFolders {
     /// the folder exists, it is [`GitError::Taken`] and
     /// [`WorkFolders::adopt`] uses what is there.
     pub async fn create(&self, branch: &str, base: &Commit) -> Result<Created, GitError> {
+        let (_lock, folder) = self.free_place(branch, base).await?;
+        self.build(folder, base).await
+    }
+
+    /// Where a new branch at `base` can get its folder, if nothing is there.
+    pub(super) async fn free_place(
+        &self,
+        branch: &str,
+        base: &Commit,
+    ) -> Result<(Arc<Lock>, WorkFolder), GitError> {
         self.check_name(branch)?;
-        let _lock = self.lock(branch).await?;
+        let lock = self.lock(branch).await?;
         let folder = self.folder_of(branch);
         if self.is_there(&folder).await? {
             return Err(Taken::WorkFolder(folder).into());
@@ -58,7 +69,7 @@ impl WorkFolders {
         if !self.store.contains(base).await? {
             return Err(GitError::NoCommit(base.to_string()));
         }
-        self.build(folder, base).await
+        Ok((lock, folder))
     }
 
     /// Uses the work folder of a branch, or creates one for a branch that the
@@ -104,14 +115,23 @@ impl WorkFolders {
     }
 
     async fn build(&self, folder: WorkFolder, commit: &Commit) -> Result<Created, GitError> {
-        // From a work folder that was moved or deleted by hand.
-        let git = self.agent_of(&folder.branch);
-        if git.exists() && self.has_agent_work(&git).await? {
-            return Err(GitError::AgentWork);
-        }
+        self.check_agent_work(&folder).await?;
         let (temp, created) = self.write_folder(folder, commit).await?;
         self.put_in_place(&temp, &created).await?;
         Ok(created)
+    }
+
+    /// From a work folder that was moved or deleted by hand.
+    pub(super) async fn check_agent_work(&self, folder: &WorkFolder) -> Result<(), GitError> {
+        let git = self.agent_of(&folder.branch);
+        if git.exists() {
+            match self.has_agent_work(&git).await {
+                // The user can go on without what nobody can read, and it is kept.
+                Ok(true) | Err(GitError::Damaged { .. }) => return Err(GitError::AgentWork),
+                has_work => has_work?,
+            };
+        }
+        Ok(())
     }
 
     /// Everything happens under a temporary name, so a clone with the right
@@ -121,9 +141,7 @@ impl WorkFolders {
         folder: WorkFolder,
         commit: &Commit,
     ) -> Result<(Arc<Temp>, Created), GitError> {
-        let temp = Arc::new(self.store.scratch.folder()?);
-        self.write_clone(&temp.path.join(".git"), &folder.branch, commit)
-            .await?;
+        let temp = self.write_empty(&folder, commit).await?;
         // No agent was here yet, and all settings are ours.
         let words = ["reset", "--hard", "--quiet", "--no-recurse-submodules"];
         let call = Call::new(Settings::Ours, words)
@@ -135,13 +153,26 @@ impl WorkFolders {
         Ok((temp, created))
     }
 
+    /// A clone in which all files are still missing.
+    pub(super) async fn write_empty(
+        &self,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<Arc<Temp>, GitError> {
+        let temp = Arc::new(self.store.scratch.folder()?);
+        let data = temp.path.join(".git");
+        self.write_clone(&data, &folder.branch, commit).await?;
+        Ok(temp)
+    }
+
     pub(super) async fn put_in_place(
         &self,
         temp: &Temp,
         created: &Created,
     ) -> Result<(), GitError> {
-        self.set_aside(&created.folder.branch).await?;
-        rename(&temp.path, &created.folder.path).await
+        let folder = &created.folder;
+        self.replace_agent(&folder.branch, &temp.path, &folder.path)
+            .await
     }
 
     async fn write_clone(
@@ -179,7 +210,11 @@ impl WorkFolders {
     }
 
     /// `path` is where the clone is right now.
-    async fn describe(&self, path: &Path, folder: WorkFolder) -> Result<Created, GitError> {
+    pub(super) async fn describe(
+        &self,
+        path: &Path,
+        folder: WorkFolder,
+    ) -> Result<Created, GitError> {
         let stand_in = StandIn::of_folder(&self.store, path).await?;
         let index = index(&stand_in).await?;
         hide(&stand_in, &index, |call| call).await?;

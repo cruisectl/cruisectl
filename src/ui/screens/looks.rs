@@ -7,11 +7,15 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
+use crate::domain::report::Report;
+use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
-    Run, Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
+    Person, PrId, Run, Since, Subject, Talk,
 };
 use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
@@ -46,6 +50,10 @@ struct Look {
 impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
+        // It takes very many requests, so the user says when.
+        if is_read_on_wish(&self.at) {
+            return self.asked == Timestamp::UNIX_EPOCH;
+        }
         let content = self.content.as_ref().map(|(content, _)| &**content);
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
@@ -58,6 +66,18 @@ impl Look {
         let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
         is_time && !is_final
     }
+}
+
+fn is_report(at: &Subject) -> bool {
+    matches!(at, Subject::Report(_))
+}
+
+fn is_for_slides(at: &Subject) -> bool {
+    matches!(at, Subject::Slides(_))
+}
+
+fn is_read_on_wish(at: &Subject) -> bool {
+    is_report(at) || is_for_slides(at)
 }
 
 #[derive(Debug, Default)]
@@ -115,10 +135,19 @@ impl Looks {
     }
 
     /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    /// So would the last report and the last slides on the way back to them, and that takes
+    /// long.
     fn drop_old(&mut self, wanted: &[Subject]) {
         let mut extra = self.known.len().saturating_sub(KEPT);
+        let last = |is_it: fn(&Subject) -> bool| {
+            let mut looks = self.known.iter().filter(|look| is_it(&look.at));
+            looks.next_back().map(|look| look.at.clone())
+        };
+        let last = [last(is_report), last(is_for_slides)];
         self.known.retain(|look| {
-            let goes = extra > 0 && !wanted.contains(&look.at);
+            let is_last = last.iter().flatten().any(|at| *at == look.at);
+            let stays = wanted.contains(&look.at) || is_last;
+            let goes = extra > 0 && !stays;
             extra -= usize::from(goes);
             !goes
         });
@@ -201,6 +230,10 @@ impl Looks {
         if let Some((_, at)) = self.open.take() {
             self.known
                 .retain(|look| look.at != at || look.content.is_some());
+            // It isn't due by itself.
+            if is_read_on_wish(&at) {
+                self.read_again(&at);
+            }
         }
     }
 
@@ -230,6 +263,14 @@ impl Looks {
     pub fn talk(&self, pr: &PrId) -> Option<&Talk> {
         match self.content(&Subject::Talk(pr.clone()))? {
             Content::Talk(talk) => Some(talk),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
+        match self.content(&Subject::Hints(pr.clone()))? {
+            Content::Hints(known) => known.as_deref(),
             _ => None,
         }
     }
@@ -289,6 +330,48 @@ impl Looks {
             Content::Proof(file) => Some(file),
             _ => None,
         }
+    }
+
+    pub fn report(&self, at: &Subject) -> Option<&Report> {
+        match self.content(at)? {
+            Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    pub fn noticed(&self) -> Option<&NoticedPage> {
+        match self.content(&Subject::Noticed)? {
+            Content::Noticed(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn put_aside(&self) -> Option<&AsideList> {
+        match self.content(&Subject::PutAside)? {
+            Content::PutAside(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    pub fn only_aside(&self, id: &AsideId) -> Option<&OnlyAside> {
+        match self.content(&Subject::OnlyAside(id.clone()))? {
+            Content::OnlyAside(only) => Some(only),
+            _ => None,
+        }
+    }
+
+    /// What slides can be about.
+    pub fn material(&self, at: &Subject) -> Option<&DemoMaterial> {
+        match self.content(at)? {
+            Content::Slides(material) => Some(material),
+            _ => None,
+        }
+    }
+
+    /// What was done with another login is nobody's business now.
+    pub fn forget_reports(&mut self) {
+        self.open.take_if(|(_, at)| is_read_on_wish(at));
+        self.known.retain(|look| !is_read_on_wish(&look.at));
     }
 
     /// When the content was asked for that is here.

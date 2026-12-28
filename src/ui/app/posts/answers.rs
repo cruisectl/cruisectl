@@ -6,6 +6,7 @@ use super::{
     App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
 };
 use crate::domain::{PostAnswer, PostNotice, PostPage};
+use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -48,12 +49,12 @@ impl App {
                 }
                 let question = self.with_whole_text(question);
                 let question = Question::post(&question, PostYes::Send(agree));
-                self.dialogs.push_front(question.into());
+                self.ask_about_post(question);
             }
             PostAnswer::WouldLose { .. } if is_foreign => self.messages.fail(NOT_DROPPED),
             PostAnswer::WouldLose { question, yes } => {
                 let question = Question::post(&question, PostYes::Drop(yes));
-                self.dialogs.push_front(question.into());
+                self.ask_later(question);
             }
             PostAnswer::Ask { .. } => self.messages.inform(KEPT),
             PostAnswer::NotSent { id, why } => self.on_unsent(&asked, id, &why, is_awaited),
@@ -86,13 +87,17 @@ impl App {
         }
     }
 
+    pub(super) fn ask_about_post(&mut self, question: Question) {
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
+    }
+
     /// Asks, so that nothing hides it. The engine keeps it until the user answers.
     fn tell_who_sees(&mut self, notice: PostNotice) {
         let text = format!("{}\nOpen the story in your browser?", notice.text);
         let to_show = ToShow::Readers(notice.id);
         let question = Question::post(&text, PostYes::Look(Box::new(notice)));
         let question = question.with_notice(to_show);
-        self.dialogs.push_front(question.into());
+        self.ask_later(question);
     }
 
     fn show_post(&mut self, mut page: PostPage) {
@@ -123,7 +128,7 @@ impl App {
                 let rest = self.rest_of_post(asked.account.as_ref(), id);
                 let kept = asked.kept.as_ref().map(|kept| match rest {
                     // Another window was faster with the same text.
-                    Rest::OnItsWay | Rest::InJira => where_it_is(rest),
+                    Rest::OnItsWay | Rest::InJira => where_it_is(rest, self.service()),
                     _ => kept.clone(),
                 });
                 self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
@@ -178,7 +183,7 @@ impl App {
             self.say_unknown_save();
         }
         if is_unknown {
-            self.messages.fail(UNKNOWN);
+            self.messages.fail(&self.says(UNKNOWN));
         }
     }
 

@@ -17,14 +17,23 @@ use super::error::GitError;
 use super::half_merge::{HalfMerge, drop_note};
 use super::lacking::lacking;
 use super::markers::marked;
+use super::missing::MissingChange;
 use super::refused::{Doubtful, Refused};
 use super::repo::Commit;
 use super::stand_in::StandIn;
-use super::state::leads_to;
+use super::state::{check_idle, leads_to};
 use super::switch::switch;
-use super::tree::{Files, Purpose, tree_of};
+use super::tree::{Files, Purpose, Tree, tree_of};
 use super::undo::look_anew;
 use super::work_folder::{WorkFolder, WorkFolders};
+
+/// What a merge that waits lacks, and with which files that is so.
+#[derive(Clone)]
+pub struct LostLook {
+    pub half: HalfMerge,
+    tree: Tree,
+    pub missing: Vec<MissingChange>,
+}
 
 impl WorkFolders {
     /// Commits the merge of `main` after its conflicts were solved, with all
@@ -73,6 +82,36 @@ impl WorkFolders {
         drop_note(&own, folder).await?;
         let done = self.done(&own, commit, None, files).await?;
         Ok(Committed { rescued, ..done })
+    }
+
+    /// What the solution of the conflicts lacks of main as the files are now. `None` if no
+    /// merge waits here. [`WorkFolders::finish_merge`] refuses the merge for the same.
+    ///
+    /// A big merge takes many seconds, so an earlier look stands as long as nothing has changed.
+    pub async fn lost_in_merge(
+        &self,
+        folder: &WorkFolder,
+        known: Option<LostLook>,
+    ) -> Result<Option<LostLook>, GitError> {
+        let _lock = self.enter(folder).await?;
+        check_idle(&folder.data()).await?;
+        self.take_over(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let Some(half) = self.waiting(&own, folder).await? else {
+            return Ok(None);
+        };
+        // Git compares their content, so it isn't enough to look at the files.
+        let files = self.files_now(&own, folder, Some(&half), &Purpose::Commit);
+        let tree = files.await?.tree;
+        if let Some(known) = known.filter(|known| known.half == half && known.tree == tree) {
+            return Ok(Some(known));
+        }
+        let missing = lacking(&own, &half, &tree).await?;
+        Ok(Some(LostLook {
+            half,
+            tree,
+            missing,
+        }))
     }
 
     /// Nothing waits here, so the merge is either done or never began.

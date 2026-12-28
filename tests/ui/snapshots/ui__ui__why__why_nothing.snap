@@ -1,0 +1,28 @@
+---
+source: tests/ui/why.rs
+expression: ui.text()
+---
+[My work 4] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-133  Audit log endpoint                                          In Review
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ Waiting for
+ You           Merge #83   20h
+
+ Status        In Review
+ Person        Alex (you)
+ Points        5
+ Sprint        Sprint 42
+ Readiness     Not checked yet
+ Agent         None
+
+ Pull request  #83 Add audit log endpoint   open
+ State         ✓ Clean
+ Merge         ✓ GitHub would merge this
+━ What holds up PAY-133 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     Nothing holds it up.
+
+ Esc Close
+
+                                                                synced just now

@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    BoardId, EditPart, EditStage, ItemRef, JiraAccount, Notice, StoryAnswer, StoryInput, StoryKey,
-    StoryPage, StoryRequest, UnsavedEdit,
+    BoardId, EditPart, EditStage, FormField, FormKind, ItemRef, JiraAccount, Notice, StoryAnswer,
+    StoryInput, StoryKey, StoryPage, StoryRequest, UnsavedEdit,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -254,6 +254,34 @@ fn closing_keeps_a_change_but_drops_a_story_that_was_only_looked_at() {
     assert!(ui.shows("Kept, but PAY-142"), "{}", ui.text());
 }
 
+/// Then the engine has nothing to keep any more.
+#[test]
+fn a_change_that_was_typed_back_is_not_called_gone() {
+    let mut ui = edited_form();
+    ui.keys("!");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    change_shown(&mut ui, EditStage::Writing);
+    kept(&mut ui, ask);
+    ui.key(BACKSPACE);
+    let (ask, _) = asked(&tick(&mut ui, 10));
+    kept(&mut ui, ask);
+
+    let mut data = snapshot();
+    data.account = Some(account());
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+
+    assert!(ui.shows("Ctrl+s Save"), "{}", ui.text());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+}
+
+#[test]
+fn a_story_without_a_change_closes_without_a_question() {
+    let mut ui = edited_form();
+    let (_, request) = asked(&ui.ctrl('x'));
+    assert!(matches!(request, StoryRequest::Drop { .. }), "{request:?}");
+    assert!(!ui.shows("Ctrl+s Save"), "{}", ui.text());
+}
+
 #[test]
 fn a_change_goes_only_after_a_yes() {
     let mut ui = edited_form();
@@ -344,4 +372,21 @@ fn the_way_to_edit_is_named_at_80_columns() {
     let hints = super::detail_support::hints(&ui);
     assert!(hints.contains("e Edit"), "{hints}");
     assert!(hints.contains("Space Menu"), "{hints}");
+}
+
+#[test]
+fn a_comma_stands_between_labels() {
+    let mut page = edit_page(&[], false);
+    page.form.fields = vec![FormField {
+        id: "labels".into(),
+        name: "Labels".into(),
+        kind: FormKind::Labels,
+        is_required: false,
+    }];
+    page.input.fields = [("labels".to_string(), serde_json::json!(["old,one"]))].into();
+    let mut ui = form_of(page);
+    ui.click("Labels");
+    ui.keys(" web, api");
+    let labels = typed(&tick(&mut ui, 1)).fields["labels"].clone();
+    assert_eq!(labels, serde_json::json!(["old,one", "web", "api"]));
 }

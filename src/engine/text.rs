@@ -1,7 +1,9 @@
 //! What the engine tells the user.
 
-use crate::clean::cut_after;
-use crate::domain::StoryKey;
+use std::slice;
+
+use crate::clean::{clean, cut_after};
+use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
 use crate::protocol::ActionOutcome;
 
@@ -10,6 +12,10 @@ pub const OFFLINE: &str = "You're offline. Nothing was changed. Check your conne
 /// The same in a form, where no key syncs.
 pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
     cruisectl looks for Jira by itself, so try again in a moment.";
+/// Longer than what the screen says all the time without a connection, or the key would
+/// seem to do nothing.
+const OFFLINE_NO_FORM: &str = "The form needs Jira, but you're offline. Check your connection \
+    and try again.";
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
     still want that, change it back yourself.";
@@ -36,6 +42,11 @@ const MAX_CHARS: usize = 300;
 /// A text names at most this many stories or ranks, and counts more of them.
 pub const MAX_NAMED: usize = 3;
 
+/// Safe to show, and with a full stop at the end.
+pub fn sentence(text: &str) -> String {
+    format!("{}.", clean(text).trim_end_matches('.'))
+}
+
 /// The stories for the user.
 pub fn who(keys: &[StoryKey]) -> String {
     if keys.len() > MAX_NAMED {
@@ -45,16 +56,24 @@ pub fn who(keys: &[StoryKey]) -> String {
     keys.join(", ")
 }
 
+/// Where these stories are. One change is only about those of one service.
+pub fn service_of(keys: &[StoryKey]) -> StoryService {
+    match keys.first().and_then(StoryKey::issue) {
+        Some(_) => StoryService::GitHub,
+        None => StoryService::Jira,
+    }
+}
+
 /// The engine has the newest board already, so another sync doesn't bring the story back.
 pub fn missing(key: &StoryKey) -> String {
-    format!("Can't find {key} on your board. Look for it in Jira.")
+    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    format!("Can't find {key} on your board. {next}")
 }
 
 /// The same for an undo, which is gone after that.
 pub fn missing_for_undo(key: &StoryKey) -> String {
-    format!(
-        "Can't find {key} on your board any more, so this can't be undone. Look for it in Jira."
-    )
+    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    format!("Can't find {key} on your board any more, so this can't be undone. {next}")
 }
 
 pub fn busy(key: &StoryKey) -> String {
@@ -95,31 +114,35 @@ pub fn not_sent_in_silence(keys: &[StoryKey]) -> String {
     } else {
         format!("The changes of {names} weren't")
     };
-    format!("{what} sent, because Jira didn't answer. Try again later.")
+    let service = service_of(keys).name();
+    format!("{what} sent, because {service} didn't answer. Try again later.")
 }
 
 /// The same for an undo.
 pub fn undo_not_sent_in_silence(keys: &[StoryKey]) -> String {
-    let names = all_names(keys);
-    format!("The undo of {names} wasn't sent, because Jira didn't answer. Look at the board later.")
+    let (names, service) = (all_names(keys), service_of(keys).name());
+    format!(
+        "The undo of {names} wasn't sent, because {service} didn't answer. Look at the board later."
+    )
 }
 
 /// For an undo that still waited at a stop.
 pub fn undo_not_sent(keys: &[StoryKey]) -> String {
     format!(
-        "{}: the undo wasn't sent to Jira. {}",
+        "{}: the undo wasn't sent to {}. {}",
         all_names(keys),
+        service_of(keys).name(),
         change_back(keys)
     )
 }
 
 /// For a change that still waited at a stop.
 pub fn not_sent(keys: &[StoryKey]) -> String {
-    let names = all_names(keys);
+    let (names, service) = (all_names(keys), service_of(keys).name());
     if keys.len() == 1 {
-        format!("{names}: the last change wasn't sent to Jira. {NEXT_START}")
+        format!("{names}: the last change wasn't sent to {service}. {NEXT_START}")
     } else {
-        format!("{names}: the last changes weren't sent to Jira. {NEXT_START}")
+        format!("{names}: the last changes weren't sent to {service}. {NEXT_START}")
     }
 }
 
@@ -239,10 +262,24 @@ pub fn try_again(why: String) -> String {
     }
 }
 
+/// Why the form for a story, a comment or time didn't open.
+pub fn not_opened(service: StoryService, why: &PortError) -> String {
+    match why {
+        PortError::Offline => service.says(OFFLINE_NO_FORM),
+        // It is about this text alone, so nothing on the screen says it yet.
+        PortError::Refused(why) | PortError::Never(why) => why.clone(),
+        why => format!("The form didn't open. {why}"),
+    }
+}
+
 /// For a change that must not be sent without its log entry.
 pub fn not_logged(why: &str) -> String {
-    let why = one_line(why);
-    format!("The action log couldn't be saved, so this wasn't sent to Jira. {why}")
+    not_logged_for(StoryService::Jira, why)
+}
+
+pub fn not_logged_for(service: StoryService, why: &str) -> String {
+    let (service, why) = (service.name(), one_line(why));
+    format!("The action log couldn't be saved, so this wasn't sent to {service}. {why}")
 }
 
 /// For a story that is not where the move put it.
@@ -277,12 +314,18 @@ pub const CHECKED: &str = "The board shows what Jira says now.";
 pub const RANK_CHECKED: &str = "If it did, the board shows it soon.";
 
 /// For a change that Jira may or may not have made, as a whole or in part.
-/// Without an `error`, Jira did not answer. `next` tells what the board shows.
-pub fn unclear(target: &str, error: Option<&PortError>, in_part: bool, next: &str) -> String {
+/// Without an `error`, the service did not answer. `next` tells what the board shows.
+pub fn unclear(
+    service: StoryService,
+    target: &str,
+    error: Option<&PortError>,
+    in_part: bool,
+    next: &str,
+) -> String {
     let error = error.map(|error| one_line(&error.to_string()));
     let what = match (error, in_part) {
-        (None, false) => "Jira didn't answer, so it's unclear whether this worked.".into(),
-        (None, true) => "Jira didn't answer. Some stories may have moved.".into(),
+        (None, false) => service.says("Jira didn't answer, so it's unclear whether this worked."),
+        (None, true) => service.says("Jira didn't answer. Some stories may have moved."),
         (Some(error), false) => format!("{error} It's unclear whether this worked."),
         (Some(error), true) => format!("{error} Some stories may have moved."),
     };
@@ -432,6 +475,33 @@ mod tests {
         assert_eq!(told(1), "WEB-1: No. Look at the story in Jira.");
         assert_eq!(told(2), "WEB-1, WEB-2: No. Look at the stories in Jira.");
         assert_eq!(told(4), "4 stories: No. Look at the stories in Jira.");
+    }
+
+    /// Each text says "Jira" or "GitHub", whatever the board shows by now.
+    #[test]
+    fn a_text_names_the_service_that_has_the_stories() {
+        let texts = [
+            |keys: &[StoryKey]| missing(&keys[0]),
+            |keys: &[StoryKey]| missing_for_undo(&keys[0]),
+            not_sent_in_silence,
+            undo_not_sent_in_silence,
+            undo_not_sent,
+            not_sent,
+            |keys: &[StoryKey]| unclear(service_of(keys), "It", None, false, NOT_CHECKED),
+            |keys: &[StoryKey]| unclear(service_of(keys), "It", None, true, NOT_CHECKED),
+        ];
+        for (key, name, other) in [
+            ("PAY-1", "Jira", "GitHub"),
+            ("shop/pay#1", "GitHub", "Jira"),
+        ] {
+            for count in [1, 2] {
+                let keys = vec![StoryKey(key.into()); count];
+                for text in texts {
+                    let text = text(&keys);
+                    assert!(text.contains(name) && !text.contains(other), "{text}");
+                }
+            }
+        }
     }
 
     #[test]

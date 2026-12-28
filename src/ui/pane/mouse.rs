@@ -234,10 +234,8 @@ impl Pane {
         };
         let reader = self.reader.as_ref().or(start.reader.as_ref());
         let place = reader.map(|reader| reader.place_at(column, row));
-        let link = reader.zip(place).and_then(|(reader, place)| {
-            let link = reader.link_at(place)?;
-            Some(link.to_string())
-        });
+        let link = reader.zip(place);
+        let link = link.and_then(|(reader, place)| reader.link_at(place));
         if let Some((reader, place)) = self.reader.as_mut().zip(place) {
             reader.clear_selection();
             reader.go_to(place);

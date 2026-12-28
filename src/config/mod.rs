@@ -66,6 +66,8 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
+    /// The file with the look that a presentation gets.
+    pub demo_template: Option<PathBuf>,
     /// What the desktop tells the user.
     pub notifications: Notifications,
     /// What they sound like.
@@ -120,6 +122,8 @@ pub struct RepoConfig {
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
+    /// A change with more lines is too big for the team, and 0 turns that off.
+    pub most_lines: Option<u32>,
     /// The files with the text that new stories start with, by work type in
     /// lowercase. A relative path belongs to this repo.
     pub templates: BTreeMap<String, PathBuf>,
@@ -192,8 +196,10 @@ pub struct MissingRepo {
     pub github: String,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
+    pub agent: Option<String>,
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
+    pub most_lines: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +234,7 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
+            demo_template: None,
             notifications: Notifications::default(),
             sounds: Sounds::default(),
             continue_after_limit: false,
@@ -310,7 +317,7 @@ pub(crate) fn work_type_key(name: &str) -> String {
     nfc.normalize(&name).into_owned()
 }
 
-fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
+pub fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
     match (path.strip_prefix('~'), home) {
         (Some(""), Some(home)) => home.to_path_buf(),
         (Some(rest), Some(home)) if rest.starts_with('/') => {

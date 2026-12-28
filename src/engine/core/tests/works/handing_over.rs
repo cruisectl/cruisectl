@@ -3,8 +3,10 @@
 use serde_json::json;
 
 use super::*;
+use crate::domain::samples::account_on_github;
 use crate::domain::work::OwnWords;
 use crate::engine::works::Book;
+use crate::ports::AccountNow;
 
 const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 
@@ -124,6 +126,25 @@ async fn nothing_begins_with_words_that_are_too_long() {
         .await;
 
     let why = "What you tell the agent has at most 10,000 characters. Make it shorter.";
+    assert_eq!(outcome, ActionOutcome::Failed(why.into()));
+    assert_eq!(office.works(), []);
+}
+
+/// Everybody can write one, and nobody would look at what the agent does with it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_can_not_be_handed_over() {
+    let office = Office::open(Plan::default()).await;
+    let order = office.handing_over();
+    let on_github = AccountNow::Known(account_on_github());
+    office.t.engine.lock().note_service(&on_github);
+
+    let outcome = office
+        .t
+        .engine
+        .work(WorkRequest::Start(Box::new(order)))
+        .await;
+
+    let why = "cruisectl can't start agents for issues yet.";
     assert_eq!(outcome, ActionOutcome::Failed(why.into()));
     assert_eq!(office.works(), []);
 }
@@ -342,18 +363,11 @@ async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
 #[tokio::test(start_paused = true)]
 async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
     let office = Office::open(Plan::default()).await;
-    for (reviewer, text) in [
-        (
-            "gemini",
-            "gemini can't work on a story by itself yet, only claude, opencode or codex can. Your \
-             settings name it as the \"reviewer\".",
-        ),
-        (
-            "opencode",
-            "Your settings name no single model of opencode for shop/billing-api. Name the same \
+    for (reviewer, text) in [(
+        "opencode",
+        "Your settings name no single model of opencode for shop/billing-api. Name the same \
              one in all folders of it, like agents = [\"opencode: anthropic/claude-sonnet-5\"].",
-        ),
-    ] {
+    )] {
         let rest = format!("agent = \"claude\"\nreviewer = \"{reviewer}\"");
         let agents = format!("[\"claude\", \"{reviewer}\"]");
         let settings = of_repo(&rest).replace("[\"claude\"]", &agents);
@@ -380,15 +394,4 @@ async fn a_story_has_one_agent_at_a_time() {
     let again = office.t.engine.work(request()).await;
     assert_eq!(again, done("PAY-155 is handed to claude."));
     assert_eq!(office.works().len(), 2);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_host_that_is_closed_takes_no_story() {
-    let mut office = Office::closed(Plan::default()).await;
-    office.run_with(office.host().closed("Not yet."));
-    office.until("loaded", |now| now.works.is_some()).await;
-
-    let request = WorkRequest::Start(Box::new(office.handing_over()));
-    assert_eq!(office.t.engine.work(request).await, failed("Not yet."));
-    assert_eq!(office.works(), []);
 }

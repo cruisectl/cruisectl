@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::edit::save_setup;
 use crate::config::{Config, Prepare};
@@ -100,6 +101,7 @@ pub struct Now {
     pub root: Option<Result<RepoRoot, PortError>>,
     /// The same about the rules of its main branch.
     pub rules: Result<BranchRules, PortError>,
+    pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -153,6 +155,7 @@ impl Fake {
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
             rules: Err(PortError::Refused("Nobody has asked for them.".into())),
+            lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -348,6 +351,11 @@ impl LiveAgents for Arc<Fake> {
             None => std::future::pending().await,
         }
     }
+
+    fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
+        let lacks = self.now().lacks_login == Some(program);
+        lacks.then(|| format!("{} needs a key.", program.name()))
+    }
 }
 
 struct FakeLogin(Arc<Fake>);
@@ -477,14 +485,6 @@ impl Stage {
         let mut live = Live::new(self.fake.clone(), agents, self.dir.path());
         live.pause = Duration::from_millis(10);
         live
-    }
-
-    /// No story can be handed over there.
-    pub async fn closed() -> Self {
-        let stage = Self::without_agents().await;
-        let host = stage.host().closed("Not yet.");
-        stage.engine.set_host(host.with_live(stage.live()));
-        stage
     }
 
     pub fn begin_with_live(&self, live: Live) {

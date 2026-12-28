@@ -1,4 +1,4 @@
-//! The checks for the `templates` of a repo.
+//! The checks for the `templates` of a repo, and for the one of the slides.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,6 +9,8 @@ use super::Checker;
 use crate::config::{expand_home, work_type_key};
 
 const TABLE_MESSAGE: &str = "\"templates\" must be a table, like { story = \"docs/story.md\" }.";
+
+const DEMO_MESSAGE: &str = "\"demo_template\" must be a whole path, like ~/team/slides.pptx.";
 
 impl Checker<'_> {
     /// The paths by work type. Whether a file exists is only found out when a
@@ -35,6 +37,17 @@ impl Checker<'_> {
             }
         }
         templates
+    }
+
+    /// The one for the slides of a demo. It belongs to no repo, so its path has to be whole.
+    pub(super) fn demo_template(&mut self, document: &DeTable<'_>) -> Option<PathBuf> {
+        let (written, at) = self.text(document, "demo_template")?;
+        let path = expand_home(&written, self.home);
+        if path.is_absolute() {
+            return Some(path);
+        }
+        self.report(at, DEMO_MESSAGE);
+        None
     }
 
     fn template(&mut self, table: &DeTable<'_>, name: &str) -> Option<PathBuf> {

@@ -198,7 +198,14 @@ impl Theme {
         self.color(|palette| Some(palette.here)).bold()
     }
 
-    /// The open tab of an item, or the row under the cursor.
+    /// A text in the row under the cursor. The sign of the cursor stands before it, and
+    /// nothing in it is pale.
+    pub fn chosen(self, style: Style) -> Style {
+        let is_pale = style == self.dim();
+        if is_pale { Style::new() } else { style }.bold()
+    }
+
+    /// The open tab of an item, or a choice in a menu or a form.
     pub fn selected(self) -> Style {
         Style::new().bold().reversed()
     }

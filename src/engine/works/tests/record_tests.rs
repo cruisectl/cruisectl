@@ -3,7 +3,7 @@
 use super::super::record::Change;
 use super::*;
 use crate::domain::BoardId;
-use crate::domain::work::LimitKind;
+use crate::domain::work::{LeftWithout, LimitKind, LostFile, LostId, LostSeal};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -756,6 +756,23 @@ async fn another_question_of_the_same_kind_is_another_stop() {
     let both = Hold::Weakened(vec![one.clone(), two.clone()]);
     let accept = Event::User(Wish::Accept(vec![one]));
     assert_eq!(stops(&both, &Hold::Weakened(vec![two]), accept), 1);
+    let [one, two] = ["a.rs", "b.rs"].map(|name| LostFile {
+        id: LostId(name.into()),
+        name: name.into(),
+    });
+    let lost = |files: &[&LostFile]| {
+        let files = files.iter().map(|file| LeftWithout {
+            file: (*file).clone(),
+            reason: None,
+        });
+        let (files, main) = (files.collect(), Sha("0000001".into()));
+        Hold::Needs(Need::LinesLost { files, main })
+    };
+    for agreed in [Some(LostSeal("seen".into())), None] {
+        let file = one.clone();
+        let decide = Event::User(Wish::DecideLoss { file, agreed });
+        assert_eq!(stops(&lost(&[&one, &two]), &lost(&[&two]), decide), 1);
+    }
     // The team has it, and the user knew only some of the points when they sent it.
     let order = |id| Open::Wish {
         id: OrderId(id),

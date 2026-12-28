@@ -5,22 +5,22 @@ expression: ui.text()
 [My work 6] Board  Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  6
-   run      Nightly e2e  billing-api            Nightly e2e failed on main   6h
-   PAY-129  Token refresh                       your review                  2h
-   PAY-142  Retry failed webhooks               your check                  35m
-   run      Deploy production  billin… v2.14.0  deploy to production waits  25m
-   PAY-139  Rename export columns               Jonas commented              8m
-   PAY-157  Improve errors                      unclear
+   ✗ run      Nightly e2e  billing-api          Nightly e2e failed on main   6h
+   ! PAY-129  Token refresh                     your review                  2h
+   ! PAY-142  Retry failed webhooks             your check                  35m
+   ! run      Deploy production  bill… v2.14.0  deploy to production waits  25m
+   ! PAY-139  Rename export columns             Jonas commented              8m
+   ! PAY-157  Improve errors                    unclear
           ┌ Complete Sprint 42 (2 of 2) ─────────────────────────────┐
  Agents wo│ Type the name to complete the sprint for good: Sprint 42 │
-   PAY-151│                                                          │      12m
-   PAY-148│ >                                                        │       4m
+   ● PAY-1│                                                          │      12m
+   ● PAY-1│ >                                                        │       4m
           │                                                          │
  Waiting f│ Enter Go on   Esc Cancel                                 │
-   PAY-133└──────────────────────────────────────────────────────────┘      5d!
+   ○ PAY-1└──────────────────────────────────────────────────────────┘       5d
 
  To do  1
-   PAY-155  Cache customer lookup               ready
+   ○ PAY-155  Cache customer lookup             ready
 
 
 

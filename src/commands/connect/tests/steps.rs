@@ -252,7 +252,7 @@ fn a_board_that_another_window_has_chosen_meanwhile_is_taken() {
     let settings = format!("{JIRA}board = 7\n");
     let world = with_settings(&settings);
 
-    let outcome = world.with(String::new(), "\n", |context| {
+    let outcome = world.with(String::new(), "2\n", |context| {
         offer(context, &Config::default())
     });
 

@@ -247,7 +247,7 @@ fn a_dialog_between_two_clicks_parts_them() {
     ui.app.on_message(ways(1, &TWO));
     ui.buffer();
     ui.blind_mouse(LEFT, place, 1100);
-    assert!(ui.shows("▌2  Skip the review"), "{}", ui.text());
+    assert!(ui.shows("❯2  Skip the review"), "{}", ui.text());
 }
 
 type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
@@ -256,7 +256,7 @@ type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
 fn a_click_that_fills_in_shutdown_makes_it_ask() {
     let stop = [Effect::Send(ToEngine::Shutdown)];
     let from_help = |ui: &mut Ui| {
-        ui.size = (160, 45);
+        ui.size = (160, 60);
         ui.keys("?");
         ui.click(":shutdown");
         ui.key(ENTER)

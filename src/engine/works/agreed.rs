@@ -1,34 +1,57 @@
 //! The checks for the criteria of a story, which the agent that plans names before anybody
 //! builds. They are a note of their own, saved together with the end of the plan.
 //!
-//! Without a note, nobody was asked for any: the story is small, or an older version of
-//! cruisectl has planned it. One that is there but can't be read is something else, since it
-//! can hold what the user has decided. So nothing writes over it.
+//! Without a note, nobody was asked for any: the story was small, or an older version of
+//! cruisectl has planned it. A story that isn't small is planned once more then, before anybody
+//! builds it. A note that is there but can't be read is something else, since it can hold what
+//! the user has decided. So nothing writes over it, and the user hears of it.
+//!
+//! Agents work for minutes, and the user can decide something meanwhile. So an answer only
+//! gets into the list where the end of the step is saved, see [`settled`]. All that changes a
+//! work passes there one after the other.
 
 use std::cmp::Ordering;
+use std::fmt;
 
 use serde_json::{Value, json};
 
-use super::outside::{Failure, Reading};
+use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
-use crate::domain::agreed::{Agreed, Left, read_checks, unanswered};
-use crate::domain::work::{Step, StepRecord, WorkId};
-use crate::store::{Loaded, Note, NoteKind, SavedWork};
+use crate::domain::agreed::{
+    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
+};
+use crate::domain::proof::{CriterionId, SeenCheck, Target};
+use crate::domain::review::Said;
+use crate::domain::work::{
+    ChecksLeft, Event, Hold, Need, Step, StepEnd, StepRecord, Wish, Work, WorkId, Yield,
+};
+use crate::store::{Loaded, Note, NoteKind, SavedWork, StoreError};
 
 /// There is only one for each work.
 const ID: &str = "agreed-checks";
 const VERSION: u32 = 1;
 /// A story with fewer criteria is small enough to see without a list when it is done.
 const FEWEST: usize = 2;
-/// How often an agent is asked for checks. The plan counts without them then, whatever was wrong
-/// with them.
-const TRIES: u8 = 2;
+/// How often an agent is asked about checks. The user decides then, whatever was wrong with its
+/// answer.
+pub(super) const TRIES: u8 = 2;
+
+const UNREAD: &str = "cruisectl can't read which checks were planned before the build.";
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
-    `number`.\n";
+    `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
+    of another agent, and has answered in `orders`. If they say there how they want to check this \
+    criterion, name that. If they say nothing about it, name the `check_before` again, exactly as \
+    it is, also if there is an `objection`.\n";
+const AGREED: &str = "- `agreed`: how each criterion will be checked once the story is built. That \
+    was settled before, partly by the user. Build the story so that these checks can be made, and \
+    write each `test` that shows its `what`, in the file at `path` if there is one. A `run` is a run \
+    of a pipeline on the pull request, and at a `look` a person looks in the app. If `check` is \
+    `null`, nothing is settled for this criterion. If the user says something else in `orders` or \
+    `first_orders`, that counts more.\n";
 
-enum Kept {
+pub(super) enum Kept {
     Nothing,
     List(Agreed),
     Unread,
@@ -46,7 +69,15 @@ impl Kept {
         }
     }
 
-    /// `None` if nobody knows what is in it.
+    /// `None` if there is none, or if nobody knows what is in it.
+    pub(super) fn known(self) -> Option<Agreed> {
+        match self {
+            Self::List(list) => Some(list),
+            Self::Nothing | Self::Unread => None,
+        }
+    }
+
+    /// The same, but without a note a new one begins.
     fn list(self) -> Option<Agreed> {
         match self {
             Self::Nothing => Some(Agreed::default()),
@@ -56,25 +87,246 @@ impl Kept {
     }
 }
 
+/// What an agent has said about the checks, if anything. It gets into the list as it is when the end of
+/// the step is saved.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct AboutChecks {
+    /// Those of the story when the agent was asked. `None` if nobody has looked.
+    criteria: Option<Vec<String>>,
+    answers: Answers,
+}
+
+/// Without the story.
+impl fmt::Debug for AboutChecks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AboutChecks").finish_non_exhaustive()
+    }
+}
+
+impl AboutChecks {
+    /// `asked` is the list that the agent got.
+    pub(super) fn of(asked: &Agreed, answers: Answers) -> Self {
+        let criteria = asked.points().iter();
+        let criteria = criteria.map(|point| point.criterion().into()).collect();
+        Self {
+            criteria: Some(criteria),
+            answers,
+        }
+    }
+
+    /// Only that these are the criteria of the story now.
+    pub(super) fn nothing(list: &Agreed) -> Self {
+        Self::of(list, Answers::default())
+    }
+
+    fn put_into(&self, list: Agreed) -> Agreed {
+        match &self.criteria {
+            Some(criteria) => list.for_story(criteria).with(&self.answers),
+            None => list,
+        }
+    }
+}
+
+/// Whether the folder may have other files than at the start. A step that was cut short can
+/// have ended before its agent began, and only the files show that.
+fn is_built(saved: &SavedWork, record: &StepRecord) -> bool {
+    let tree = record.before.tree.as_ref();
+    tree.is_none() || tree != saved.work.files.trees.first()
+}
+
+/// What was planned for the criteria of a story, to stand beside their proofs.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Planned {
+    /// Nobody was asked for checks.
+    NotAsked,
+    List(Agreed),
+    /// There may be some.
+    Unread,
+}
+
+impl Planned {
+    pub(super) fn of(notes: &Loaded<Note>, criteria: &[String]) -> Self {
+        match Kept::of(notes) {
+            Kept::List(list) => Self::List(list.for_story(criteria)),
+            // Nobody can tell which row it is that can't be read.
+            Kept::Nothing if notes.problems.is_empty() => Self::NotAsked,
+            Kept::Nothing | Kept::Unread => Self::Unread,
+        }
+    }
+
+    /// What the user has to know if it isn't all there.
+    pub(super) fn problem(&self) -> Option<String> {
+        matches!(self, Self::Unread).then(|| UNREAD.into())
+    }
+
+    /// The check of this criterion. The targets are those of [`Point::beside`].
+    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
+        let Self::List(list) = self else {
+            return None;
+        };
+        let mut points = list.points().iter();
+        let point = points.find(|point| point.id() == *criterion)?;
+        let check = point.beside(targets);
+        let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
+        (!is_left || !is_small(list)).then_some(check)
+    }
+}
+
+/// Whether nobody settles anything about this story.
+pub(super) fn is_small(list: &Agreed) -> bool {
+    list.points().len() < FEWEST
+}
+
+/// The end of a step that is about the checks, with what is left to do about them, and the
+/// list to save with it. `None` if the event isn't such an end of the open step.
+pub(super) async fn settled(
+    book: &dyn Book,
+    work: &Work,
+    event: &Event,
+    about: Option<&AboutChecks>,
+) -> Result<Option<(Event, Option<Note>)>, StoreError> {
+    let Event::Ended {
+        step,
+        end: StepEnd::Done(result),
+        spent,
+    } = event
+    else {
+        return Ok(None);
+    };
+    if work.step.as_ref().is_none_or(|record| record.id != *step) {
+        return Ok(None);
+    }
+    let plan = match (result, about) {
+        (Yield::Plan(text), _) => Some(text),
+        (Yield::Nothing, Some(_)) => None,
+        _ => return Ok(None),
+    };
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    let is_new = matches!(kept, Kept::Nothing);
+    let (left, list) = match kept.list() {
+        None => (ChecksLeft::Unread, None),
+        Some(list) => {
+            let list = match about {
+                Some(about) => about.put_into(list),
+                None => list,
+            };
+            if is_small(&list) {
+                (ChecksLeft::Nothing, (!is_new).then_some(list))
+            } else {
+                (ChecksLeft::of(&list), Some(list))
+            }
+        }
+    };
+    let result = match plan {
+        Some(text) if left == ChecksLeft::Nothing => Yield::Plan(text.clone()),
+        Some(text) => Yield::PlanWithChecks(text.clone()),
+        None => Yield::Checks(left),
+    };
+    let event = Event::Ended {
+        step: *step,
+        end: StepEnd::Done(result),
+        spent: *spent,
+    };
+    Ok(Some((event, list.as_ref().map(note))))
+}
+
+/// The list after the user has answered the question about it. `None` if this is no answer to
+/// it. `after` is the work that came of it.
+pub(super) async fn answered(
+    book: &dyn Book,
+    before: &Work,
+    event: Option<&Event>,
+    after: &Work,
+) -> Result<Option<Note>, StoreError> {
+    let Some(Hold::Needs(Need::ChecksOpen(seen))) = &before.hold else {
+        return Ok(None);
+    };
+    let answers = match event {
+        _ if after.hold == before.hold => return Ok(None),
+        Some(Event::User(Wish::Go)) => accepted(seen),
+        Some(Event::User(Wish::SendBack(_))) => told(seen),
+        _ => return Ok(None),
+    };
+    let kept = Kept::of(&book.notes(NoteKind::Proof, before.id).await?);
+    Ok(kept.known().map(|list| note(&list.with(&answers))))
+}
+
+/// A check for an agent, in the form in which agents name them.
+pub(super) fn told_way(way: &Way) -> Value {
+    let (kind, what, path) = match way {
+        Way::Test { shows, path } => ("test", shows, path.as_ref()),
+        Way::Run { name } => ("run", name, None),
+        Way::Look { at } => ("look", at, None),
+    };
+    json!({ "kind": kind, "what": what.as_str(), "path": path.map(Said::as_str) })
+}
+
+/// What the agent that plans has to know about a criterion without a check.
+fn without_check((number, point): (u64, &Point)) -> Value {
+    let mut told = json!({ "number": number, "text": point.criterion() });
+    if let State::Told { way, objection } = point.state() {
+        told["check_before"] = way.as_ref().map(told_way).into();
+        told["objection"] = objection.as_ref().map(Said::as_str).into();
+    }
+    told
+}
+
 impl Words {
+    /// Tells an agent that writes what was settled. Before one builds for the first time,
+    /// nothing may be left to do about the checks: the story can have changed while the work
+    /// waited for the user or for its turn.
+    async fn add_agreed(
+        &self,
+        briefing: &mut Briefing,
+        work: WorkId,
+        criteria: &[String],
+        is_first: bool,
+    ) -> Result<(), NoJob> {
+        let Some(list) = self.kept_checks(work).await?.list() else {
+            let what = "how the criteria will be checked, which can't be read any more";
+            briefing.left_out.push(what.into());
+            return Ok(());
+        };
+        let list = list.for_story(criteria);
+        if is_first && !is_small(&list) && list.left() != Left::Nothing {
+            return Err(NoJob::Checks(AboutChecks::nothing(&list)));
+        }
+        let settled = |point: &Point| {
+            let way = point.way().filter(|_| point.left() == Left::Nothing);
+            way.map(told_way)
+        };
+        if list.points().iter().any(|point| settled(point).is_some()) {
+            let points = list.points().iter();
+            let points = points
+                .map(|point| json!({ "criterion": point.criterion(), "check": settled(point) }));
+            briefing.explain("agreed", points.collect(), AGREED);
+        }
+        Ok(())
+    }
+
     /// Asks the agent that plans for the checks that are missing. The list is the one that its
-    /// answer has to be read with, and `None` if nothing is missing.
+    /// answer has to be read with, and `None` if nothing is missing. Those that build hear what
+    /// was settled.
     pub(super) async fn add_criteria(
         &self,
         briefing: &mut Briefing,
         saved: &SavedWork,
         record: &StepRecord,
         criteria: &[String],
-    ) -> Result<(Checks, Option<Agreed>), Failure> {
+        has_begun: bool,
+    ) -> Result<(Checks, Option<Agreed>), NoJob> {
         let nothing = (Checks::NotAsked, None);
         if record.step != Step::Plan {
+            let is_first = record.step == Step::Build && !(has_begun && is_built(saved, record));
+            self.add_agreed(briefing, saved.work.id, criteria, is_first)
+                .await?;
             return Ok(nothing);
         }
         let Some(list) = self.kept_checks(saved.work.id).await?.list() else {
             return Ok(nothing);
         };
         let list = list.for_story(criteria);
-        if list.points().len() < FEWEST || list.left() != Left::Check {
+        if is_small(&list) || list.left() != Left::Check {
             return Ok(nothing);
         }
         let checks = match record.attempt.cmp(&TRIES) {
@@ -85,48 +337,30 @@ impl Words {
             Ordering::Greater => return Ok((Checks::NotAsked, Some(list))),
         };
         let open = list.waiting_for(Left::Check).into_iter();
-        let open =
-            open.map(|(number, point)| json!({ "number": number, "text": point.criterion() }));
-        briefing.explain("criteria", open.collect(), CRITERIA);
+        briefing.explain("criteria", open.map(without_check).collect(), CRITERIA);
         Ok((checks, Some(list)))
     }
 
-    /// `asked` is the list from [`Words::add_criteria`].
-    pub(super) async fn read_plan(
-        &self,
-        work: WorkId,
-        attempt: u8,
-        asked: Option<&Agreed>,
-        answer: &Value,
-    ) -> Reading {
-        let (text, asked) = match (plan::read(answer), asked) {
-            (Reading::Plan { text, .. }, Some(asked)) => (text, asked),
-            (reading, _) => return reading,
-        };
-        let answers = match read_checks(&answer["checks"], asked) {
-            Ok(answers) => answers,
-            Err(why) if attempt < TRIES => return no_answer(&why.to_string()),
-            Err(_) => unanswered(asked, Left::Check),
-        };
-        // What the user has decided while the agent was at work stays. That isn't so for what
-        // they decide from here until the step is saved: this list would replace it. Whoever
-        // lets them decide has to put both together where the step is saved.
-        let newest = match self.kept_checks(work).await {
-            Ok(kept) => kept.list(),
-            Err(failure) => return Reading::Failed(failure),
-        };
-        let criteria = asked.points().iter();
-        let criteria: Vec<String> = criteria.map(|point| point.criterion().into()).collect();
-        let newest = newest.map(|list| list.for_story(&criteria).with(&answers));
-        Reading::Plan {
-            text,
-            checks: newest.as_ref().map(note),
-        }
-    }
-
-    async fn kept_checks(&self, work: WorkId) -> Result<Kept, Failure> {
+    pub(super) async fn kept_checks(&self, work: WorkId) -> Result<Kept, Failure> {
         let notes = self.book.notes(NoteKind::Proof, work).await;
         Ok(Kept::of(&notes.map_err(|error| unread(&error))?))
+    }
+}
+
+/// `asked` is the list from [`Words::add_criteria`].
+pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> Reading {
+    let (text, asked) = match (plan::read(answer), asked) {
+        (Reading::Plan { text, .. }, Some(asked)) => (text, asked),
+        (reading, _) => return reading,
+    };
+    let answers = match read_checks(&answer["checks"], asked) {
+        Ok(answers) => answers,
+        Err(why) if attempt < TRIES => return no_answer(&why.to_string()),
+        Err(_) => unanswered(asked, Left::Check),
+    };
+    Reading::Plan {
+        text,
+        checks: Some(AboutChecks::of(asked, answers)),
     }
 }
 

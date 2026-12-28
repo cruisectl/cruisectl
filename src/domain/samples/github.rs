@@ -31,6 +31,7 @@ pub fn repo() -> Repo {
         synced_at: Some(at(5)),
         // As in rows that do not say so yet.
         knows_prs: false,
+        has_older_runs: false,
         quick_environments: vec!["staging".into()],
     }
 }
@@ -240,6 +241,7 @@ pub fn pr() -> Pr {
         updated: at(3),
         resolved: Vec::new(),
         repeats: Vec::new(),
+        had_conflict: false,
     }
 }
 
@@ -396,7 +398,26 @@ pub fn review_draft() -> ReviewDraft {
         body: "Almost there.".into(),
         lines: vec![remark(Side::Old, None), remark(Side::New, Some(1))],
         lost: vec![remark(Side::New, None)],
+        given: Vec::new(),
         at: at(6),
+    }
+}
+
+/// An agent in a terminal got two of its notes.
+pub fn given_draft() -> ReviewDraft {
+    let draft = review_draft();
+    let notes = [(1, Some(sha())), (0, None)];
+    let given = notes.map(|(nth, commit)| GivenNote {
+        note: draft.lines[nth].clone(),
+        // Nobody knows either of an old one.
+        session: commit.as_ref().map(|_| Uuid::nil()),
+        commit,
+        at: at(7),
+    });
+    ReviewDraft {
+        given: given.into(),
+        lines: Vec::new(),
+        ..draft
     }
 }
 

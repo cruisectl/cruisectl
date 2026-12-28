@@ -187,7 +187,7 @@ fn sentences_begin_as_sentences_do() {
     let text = "\"test\" hasn't started. Find out what it waits for.";
     assert_eq!(sentence(check, StuckTurn::You), text);
     let review = StuckBy::ReviewOf("lena".into());
-    let text = "The review by lena is missing. Give it.";
+    let text = "Your review is missing. Give it.";
     assert_eq!(sentence(review, StuckTurn::You), text);
     let wants = StuckBy::ChangesWanted("lena".into());
     let text = "lena wants changes. Make them and ask again.";
@@ -207,6 +207,9 @@ fn nothing_that_was_not_read_is_silent_about_what_to_do() {
         StuckUnread::Paused(samples::pause(None)),
         StuckUnread::Cut,
         StuckUnread::Trouble,
+        StuckUnread::Engine,
+        StuckUnread::NoGitHub(String::new()),
+        StuckUnread::NoGitHub(" Run: cruisectl login\u{1b} github.".into()),
     ];
     let texts = unread.map(|unread| unread.to_string());
     for text in &texts {
@@ -216,6 +219,10 @@ fn nothing_that_was_not_read_is_silent_about_what_to_do() {
     assert_eq!(texts[6], jira);
     let of_pr = "#1: Not read from GitHub yet. Wait for the next sync.";
     assert_eq!(texts[3], of_pr);
+    let no_github = "GitHub isn't connected, so pull requests can be missing.";
+    assert_eq!(texts[10], format!("{no_github} Connect it first."));
+    let advice = "Run: cruisectl login github.";
+    assert_eq!(texts[11], format!("{no_github} {advice}"));
 }
 
 #[test]
@@ -288,4 +295,19 @@ fn what_has_no_name_is_still_called_something() {
     assert_eq!(of("", " ", &[]), nameless);
     let place = "\"test\" of \"ci\" waits for an approval for an environment without a name";
     assert_eq!(of("test", "ci", &[""]), place);
+}
+
+#[test]
+fn a_sentence_of_the_engine_ends_only_once() {
+    for why in [
+        "The disk is full.",
+        "The disk is full",
+        "The disk is full. ",
+    ] {
+        let by = StuckBy::Agent {
+            name: Some("claude".into()),
+            stands: StuckAgent::Trouble(why.into()),
+        };
+        assert_eq!(by.short(), "claude can't go on: \"The disk is full\"");
+    }
 }

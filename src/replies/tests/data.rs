@@ -192,7 +192,54 @@ fn a_thread_with_unread_remarks_is_left_out_and_named() {
     assert_eq!(texts(&data, 0), ["And here?"]);
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::NewestUnread);
     assert_eq!(read(threads, &[said("1", "nothing", "")]).gaps, [gap]);
-    assert!(question(vec![long]).is_none());
+}
+
+/// What nobody has read can wait too.
+#[test]
+fn unread_remarks_behind_one_that_does_not_wait_are_named() {
+    let mut seen = remark("x", ANNA, "Thanks");
+    seen.open = false;
+    let unread = Thread {
+        unread: 3,
+        ..thread("a", vec![seen])
+    };
+    let resolved = Thread {
+        is_resolved: true,
+        ..unread.clone()
+    };
+    let gaps = |first: Thread| {
+        let threads = vec![first, asked("b", ANNA, "And here?")];
+        read(threads, &[said("1", "nothing", "")]).gaps
+    };
+
+    let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::NewestUnread);
+    assert_eq!(gaps(unread), [gap]);
+    assert_eq!(gaps(resolved), []);
+}
+
+#[test]
+fn nobody_waits_only_if_all_was_read() {
+    let why = |talk: &Talk| with(talk, replies_question).err();
+    let mut seen = remark("x", ANNA, "Thanks");
+    seen.open = false;
+    let seen = thread("a", vec![seen]);
+    let unread = |thread: Thread| Thread {
+        unread: 3,
+        ..thread
+    };
+    let cut = Talk {
+        is_cut: true,
+        ..talk(vec![seen.clone()])
+    };
+
+    assert_eq!(
+        why(&talk(vec![seen.clone()])),
+        Some(NoQuestion::NobodyWaits)
+    );
+    assert_eq!(why(&talk(vec![unread(seen)])), Some(NoQuestion::Unread));
+    let waits = unread(asked("a", ANNA, "Why?"));
+    assert_eq!(why(&talk(vec![waits])), Some(NoQuestion::Unread));
+    assert_eq!(why(&cut), Some(NoQuestion::Unread));
 }
 
 #[test]
@@ -564,6 +611,49 @@ fn a_token_is_hidden_wherever_it_stands() {
     );
 }
 
+/// Nobody can tell where the key ends, so all that follows is hidden, perhaps the question too.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_is_named() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let last = first.replace("BEGIN", "END");
+    let words = format!("The upload refuses a file with {first} in it. Is that on purpose?");
+    let gap = ThreadGap::LongRemark;
+    let gap = ReplyGap::Thread(ThreadId("a".into()), gap);
+
+    let thread = asked("a", ANNA, &words);
+    let sent = data(vec![thread.clone()]);
+    assert_eq!(texts(&sent, 0), ["The upload refuses a file with (hidden)"]);
+    assert_eq!(
+        sent["threads"][0]["left_out"],
+        json!(["the end of a remark"])
+    );
+    assert_eq!(gaps(vec![thread], 1), [gap]);
+
+    let author = person(ME);
+    let talk = talk(vec![asked("a", ANNA, "Why?")]);
+    let left_out = |title: &str, text: &str| {
+        let about = ToAnswer {
+            title,
+            text,
+            author: &author,
+            talk: &talk,
+        };
+        let question = replies_question(&about).expect("a question");
+        question.job.data["left_out"].clone()
+    };
+    assert_eq!(left_out(&words, ""), json!(["the end of the title"]));
+    let text = json!(["the end of the text of the pull request"]);
+    assert_eq!(left_out("", &words), text);
+
+    // Of a whole key, nothing else is lost.
+    let whole = format!(
+        "{first}\n{}\n{last}\nIs that on purpose?",
+        "a1B2".repeat(16)
+    );
+    assert_eq!(gaps(vec![asked("a", ANNA, &whole)], 1), []);
+    assert_eq!(left_out("", &whole), json!([]));
+}
+
 #[test]
 fn lines_that_look_like_a_key_stay_here() {
     let begin = format!("-----BEGIN {}-----", "PRIVATE KEY");
@@ -583,6 +673,10 @@ fn lines_that_look_like_a_key_stay_here() {
         of("app/.env", "PORT=1"),
         of("a.txt", &begin),
         of("a.rs", &format!("let key = \"{begin}")),
+        of("a.txt", &begin.replace(' ', "\u{ad} ")),
+        of("a.txt", &begin.replace(' ', "\u{202f}")),
+        // The line that a remark is about can be the last one of a key.
+        of("a.txt", &begin.replace("BEGIN", "END")),
     ] {
         let data = data(vec![thread.clone()]);
         assert_eq!(data["threads"][0]["lines"], json!([]));

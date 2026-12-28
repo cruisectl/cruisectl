@@ -10,6 +10,8 @@ use crate::ui::screens::View;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 
+/// Before the sprint, if it is there.
+pub(super) const MUTED: &str = "muted";
 const DEMO: &str = " DEMO ";
 const GAP: &str = "  ";
 const COMMA: &str = ", ";
@@ -18,9 +20,23 @@ const LEAST_NAME: usize = 12;
 /// Jira is asked much more often.
 const OLD: SignedDuration = SignedDuration::from_mins(10);
 
+/// All for the right edge, in `room` columns, and whether it begins with [`MUTED`]. Whoever
+/// waits for a notification has to see that, so it counts more than the sprint.
+pub(super) fn right_side(view: &View, room: usize) -> (Line<'static>, bool) {
+    if view.snapshot.is_muted() {
+        let mut line = sprint_in(view, room.saturating_sub(MUTED.len() + GAP.len()));
+        let gap = if line.width() > 0 { GAP } else { "" };
+        line.spans.splice(0..0, [Span::raw(MUTED), Span::raw(gap)]);
+        if line.width() <= room {
+            return (line, true);
+        }
+    }
+    (sprint_in(view, room), false)
+}
+
 /// The sprint for the right edge, in `room` columns. How long it still goes counts more
 /// than its name, and nobody may take the demo for real data.
-pub(super) fn sprint_in(view: &View, room: usize) -> Line<'static> {
+fn sprint_in(view: &View, room: usize) -> Line<'static> {
     let mut spans = Vec::new();
     let mut left = room;
     if view.snapshot.demo {
@@ -54,7 +70,14 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
             let works = view.snapshot.works.iter().flatten();
             works.filter(|work| !work.phase.is_over()).count()
         }
-        ScreenId::Board | ScreenId::Backlog | ScreenId::Pipelines | ScreenId::Log => 0,
+        ScreenId::Board
+        | ScreenId::Backlog
+        | ScreenId::Pipelines
+        | ScreenId::Log
+        | ScreenId::Report
+        | ScreenId::Slides
+        | ScreenId::Noticed
+        | ScreenId::PutAside => 0,
     };
     (count > 0).then_some(count)
 }
@@ -85,7 +108,7 @@ fn sprint(s: &Snapshot, now: Timestamp) -> (String, Option<String>) {
 /// How old the data is.
 pub(super) struct Age {
     pub text: String,
-    /// Whether nobody may miss it: nobody asks Jira for newer data now, or no answer came
+    /// Whether nobody may miss it: nobody asks for newer data now, or no answer came
     /// for long.
     pub is_late: bool,
 }
@@ -93,7 +116,8 @@ pub(super) struct Age {
 /// A screen reader reads out every change, so this one comes once a minute.
 pub(super) fn age(view: &View) -> Age {
     let mut pauses = view.snapshot.pauses.iter();
-    let is_paused = pauses.any(|pause| pause.service == "Jira" && is_on(pause, view.now));
+    let is_paused =
+        pauses.any(|pause| pause.service == view.snapshot.service.name() && is_on(pause, view.now));
     // The clock may have been set back.
     let passed = view.snapshot.synced_at.map(|synced| {
         let passed = view.now.duration_since(synced);

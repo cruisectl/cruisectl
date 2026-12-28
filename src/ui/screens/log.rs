@@ -199,7 +199,7 @@ fn days<'a>(view: &View<'a>) -> Vec<Group<Row<'a>>> {
     days.into_iter().map(|(_, group)| group).collect()
 }
 
-fn day_name(day: Date, today: Date) -> String {
+pub(super) fn day_name(day: Date, today: Date) -> String {
     if day == today {
         "Today".into()
     } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {

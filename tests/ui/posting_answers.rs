@@ -110,7 +110,7 @@ fn reply(body: &str) -> Deed {
 
 /// The text without the frame and the ends of rows.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace(['│', '┃', '▌'], " ");
+    let text = ui.text().replace(['│', '┃', '❯'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -205,7 +205,133 @@ fn comment(body: &str) -> Deed {
     }
 }
 
-/// The agent wrote its reasons for the user, and they can name a folder or the story.
+/// Why an agent has rejected the remark of an AI. The engine says that others may read this.
+fn with_reason(size: (u16, u16), reason: &str, change: impl Fn(&mut Thread)) -> Ui {
+    let reasons = |id| vec![(id, reason.into())];
+    let mut ui = with_reasons(snapshot(), reasons, change);
+    ui.size = size;
+    ui.click("Coverage is 85%.");
+    ui
+}
+
+/// `reasons` gets the ID of the remark.
+fn with_reasons(
+    data: Snapshot,
+    reasons: impl Fn(RemarkId) -> Vec<(RemarkId, String)>,
+    change: impl Fn(&mut Thread),
+) -> Ui {
+    let to_threads = threads(|all: &mut Vec<Thread>| {
+        let has = |thread: &Thread| thread.remarks[0].text.contains("to_zoned");
+        let at = all.iter().position(has).expect("a thread");
+        let mut thread = all.remove(at);
+        let remark = &mut thread.remarks[0];
+        remark.text = "Coverage is 85%.".into();
+        remark.answer = Some(Answered::Rejected(REASON.into()));
+        (remark.by_agent, remark.open) = (true, false);
+        change(&mut thread);
+        all.insert(0, thread);
+    });
+    let mut ui = tab_with(data, pr(90), REVIEW, |content| {
+        to_threads(content);
+        if let Content::Talk(talk) = content {
+            talk.for_others = reasons(talk.threads[0].remarks[0].id.clone());
+        }
+    });
+    ui.size = (120, 40);
+    ui
+}
+const WHY_NOTE: &str = "An agent wrote why. Check that everybody may read it, and change it as \
+    you like. It gets public under your name.";
+
+#[test]
+fn why_an_agent_has_rejected_it_is_posted_after_the_user_has_read_it() {
+    let mut ui = with_reason((120, 40), "Clocks don't matter.", |_| {});
+    assert!(hints(&ui).contains("c Post"), "{}", hints(&ui));
+    assert_eq!(ui.keys("c"), [], "it went out unread");
+    assert!(words(&ui).contains(WHY_NOTE), "{}", ui.text());
+    assert!(!words(&ui).contains(NOTE), "{}", ui.text());
+    let text = "This stays as it is.\n\nClocks don't matter.";
+    assert_eq!(deed(&ui.ctrl('s')), reply(text));
+}
+
+#[test]
+fn the_reason_of_another_remark_is_never_offered() {
+    for has_own in [true, false] {
+        let reasons = |id| {
+            let other = (RemarkId("other".into()), "Of another one.".into());
+            let own = has_own.then(|| (id, "Its own.".into()));
+            [other].into_iter().chain(own).collect()
+        };
+        let mut ui = with_reasons(snapshot(), reasons, |_| {});
+        ui.click("Coverage is 85%.");
+        ui.keys("c");
+        assert!(!ui.shows("Of another one."), "{}", ui.text());
+        assert_eq!(ui.shows("Its own."), has_own, "{}", ui.text());
+    }
+}
+
+/// Those are words of the user.
+#[test]
+fn a_text_that_was_kept_is_not_called_the_reason_of_an_agent() {
+    let data = with_kept(reply("I'll look on Monday."));
+    let mut ui = with_reasons(data, |id| vec![(id, "Its own.".into())], |_| {});
+    ui.click("Coverage is 85%.");
+    ui.keys("c");
+    assert!(!words(&ui).contains("An agent wrote"), "{}", ui.text());
+    assert_eq!(deed(&ui.ctrl('s')), reply("I'll look on Monday."));
+}
+
+#[test]
+fn a_reason_below_the_pull_request_says_what_it_is_about() {
+    let mut ui = with_reason((120, 40), "Clocks don't matter.", |thread| {
+        general(thread);
+        thread.remarks[0].author.name = "some-bot".into();
+    });
+    ui.keys("c");
+    let expected = "About `Coverage is 85%.` by `some-bot`:\n\nThis stays as it is.\n\n\
+        Clocks don't matter.";
+    assert_eq!(deed(&ui.ctrl('s')), comment(expected));
+}
+
+/// The user may have answered already, or has said why themselves.
+#[test]
+fn a_reason_is_not_offered_twice_and_only_if_an_agent_wrote_it() {
+    let changes: [fn(&mut Thread); 3] = [
+        |thread| with_mine(thread, "We leave it."),
+        |thread| thread.remarks[0].by_agent = false,
+        |thread| thread.remarks[0].answer = Some(Answered::Resolved),
+    ];
+    for change in changes {
+        let mut ui = with_reason((120, 40), REASON, change);
+        assert!(!hints(&ui).contains("c Post"), "{}", hints(&ui));
+        ui.keys("c");
+        assert!(!words(&ui).contains("This stays"), "{}", ui.text());
+    }
+}
+
+/// Nobody may post something that they couldn't know of.
+#[test]
+fn a_long_reason_shows_its_start_and_that_there_is_more() {
+    let reason = format!("First. {} Last.", "It is so. ".repeat(190));
+    for size in [(80, 24), (120, 24)] {
+        let mut ui = with_reason(size, &reason, |_| {});
+        ui.keys("c");
+        assert!(ui.shows("This stays as it is."), "{}", ui.text());
+        assert!(!ui.shows("Last."), "{}", ui.text());
+        assert!(words(&ui).contains("more rows below"), "{}", ui.text());
+        for _ in 0..60 {
+            ui.key(KeyCode::Down);
+        }
+        assert!(ui.shows("Last."), "{}", ui.text());
+        assert!(!words(&ui).contains("more rows below"), "{}", ui.text());
+    }
+    let mut ui = with_reason((80, 24), "Short.", |_| {});
+    ui.keys("c");
+    assert!(ui.shows("Short."), "{}", ui.text());
+    assert!(!words(&ui).contains("below"), "{}", ui.text());
+}
+
+/// Without a text from the engine, the reason can name a folder or the story.
 #[test]
 fn only_a_fix_that_everybody_can_look_at_is_offered() {
     let rejected = Answered::Rejected(REASON.into());

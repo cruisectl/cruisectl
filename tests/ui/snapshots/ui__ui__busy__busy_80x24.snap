@@ -14,7 +14,7 @@ expression: ui.text()
           │ Which way should PAY-129 go to Done?                     │
           │                                                          │
           │  1  Approve                                              │
-          │ ▌2  Skip the review                                      │
+          │ ❯2  Skip the review                                      │
           │                                                          │
           │ Enter Choose   j Down   k Up   Esc Cancel                │
           └──────────────────────────────────────────────────────────┘

@@ -10,7 +10,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use super::code::{fenced, span};
 use super::confidential::{without_homes, without_secrets, without_tokens};
 use super::part::without_marks;
-use super::private::Private;
+use super::private::{Private, shows_key};
 use super::quiet::quiet;
 use crate::clean::clean_lines;
 
@@ -56,7 +56,7 @@ pub(super) fn said(text: &str, most: usize, private: &Private<'_>) -> Said {
     writer.end_line();
     match writer.written(most) {
         None => Said::Nothing,
-        Some(words) if private.count_in(&words) > 0 => Said::Withheld,
+        Some(words) if private.count_in(&words) > 0 || shows_key(&words) => Said::Withheld,
         Some(words) => Said::Words(words),
     }
 }

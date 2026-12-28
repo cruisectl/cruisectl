@@ -230,8 +230,8 @@ pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules,
     let variables = json!({"owner": owner, "name": name, "branch": branch});
     let found = on.ask::<Answer<WithBranch>>(PROTECTION, variables).await?;
     let (answer, missing) = found.split();
-    if let Some(Missing::Denied(denied)) = missing {
-        let why = denied.into_iter().next().map(|denied| denied.why);
+    if let Some(Missing::Denied { parts, .. }) = missing {
+        let why = parts.into_iter().next().map(|denied| denied.why);
         return Err(why.unwrap_or_else(unreadable));
     }
     let old = answer.repository.branch.and_then(|x| x.ref_update_rule);

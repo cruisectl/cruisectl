@@ -1,6 +1,7 @@
 //! A pull request goes to the team: no draft any more, and with reviewers.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use cruisectl::domain::work::Phase;
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -63,7 +64,7 @@ fn owned_by(names: &[&str]) -> ToTeam {
             names: names.iter().map(ToString::to_string).collect(),
             unread: None,
         },
-        work: None,
+        ..ToTeam::default()
     }
 }
 
@@ -300,6 +301,7 @@ fn the_story_goes_along_and_the_form_says_where() {
 fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
     let to = stays(trip(&snapshot(), DRAFT));
     let mut ui = form_of(snapshot(), DRAFT, stays);
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
     insta::assert_snapshot!(ui.text());
 
     let errand = sent(&ui.ctrl('s')).1;
@@ -318,6 +320,7 @@ fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
 fn a_story_that_is_there_already_needs_no_word_in_the_question() {
     let mut ui = form(DRAFT);
     assert!(ui.shows("is in \"In Review\" already."), "{}", ui.text());
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
     assert_eq!(sent(&ui.ctrl('s')).1.story, None);
 }
 
@@ -339,6 +342,52 @@ fn the_user_can_leave_the_story_with_the_mouse_and_the_keys() {
     ui.click("Move to review");
     assert!(!ui.shows(&left), "{}", ui.text());
     assert!(sent(&ui.ctrl('s')).1.story.is_some());
+}
+
+/// Jira can give another answer while the form is open.
+#[test]
+fn a_choice_that_comes_back_is_still_what_the_user_chose() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.click("Leave it");
+    let trip = trip(&snapshot(), DRAFT);
+    let later = |seconds| now() + SignedDuration::from_secs(seconds);
+
+    tell(&mut ui, later(21), stays(trip.clone()));
+    assert!(!ui.shows("Leave it"), "{}", ui.text());
+    tell_team(&mut ui, later(21), ToTeam::default());
+    tell(&mut ui, later(42), goes(trip));
+
+    assert!(ui.shows("[Leave it]"), "{}", ui.text());
+    tell_team(&mut ui, later(42), ToTeam::default());
+    assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+}
+
+/// Copilot costs money, so a key for the choice that went away must not reach it.
+#[test]
+fn a_key_for_a_choice_that_went_away_chooses_nothing_else() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    let trip = trip(&snapshot(), DRAFT);
+    tell(&mut ui, now() + SignedDuration::from_secs(21), stays(trip));
+
+    ui.key(KeyCode::Right);
+
+    assert!(ui.shows("[No]"), "{}", ui.text());
+    ui.keys("mia");
+    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+}
+
+#[test]
+fn the_other_fields_keep_the_keys_if_the_choice_goes_away() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::Tab);
+    let trip = trip(&snapshot(), DRAFT);
+    tell(&mut ui, now() + SignedDuration::from_secs(21), stays(trip));
+
+    ui.key(KeyCode::Right);
+
+    assert!(ui.shows("[Lite]"), "{}", ui.text());
 }
 
 /// Otherwise the pull request would go alone, and nobody would hear of it.
@@ -375,7 +424,7 @@ fn nothing_goes_out_before_it_is_known_who_else_gets_a_message() {
     tell(&mut ui, now(), goes(trip));
     assert!(ui.shows("Loading"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
-    let wait = "Wait until it's clear who else gets a message.";
+    let wait = "Wait until it's clear who gets a message and how big the change is.";
     assert!(ui.shows(wait), "{}", ui.text());
 
     let (ask, at) = ui.looks_for(now()).expect("a question");
@@ -672,4 +721,62 @@ fn a_key_before_the_place_was_on_the_screen_moves_nothing() {
     ui.buffer();
     tell(&mut ui, later, goes(trip.clone()));
     assert_eq!(ui.app.on_key(send, later), [act(1, trip.action(), false)]);
+}
+
+/// Otherwise, a list becomes one paragraph that nobody can read.
+#[test]
+fn a_question_with_a_word_keeps_its_lines() {
+    let deep = "services/billing/src/main/java/com/example/shop/payments";
+    let size = ChangeSize {
+        lines: 5_600,
+        files: 131,
+        is_cut: false,
+        largest: vec![
+            (format!("{deep}/CardProvider.java"), 4_000),
+            ("src/pay.rs".into(), 700),
+        ],
+        generated: Generated {
+            lines: 7_800,
+            files: 3,
+        },
+    };
+    let most = Most::Usual;
+    let team = ToTeam {
+        size: HowBig::Known { size, most },
+        work: Some(AboutWork::default()),
+        ..owned_by(&["@shop/payments"])
+    };
+    let mut ui = detail(snapshot(), pr(DRAFT));
+    ui.keys("p");
+    tell(&mut ui, now(), goes(trip(&snapshot(), DRAFT)));
+    tell_team(&mut ui, now(), team);
+    let (id, errand) = sent(&ui.ctrl('s'));
+    let works = super::works_support::one(|work| {
+        work.phase = Phase::Clean;
+        work.pr = Some(pr_id(DRAFT));
+    });
+    let data = with(|s| s.works = works.works);
+    let Some(Ask::Word { question, word }) = question_about(&errand, &data) else {
+        panic!("no word");
+    };
+    let question = format!(
+        "{question}\n│ The words of somebody, which are longer than one row of it\nHid\u{200d}den"
+    );
+    ui.app
+        .on_message(outcome(id, ActionOutcome::NeedsTyped { question, word }));
+    let mut all = ui.text();
+    for _ in 0..30 {
+        ui.key(KeyCode::Down);
+        all += &ui.text();
+    }
+    for row in [
+        "│ - \"…/shop/payments/CardProvider.java\": 4000 lines",
+        "│ - \"src/pay.rs\": 700 lines",
+        "│ Type override to send it all the same.",
+        "│ │ The words of somebody",
+        "│ │ of it",
+        "│ Hidden",
+    ] {
+        assert!(all.contains(row), "{row}\n{all}");
+    }
 }

@@ -96,7 +96,10 @@ impl Ui {
         for (name, value) in env {
             command.env(name, value);
         }
-        command.cwd(std::env::temp_dir());
+        // The first start looks for repos there, and others could be in the folder of all.
+        let home = env.iter().find(|(name, _)| *name == "HOME");
+        let folder = home.map_or_else(std::env::temp_dir, |(_, home)| home.into());
+        command.cwd(folder);
         let before = settings(&terminal);
         let screen = Arc::new(Mutex::new(Parser::new(
             above_zero(rows),
@@ -236,6 +239,10 @@ impl Ui {
     /// Like Ctrl+S in a terminal: whoever writes to it has to wait.
     pub fn pause_output(&self) {
         tcflow(self.side_of_program(), Action::OOff).expect("should pause");
+    }
+
+    pub fn resume_output(&self) {
+        tcflow(self.side_of_program(), Action::OOn).expect("should go on");
     }
 
     fn side_of_program(&self) -> File {

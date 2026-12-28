@@ -64,8 +64,6 @@ impl App {
                     self.note = Some(Note::NoEngine);
                     return Some(Vec::new());
                 }
-                // A command names itself, as long as it can't do anything.
-                let why = cmd.notice().unwrap_or(why);
                 let offer = self.offer_in(&why);
                 let why = self.with_keys(why);
                 self.messages.inform_with(&why, offer);
@@ -175,12 +173,16 @@ impl App {
 
     /// What is on the screen is old now, and the next key must not be about that.
     fn read_talk_again(&mut self, pr: &PrId) {
-        let at = Subject::Talk(pr.clone());
-        self.looks.read_again(&at);
+        self.read_in_all(&Subject::Talk(pr.clone()));
+    }
+
+    /// Asks for it again wherever it shows, also in stories that aren't in front.
+    pub(super) fn read_in_all(&mut self, at: &Subject) {
+        self.looks.read_again(at);
         let others = self.panes.stories.values_mut();
         let others = others.map(|shelved| &mut shelved.detail);
         for detail in self.detail.iter_mut().chain(others) {
-            detail.looks_mut().read_again(&at);
+            detail.looks_mut().read_again(at);
         }
     }
 
@@ -264,6 +266,7 @@ impl App {
                 return self.drop_text();
             }
             FormStep::Tell(request) => return self.tell_from_form(*request),
+            FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
         }
@@ -288,6 +291,9 @@ impl App {
         self.redraws += 1;
         if let Some(why) = &edited.why {
             self.messages.fail(why);
+        }
+        if self.on_slide_text(edited.text.as_deref()) {
+            return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
             return;
@@ -445,12 +451,10 @@ impl App {
 
     /// A question about the open form comes before it, and any other waits.
     fn ask_first(&mut self, id: u64, question: Dialog) {
-        let is_its =
-            |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id));
-        match self.dialogs.iter().position(is_its) {
-            Some(index) => self.dialogs.insert(index, question),
-            None => self.dialogs.push_back(question),
-        }
+        self.ask_before(
+            question,
+            |dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id)),
+        );
     }
 
     pub(super) fn on_typed_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {

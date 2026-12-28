@@ -30,10 +30,11 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING, try_again};
+use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
     FoundText, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
+    StoryService,
 };
 use crate::ports::{Jira, PortError};
 use crate::story_draft::{Draft, DraftStage, Removal};
@@ -195,7 +196,7 @@ impl Engine {
         sprint: Option<u64>,
     ) -> Result<StoryAnswer, String> {
         let form = self.form(account, None, None).await;
-        let form = form.map_err(|error| error.to_string())?;
+        let form = form.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?;
         let (template, notes) = self.template(&form).await?;
         let mut draft = Draft::new(&form.project, &form.kind, &template);
         draft.sprint = sprint;
@@ -250,6 +251,10 @@ impl Engine {
         }
         if draft.title.trim().is_empty() {
             draft.title = template.title_prefix;
+        }
+        // Another window that knows the version of before hasn't seen this.
+        if !draft.has_content_of(&entry.draft) {
+            draft.version = typed.typing.now;
         }
         entry.draft = draft.clone();
         let notes = claim.moved.into_iter().chain(notes);
@@ -468,7 +473,8 @@ impl Engine {
             let mut state = self.lock();
             let jira = self.jira_now(&mut state);
             if state.whose.account != *account {
-                return Err(PortError::NotSent(ACCOUNT_CHANGED.into()));
+                let why = StoryService::of(account.as_ref()).says(ACCOUNT_CHANGED);
+                return Err(PortError::NotSent(why));
             }
             if state.stop.is_on {
                 return Err(PortError::NotSent(STOPPING.into()));
@@ -478,11 +484,12 @@ impl Engine {
         if let Some(why) = turns.closed() {
             return Err(why);
         }
+        let service = StoryService::of(account.as_ref()).name();
         let answer = tokio::select! {
             biased;
             () = self.until_other_login(login) => Err(PortError::NoAnswer(LOGIN_CHANGED.into())),
             () = self.wait_for_stop() => Err(PortError::NoAnswer(STOPPING.into())),
-            answer = fetch(CALL_LIMIT, "Jira", call(jira)) => answer,
+            answer = fetch(CALL_LIMIT, service, call(jira)) => answer,
         };
         self.lock().heard(&answer);
         if let Err(why) = &answer

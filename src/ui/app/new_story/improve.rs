@@ -76,6 +76,9 @@ impl App {
     }
 
     fn story_to_improve(&mut self) -> Option<StoryKey> {
+        if self.says_gap(Cmd::Improve) {
+            return None;
+        }
         let why = if self.shows_no_item() {
             NOT_HERE
         } else if self.detail.is_none() && self.subject().is_several() {
@@ -101,7 +104,8 @@ impl App {
 
     /// The hints have no room for it.
     pub(in crate::ui::app) fn improve_entry(&self) -> Option<(String, Target)> {
-        if self.shows_no_item() || self.detail.is_none() && self.subject().is_several() {
+        let is_for_none = self.shows_no_item() || self.gap(Cmd::Improve).is_some();
+        if is_for_none || self.detail.is_none() && self.subject().is_several() {
             return None;
         }
         let key = self.story_to_comment()?;
@@ -112,7 +116,6 @@ impl App {
         Some((text.into(), Target::Cmd(Cmd::Improve)))
     }
 
-    /// The user may be in the middle of something else, so it waits behind that.
     pub(super) fn on_improved(
         &mut self,
         ai: Option<Request>,
@@ -123,7 +126,7 @@ impl App {
         let account = ai.and_then(|one| one.account);
         let yes = Yes::SaveImproved(account, page);
         let question = Question::story(question, yes).after_no(KEPT);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// The form shows what becomes of it, and asks if somebody else changed the same.
@@ -136,7 +139,6 @@ impl App {
             self.messages.fail(NO_ENGINE);
             return Vec::new();
         }
-        let left = self.leave_form_below();
         let key = page.edit.as_ref().map(|edit| edit.key.clone());
         let writing = Writing::new(account, key, self.last_ask, true);
         self.dialogs.push_front(Dialog::Story(Box::new(writing)));
@@ -145,7 +147,6 @@ impl App {
             // It has its page already.
             writing.waits_for = None;
         }
-        let sent = self.send_story(true);
-        left.into_iter().chain(sent).collect()
+        self.send_story(true)
     }
 }

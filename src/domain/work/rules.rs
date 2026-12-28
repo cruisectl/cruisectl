@@ -17,6 +17,9 @@ pub const RED_TESTS: u8 = 3;
 pub const RERUNS: u8 = 2;
 /// Merges of the main branch before the user is asked.
 pub const MERGES: u8 = 5;
+/// How often an agent is told what its solution of a conflict lacks of the main branch before
+/// the user is asked.
+pub(super) const LOST_TRIES: u8 = 2;
 
 /// For so long after a push it is normal that a check hasn't started.
 pub(super) const TIME_TO_START: SignedDuration = SignedDuration::from_mins(10);
