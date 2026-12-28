@@ -487,13 +487,13 @@ mod tests {
     #[test]
     fn a_mistyped_command_gets_the_closest_one_suggested() {
         for (typed, meant) in [
-            (":pipline", "pipelines"),
+            (":pipelne", "pipelines"),
             (":Board", "board"),
-            (":borad", "board"),
+            (":boadr", "board"),
             (":qiut", "quit"),
             (":Q", "q"),
             (":logtime", "log-time"),
-            (": sprint   strat", "sprint start"),
+            (": sprint   satrt", "sprint start"),
         ] {
             let name = name_in(typed);
             assert_eq!(

@@ -79,9 +79,9 @@ mod tests {
     #[test]
     fn a_slip_is_one_change_or_two_in_a_longer_word() {
         for (wrong, meant) in [
-            ("bord", Some("board")),
+            ("boar", Some("board")),
             ("BOARD", Some("board")),
-            ("pipline", Some("pipelines")),
+            ("pipelne", Some("pipelines")),
             ("lgo", Some("log")),
             ("fog", Some("log")),
             ("foo", None),
@@ -99,6 +99,6 @@ mod tests {
 
     #[test]
     fn the_closest_of_several_is_meant() {
-        assert_eq!(meant_by("bords", ["board", "bord"]), Some("bord"));
+        assert_eq!(meant_by("prnt", ["sprint", "print"]), Some("print"));
     }
 }
