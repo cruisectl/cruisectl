@@ -1312,6 +1312,7 @@ fn a_page_without_stories_says_where_to_enter_hours() {
     let mut ui = open(":report", real_snapshot());
     assert_eq!(ui.keys("T"), []);
     assert_shows(&ui, &["The report isn't here yet."]);
+    assert!(!ui.shows("no story on this page"), "{}", ui.text());
 }
 
 /// Messages name the keys that the user has chosen.
@@ -1352,7 +1353,14 @@ fn hours_on_their_way_open_no_second_form() {
     assert_eq!(ui.keys("T"), []);
     assert_shows(&ui, &["This is on its way to Jira."]);
 
-    // Another entry has nothing to do with them.
+    // Other hours have nothing to do with them.
+    let id = Uuid::from_u128(7);
+    enter(&mut ui, "Merged", PostPage { id, ..form() });
+    ui.keys("1h");
+    ui.ctrl('o');
+    enter(&mut ui, " 1h of work, not logged", form());
+    ui.ctrl('x');
+    ui.keys("y");
     let id = Uuid::from_u128(6);
     enter(&mut ui, "Merged", PostPage { id, ..form() });
     ui.key(ESC);
