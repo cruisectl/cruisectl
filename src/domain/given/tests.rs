@@ -94,7 +94,7 @@ fn a_message_has_the_place_the_code_and_the_words_of_each_note() {
         may_not_fit: true,
     };
     let text = notes_in_words(&[noted(first), second]);
-    let short = sha().short().to_owned();
+    let short = sha().short();
     let expected = format!(
         "{START}\n\n\
          1. src/pay.rs:10-11, in {short}\n   > let a = pay();\n   > let b = a;\n   \

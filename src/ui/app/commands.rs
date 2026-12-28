@@ -162,6 +162,9 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
+        if cmd == Cmd::Answer && self.is_at_session() {
+            return self.tell_session();
+        }
         if let Some(effects) = self.run_on_works(cmd) {
             return effects;
         }
