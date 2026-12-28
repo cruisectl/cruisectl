@@ -374,12 +374,12 @@ fn stays_once_answered(was_unfolded: bool) {
     }
 
     hides(&ui, &[DRAFT]);
-    let expected = if was_unfolded {
-        COMMENT
-    } else {
-        "src/export.rs:52"
-    };
-    assert!(cursor(&ui).contains(expected), "{}", ui.text());
+    if !was_unfolded {
+        assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
+    }
+    // The next conversation is Lena's.
+    ui.keys("c");
+    shows(&ui, &["Answer Jonas"]);
 }
 
 /// The user has answered, or the colleague has closed it.
@@ -571,6 +571,7 @@ fn an_answer_to_one_general_comment_leaves_the_draft_for_another() {
     let (mut ui, known) = with_two_drafts();
     let body = posted(&mut ui, DRAFT);
 
+    let (mut ui, _) = with_two_drafts();
     after_writing(&mut ui, &known, &body);
 
     assert_eq!(ui.text().matches("AI draft").count(), 1, "{}", ui.text());

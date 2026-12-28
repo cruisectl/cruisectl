@@ -223,6 +223,8 @@ What it says then stands below each comment, and only you see it. Nothing goes t
 
 If somebody has written there since, or the pull request has new commits, the page and the form say so, and `:answers` asks again. What the AI didn't get, such as lines that look like a key, is named too. It doesn't get comments of other AIs and of bots to answer.
 
+Once you have answered a comment, its prepared answer is gone. General comments share one place on GitHub, so the prepared answers for the others stay under "Answered" until you use them or put them away.
+
 ## From a branch to a merge
 
 `:pr` opens a pull request for a branch that is on GitHub. In a story, it finds the branch by its key if a workflow has run there. The text comes from the template of the repo, and the pull request is a draft unless you choose otherwise.
