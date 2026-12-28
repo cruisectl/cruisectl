@@ -215,7 +215,7 @@ fn time_that_got_lost_on_its_way_says_so() {
         table.contains(",\"Time, unclear whether Jira has it\","),
         "{table}"
     );
-    assert!(table.ends_with(",120\n"), "{table}");
+    assert!(table.ends_with(",120\r\n"), "{table}");
     for text in [
         as_markdown(both(), Detail::ForClient),
         as_csv(both(), Detail::ForClient),
