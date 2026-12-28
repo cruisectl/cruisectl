@@ -272,7 +272,22 @@ impl Engine {
     /// Takes the answer of a fetch, unless there was a new login since. Returns
     /// whether it did.
     pub(super) fn take_jira(&self, login: u64, answer: Result<Fetched, PortError>) -> bool {
+        self.take_into(&mut self.lock(), login, answer)
+    }
+
+    /// The same for a whole board. An answer about other repos than those of now has stories
+    /// of one that is no longer on the board, or lacks some.
+    pub(super) fn take_fetched(
+        &self,
+        login: u64,
+        repos: Option<&[String]>,
+        answer: Result<Fetched, PortError>,
+    ) -> bool {
         let mut state = self.lock();
+        state.whose.repos.as_deref() == repos && self.take_into(&mut state, login, answer)
+    }
+
+    fn take_into(&self, state: &mut State, login: u64, answer: Result<Fetched, PortError>) -> bool {
         if state.stop.is_on || *self.logins().borrow() != login {
             return false;
         }
@@ -282,7 +297,7 @@ impl Engine {
             self.count_login();
         }
         state.take_jira(answer);
-        self.publish_news(&mut state);
+        self.publish_news(state);
         true
     }
 

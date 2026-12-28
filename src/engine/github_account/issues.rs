@@ -312,12 +312,8 @@ impl Jira for GitHubStories {
     }
 
     async fn prepare(&self) {
-        let login = self.login.clone();
-        // Whoever waits here can give up before it is connected. The pull requests wait for
-        // the same connection, so it goes on without them.
-        let connecting = tokio::spawn(async move { login.connected().await.is_ok() });
         // What went wrong stays there for the fetch.
-        let _ = connecting.await;
+        self.login.try_to_connect().await;
     }
 
     /// The [`GitHubAccount`] takes another one.
