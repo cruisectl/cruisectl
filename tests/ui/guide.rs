@@ -577,6 +577,34 @@ fn a_small_window_still_shows_the_question() {
     }
 }
 
+/// The steps are the longest part of the first questions. In some heights they pushed out
+/// where the user types.
+#[test]
+fn every_window_shows_where_to_type() {
+    let refused = "This isn't a site in Jira Cloud. The address of one has a name before \
+        .atlassian.net, like example.atlassian.net. A Jira on a server of its own doesn't work \
+        with cruisectl.";
+    let steps = [&ALL_STEPS[..], &[SetupStep::Agents, SetupStep::Work]].concat();
+    let sizes = [40, 60, 80].into_iter();
+    let sizes = sizes.flat_map(|columns| (10..=30).map(move |height| (columns, height)));
+    for (size, said) in sizes.flat_map(|size| [(size, ""), (size, refused)]) {
+        let person = Person::new(size, [key(ENTER)]);
+        let mut guide = person.guide();
+        guide.plan("First start", &steps);
+        guide.begin(SetupStep::Jira);
+        guide.say(said).expect("said");
+        guide.explain(AboutQuestion::meaning(
+            "You can paste the address that your browser shows when Jira is open.",
+        ));
+        guide.ask(SITE, None).expect("answered");
+
+        let text = person.frame_with("Your Jira site");
+        for part in ["example.atlassian.net", "▌", "Go on", "Ctrl+c"] {
+            assert!(text.contains(part), "{part} {size:?}:\n{text}");
+        }
+    }
+}
+
 #[test]
 fn no_size_is_too_small_to_go_on() {
     for (width, height) in [(1, 1), (3, 2), (10, 3), (30, 5), (200, 4), (12, 30)] {
