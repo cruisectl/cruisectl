@@ -5,14 +5,15 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use jiff::{ToSpan, ZonedDateTime};
+use tokio::sync::broadcast;
 use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::stage::*;
 use crate::config::{Play, Tone};
-use crate::domain::{AgentAnswer, SessionState};
-use crate::engine::notify::{Desktop, Message, Speaker};
+use crate::domain::{AgentAnswer, Caller, Cause, Reason, SessionState};
+use crate::engine::notify::{Desktop, Message, Speaker, WindowNews};
 use crate::engine::sessions::tests::support::Looker;
 use crate::protocol::Input;
 use crate::terminal::KeyName;
@@ -287,4 +288,76 @@ async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
     stage.stop().await;
     let ended = timeout(in_time, telling).await;
     ended.expect("it ends with the engine").expect("no panic");
+}
+
+/// What the open windows hear, and the task that tells them.
+fn in_windows(stage: &Stage) -> (broadcast::Receiver<WindowNews>, tokio::task::JoinHandle<()>) {
+    let news = stage.engine.news().subscribe();
+    let engine = stage.engine.clone();
+    (
+        news,
+        tokio::spawn(async move { engine.tell_windows().await }),
+    )
+}
+
+async fn next_in_window(news: &mut broadcast::Receiver<WindowNews>) -> WindowNews {
+    let next = timeout(Duration::from_secs(60), news.recv()).await;
+    next.expect("in time").expect("the engine is there")
+}
+
+#[tokio::test]
+async fn windows_hear_also_in_quiet_hours_who_calls_until_the_engine_stops() {
+    let stage = Stage::new().await;
+    let now = ZonedDateTime::now();
+    let [from, to] = [-1, 1].map(|hours| now.checked_add(hours.hours()).expect("a time"));
+    let quiet = format!(
+        "\n[notifications]\nquiet = \"{}-{}\"\n",
+        from.strftime("%H:%M"),
+        to.strftime("%H:%M")
+    );
+    stage.settings.lock().expect("no panic").push_str(&quiet);
+    let (mut news, telling) = in_windows(&stage);
+    let mut desktop = messages(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 3".into();
+
+    let id = stage.start().await;
+
+    let expected = WindowNews {
+        text: "PAY-155: claude failed".into(),
+        account: stage.engine.subscribe().borrow().account.clone(),
+        cause: Some(Cause {
+            from: Caller::Session(id),
+            why: Reason::Failed,
+        }),
+    };
+    assert_eq!(next_in_window(&mut news).await, expected);
+    assert!(stays_quiet(&mut desktop).await);
+    stage.stop().await;
+    let ended = timeout(Duration::from_secs(60), telling).await;
+    ended.expect("it ends with the engine").expect("no panic");
+}
+
+#[tokio::test]
+async fn windows_hear_nothing_that_is_muted_or_turned_off() {
+    for how in ["muted", "off"] {
+        let stage = Stage::new().await;
+        if how == "muted" {
+            stage.engine.mute(true);
+        } else {
+            let off = "\n[notifications]\nfailed = false\n";
+            stage.settings.lock().expect("no panic").push_str(off);
+        }
+        let (mut news, _telling) = in_windows(&stage);
+        tokio::task::yield_now().await;
+        stage.fake.now().script = "exit 3".into();
+
+        let id = stage.start().await;
+        stage
+            .until_session(id, |x| matches!(x.state, SessionState::Failed(_)))
+            .await;
+
+        let heard = timeout(A_WHILE, news.recv()).await;
+        assert!(heard.is_err(), "{how}: {heard:?}");
+    }
 }

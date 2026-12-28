@@ -1,6 +1,7 @@
 //! What goes away when the data is of another Jira account.
 
 use super::App;
+use super::news::News;
 use super::panes::LIST;
 use crate::domain::{JiraAccount, StoryService};
 
@@ -14,6 +15,7 @@ impl App {
         self.hits.clear();
         self.last_click = None;
         self.undo = None;
+        self.messages.engine = News::default();
         for page in &mut self.pages {
             page.screen.forget_items();
         }

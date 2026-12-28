@@ -3,7 +3,6 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::*;
-use cruisectl::ports::no_connection;
 use uuid::Uuid;
 
 use super::accounts::of;

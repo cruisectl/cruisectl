@@ -17,8 +17,7 @@ use super::{App, Effect, Engine};
 use crate::domain::stuck::{
     StuckBy, StuckDoubt, StuckPlace, StuckReason, StuckTurn, StuckUnread, WhyStuck,
 };
-use crate::domain::{ItemRef, PrId, Snapshot, StoryKey};
-use crate::ports::no_connection;
+use crate::domain::{ItemRef, PrId, Snapshot, StoryKey, no_connection};
 use crate::ui::below;
 use crate::ui::forms::start::list::scrolled;
 use crate::ui::hits::{Hits, Pane, Target};

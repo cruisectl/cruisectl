@@ -253,6 +253,7 @@ impl App {
             self.note = None;
             self.forget_keys();
             self.messages.drop_seen();
+            self.messages.engine.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }

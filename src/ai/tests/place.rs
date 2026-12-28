@@ -512,6 +512,33 @@ async fn an_address_without_a_text_counts_as_none() {
     }
 }
 
+/// It asks a server for that at each start, whichever model is chosen.
+#[tokio::test]
+async fn only_a_model_of_a_service_needs_a_new_list_of_models() {
+    for kind in KINDS {
+        for (model, needs_list) in [
+            ("ollama/qwen3:8b", false),
+            ("anthropic/claude-sonnet-5", true),
+        ] {
+            let fake = Fake::new(kind);
+            let mut choice = fake.choice();
+            choice.model = Some(model.into());
+            status_of(&fake, &choice).await;
+            send(&fake, &choice).await.expect("should answer");
+
+            let without = |place: &str| {
+                let variables = fake.get(place);
+                variables
+                    .matches("OPENCODE_DISABLE_MODELS_FETCH=1\n")
+                    .count()
+            };
+            assert_eq!(without("env-1"), usize::from(!needs_list), "{model}");
+            let questions = fake.get("questions").lines().count();
+            assert_eq!(without("question-env"), questions, "{model}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn no_proxy_gets_a_text_for_this_computer() {
     for kind in KINDS {

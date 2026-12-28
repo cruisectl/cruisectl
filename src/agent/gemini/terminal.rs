@@ -4,11 +4,12 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use super::settings::RULES;
+use super::settings::{Mode, RULES, SEARCH};
+use crate::agent::Rights;
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
 
 /// All that it can reach.
-const HOSTS: [&str; 1] = ["generativelanguage.googleapis.com"];
+pub(super) const HOSTS: [&str; 1] = ["generativelanguage.googleapis.com"];
 
 pub(super) struct Terminal;
 
@@ -27,7 +28,7 @@ impl Adapter for Terminal {
         arguments.extend(words.map(|words| format!("--prompt-interactive={words}")));
         Ok(Command {
             arguments,
-            environment: environment(&ask.places.home),
+            environment: environment(&ask.places.home, Mode::Terminal),
             hosts: &HOSTS,
             model: None,
         })
@@ -39,12 +40,22 @@ pub(super) fn option_for_rules(folder: &str) -> String {
     format!("--admin-policy={folder}/{RULES}")
 }
 
-/// Its home is around the folder with its settings.
-pub(super) fn environment(folder: &str) -> Vec<(&'static str, OsString)> {
+/// Its home is around the folder with its settings. A question needs the same as what comes
+/// after it, or the repo could start programs there.
+pub(super) fn environment(folder: &str, mode: Mode) -> Vec<(&'static str, OsString)> {
     let home = Path::new(folder).parent().unwrap_or(Path::new("/"));
-    vec![
+    let mut all = vec![
         ("GEMINI_CLI_HOME", home.into()),
         // Otherwise it starts itself a second time.
         ("GEMINI_CLI_NO_RELAUNCH", "true".into()),
-    ]
+    ];
+    if let Mode::Step(rights, _) = mode {
+        // Nothing in the work folder may give orders, such as settings with programs to start,
+        // or a `GEMINI.md` that an agent has left for the one that reviews its work.
+        all.push(("GEMINI_RESTRICTED_MODE", "true".into()));
+        if rights == Rights::Read {
+            all.push(("RIPGREP_CONFIG_PATH", format!("{folder}/{SEARCH}").into()));
+        }
+    }
+    all
 }

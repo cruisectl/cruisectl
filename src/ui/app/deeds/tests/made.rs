@@ -109,6 +109,10 @@ fn half_of_an_errand_reads_as_a_failure() {
     ui.shows("But this didn't work: delete the branch.");
     assert!(!ui.text().contains("text=<"), "the first one is done");
     // A failure stays until it was seen.
-    let news = ui.app.messages.show().expect("a message");
+    let news = ui
+        .app
+        .messages
+        .show(Timestamp::UNIX_EPOCH, true)
+        .expect("a message");
     assert!(news.failed);
 }

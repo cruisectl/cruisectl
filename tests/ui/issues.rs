@@ -4,8 +4,8 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     BoardId, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
+    no_connection,
 };
-use cruisectl::ports::no_connection;
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
