@@ -191,7 +191,7 @@ impl Task {
                 let to_know: Vec<String> = lost.into_iter().chain(notes).collect();
                 let to_know = (!to_know.is_empty()).then(|| to_know.join(" "));
                 let prepared = match how {
-                    // The next run says it.
+                    // The next run says it, also after the user had the folder.
                     Ok(Cut::Stopped) => return Ok(Cut::Stopped),
                     Ok(Cut::Done(prepared)) => prepared,
                     Err(failure) => {

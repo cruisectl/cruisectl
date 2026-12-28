@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Merged, Open, OrderId, Standstill, StepRecord, Tree, Work, Yield};
+use super::{Merged, Open, OrderId, Phase, Standstill, Step, StepRecord, Tree, Work, Yield};
 
 /// So many different files of one folder are remembered.
 pub(super) const LONGEST_HISTORY: usize = 200;
@@ -220,6 +220,13 @@ impl Work {
     pub fn tree(&self) -> Option<&Tree> {
         self.files.now()
     }
+
+    /// Whether no agent has written anything yet. Whatever a setup or the user has undone by
+    /// then is no loss, so nobody asks about older files.
+    fn is_before_agents(&self) -> bool {
+        let has_begun = self.conversation.is_some() || self.head.is_some();
+        self.phase == Phase::Doing(Step::Prepare) && !has_begun
+    }
 }
 
 /// The files of the folder, compared with those since the last push and those
@@ -259,6 +266,10 @@ fn see(work: Work, tree: &Tree, seen: Seen) -> (Work, Seen) {
 /// are older ones and a step was cut short right before, that may have brought
 /// them back, and the user has to hear of it.
 pub(super) fn see_theirs(work: Work, tree: &Tree) -> (Work, Option<Standstill>) {
+    if work.is_before_agents() {
+        let files = work.files.with(tree);
+        return (Work { files, ..work }, None);
+    }
     let was_known = work.files.folder == Folder::Theirs { was_known: true };
     let seen = compare(&work, tree);
     let had_answer = work.files.has_answer();
@@ -300,6 +311,9 @@ pub(super) fn with_all_open(work: Work) -> Work {
 pub(super) fn see_result(work: Work, result: &Yield) -> (Work, Seen) {
     let files = work.files.clone();
     let files = match result {
+        Yield::Read(tree) | Yield::Prepared { tree, .. } if work.is_before_agents() => {
+            files.with(tree)
+        }
         Yield::Files { tree, .. } | Yield::OnlyWords { tree, .. } => {
             let seen = match compare(&work, tree) {
                 // The user has answered for the files that the agent began with.
