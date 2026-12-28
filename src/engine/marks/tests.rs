@@ -21,6 +21,7 @@ use crate::ports::{
     AccountNow, Ask, Fetched, Jira, JiraData, PortError, Ports, RankMove, Refusal, SprintMove,
     StatusMove, Unplanned,
 };
+use crate::secrets::Hidden;
 use crate::store::Store;
 use crate::story_draft::DraftStore;
 
@@ -599,7 +600,7 @@ async fn two_answers_at_once_are_told_with_their_order() {
     let store = Arc::new(Mutex::new(open(&folder)));
     let heard: Arc<Mutex<Vec<(SavedReady, u64)>>> = Arc::default();
     let hears = heard.clone();
-    let book = StoreBook::new(store.clone())
+    let book = StoreBook::new(store.clone(), Hidden::default())
         .telling(move |saved, number| hears.lock().expect("no panic").push((saved, number)));
     for round in 0..50 {
         let mut mine = answer(&story);

@@ -291,6 +291,47 @@ async fn comments_that_could_not_be_saved_are_saved_with_the_next_look() {
     );
 }
 
+/// An open page asks every few seconds, and a disk can stay full for hours.
+#[tokio::test(start_paused = true)]
+async fn what_waits_for_the_disk_does_not_grow_with_each_look() {
+    let (t, pr) = reading().await;
+    let login = *t.engine.github_logins().borrow();
+    let other = PrId {
+        number: 999,
+        ..pr.clone()
+    };
+    let whole = talk();
+    let cut = Talk {
+        is_cut: true,
+        ..whole.clone()
+    };
+    // Two windows, each with a page. Nothing is saved before the test waits.
+    for _ in 0..3 {
+        for (pr, said) in [(&pr, &whole), (&other, &cut)] {
+            t.engine.keep_comments(login, pr, said);
+        }
+    }
+    let waiting = || t.engine.lock().comments.waiting().to_vec();
+    assert_eq!(waiting().len(), 2);
+
+    let newer = Talk {
+        threads: Vec::new(),
+        ..whole
+    };
+    t.engine.keep_comments(login, &pr, &newer);
+    let left = waiting();
+    assert_eq!(left.len(), 2);
+    assert_eq!((&left[1].pr, left[1].comments.len()), (&pr, 0));
+
+    let cut = Talk {
+        is_cut: true,
+        ..newer
+    };
+    t.engine.keep_comments(login, &pr, &cut);
+    let is_whole: Vec<bool> = waiting().iter().map(|read| read.is_whole).collect();
+    assert_eq!(is_whole, [false, true, false], "it tells what is gone");
+}
+
 /// Otherwise each save would repeat all that was ever read.
 #[tokio::test(start_paused = true)]
 async fn what_is_saved_is_not_saved_again() {

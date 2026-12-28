@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{CommentSource, CommentSourceId, CommentSpeaker, RuleComment};
-use crate::domain::pr_text::without_secrets;
+use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::review::{About, AiFinding, Decision, FindingState, PlaceFound, Reply, Said};
 use crate::domain::{Answered, FilePlace, Person, PrId, Remark, Talk, ThreadKind};
 
@@ -68,7 +68,10 @@ pub fn comments_to_keep(
                 id: CommentSourceId::Remark(remark.id.clone()),
             },
             words: Said::of_comment(&text, remark.is_cut)?,
-            place: thread.place.clone(),
+            place: thread.place.as_ref().map(|place| FilePlace {
+                path: safe_path(&place.path, &hide),
+                line: place.line,
+            }),
             at: remark.at,
             is_rejected: matches!(remark.answer, Some(Answered::Rejected(_))),
             hands: hands_in(remark, author, talk),
@@ -79,8 +82,14 @@ pub fn comments_to_keep(
 
 /// The same for a finding of our own reviewer in the pull request of its work. It doesn't say
 /// when it was found, so `at` is when that work was last known to go on.
-pub fn finding_to_keep(pr: &PrId, finding: &AiFinding, at: Timestamp) -> Option<KeptComment> {
-    if finding.about != About::Code {
+pub fn finding_to_keep(
+    pr: &PrId,
+    finding: &AiFinding,
+    at: Timestamp,
+    hide: impl Fn(&str) -> String,
+) -> Option<KeptComment> {
+    // What one story asks for is no rule of its repo, and it can repeat words of Jira.
+    if finding.about != About::Code || finding.criterion.is_some() {
         return None;
     }
     let place = finding.place.as_ref();
@@ -96,15 +105,20 @@ pub fn finding_to_keep(pr: &PrId, finding: &AiFinding, at: Timestamp) -> Option<
             pr: pr.clone(),
             id: CommentSourceId::Finding(finding.id.clone()),
         },
-        words: Said::of(&without_secrets(finding.words.as_str()))?,
+        words: Said::of(&hide(&without_secrets(finding.words.as_str())))?,
         place: place.map(|place| FilePlace {
-            path: place.path.clone(),
+            path: safe_path(&place.path, &hide),
             line: place.line,
         }),
         at,
         is_rejected,
         hands: CommentHands::OwnReviewer,
     })
+}
+
+/// Whoever names a file can put anything into its name.
+fn safe_path(path: &str, hide: impl Fn(&str) -> String) -> String {
+    hide(&code_without_secrets(path))
 }
 
 fn hands_in(remark: &Remark, author: Option<&Person>, talk: &Talk) -> CommentHands {
@@ -155,6 +169,22 @@ impl CommentHand {
 }
 
 impl KeptComment {
+    /// Whose words are in a comment is settled once somebody has read it whole, for as long as
+    /// they stay the same. Later the pull request can be gone from the list, or the comment
+    /// that a bot has repeated can be deleted.
+    #[must_use]
+    pub fn with_hands_of(self, before: Self) -> Self {
+        let is_settled = matches!(before.hands, CommentHands::Known { .. });
+        if is_settled && before.words == self.words {
+            Self {
+                hands: before.hands,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
     /// `has_say` tells whether somebody may change the repo, or whether the user trusts a bot.
     pub fn as_told(&self, kept: Timestamp, has_say: impl Fn(&CommentHand) -> bool) -> RuleComment {
         let speaker = match &self.hands {

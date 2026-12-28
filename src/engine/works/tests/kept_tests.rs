@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use jiff::{SignedDuration, Timestamp};
+
 use super::*;
 use crate::domain::RemarkId;
 use crate::domain::review::{
@@ -13,6 +15,7 @@ use crate::domain::samples::{alex, at, pr_id, sha};
 use crate::domain::work::{FindingId, Open, Rejection};
 use crate::engine::works::book::StoreBook;
 use crate::engine::works::findings::{Findings, review_note};
+use crate::secrets::{Hidden, Secret};
 use crate::store::{CommentsOfPr, Loaded, Note, NoteKind, Store, saved_works};
 
 fn finding(id: &str) -> AiFinding {
@@ -52,6 +55,12 @@ fn review() -> Vec<Note> {
     vec![review, decided]
 }
 
+/// Works stay on the list for 30 days.
+fn long_ago() -> Timestamp {
+    let time = Timestamp::now() - SignedDuration::from_hours(40 * 24);
+    Timestamp::from_second(time.as_second() / 86_400 * 86_400).expect("valid")
+}
+
 /// What is kept once a work with this review is forgotten, and whether it is rejected.
 async fn kept(
     change: impl FnOnce(&mut SavedWork, &mut Vec<Note>, &mut Store),
@@ -61,7 +70,7 @@ async fn kept(
     store.replace(&[alex()]).expect("login");
     let mut saved = saved_works().remove(0);
     saved.work.pr = Some(pr_id());
-    saved.work.since = at(7);
+    saved.work.since = long_ago();
     saved.beside.me = Some(alex().id);
     // Only then the review still has the comment.
     saved.work.rejected = vec![Rejection {
@@ -77,7 +86,10 @@ async fn kept(
         .expect("notes");
     let store = Arc::new(Mutex::new(store));
 
-    let book = StoreBook::new(store.clone());
+    let hidden = Hidden::default();
+    hidden.add(vec![Secret::new("the clock")]);
+    let book = StoreBook::new(store.clone(), hidden);
+    let began = Timestamp::from_millisecond(Timestamp::now().as_millisecond()).expect("valid");
     book.forget(id, Vec::new()).await.expect("forget");
 
     let store = store.lock().expect("lock");
@@ -86,7 +98,11 @@ async fn kept(
         .kept_comments(&alex().id, &pr_id().repo)
         .expect("kept");
     let kept = kept.items.into_iter().map(|(comment, time)| {
-        assert_eq!((comment.at, time), (at(7), at(7)));
+        if matches!(comment.from.id, CommentSourceId::Finding(_)) {
+            assert_eq!(comment.at, long_ago(), "nobody knows it better");
+            assert!(began <= time, "it is new for whoever makes rules");
+            assert_eq!(comment.words.as_str(), "Don't read *** here.");
+        }
         let (CommentSourceId::Finding(FindingId(id)) | CommentSourceId::Remark(RemarkId(id))) =
             comment.from.id;
         (id, comment.is_rejected)
@@ -106,6 +122,14 @@ async fn a_work_without_a_pull_request_leaves_no_findings() {
     assert_eq!(kept(|saved, _, _| saved.work.pr = None).await, []);
 }
 
+/// Such as those of a work that stayed on the list, since something was only here.
+#[tokio::test]
+async fn findings_that_are_too_old_do_not_stay() {
+    let too_old = Timestamp::now() - SignedDuration::from_hours(400 * 24);
+    let old = |saved: &mut SavedWork, _: &mut Vec<Note>, _: &mut Store| saved.work.since = too_old;
+    assert_eq!(kept(old).await, []);
+}
+
 /// GitHub knows them, and the review says nothing about them.
 #[tokio::test]
 async fn the_comments_of_the_pull_request_stay_too() {
@@ -117,7 +141,7 @@ async fn the_comments_of_the_pull_request_stay_too() {
         },
         words,
         place: None,
-        at: at(7),
+        at: long_ago(),
         is_rejected: false,
         hands: CommentHands::Unknown,
     };
@@ -126,7 +150,7 @@ async fn the_comments_of_the_pull_request_stay_too() {
         pr: pr_id(),
         comments: vec![of_github],
         is_whole: true,
-        read_at: at(7),
+        read_at: long_ago(),
     };
     let known = |_: &mut SavedWork, _: &mut Vec<Note>, store: &mut Store| {
         store.keep_comments(&read).expect("keep");

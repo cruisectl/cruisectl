@@ -30,6 +30,23 @@ impl ReviewComments {
         self.unsaved.clear();
     }
 
+    #[cfg(test)]
+    pub fn waiting(&self) -> &[CommentsOfPr] {
+        &self.unsaved
+    }
+
+    /// Whole ones take the place of what was read before. While the disk fails, an open page
+    /// would add the same again and again.
+    fn add(&mut self, read: CommentsOfPr) {
+        self.unsaved.retain(|old| {
+            let is_same = !old.is_whole && old.comments == read.comments;
+            let is_replaced = read.is_whole || is_same;
+            old.pr != read.pr || old.whose != read.whose || !is_replaced
+        });
+        self.last = Some(read.clone());
+        self.unsaved.push(read);
+    }
+
     fn has_just_read(&self, read: &CommentsOfPr) -> bool {
         self.last.as_ref().is_some_and(|last| {
             let CommentsOfPr {
@@ -49,6 +66,10 @@ impl Engine {
     /// `hidden` has the logins that must not be in any comment that is kept.
     pub(super) fn hide_in_comments(&self, hidden: Hidden) {
         self.lock().comments.hidden = hidden;
+    }
+
+    pub(super) fn hidden_in_comments(&self) -> Hidden {
+        self.lock().comments.hidden.clone()
     }
 
     /// Somebody has read this with the login of that number.
@@ -88,8 +109,7 @@ impl State {
         if self.comments.has_just_read(&read) && !has_failed {
             return false;
         }
-        self.comments.last = Some(read.clone());
-        self.comments.unsaved.push(read);
+        self.comments.add(read);
         self.save_comments();
         true
     }

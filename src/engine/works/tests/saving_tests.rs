@@ -1,6 +1,7 @@
 //! What is saved, and what happens if it can't be.
 
 use super::*;
+use crate::secrets::Hidden;
 
 #[tokio::test(start_paused = true)]
 async fn a_full_disk_stops_before_the_deed() {
@@ -138,7 +139,7 @@ async fn a_locked_database_is_waited_for() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let store = Store::open(&path).expect("open");
-    let book = StoreBook::new(Arc::new(Mutex::new(store)));
+    let book = StoreBook::new(Arc::new(Mutex::new(store)), Hidden::default());
     let other = rusqlite::Connection::open(&path).expect("open");
     other.execute_batch("BEGIN IMMEDIATE").expect("lock");
 

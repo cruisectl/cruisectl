@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use jiff::{SignedDuration, Timestamp};
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::cache::{parse, problems};
 use super::{Loaded, Store, StoreError};
@@ -42,6 +42,17 @@ impl Store {
         }
         for comment in recent {
             let (kind, id) = names(&comment.from.id);
+            let sql = "SELECT json FROM review_comments
+                WHERE repo = ?1 AND number = ?2 AND kind = ?3 AND id = ?4";
+            let place = params![repo, read.pr.number, kind, id];
+            let before = tx
+                .prepare_cached(sql)?
+                .query_row(place, |row| Ok(parse(row.get_ref(0)?)))
+                .optional()?;
+            let comment = match before.flatten() {
+                Some(before) => comment.clone().with_hands_of(before),
+                None => comment.clone(),
+            };
             // An open page is read again and again, so only what is new is written.
             tx.execute(
                 "INSERT INTO review_comments (repo, number, kind, id, whose, at, kept, json)
@@ -57,7 +68,7 @@ impl Store {
                     read.whose,
                     comment.at.as_second(),
                     read.read_at.as_millisecond(),
-                    serde_json::to_string(comment)?,
+                    serde_json::to_string(&comment)?,
                 ],
             )?;
         }
@@ -250,6 +261,27 @@ pub(super) mod tests {
 
         let kept = store.kept_comments(ME, &pr_id().repo).expect("load").items;
         assert_eq!(kept, [(new, at(50))], "it is known for as long as before");
+    }
+
+    /// Its pull request can leave the list, and then nobody knows who can be in it.
+    #[test]
+    fn whose_words_a_comment_has_stays_known() {
+        let (_dir, mut store) = temp_store();
+        let known_hands = remark(&pr_id(), "a", 1);
+        let unknown = KeptComment {
+            hands: CommentHands::Unknown,
+            ..known_hands.clone()
+        };
+        store.keep_comments(&read(slice(&unknown))).expect("save");
+        assert_eq!(known(&store), slice(&unknown));
+        store
+            .keep_comments(&read(slice(&known_hands)))
+            .expect("save");
+        assert_eq!(known(&store), slice(&known_hands));
+
+        store.keep_comments(&read(slice(&unknown))).expect("save");
+
+        assert_eq!(known(&store), [known_hands]);
     }
 
     fn slice(comment: &KeptComment) -> &[KeptComment] {

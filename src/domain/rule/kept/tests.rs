@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
+use crate::domain::proof::CriterionId;
 use crate::domain::review::{FindingPlace, Weight};
 use crate::domain::work::FindingId;
 use crate::domain::{RemarkId, RemarkKind, Sha, Thread, ThreadId, ThreadRights};
@@ -385,7 +386,12 @@ fn finding(state: FindingState, decision: Option<Decision>) -> AiFinding {
 
 #[test]
 fn a_finding_of_our_own_reviewer_is_kept_with_its_pull_request() {
-    let kept = finding_to_keep(&pr_id(1), &finding(FindingState::Open, None), at(5));
+    let kept = finding_to_keep(
+        &pr_id(1),
+        &finding(FindingState::Open, None),
+        at(5),
+        str::to_owned,
+    );
 
     let expected = KeptComment {
         from: CommentSource {
@@ -408,7 +414,12 @@ fn a_finding_of_our_own_reviewer_is_kept_with_its_pull_request() {
 fn a_finding_about_the_description_is_not_kept() {
     for about in [About::NotDone, About::NotDescribed] {
         let open = finding(FindingState::Open, None);
-        let kept = finding_to_keep(&pr_id(1), &AiFinding { about, ..open }, at(5));
+        let kept = finding_to_keep(
+            &pr_id(1),
+            &AiFinding { about, ..open },
+            at(5),
+            str::to_owned,
+        );
         assert_eq!(kept, None, "{about:?}");
     }
 }
@@ -431,7 +442,7 @@ fn a_finding_is_rejected_by_the_user_or_if_both_agents_agree() {
     ];
     for (state, decision, expected) in cases {
         let finding = finding(state, decision);
-        let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+        let kept = finding_to_keep(&pr_id(1), &finding, at(5), str::to_owned).expect("kept");
         assert_eq!(kept.is_rejected, expected, "{finding:?}");
     }
 }
@@ -442,7 +453,7 @@ fn a_place_that_is_not_there_is_not_kept() {
     for found in [PlaceFound::NoFile, PlaceFound::NoLine, PlaceFound::Unread] {
         let mut finding = finding(FindingState::Open, None);
         finding.place.as_mut().expect("a place").found = found;
-        let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+        let kept = finding_to_keep(&pr_id(1), &finding, at(5), str::to_owned).expect("kept");
         assert_eq!(kept.place, None, "{found:?}");
     }
 }
@@ -454,12 +465,82 @@ fn a_secret_that_a_finding_quotes_is_not_kept() {
         words: Said::of(&format!("Don't write {secret} here")).expect("words"),
         ..finding(FindingState::Open, None)
     };
-    let kept = finding_to_keep(&pr_id(1), &finding, at(5)).expect("kept");
+    let kept = finding_to_keep(&pr_id(1), &finding, at(5), str::to_owned).expect("kept");
     assert!(
         !kept.words.as_str().contains(&secret),
         "{:?}",
         kept.words.as_str()
     );
+}
+
+#[test]
+fn a_known_login_that_a_finding_quotes_is_not_kept() {
+    let mut finding = AiFinding {
+        words: Said::of("Don't write hunter here").expect("words"),
+        ..finding(FindingState::Open, None)
+    };
+    finding.place.as_mut().expect("a place").path = "src/hunter.rs".into();
+    let hide = |text: &str| text.replace("hunter", "***");
+    let kept = finding_to_keep(&pr_id(1), &finding, at(5), hide).expect("kept");
+    assert_eq!(kept.words.as_str(), "Don't write *** here");
+    assert_eq!(kept.place.expect("a place").path, "src/***.rs");
+}
+
+/// It says what is missing for one story, in the words of that story.
+#[test]
+fn a_finding_about_a_criterion_is_not_kept() {
+    let finding = AiFinding {
+        criterion: Some(CriterionId("1".into())),
+        ..finding(FindingState::Open, None)
+    };
+    assert_eq!(
+        finding_to_keep(&pr_id(1), &finding, at(5), str::to_owned),
+        None
+    );
+}
+
+#[test]
+fn a_secret_in_the_name_of_a_file_is_not_kept() {
+    let token = ["ghp", "_", &"a1B2".repeat(9)].concat();
+    let mut thread = lines(vec![remark("ben", 1, WORDS)]);
+    thread.place.as_mut().expect("a place").path = format!("src/{token}/hunter.rs");
+    let hide = |text: &str| text.replace("hunter", "ME");
+    let kept = comments_to_keep(&pr_id(1), None, &talk(vec![thread]), hide);
+    let path = &kept[0].place.as_ref().expect("a place").path;
+    assert!(!path.contains(&token), "{path}");
+    assert!(path.ends_with("/ME.rs"), "{path}");
+}
+
+/// The comment that a bot has repeated can be deleted, or nobody knows the author any more.
+#[test]
+fn hands_stay_known_while_the_words_are_the_same() {
+    let whole = only(&talk(vec![lines(vec![of_bot(1)])]));
+    let later = |hands| KeptComment {
+        hands,
+        is_rejected: true,
+        ..whole.clone()
+    };
+    let nobody_else = CommentHands::Known {
+        author: CommentHand {
+            who: person("copilot"),
+            is_bot: true,
+        },
+        others: Vec::new(),
+    };
+    for hands in [CommentHands::Unknown, nobody_else.clone()] {
+        let kept = later(hands).with_hands_of(whole.clone());
+        assert_eq!(kept, later(whole.hands.clone()));
+    }
+
+    let unknown = later(CommentHands::Unknown);
+    let kept = whole.clone().with_hands_of(unknown.clone());
+    assert_eq!(kept, whole, "now somebody has read it whole");
+
+    let changed = KeptComment {
+        words: Said::of("Read it there.").expect("words"),
+        ..unknown
+    };
+    assert_eq!(changed.clone().with_hands_of(whole), changed);
 }
 
 /// Whoever hides a login looks for it as it is.

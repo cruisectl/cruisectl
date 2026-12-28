@@ -3,9 +3,6 @@
 use super::world::*;
 use super::*;
 
-/// The number of the only login.
-const LOGIN: u64 = 7;
-
 #[async_trait]
 impl GitHub for World {
     async fn fetch(&self, _: &GitHubAsk) -> Result<GitHubFetched, PortError> {
@@ -96,6 +93,9 @@ impl GitHub for World {
             && let Some(error) = truth.plan.bad_logs.pop()
         {
             return Err(error);
+        }
+        if matches!(at, Subject::Talk(_)) {
+            truth.logins += 1;
         }
         if matches!(at, Subject::Talk(_))
             && let Some(late) = truth.plan.people.late.take()
@@ -246,12 +246,11 @@ impl Answers for World {
     }
 
     fn login(&self) -> Option<u64> {
-        Some(LOGIN)
+        Some(self.truth().logins)
     }
 
     fn heard(&self, login: u64, pr: &PrId, talk: &Talk) {
-        assert_eq!(login, LOGIN);
-        self.truth().heard.push((pr.clone(), talk.clone()));
+        self.truth().heard.push((login, pr.clone(), talk.clone()));
     }
 
     async fn change(&self, _: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure> {

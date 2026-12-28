@@ -86,7 +86,9 @@ async fn the_comments_that_a_work_reads_are_told_on() {
     let pr = stage.saved(id).work.pr;
     let truth = stage.world.truth();
     let talk = truth.plan.talk.clone();
-    assert_eq!(truth.heard.last().cloned(), pr.zip(talk));
+    let (login, of, heard) = truth.heard.last().cloned().expect("heard");
+    assert_eq!((Some(of), Some(heard)), (pr, talk));
+    assert_eq!(login + 1, truth.logins, "the login from before the look");
 }
 
 #[tokio::test(start_paused = true)]

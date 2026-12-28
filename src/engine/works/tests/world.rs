@@ -262,7 +262,9 @@ pub struct Truth {
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
     /// The comments that the works have read, in their order.
-    pub heard: Vec<(PrId, Talk)>,
+    pub heard: Vec<(u64, PrId, Talk)>,
+    /// How often somebody has logged in to GitHub. It happens during each look at a talk.
+    pub logins: u64,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.

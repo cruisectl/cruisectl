@@ -143,8 +143,7 @@ async fn serve(
         StoreError::Newer => EngineError::Newer(WayBack::find(&paths.database)),
         error => error.into(),
     })?;
-    let engine = Engine::new(ports, store, demo);
-    engine.hide_in_comments(hidden.clone());
+    let engine = engine_that_hides(&hidden, ports, store, demo);
     let drafts = DraftStore::new(paths);
     if demo {
         drafts.clear().map_err(file_error(&paths.data_dir))?;
@@ -193,6 +192,13 @@ async fn serve(
     socket.close();
     server.close().await;
     Ok(())
+}
+
+/// Without `hidden`, a login that somebody quotes would get into the database.
+fn engine_that_hides(hidden: &Hidden, ports: Ports, store: Store, demo: bool) -> Engine {
+    let engine = Engine::new(ports, store, demo);
+    engine.hide_in_comments(hidden.clone());
+    engine
 }
 
 /// The demo starts no program.
