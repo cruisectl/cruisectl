@@ -692,7 +692,8 @@ async fn one_issue_that_github_refuses_does_not_hold_up_the_others() {
         shop.items.remove(3);
     });
     let planned = world.plan(&[11, 12, 13, 14], None, sprint).await;
-    let why = "GitHub doesn't let your login do this: Something is FORBIDDEN";
+    let why = "GitHub doesn't let your login do this: Something is FORBIDDEN. Its place in the \
+               Project may have changed.";
     let gone = "shop/pay#13 isn't in the Project any more, so it wasn't moved. Sync to see that.";
     // In the order that the user knows, although nobody had to ask GitHub about the second.
     assert_eq!(planned, Ok(vec![refused(12, why), refused(13, gone)]));
@@ -873,4 +874,208 @@ async fn our_own_change_counts_although_github_does_not_show_it_yet() {
     let last = seen.last().expect("a change").json();
     assert_eq!(last["variables"]["item0"], "PVTI_I_15");
     assert_eq!(last["variables"]["after0"], "PVTI_I_16");
+}
+
+/// A Project with more than one page. Issue 11 and those behind it are in the backlog.
+async fn long() -> World {
+    let mut items = running(&[1]);
+    let numbers: Vec<_> = (11..=140).collect();
+    items.extend(todos(&numbers));
+    World::new(with_sprints(items)).await
+}
+
+/// By the last page, the first one can be many seconds old.
+#[tokio::test(start_paused = true)]
+async fn a_change_while_the_pages_are_read_is_not_overwritten() {
+    let world = long().await;
+    let sprint = world.sprint("Sprint 8").await;
+    let next_sprint = world.sprint("Sprint 9").await;
+    world.edit(|shop| {
+        shop.then = Some(|shop| {
+            shop.items[1] = in_sprint(issue(11), &next());
+            shop.items[2]["isArchived"] = true.into();
+            shop.items.remove(3);
+        });
+    });
+    let planned = world.plan(&[11, 12, 13, 14], None, sprint).await;
+    let moved = "Someone else moved it from the backlog to Sprint 9. Look at it before you move \
+                 it again.";
+    let gone = |number: u32| {
+        format!(
+            "shop/pay#{number} isn't in the Project any more, so it wasn't moved. Sync to see that."
+        )
+    };
+    let expected = vec![
+        refused(11, moved),
+        refused(12, &gone(12)),
+        refused(13, &gone(13)),
+    ];
+    assert_eq!(planned, Ok(expected));
+    assert_eq!(world.list(sprint).await, keys(&[1, 14]));
+    assert_eq!(world.list(next_sprint).await, keys(&[11]));
+}
+
+/// The same for those that go with the second request.
+#[tokio::test(start_paused = true)]
+async fn each_part_of_a_long_change_is_compared_again() {
+    let world = long().await;
+    let sprint = world.sprint("Sprint 8").await;
+    world.edit(|shop| shop.takes = Duration::from_millis(500));
+    let all = [11, 12, 13, 14, 15, 16, 17];
+    let plan = world.plan(&all, None, sprint);
+    let meanwhile = async {
+        world.first_change().await;
+        world.edit(|shop| {
+            let mut items = shop.items.iter_mut();
+            let one = items.find(|item| item["content"]["id"] == "I_17");
+            *one.expect("an item") = in_sprint(issue(17), &next());
+        });
+    };
+    let (planned, ()) = tokio::join!(plan, meanwhile);
+    let refused = planned.expect("the others moved");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0].key, key(17));
+    assert_eq!(world.list(sprint).await, keys(&[1, 11, 12, 13, 14, 15, 16]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn if_the_last_look_tells_nothing_no_issue_moves() {
+    let nothing = |shop: &mut Shop| shop.broken_again = Some(Reply::text(502, ""));
+    let one_less = |shop: &mut Shop| {
+        shop.broken_again = Some(Reply::graph(&json!({"nodes": []}), &[]));
+    };
+    let denied = |shop: &mut Shop| shop.errors_again = vec![("FORBIDDEN", "nodes.0.sprint")];
+    let changes: [fn(&mut Shop); 3] = [nothing, one_less, denied];
+    for change in changes {
+        let world = long().await;
+        let sprint = world.sprint("Sprint 8").await;
+        world.edit(change);
+        let planned = world.plan(&[11], None, sprint).await;
+        assert!(planned.is_err(), "{planned:?}");
+        assert!(world.changes().is_empty());
+    }
+}
+
+/// One page is as fresh as a second look at it.
+#[tokio::test(start_paused = true)]
+async fn a_short_project_is_read_only_once() {
+    let world = World::new(mixed()).await;
+    let sprint = world.sprint("Sprint 8").await;
+    let before = world.asked().len();
+    assert_eq!(world.plan(&[11], None, sprint).await, Ok(Vec::new()));
+    let asked = world.asked()[before..].to_vec();
+    assert_eq!(asked, ["ProjectFields", "ProjectOrder", "Plan"]);
+}
+
+/// The board showed a sprint that ended meanwhile. Nobody has moved its issues.
+#[tokio::test(start_paused = true)]
+async fn after_a_sprint_ended_nobody_is_blamed() {
+    let world = World::new(mixed()).await;
+    let sprint = world.sprint("Sprint 8").await;
+    let next_sprint = world.sprint("Sprint 9").await;
+    let wish = world.wish(1, Place::After(key(2))).await;
+    world.edit(|shop| {
+        let old = iteration("now", "Sprint 8", 30);
+        shop.fields[2] = sprints(&[iteration("next", "Sprint 9", 0)]);
+        shop.items[0] = in_sprint(issue(1), &old);
+        shop.items[4] = in_sprint(issue(2), &old);
+    });
+    let why = "Its sprint is over or isn't in the Project any more. Sync to see where the issue \
+               is now.";
+    assert_eq!(world.refusal(&wish).await, why);
+    for to in [None, next_sprint] {
+        let planned = world.plan(&[1], sprint, to).await;
+        assert_eq!(planned, Ok(vec![refused(1, why)]));
+    }
+    assert!(world.changes().is_empty());
+}
+
+/// An issue that somebody moves up between two pages is on neither.
+#[tokio::test(start_paused = true)]
+async fn an_issue_between_two_pages_is_not_called_gone() {
+    let numbers: Vec<_> = (1..=130).collect();
+    let world = World::new(of(todos(&numbers))).await;
+    let wish = world.wish(120, Place::After(key(1))).await;
+    world.edit(|shop| {
+        shop.then = Some(|shop| {
+            let one = shop.items.remove(119);
+            shop.items.insert(4, one);
+        });
+    });
+    assert_eq!(world.refusal(&wish).await, NOT_SAID);
+    assert!(world.changes().is_empty());
+}
+
+/// Another try would end the same way.
+#[tokio::test(start_paused = true)]
+async fn a_project_that_is_too_long_for_the_time_says_what_helps() {
+    let numbers: Vec<_> = (1..=1000).collect();
+    let world = World::new(of(todos(&numbers))).await;
+    let wish = world.wish(3, Place::Before(key(2))).await;
+    world.edit(|shop| shop.takes = Duration::from_secs(1));
+    let why = "GitHub didn't give the whole Project in time. If that happens again, archive in \
+               the Project what is done.";
+    assert_eq!(world.refusal(&wish).await, why);
+
+    // Without any page, it isn't the length.
+    world.edit(|shop| shop.takes = Duration::from_secs(9));
+    let why = "GitHub didn't answer in time. Try again.";
+    assert_eq!(world.refusal(&wish).await, why);
+    assert!(world.changes().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_only_got_its_place_says_so() {
+    let world = World::new(mixed()).await;
+    let sprint = world.sprint("Sprint 8").await;
+    world.edit(|shop| {
+        shop.refused.insert("set0", "FORBIDDEN");
+    });
+    let planned = world.plan(&[11], None, sprint).await;
+    let why = "GitHub doesn't let your login do this: Something is FORBIDDEN. Its place in the \
+               Project may have changed.";
+    assert_eq!(planned, Ok(vec![refused(11, why)]));
+
+    world.edit(|shop| {
+        shop.refused.insert("place0", "FORBIDDEN");
+    });
+    let planned = world.plan(&[12, 13], None, sprint).await;
+    let why = "GitHub doesn't let your login do this: Something is FORBIDDEN";
+    assert_eq!(planned, Ok(vec![refused(12, why)]));
+}
+
+/// The backlog shows only open issues, so no list would have it.
+#[tokio::test(start_paused = true)]
+async fn a_closed_issue_does_not_leave_its_sprint_for_the_backlog() {
+    let mut items = running(&[1]);
+    items.push(in_sprint(closed(2, 5), &now()));
+    let world = World::new(with_sprints(items)).await;
+    let sprint = world.sprint("Sprint 8").await;
+    let next_sprint = world.sprint("Sprint 9").await;
+    let planned = world.plan(&[1, 2], sprint, None).await;
+    let why = "It's closed, and the backlog has only open issues, so it stays in its sprint.";
+    assert_eq!(planned, Ok(vec![refused(2, why)]));
+    assert_eq!(world.list(sprint).await, keys(&[2]));
+
+    assert_eq!(world.plan(&[2], sprint, next_sprint).await, Ok(Vec::new()));
+    assert_eq!(world.list(next_sprint).await, keys(&[2]));
+}
+
+/// Another change holds this one up. The engine would take it for lost by then.
+#[tokio::test(start_paused = true)]
+async fn nothing_goes_out_after_the_time_for_the_whole_change() {
+    let world = long().await;
+    let sprint = world.sprint("Sprint 8").await;
+    world.edit(|shop| shop.takes = Duration::from_millis(3400));
+    let all = [11, 12, 13, 14, 15, 16, 17];
+    let plan = world.plan(&all, None, sprint);
+    let meanwhile = async {
+        world.first_change().await;
+        world.edit(|shop| shop.takes = Duration::ZERO);
+    };
+    // The first answer comes after 13.6 seconds, and GitHub wants a pause before the next one.
+    let (planned, ()) = tokio::join!(plan, meanwhile);
+    let why = "Not tried, because GitHub took too long for the others. Move it again.";
+    assert_eq!(planned, Ok(vec![refused(16, why), refused(17, why)]));
+    assert_eq!(world.changes(), ["Plan"]);
 }

@@ -4,8 +4,8 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey,
-    StoryService, Subject, no_connection,
+    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StatusId,
+    StoryKey, StoryService, Subject, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -545,4 +545,71 @@ fn the_help_speaks_of_github() {
     ui.command(":help");
     says(&ui, "Show what isn't on GitHub yet");
     assert!(!ui.text().contains("Jira"), "{}", ui.text());
+}
+
+/// A Project whose issues are all in the backlog.
+fn none_in_a_sprint() -> Snapshot {
+    let mut data = on_github(real_snapshot());
+    for story in &mut data.stories {
+        story.sprint = None;
+    }
+    data
+}
+
+/// GitHub has breaks between sprints, and only its own page can change them.
+#[test]
+fn between_two_sprints_nobody_is_sent_to_a_command_that_does_not_work() {
+    let mut data = none_in_a_sprint();
+    for sprint in &mut data.sprints {
+        sprint.active = false;
+    }
+    for screen in [":board", ":work"] {
+        let ui = open(screen, data.clone());
+        says(
+            &ui,
+            "No sprint of the Project runs today. Its issues are in :backlog.",
+        );
+        assert!(!ui.shows(":sprint"), "{}", ui.text());
+    }
+    let mut ui = open(":backlog", data.clone());
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("b"), []);
+    let why = "No sprint runs today. GitHub has them in the settings of the Project.";
+    says(&ui, why);
+
+    data.sprints.clear();
+    let mut ui = open(":backlog", data);
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("M"), []);
+    says(&ui, "There is no other sprint. Add one on GitHub, in the");
+}
+
+/// Such as right after it began.
+#[test]
+fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
+    let mut data = none_in_a_sprint();
+    data.problems.clear();
+    let name = data.sprints.iter().find(|sprint| sprint.active);
+    let name = name.expect("an active one").name.clone();
+    let line = format!("{name} is empty. Everything else is in :backlog.");
+    says(&open(":board", data.clone()), &line);
+
+    // Perhaps its issues weren't read.
+    let mut in_trouble = data.clone();
+    in_trouble.problems = vec!["GitHub didn't answer in time.".into()];
+    let ui = open(":board", in_trouble);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The board has no column for this one.
+    let mut hidden = data.clone();
+    hidden.stories[0].sprint = data.sprints.iter().find(|it| it.active).map(|it| it.id);
+    hidden.stories[0].status.id = StatusId("elsewhere".into());
+    let ui = open(":board", hidden);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    let mut other = data.sprints[0].clone();
+    (other.id, other.active) = (999, true);
+    data.sprints.push(other);
+    let line = "Each active sprint is empty. Everything else is in :backlog.";
+    says(&open(":board", data), line);
 }

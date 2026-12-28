@@ -17,9 +17,9 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{CLEAR_FILTER, before_jira, denied, no_stories, notice};
+use super::words::{CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, notice};
 use super::{Screen, View, Way};
-use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
+use crate::domain::{Action, ItemRef, Right, Snapshot, Story, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
@@ -232,16 +232,41 @@ impl BoardScreen {
             }
         }
         if s.board.has_sprints() && !s.sprints.iter().any(|sprint| sprint.active) {
-            return Some(
-                "No active sprint. Start one with :sprint start, or open :backlog.".into(),
-            );
+            return Some(no_active_sprint(s.service).into());
         }
         if board.columns.is_empty() {
             return Some("This board has no columns.".into());
         }
-        let nothing = !self.filter.is_empty() && board.has_no_cards();
-        nothing.then(|| format!("Nothing matches \"{}\".", self.filter))
+        if !board.has_no_cards() {
+            return None;
+        }
+        if self.filter.is_empty() {
+            return empty_sprint(s);
+        }
+        Some(format!("Nothing matches \"{}\".", self.filter))
     }
+}
+
+/// What to say if all that is left to do is outside of the sprint. Empty columns alone would
+/// look as if there was nothing.
+fn empty_sprint(s: &Snapshot) -> Option<String> {
+    let mut active = s.sprints.iter().filter(|sprint| sprint.active);
+    let sprint = active.next()?;
+    let is_in_it = |story: &Story| {
+        let mut active = s.sprints.iter().filter(|sprint| sprint.active);
+        active.any(|sprint| story.sprint == Some(sprint.id))
+    };
+    // It can look empty only because something wasn't read, or because no column has the
+    // status of its stories.
+    if s.has_trouble() || s.stories.is_empty() || s.stories.iter().any(is_in_it) {
+        return None;
+    }
+    let name = if active.next().is_some() {
+        "Each active sprint".into()
+    } else {
+        clean(&sprint.name)
+    };
+    Some(format!("{name} is empty. Everything else is in :backlog."))
 }
 
 fn has_nothing(s: &Snapshot) -> bool {

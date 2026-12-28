@@ -100,6 +100,9 @@ pub(super) struct Shop {
     pub then: Option<fn(&mut Shop)>,
     /// What GitHub says instead of the real number of items.
     pub total: Option<usize>,
+    /// The answer to the last look at some items before a change, and errors beside it.
+    pub broken_again: Option<Reply>,
+    pub errors_again: Vec<(&'static str, &'static str)>,
     /// The answer to every question for the issues of a repo.
     pub broken_repos: Option<Reply>,
     /// What GitHub doesn't change, by the names of the results: the type of the error.
@@ -130,6 +133,8 @@ impl Default for Shop {
             is_endless: false,
             then: None,
             total: None,
+            broken_again: None,
+            errors_again: Vec::new(),
             broken_repos: None,
             refused: HashMap::new(),
             refusal: None,
@@ -203,6 +208,32 @@ impl Shop {
             project[key] = self.new_ids.get(key).cloned().unwrap_or(id);
         }
         Self::answer(&json!({"projectV2": project}), &self.errors).after(self.takes)
+    }
+
+    /// In which sprints some items are.
+    fn sprints_now(&self, asked: &Value) -> Reply {
+        if let Some(reply) = self.broken.as_ref().or(self.broken_again.as_ref()) {
+            return reply.clone();
+        }
+        let ids = asked["items"].as_array().expect("a list");
+        let mut errors: Vec<(&str, String)> = Vec::new();
+        let nodes = ids.iter().enumerate().map(|(at, id)| {
+            let ours = |item: &&Value| {
+                let own = item["content"]["id"].as_str();
+                own.is_some_and(|own| *id == format!("PVTI_{own}"))
+            };
+            let Some(item) = self.items.iter().find(ours) else {
+                errors.push(("NOT_FOUND", format!("nodes.{at}")));
+                return Value::Null;
+            };
+            let name = asked["sprint"].as_str().expect("a name");
+            let is_archived = item["isArchived"] == true;
+            json!({"id": id, "isArchived": is_archived, "sprint": item["values"][name]})
+        });
+        let nodes: Vec<_> = nodes.collect();
+        let mut errors: Vec<_> = errors.iter().map(|(kind, path)| (*kind, &**path)).collect();
+        errors.extend(&self.errors_again);
+        Reply::graph(&json!({"nodes": nodes}), &errors).after(self.takes)
     }
 
     fn position(&self, item: &Value) -> usize {
@@ -319,6 +350,10 @@ impl World {
                 reply
             });
         }
+        let again = shop.clone();
+        data = data.answers("SprintsNow", move |asked| {
+            again.lock().expect("lock").sprints_now(asked)
+        });
         let changes: [(&str, Change); 3] = [
             ("Rank", Shop::rank),
             ("Plan", Shop::plan),

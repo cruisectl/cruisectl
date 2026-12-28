@@ -377,6 +377,14 @@ pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
 
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
+/// Why there is no active sprint to show.
+pub fn no_active_sprint(service: StoryService) -> &'static str {
+    match service {
+        StoryService::Jira => "No active sprint. Start one with :sprint start, or open :backlog.",
+        StoryService::GitHub => "No sprint of the Project runs today. Its issues are in :backlog.",
+    }
+}
+
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";

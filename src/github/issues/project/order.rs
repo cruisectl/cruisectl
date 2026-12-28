@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 
-use super::fields::{Fields, Iteration, Used};
+use super::fields::{Fields, Iteration};
 use super::{
     Answer, FIELDS_CHANGED, Known, LACKS_SPRINTS, MOST, PROJECT, Project, in_our_words, is_recent,
     lacking, project, to_change, value,
@@ -31,7 +31,7 @@ use crate::github::issues::moves::{NOT_SAID, gone, is_still, unreadable_project}
 use crate::github::issues::refused;
 use crate::github::issues::talk::{FRESH, READ};
 use crate::github::prs::PageInfo;
-use crate::github::reader::Hands;
+use crate::github::reader::{Hands, Reader};
 use crate::ports::{
     LOOK_FIRST, Moving, Place, PortError, RankMove, Refusal, SprintMove, Unplanned,
 };
@@ -44,6 +44,14 @@ const BATCH: usize = 5;
 const SEND: Duration = Duration::from_secs(14);
 const NO_SPRINT: &str =
     "This sprint is over or isn't in the Project any more, so nothing can go into it.";
+const WAS_OVER: &str = "Its sprint is over or isn't in the Project any more. Sync to see where the issue \
+                        is now.";
+const STAYS_CLOSED: &str = "It's closed, and the backlog has only open issues, so it stays in its \
+                            sprint.";
+const TOO_LONG: &str = "GitHub didn't give the whole Project in time. If that happens again, archive \
+                        in the Project what is done.";
+/// After the reason why an issue didn't get its sprint.
+const PLACE_CHANGED: &str = "Its place in the Project may have changed.";
 const NO_FIELD: &str = "The Project has no field for sprints any more. Sync to see what it has.";
 const TOO_SLOW: &str = "Not tried, because GitHub took too long for the others. Move it again.";
 const NOT_TRIED: &str = "Not tried, because GitHub didn't answer for the issues before it.";
@@ -57,6 +65,7 @@ const ORDER: &str = "query ProjectOrder(
       ...on ProjectV2FieldCommon { id }
     }
     items(first: $first, after: $after, orderBy: {field: POSITION, direction: ASC}) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes {
         id type
@@ -70,6 +79,15 @@ const ORDER: &str = "query ProjectOrder(
       }
     }
   } } }
+}";
+
+const SPRINTS_NOW: &str = "query SprintsNow($items: [ID!]!, $sprint: String!) {
+  nodes(ids: $items) { ...on ProjectV2Item {
+    id isArchived
+    sprint: fieldValueByName(name: $sprint) {
+      ...on ProjectV2ItemFieldIterationValue { iterationId title startDate duration }
+    }
+  } }
 }";
 
 /// Without `$after`, the item goes to the top.
@@ -131,6 +149,7 @@ struct Page {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Items {
+    total_count: usize,
     page_info: PageInfo,
     nodes: Vec<Option<Item>>,
 }
@@ -162,6 +181,19 @@ struct Found {
     repository: RepoName,
 }
 
+#[derive(Debug, Deserialize)]
+struct Now {
+    nodes: Vec<Option<ItemNow>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ItemNow {
+    id: String,
+    is_archived: bool,
+    sprint: Option<Value>,
+}
+
 /// Everything on the Project in its order, as far as the board shows it.
 struct Order {
     fields: Fields,
@@ -169,6 +201,8 @@ struct Order {
     places: Vec<OneItem>,
     /// Something is there that GitHub doesn't tell.
     has_gaps: bool,
+    /// It came on several pages, so what the first one said is older.
+    is_long: bool,
     /// Whether the board has sprints and a backlog.
     has_sprints: bool,
     /// Until then, this counts as true.
@@ -214,6 +248,9 @@ pub(in crate::github::issues) async fn rank(
     let list = order.list(sprint, at).into_iter();
     let list: Vec<_> = list.map(|(_, issue)| issue.key.clone()).collect();
     let now = Spot::among(&list, sprint, key).unwrap_or_default();
+    if order.has_lost(change.expected.sprint) {
+        return Err(PortError::Refused(WAS_OVER.into()));
+    }
     if !change.expected.is_same_place(&now) {
         let now = now.name(&order.list_name(sprint));
         return Err(PortError::Changed { now });
@@ -285,7 +322,7 @@ impl<'a> Planning<'a> {
                 order
             }
         };
-        let Some(Used { id: field, .. }) = &order.fields.sprint else {
+        let Some(field) = order.fields.sprint.as_ref().map(|used| used.id.clone()) else {
             return Err(PortError::Refused(NO_FIELD.into()));
         };
         let gone = || PortError::Never(NO_SPRINT.into());
@@ -298,10 +335,20 @@ impl<'a> Planning<'a> {
             variables.insert("sprint".into(), json!(sprint.id()));
         }
 
+        let count = BATCH.min(self.queue.len());
+        let mut latest = order.latest;
+        if order.is_long {
+            let ends = self.ends.min(Instant::now() + READ);
+            let on = on.on.until(ends);
+            let looked = order.look_again(&on, &self.queue[..count]).await;
+            looked.map_err(not_sent)?;
+            // The places can be older. At worst, that makes an order which somebody corrects.
+            latest = Instant::now() + FRESH;
+        }
+        let latest = latest.min(self.ends);
         let mut batch: Vec<(&'a Moving, Made)> = Vec::new();
-        while batch.len() < BATCH && !self.queue.is_empty() {
-            let story = self.queue.remove(0);
-            let at = match order.compare(story) {
+        for story in self.queue.drain(..count) {
+            let at = match order.compare(story, to) {
                 Ok(at) => at,
                 Err(why) => {
                     let key = story.key.clone();
@@ -330,7 +377,6 @@ impl<'a> Planning<'a> {
         }
         let all = if sprint.is_some() { &PLAN } else { &UNPLAN };
         let mutation = &LazyLock::force(all)[batch.len() - 1];
-        let latest = order.latest.min(self.ends);
         let sent = hands.change_until(latest, mutation, variables.into()).await;
         let error = match sent {
             Ok(answer) => {
@@ -364,8 +410,9 @@ impl<'a> Planning<'a> {
         let mut is_whole = true;
         for (at, (story, mut made)) in batch.into_iter().enumerate() {
             let name = format!("set{at}");
+            let has_place = made.after.is_some() && !data[format!("place{at}")].is_null();
             if data[&name]["projectV2Item"]["id"].is_string() {
-                if made.after.is_some() && data[format!("place{at}")].is_null() {
+                if made.after.is_some() && !has_place {
                     is_whole = false;
                     made.after = None;
                 }
@@ -376,10 +423,14 @@ impl<'a> Planning<'a> {
             let why = refused(missing.as_ref(), &name).unwrap_or_else(unreadable);
             match of_change(to_change(why)) {
                 error if is_unknown(&error) => unclear = Some(error),
-                error => self.refused.push(Refusal {
-                    key: story.key.clone(),
-                    why: error.to_string(),
-                }),
+                error => {
+                    let key = story.key.clone();
+                    let mut why = error.to_string();
+                    if has_place {
+                        why = format!("{} {PLACE_CHANGED}", sentence(&why));
+                    }
+                    self.refused.push(Refusal { key, why });
+                }
             }
         }
         unclear.map_or(Ok(is_whole), Err)
@@ -440,6 +491,8 @@ impl Order {
         let sprint = fields.sprint.as_ref();
         let mut places = Vec::new();
         let mut has_gaps = false;
+        let mut is_long = false;
+        let mut total;
         let mut after: Option<String> = None;
         loop {
             let variables = json!({
@@ -450,7 +503,15 @@ impl Order {
                 "sprint": sprint.map_or("", |sprint| &sprint.name),
                 "hasSprint": sprint.is_some(),
             });
-            let (answer, missing) = on.ask::<Answer<Page>>(ORDER, variables).await?.split();
+            let asked = on.ask::<Answer<Page>>(ORDER, variables).await;
+            let asked = asked.map_err(|error| {
+                if is_long && Instant::now() >= ends {
+                    Failed::NoAnswer(TOO_LONG.into())
+                } else {
+                    error
+                }
+            });
+            let (answer, missing) = asked?.split();
             let missing = missing.as_ref();
             let (page, _) = project(answer, missing)?;
             let of_page = page.sprint.and_then(|known| known.id);
@@ -469,9 +530,11 @@ impl Order {
                     None => has_gaps = true,
                 }
             }
+            total = page.items.total_count;
             if !page.items.page_info.has_next_page {
                 break;
             }
+            is_long = true;
             after = page.items.page_info.end_cursor;
             // The board has no more either.
             if places.len() >= MOST || after.is_none() {
@@ -484,11 +547,14 @@ impl Order {
         places.reverse();
         places.retain(|item| seen.insert(item.id.clone()));
         places.reverse();
+        // One that somebody moves up between two pages is on neither.
+        has_gaps |= places.len() < total;
         let mut order = Self {
             fields,
             today: Offset::UTC.to_datetime(now).date(),
             places,
             has_gaps,
+            is_long,
             has_sprints: false,
             latest: Instant::now() + FRESH,
         };
@@ -497,6 +563,41 @@ impl Order {
         });
         order.has_sprints = is_used && !order.sprints().is_empty();
         Ok(order)
+    }
+
+    /// Reads once more in which sprints these are.
+    async fn look_again(&mut self, on: &Reader, stories: &[&Moving]) -> Result<(), Failed> {
+        let Some(sprint) = &self.fields.sprint else {
+            return Ok(());
+        };
+        let is_asked = |issue: &OneIssue| stories.iter().any(|story| story.id.0 == issue.id);
+        let ours = self.issues().filter(|(_, issue)| is_asked(issue));
+        let ours: Vec<_> = ours.map(|(at, _)| self.places[at].id.clone()).collect();
+        if ours.is_empty() {
+            return Ok(());
+        }
+        let variables = json!({"items": ours, "sprint": sprint.name});
+        let (now, missing) = on.ask::<Now>(SPRINTS_NOW, variables).await?.split();
+        let missing = missing.as_ref();
+        if now.nodes.len() != ours.len() {
+            return Err(unreadable());
+        }
+        for (index, (id, now)) in ours.iter().zip(now.nodes).enumerate() {
+            let path = format!("nodes.{index}");
+            let Some(now) = now.filter(|now| !now.is_archived) else {
+                match refused(missing, &path) {
+                    None | Some(Failed::NotFound) => self.places.retain(|item| item.id != *id),
+                    Some(why) => return Err(why),
+                }
+                continue;
+            };
+            let iteration = iteration_of(now.sprint, missing, &path)?;
+            let mut items = self.places.iter_mut().filter(|item| item.id == now.id);
+            if let Some(issue) = items.next().and_then(|item| item.issue.as_mut()) {
+                issue.iteration = iteration;
+            }
+        }
+        Ok(())
     }
 
     fn issues(&self) -> impl Iterator<Item = (usize, &OneIssue)> {
@@ -519,6 +620,12 @@ impl Order {
     fn iteration(&self, sprint: u64) -> Option<Iteration> {
         let is_it = |it: &&Iteration| it.sprint(self.today).is_some_and(|it| it.id == sprint);
         self.iterations().find(is_it).cloned()
+    }
+
+    /// Whether the user saw a sprint that doesn't count any more. Then nobody has to have
+    /// moved its issues.
+    fn has_lost(&self, sprint: Option<u64>) -> bool {
+        sprint.is_some_and(|sprint| self.iteration(sprint).is_none())
     }
 
     /// As the board shows it. An issue whose sprint is over is in the backlog.
@@ -550,13 +657,23 @@ impl Order {
         Ok((at, issue))
     }
 
-    /// Where the issue is if it's still in the sprint where the user saw it.
-    fn compare(&self, story: &Moving) -> Result<usize, String> {
+    /// Where the issue is if it's still in the sprint where the user saw it, and can go to
+    /// the other one.
+    fn compare(&self, story: &Moving, to: Option<u64>) -> Result<usize, String> {
         let found = self.find(&story.id, &story.key);
         let (at, issue) = found.map_err(|why| why.to_string())?;
         let now = self.sprint_of(issue);
+        if self.has_lost(story.expected) {
+            return Err(WAS_OVER.into());
+        }
         if now == story.expected {
-            return Ok(at);
+            // No list would show it, and undo couldn't find it.
+            let vanishes = to.is_none() && now.is_some() && !issue.is_open;
+            return if vanishes {
+                Err(STAYS_CLOSED.into())
+            } else {
+                Ok(at)
+            };
         }
         let (was, now) = (self.list_name(story.expected), self.list_name(now));
         Err(format!(
@@ -622,12 +739,7 @@ impl OneItem {
         missing: Option<&Missing>,
         path: &str,
     ) -> Result<Self, Failed> {
-        let iteration = value::<Iteration>(item.sprint);
-        let iteration = iteration.map_err(|_| Failed::NoAnswer(LACKS_SPRINTS.into()))?;
-        // It would look like an issue of the backlog.
-        if let Some(why) = refused(missing, &format!("{path}.sprint")) {
-            return Err(lacking(LACKS_SPRINTS, &why));
-        }
+        let iteration = iteration_of(item.sprint, missing, path)?;
         let issue = match item.content {
             Some(Content::Issue(issue)) => Some(OneIssue {
                 key: key(&issue.repository.name_with_owner, issue.number),
@@ -644,6 +756,28 @@ impl OneItem {
             issue,
         })
     }
+}
+
+/// The sprint of the item at this path, also one that is over.
+fn iteration_of(
+    sprint: Option<Value>,
+    missing: Option<&Missing>,
+    path: &str,
+) -> Result<Option<Iteration>, Failed> {
+    let iteration = value::<Iteration>(sprint);
+    let iteration = iteration.map_err(|_| Failed::NoAnswer(LACKS_SPRINTS.into()))?;
+    // It would look like an issue of the backlog.
+    if let Some(why) = refused(missing, &format!("{path}.sprint")) {
+        return Err(lacking(LACKS_SPRINTS, &why));
+    }
+    Ok(iteration)
+}
+
+/// GitHub's words can end without a stop.
+fn sentence(text: &str) -> String {
+    let is_whole = text.ends_with(['.', '!', '?']);
+    let end = if is_whole { "" } else { "." };
+    format!("{text}{end}")
 }
 
 #[cfg(test)]
