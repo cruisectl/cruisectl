@@ -164,8 +164,12 @@ fn of_container(container: &DevContainer) -> Option<SetupIdea> {
     };
     if setup.can_be_shown() {
         Some(SetupIdea::Command(setup))
+    } else if setup.command.chars().count() > LONGEST {
+        unfit(&format!("has a setup with more than {LONGEST} characters"))
+    } else if setup.command.contains(['\n', '\r']) {
+        unfit("has a setup with several lines")
     } else {
-        unfit("has a setup that is too long or not in plain ASCII")
+        unfit("has a setup with more than visible ASCII characters and spaces")
     }
 }
 

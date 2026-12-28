@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::prepared::run;
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::config::Prepare;
@@ -11,6 +12,7 @@ use crate::domain::{
     SuggestedSetup,
 };
 use crate::engine::hosting::folders::{NotOpen, NotReady};
+use crate::engine::works::Prepared;
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
 
@@ -289,6 +291,30 @@ async fn a_story_that_is_handed_over_can_take_the_setup_along() {
     assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
 }
 
+/// Then no work has it, but the settings do.
+#[tokio::test]
+async fn after_a_handover_that_failed_the_user_knows_that_the_setup_is_saved() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    suggests(&stage, &["package-lock.json"]);
+    let start = agreed(&stage.look().await);
+    let order = HandOver {
+        prepare: start.prepare,
+        setup: start.setup,
+        ..stage.handing_over(&start.branch)
+    };
+    // It takes no new works any more.
+    stage.engine.close_works().await;
+
+    let request = WorkRequest::Start(Box::new(order));
+    let ActionOutcome::Failed(why) = stage.engine.work(request).await else {
+        panic!("no new works");
+    };
+
+    assert!(settings(&stage).contains("setup = \"npm ci\"\n"), "{why}");
+    assert!(why.contains("the setup of the repo now"), "{why}");
+}
+
 /// Whatever ends it in the middle, a newer command of the repo is shown again.
 #[tokio::test]
 async fn a_yes_that_was_cut_off_hides_no_newer_command() {
@@ -423,6 +449,18 @@ async fn after_a_failed_setup_the_user_knows_that_it_is_saved() {
     );
     assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
     stage.fake.now().not_ready = None;
+    // The usual one: a command that ends with an error.
+    stage.fake.now().prepared = Some(Ok(Prepared::Failed {
+        run: run(1),
+        left: None,
+    }));
+    let answer = stage.begin_with(start.clone()).await;
+    let AgentAnswer::NotPrepared { notes, .. } = answer else {
+        panic!("{answer:?}");
+    };
+    let is_said = |note: &String| note.contains("the setup of the repo now");
+    assert!(notes.iter().any(is_said), "{notes:?}");
+    stage.fake.now().prepared = Some(Ok(Prepared::Nothing));
     // The same after anything else that comes later.
     stage.fake.now().login_opens = Err(NotOpened::NeedsLogin {
         why: "Log in first.".into(),
@@ -432,7 +470,6 @@ async fn after_a_failed_setup_the_user_knows_that_it_is_saved() {
     let AgentAnswer::NeedsLogin { notes, .. } = answer else {
         panic!("{answer:?}");
     };
-    let is_said = |note: &String| note.contains("the setup of the repo now");
     assert!(notes.iter().any(is_said), "{notes:?}");
     stage.fake.now().login_opens = Ok(());
     runs(&stage, start).await;
