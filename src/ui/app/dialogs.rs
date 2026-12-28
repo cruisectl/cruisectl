@@ -228,7 +228,7 @@ impl Dialog {
     pub fn is_about_report(&self) -> bool {
         match self {
             Self::Question(question) => {
-                matches!(question.yes, Answer::ReplaceFile(_) | Answer::WriteAnew(_))
+                matches!(question.yes, Answer::ReplaceFile(_) | Answer::WriteAnew)
             }
             Self::Menu(menu) => menu.is_about_report(),
             _ => false,
@@ -511,9 +511,9 @@ impl App {
                 self.dialogs.pop_front();
                 self.write(*file)
             }
-            Answer::WriteAnew(id) => {
+            Answer::WriteAnew => {
                 self.dialogs.pop_front();
-                self.write_anew(id)
+                self.write_text()
             }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();

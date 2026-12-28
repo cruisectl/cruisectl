@@ -250,12 +250,33 @@ fn a_text_that_comes_late_stays_with_its_page() {
 }
 
 #[test]
+fn the_text_of_another_page_changes_nothing_here() {
+    let mut ui = with_text();
+    ui.command(":report client");
+    let ask = ask(&mut ui);
+    ui.command(":report full");
+    ui.command(COMMAND);
+    // An AI only writes the other one.
+    assert!(matches!(ui.keys("e")[..], [Effect::EditText(_)]));
+    ui.app.on_edited_text(edited(MINE));
+    ui.key(ESC);
+    assert_shows(&ui, &["Merged"]);
+
+    answer(&mut ui, ask, told(&[("Something else.", &[1])]));
+
+    assert_shows(&ui, &["The text for 2026-03-10 is ready.", "Merged"]);
+    assert!(!ui.shows("My own words."), "{}", ui.text());
+}
+
+#[test]
 fn a_text_that_comes_while_the_user_is_elsewhere_is_told() {
     let mut ui = showing(facts());
     let ask = ask(&mut ui);
     ui.command(":board");
     answer(&mut ui, ask, first());
     assert_shows(&ui, &["The text for 2026-03-10 is ready."]);
+    ui.click("The text for 2026-03-10");
+    assert_shows(&ui, &["Merged"]);
 }
 
 #[test]
@@ -324,9 +345,12 @@ fn own_changes_are_never_replaced_without_a_question() {
     let (ask, ..) = wanted(&ui.keys("y"));
     // It stays until there is another one, and nobody changes it for nothing.
     assert_shows(&ui, &["My own words."]);
-    assert_eq!(ui.keys("e"), []);
-    assert_shows(&ui, &["An AI is still writing."]);
-    assert_eq!(ui.keys("R"), []);
+    for key in ["e", "R"] {
+        assert_eq!(ui.keys(key), []);
+        assert_shows(&ui, &["An AI is still writing."]);
+        assert!(!ui.shows("without your changes?"), "{}", ui.text());
+        ui.keys("j");
+    }
     answer(&mut ui, ask, first());
     assert_shows(&ui, &[FIRST_SHOWN]);
 }
@@ -334,7 +358,15 @@ fn own_changes_are_never_replaced_without_a_question() {
 #[test]
 fn a_text_without_changes_is_written_anew_at_once() {
     let mut ui = with_text();
+    // The editor was closed without a change.
+    let [Effect::EditText(text)] = &ui.keys("e")[..] else {
+        panic!("an editor");
+    };
+    ui.app.on_edited_text(edited(text));
     let (ask, ..) = wanted(&ui.keys("R"));
+    // Only one at a time.
+    assert_eq!(ui.keys("R"), []);
+    assert_shows(&ui, &["An AI is still writing."]);
     answer(&mut ui, ask, told(&[("Something else.", &[3])]));
     assert_shows(&ui, &["Something else (OLD-7)"]);
     assert!(!ui.shows("Failed webhooks are"), "{}", ui.text());
@@ -369,6 +401,12 @@ fn a_text_doesnt_outlive_another_login() {
     receive(&mut ui, as_somebody_else());
     assert_shows(&ui, &["your text of the report is gone"]);
     assert_eq!(ui.command(":q"), [Effect::Quit]);
+
+    // Nobody knows yet what comes back from the editor.
+    let mut ui = with_text();
+    ui.keys("e");
+    receive(&mut ui, as_somebody_else());
+    assert_shows(&ui, &["your text of the report is gone"]);
 
     // Nobody misses a text that they haven't changed.
     let mut ui = with_text();

@@ -49,7 +49,7 @@ impl App {
     }
 
     /// The engine asks first if the user hasn't agreed yet.
-    fn write_text(&mut self) -> Vec<Effect> {
+    pub(in crate::ui::app) fn write_text(&mut self) -> Vec<Effect> {
         let Some(page) = self.open_report().and_then(|screen| screen.to_tell()) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
@@ -75,12 +75,17 @@ impl App {
         if cmd == Cmd::Edit {
             return self.edit_report();
         }
-        let at_risk = self.open_report().and_then(|screen| screen.text_at_risk());
-        if let Some(id) = at_risk {
-            self.dialogs.push_back(Question::write_anew(id).into());
+        // Only one text at a time, so the user can stop it with the same command.
+        if self.text_under_way().is_some() {
+            self.messages.inform(IS_WRITTEN);
             return Vec::new();
         }
-        self.rewrite()
+        let is_at_risk = |screen: &ReportScreen| screen.has_text_at_risk();
+        if self.open_report().is_some_and(is_at_risk) {
+            self.dialogs.push_back(Question::write_anew().into());
+            return Vec::new();
+        }
+        self.write_text()
     }
 
     /// Not while it is written anew, or the changes would be gone a moment later.
@@ -95,25 +100,6 @@ impl App {
         }
         let text = screen.edit_text();
         text.map(Effect::EditText).into_iter().collect()
-    }
-
-    /// Only one text at a time, so the user can stop it with the same command.
-    fn rewrite(&mut self) -> Vec<Effect> {
-        if self.text_under_way().is_some() {
-            self.messages.inform(IS_WRITTEN);
-            return Vec::new();
-        }
-        self.write_text()
-    }
-
-    /// The user can be somewhere else by now.
-    pub(in crate::ui::app) fn write_anew(&mut self, id: Uuid) -> Vec<Effect> {
-        let at_risk = self.open_report().and_then(|screen| screen.text_at_risk());
-        if at_risk == Some(id) {
-            self.rewrite()
-        } else {
-            Vec::new()
-        }
     }
 
     pub(in crate::ui::app) fn on_told(&mut self, id: Option<Uuid>, told: ToldPage) {
@@ -166,11 +152,11 @@ impl App {
 }
 
 impl Question {
-    fn write_anew(id: Uuid) -> Self {
+    fn write_anew() -> Self {
         let paragraphs = vec![
             "You have changed this text, and it is in no file yet.".into(),
             "Let an AI write it anew, without your changes?".into(),
         ];
-        Self::new(paragraphs, Answer::WriteAnew(id)).after_no("Your text stays as it is.")
+        Self::new(paragraphs, Answer::WriteAnew).after_no("Your text stays as it is.")
     }
 }

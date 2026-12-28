@@ -117,10 +117,9 @@ impl ReportScreen {
         self.shown_text().is_some()
     }
 
-    /// The one that is on the screen, by its ID, if it would get lost.
-    pub fn text_at_risk(&self) -> Option<Uuid> {
-        let text = self.shown_text()?;
-        text.is_unsaved.then_some(text.id)
+    /// Whether the one on the screen would get lost.
+    pub fn has_text_at_risk(&self) -> bool {
+        self.shown_text().is_some_and(|text| text.is_unsaved)
     }
 
     pub fn turn_to_text(&mut self) -> TurnToText {
