@@ -66,20 +66,6 @@ impl Notes {
 }
 
 impl App {
-    pub(super) fn follow_notes(&mut self) {
-        let of = |snapshot: &Snapshot| {
-            let agents = snapshot.sessions.iter();
-            let agents = agents.map(|x| (x.id, Notes::new(&x.state, &x.notes)));
-            let shells = snapshot.shells.iter();
-            let shells = shells.map(|x| (x.id, Notes::new(&x.state, &x.notes)));
-            agents
-                .chain(shells)
-                .filter(|(_, notes)| !notes.texts.is_empty())
-                .collect()
-        };
-        self.panes.notes = self.snapshot.as_ref().map(of).unwrap_or_default();
-    }
-
     pub(super) fn draw_notes(&self, frame: &mut Frame, placed: &Placed, session: Uuid) {
         let area = below(placed);
         let Some(notes) = self.panes.notes.get(&session).filter(|_| !area.is_empty()) else {
@@ -97,6 +83,20 @@ impl App {
 }
 
 impl Panes {
+    pub(super) fn follow_notes(&mut self, snapshot: Option<&Snapshot>) {
+        let of = |snapshot: &Snapshot| {
+            let agents = snapshot.sessions.iter();
+            let agents = agents.map(|x| (x.id, Notes::new(&x.state, &x.notes)));
+            let shells = snapshot.shells.iter();
+            let shells = shells.map(|x| (x.id, Notes::new(&x.state, &x.notes)));
+            agents
+                .chain(shells)
+                .filter(|(_, notes)| !notes.texts.is_empty())
+                .collect()
+        };
+        self.notes = snapshot.map(of).unwrap_or_default();
+    }
+
     /// Takes the rows for the notes from the program.
     pub(super) fn make_room(&self, tabs: &Tabs, placed: &mut Placed) {
         let session = self.session_of_pane(tabs, placed.pane);
