@@ -16,8 +16,9 @@ use super::meter::Meter;
 use super::settings::{Questions, settings};
 use super::thread::Thread;
 use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
+use crate::agent::leak::{self, LoginValues};
 use crate::agent::plain::{self, is_file_with_text};
 use crate::agent::steps;
 use crate::ai::Program;
@@ -119,7 +120,7 @@ pub(super) fn open(
     folder: &str,
     how: Use,
     company: &Path,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
@@ -132,6 +133,7 @@ pub(super) fn open(
     let (questions, own, thread) = match how {
         Use::Terminal => (Questions::User, None, None),
         Use::Step(work, conversation) => {
+            had::note(&folders, &work, &values)?;
             let own = folders.own(&work, conversation.id);
             let thread = begin_or_go_on(&own, conversation)?;
             (Questions::Never, Some(own), thread)
