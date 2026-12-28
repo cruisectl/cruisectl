@@ -276,6 +276,26 @@ async fn an_old_key_is_no_reason_to_ask_for_another() {
     assert!(failure(&end).1, "{:?}", end.end);
 }
 
+/// It ends with the status 403, of which one byte is left. In the sandbox, that looks like a
+/// signal.
+#[tokio::test]
+async fn a_refused_request_is_not_sent_again() {
+    if !has_sandbox() {
+        return;
+    }
+    let message = "[API Error: Your project has been denied access. Please contact support.]";
+    let error = json!({"type": "Error", "message": message});
+    let failed = json!({"type": "result", "status": "error", "error": error});
+    let stage = Gemini::new();
+    let said = format!("cat >/dev/null; echo '{failed}'; exit {}", 403 % 256);
+    stage.checking(VERSION, RULES, &said);
+
+    let end = stage.0.run(step()).await;
+
+    let why = "Gemini CLI sent a request that was refused";
+    assert_eq!(failure(&end), (why, false));
+}
+
 #[tokio::test]
 async fn a_step_that_is_cut_keeps_its_conversation() {
     if !has_sandbox() {
