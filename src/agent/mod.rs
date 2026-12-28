@@ -17,6 +17,7 @@ mod disks;
 mod ending;
 mod fake;
 mod follow;
+mod gemini;
 mod had;
 mod home;
 mod job;
@@ -48,7 +49,9 @@ mod verdict;
 mod watch;
 mod words;
 
-pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
+pub use agents::{
+    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, step_programs,
+};
 pub use ending::{AgentEnd, PriceOf};
 pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;

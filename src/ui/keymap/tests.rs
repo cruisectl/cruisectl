@@ -187,6 +187,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("status", "m", Cmd::Status),
     ("move_to_sprint", "M", Cmd::ToSprint),
     ("sprints", "B", Cmd::Sprints),
+    ("why", "W", Cmd::Why),
     ("start_agent", "s", Cmd::StartAgent),
     ("approve", "a", Cmd::Approve),
     ("stop", "x", Cmd::Stop),

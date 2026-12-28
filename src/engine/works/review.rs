@@ -21,6 +21,7 @@ use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
+use crate::ai::quote;
 use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
@@ -30,6 +31,7 @@ use crate::domain::review::{
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
+use crate::ports::PrTexts;
 use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
@@ -104,6 +106,19 @@ pub struct Given {
     fixed_before: Vec<RemarkId>,
 }
 
+/// The title and the description of a pull request for an agent, without the logins that we
+/// know. Says what is left out.
+pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
+    // A cut must not leave half of a secret.
+    let whole = hidden.redact(&texts.body);
+    let body = start_of(&whole, MOST_OF_DESCRIPTION);
+    if body.len() < whole.len() {
+        let what = "the end of the description of the pull request, which is too long";
+        briefing.left_out.push(what.into());
+    }
+    json!({ "title": hidden.redact(&texts.title), "description": body })
+}
+
 impl Words {
     pub(super) async fn review_job(
         &self,
@@ -160,14 +175,7 @@ impl Words {
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
         briefing.add_guide(guide);
-        let mut body = texts.body;
-        let kept = start_of(&body, MOST_OF_DESCRIPTION).len();
-        if kept < body.len() {
-            body.truncate(kept);
-            let what = "the end of the description of the pull request, which is too long";
-            briefing.left_out.push(what.into());
-        }
-        let texts = json!({ "title": texts.title, "description": body });
+        let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
@@ -316,7 +324,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     }
 }
 
-async fn in_background<T: Send + 'static>(
+pub(super) async fn in_background<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(work).await.map_err(|_| Failure {
@@ -368,18 +376,19 @@ fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
 }
 
 #[derive(Default)]
-struct Changes {
-    shown: Vec<Value>,
-    left_out: Vec<String>,
+pub(super) struct Changes {
+    pub shown: Vec<Value>,
+    pub left_out: Vec<String>,
 }
 
-fn changes_of(files: &[FilePair]) -> Changes {
+pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let mut changes = Changes::default();
     let (mut size, mut more) = (0, 0);
     let end = Instant::now() + COMPARING;
     for file in files {
         let shown = shown(file, end);
-        let its = shown.to_string().len();
+        // Some signs are longer there, and a program refuses a task that is too long.
+        let its = quote(&shown, str::to_owned).len();
         if its <= MOST_OF_FILE && size + its <= MOST_OF_ALL {
             size += its;
             changes.shown.push(shown);
@@ -540,6 +549,23 @@ mod tests {
         let left_out = changes_of(&many).left_out;
         assert_eq!(left_out.len(), MOST_NAMED + 1);
         assert!(left_out[MOST_NAMED].contains("7 more files"));
+    }
+
+    #[test]
+    fn signs_that_get_longer_do_not_make_the_task_too_long() {
+        for sign in ["$", "@", "\u{1}"] {
+            let full = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 90));
+            let part = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 600));
+            let mut files = vec![file("full.sh", None, full)];
+            files.extend((0..9).map(|number| file(&format!("{number}.sh"), None, part.clone())));
+
+            let changes = changes_of(&files);
+
+            let sent = quote(&json!(changes.shown), str::to_owned).len();
+            assert!(sent < MOST_OF_ALL + 1_000, "{sign:?}: {sent}");
+            assert!(changes.left_out[0].contains("full.sh"), "{sign:?}");
+            assert!(!changes.shown.is_empty(), "{sign:?}");
+        }
     }
 
     /// Files without lines take room too.
