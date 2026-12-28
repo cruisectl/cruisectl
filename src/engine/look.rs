@@ -36,6 +36,14 @@ impl Engine {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
+            Subject::PutAside => {
+                let list = self.put_aside().await?;
+                return Ok(Box::new(Content::PutAside(list)));
+            }
+            Subject::OnlyAside(id) => {
+                let only = self.only_aside(id).await?;
+                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

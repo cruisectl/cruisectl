@@ -1112,6 +1112,36 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": "PutAside"
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "OnlyAside": {
+              "folder": "1767225600000~feat~card",
+              "kind": "WorkFolder",
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "OnlyAside": {
+              "folder": "1767225600000~feat~card",
+              "kind": "AgentGit",
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     [
@@ -16029,6 +16059,190 @@
                   "unread": [
                     "what became of the comments"
                   ]
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "PutAside": {
+                "entries": [
+                  {
+                    "branch": "feat/card",
+                    "id": {
+                      "folder": "1767225600000~feat~card",
+                      "kind": "WorkFolder",
+                      "repo": "shop/pay"
+                    },
+                    "path": "/data/trash/shop/pay/1767225600000~feat~card",
+                    "since": "1970-01-01T00:00:00Z",
+                    "stays_until": "1970-01-01T00:00:01Z",
+                    "story": "PAY-1"
+                  },
+                  {
+                    "branch": "feat/card",
+                    "id": {
+                      "folder": "1767225600000~feat~card",
+                      "kind": "AgentGit",
+                      "repo": "shop/pay"
+                    },
+                    "path": "/data/trash/shop/pay/1767225600000~feat~card",
+                    "since": "1970-01-01T00:00:00Z",
+                    "stays_until": "1970-01-01T00:00:01Z",
+                    "story": null
+                  }
+                ],
+                "unread": [
+                  {
+                    "path": "/data/trash/shop/old",
+                    "why": "Permission denied."
+                  }
+                ]
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "OnlyAside": {
+                "agent": {
+                  "first": [
+                    {
+                      "date": null,
+                      "id": "a1b2c3",
+                      "is_amended": false,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "files": {
+                  "changed": {
+                    "first": [
+                      "changed.rs"
+                    ],
+                    "total": 1
+                  },
+                  "ignored": {
+                    "first": [
+                      "build"
+                    ],
+                    "total": 1
+                  },
+                  "new": {
+                    "first": [
+                      "new.rs"
+                    ],
+                    "total": 1
+                  }
+                },
+                "own": {
+                  "first": [
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "is_amended": true,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "repos": {
+                  "first": [
+                    "vendor/other"
+                  ],
+                  "total": 1
+                },
+                "staged": {
+                  "first": [
+                    "staged.rs"
+                  ],
+                  "total": 1
+                },
+                "too_deep": {
+                  "first": [
+                    "a/b/c"
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "OnlyAside": {
+                "agent": {
+                  "first": [
+                    {
+                      "date": null,
+                      "id": "a1b2c3",
+                      "is_amended": false,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "files": null,
+                "own": {
+                  "first": [
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "is_amended": true,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "repos": {
+                  "first": [
+                    "vendor/other"
+                  ],
+                  "total": 1
+                },
+                "staged": {
+                  "first": [
+                    "staged.rs"
+                  ],
+                  "total": 1
+                },
+                "too_deep": {
+                  "first": [
+                    "a/b/c"
+                  ],
+                  "total": 1
                 }
               }
             }

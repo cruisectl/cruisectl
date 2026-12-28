@@ -15,26 +15,36 @@ use ratatui::layout::Position;
 
 use super::lists::with_log;
 use super::report::{facts, report, sprint};
+use super::slides::material;
 use super::support::*;
 use super::works_support::queue;
 
-/// All screens. A report has to be about something first.
+/// All screens. A report and slides have to be about something first.
 fn screens() -> Vec<Page> {
     let mut pages = screens::all();
     for page in &mut pages {
         if let Some(report) = page.screen.report_mut() {
             report.open(sprint(42), true);
         }
+        if let Some(slides) = page.screen.slides_mut() {
+            slides.open(sprint(42));
+        }
     }
     pages
 }
 
 fn looks() -> Looks {
-    let at = Subject::Report(sprint(42));
     let mut looks = Looks::default();
-    looks.ask(1, at.clone(), &[at], now());
-    let content = Content::Report(Box::new(report(facts())));
-    looks.answer(1, Ok(Box::new(content)));
+    let report = Content::Report(Box::new(report(facts())));
+    let slides = Content::Slides(Box::new(material()));
+    let all = [
+        (Subject::Report(sprint(42)), report),
+        (Subject::Slides(sprint(42)), slides),
+    ];
+    for (at, content) in all {
+        looks.ask(1, at.clone(), &[at], now());
+        looks.answer(1, Ok(Box::new(content)));
+    }
     looks
 }
 

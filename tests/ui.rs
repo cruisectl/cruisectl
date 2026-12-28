@@ -114,6 +114,7 @@ mod ui {
     mod size;
     mod skipped;
     mod skipping;
+    mod slides;
     mod split_care;
     mod split_kept;
     mod split_looks;
