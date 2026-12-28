@@ -141,8 +141,6 @@ pub struct Fake {
     github: Mutex<Reply>,
     /// How long a look takes.
     look: Mutex<Duration>,
-    /// What was said about each pull request, if it isn't what the demo has.
-    pub talk: Mutex<Option<Talk>>,
     /// What the user did in Jira and on GitHub, after this time.
     pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
     /// The stories that somebody has read.
@@ -168,6 +166,8 @@ pub struct Fake {
     pr_texts: Mutex<Option<Result<PrTexts, PortError>>>,
     /// The same for their changes.
     pr_changes: Mutex<Option<Changes>>,
+    /// What was said in every pull request.
+    pr_talk: Mutex<Option<Result<Talk, PortError>>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -260,7 +260,6 @@ impl Fake {
             stories: Mutex::default(),
             github: Mutex::default(),
             look: Mutex::default(),
-            talk: Mutex::default(),
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
@@ -274,6 +273,7 @@ impl Fake {
             github_news: Mutex::default(),
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
+            pr_talk: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -507,6 +507,10 @@ impl Fake {
 
     pub fn tell_changes(&self, changes: Changes) {
         *self.pr_changes.lock().expect("lock") = Some(changes);
+    }
+
+    pub fn tell_talk(&self, talk: Result<Talk, PortError>) {
+        *self.pr_talk.lock().expect("lock") = Some(talk);
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -1132,11 +1136,11 @@ impl GitHub for Fake {
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
-        let talk = self.talk.lock().expect("lock").clone();
         let changes = self.pr_changes.lock().expect("lock").clone();
-        match (at, talk, changes) {
-            (Subject::Talk(_), Some(talk), _) => Ok(Content::Talk(talk)),
-            (Subject::Changes(_), _, Some(changes)) => Ok(Content::Changes(changes)),
+        let talk = self.pr_talk.lock().expect("lock").clone();
+        match (at, changes, talk) {
+            (Subject::Changes(_), Some(changes), _) => Ok(Content::Changes(changes)),
+            (Subject::Talk(_), _, Some(talk)) => talk.map(Content::Talk),
             _ => self.world.github.look(at).await,
         }
     }

@@ -8,7 +8,7 @@ use cruisectl::ui::keymap::KeyMap;
 /// Scrolls through the help and collects every line.
 fn whole_help(ui: &mut Ui) -> String {
     let mut seen = ui.text();
-    for _ in 0..120 {
+    for _ in 0..160 {
         ui.keys("j");
         seen.push_str(&ui.text());
     }

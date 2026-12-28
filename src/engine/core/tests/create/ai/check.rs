@@ -415,3 +415,18 @@ async fn an_old_answer_that_comes_back_does_not_count() {
         assert_eq!(a.w.t.story(WHOLE).readiness, Readiness::Unknown);
     }
 }
+
+/// The user agrees there to what leaves the computer.
+#[tokio::test(start_paused = true)]
+async fn the_question_before_an_ai_gets_an_issue_names_github() {
+    let a = author_with("").await;
+
+    let answer = a.ask_for_issues(StoryRequest::Ai(check(WHOLE))).await;
+
+    let StoryAnswer::NeedsAiConsent { question, .. } = answer else {
+        panic!("a question, not {answer:?}");
+    };
+    let gets = "It gets each story that you check from GitHub: its text,";
+    assert!(question.contains(gets), "{question}");
+    assert!(!question.contains("Jira"), "{question}");
+}

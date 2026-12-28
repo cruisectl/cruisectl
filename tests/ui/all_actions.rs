@@ -1513,10 +1513,8 @@ fn a_report_that_isnt_here_yet_is_no_first_day() {
 }
 
 #[test]
-fn what_does_nothing_yet_is_left_out() {
+fn what_is_open_already_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(all.iter().all(|entry| entry.keys != ":demo"));
-    // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }
 

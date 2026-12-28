@@ -1465,7 +1465,10 @@
     {
       "account": {
         "board": {
-          "project": "shop/7"
+          "project": "shop/7",
+          "repos": [
+            "shop/pay"
+          ]
         },
         "email": "alex",
         "site": "github.com"
@@ -4824,81 +4827,6 @@
       "synced_at": null
     }
   ],
-  "review_comment": [
-    {
-      "at": "1970-01-01T00:00:01Z",
-      "from": {
-        "id": {
-          "Remark": "a"
-        },
-        "pr": {
-          "number": 12,
-          "repo": "shop/pay"
-        }
-      },
-      "hands": {
-        "Known": {
-          "author": {
-            "is_bot": false,
-            "who": {
-              "id": "a1",
-              "name": "Alex"
-            }
-          },
-          "others": [
-            {
-              "is_bot": true,
-              "who": {
-                "id": "a1",
-                "name": "Alex"
-              }
-            }
-          ]
-        }
-      },
-      "is_rejected": false,
-      "place": {
-        "line": 7,
-        "path": "src/engine.rs"
-      },
-      "words": "Don't read the clock here."
-    },
-    {
-      "at": "1970-01-01T00:00:02Z",
-      "from": {
-        "id": {
-          "Remark": "b"
-        },
-        "pr": {
-          "number": 12,
-          "repo": "shop/pay"
-        }
-      },
-      "hands": "Unknown",
-      "is_rejected": true,
-      "place": null,
-      "words": "Don't read the clock here."
-    },
-    {
-      "at": "1970-01-01T00:00:03Z",
-      "from": {
-        "id": {
-          "Finding": "5ca1ab1e"
-        },
-        "pr": {
-          "number": 12,
-          "repo": "shop/pay"
-        }
-      },
-      "hands": "OwnReviewer",
-      "is_rejected": false,
-      "place": {
-        "line": 7,
-        "path": "src/engine.rs"
-      },
-      "words": "Don't read the clock here."
-    }
-  ],
   "review_draft": [
     {
       "at": "1970-01-01T00:00:06Z",
@@ -5715,7 +5643,10 @@
     {
       "account": {
         "board": {
-          "project": "shop/7"
+          "project": "shop/7",
+          "repos": [
+            "shop/pay"
+          ]
         },
         "email": "alex",
         "site": "github.com"
@@ -6225,7 +6156,6 @@
           "failed": 1,
           "is_merged": true,
           "is_retitled": false,
-          "lost": 0,
           "merges": 1,
           "more": 1,
           "red": 1,
@@ -6432,7 +6362,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6520,7 +6449,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6602,7 +6530,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6684,7 +6611,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6766,7 +6692,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6848,7 +6773,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -6930,7 +6854,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7012,7 +6935,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7094,7 +7016,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7176,7 +7097,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7258,7 +7178,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7344,7 +7263,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7433,7 +7351,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7519,7 +7436,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7608,7 +7524,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7692,7 +7607,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7778,7 +7692,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7864,7 +7777,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -7950,7 +7862,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8034,7 +7945,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8118,7 +8028,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8204,7 +8113,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8324,7 +8232,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8447,7 +8354,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8535,7 +8441,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8619,7 +8524,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8703,7 +8607,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8872,7 +8775,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -8956,7 +8858,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9045,7 +8946,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9129,7 +9029,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9215,7 +9114,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9305,7 +9203,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9425,7 +9322,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9511,7 +9407,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9657,7 +9552,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9780,7 +9674,6 @@
           "is_merged": false,
           "is_red": true,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9862,7 +9755,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -9982,7 +9874,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10068,7 +9959,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": true,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10155,7 +10045,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10246,7 +10135,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10341,7 +10229,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10449,7 +10336,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10538,7 +10424,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10631,7 +10516,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10715,7 +10599,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10836,7 +10719,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -10918,7 +10800,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11015,7 +10896,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11107,7 +10987,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11199,7 +11078,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11306,7 +11184,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11389,7 +11266,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11485,7 +11361,6 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
-          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
@@ -11637,6 +11512,265 @@
             "reason": "It is meant so."
           }
         ],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-119",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "done_notes": [
+          1
+        ],
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": {
+            "NotesRefused": [
+              {
+                "Noted": {
+                  "id": 3,
+                  "note": {
+                    "commit": "a1b2c3",
+                    "may_not_fit": true,
+                    "note": {
+                      "body": "Why twice?",
+                      "code": "pay();",
+                      "from": 1,
+                      "id": "00000000-0000-0000-0000-000000000002",
+                      "line": 3,
+                      "near": {
+                        "after": null,
+                        "before": "if open {",
+                        "is_alone": true
+                      },
+                      "path": "src/card.rs",
+                      "side": "New",
+                      "written_at": 2
+                    }
+                  }
+                }
+              },
+              {
+                "Noted": {
+                  "id": 4,
+                  "note": {
+                    "commit": "a1b2c3",
+                    "is_wanted": true,
+                    "may_not_fit": true,
+                    "note": {
+                      "body": "Why twice?",
+                      "code": "pay();",
+                      "from": 1,
+                      "id": "00000000-0000-0000-0000-000000000002",
+                      "line": 3,
+                      "near": {
+                        "after": null,
+                        "before": "if open {",
+                        "is_alone": true
+                      },
+                      "path": "src/card.rs",
+                      "side": "New",
+                      "written_at": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000077",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "refused_notes": [
+          {
+            "id": 3,
+            "note": {
+              "commit": "a1b2c3",
+              "may_not_fit": true,
+              "note": {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            },
+            "reason": "The name is used elsewhere."
+          },
+          {
+            "id": 4,
+            "note": {
+              "commit": "a1b2c3",
+              "is_wanted": true,
+              "may_not_fit": true,
+              "note": {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            },
+            "reason": null
+          }
+        ],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "known_secrets": [
+          ".env.test"
+        ],
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-405",
+        "carried_out": [],
+        "conversation": null,
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": null,
+        "id": "00000000-0000-0000-0000-000000000195",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Queued",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
         "repo": "shop/pay",
         "reruns": [],
         "reviewed": null,
@@ -15245,6 +15379,454 @@
         }
       },
       "step": "00000000-0000-0000-0000-00000000002c"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-00000000002d",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Fix",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002d"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Files": {
+                  "answers": [
+                    {
+                      "how": {
+                        "Changed": "Named after the card"
+                      },
+                      "point": {
+                        "Noted": {
+                          "id": 3,
+                          "note": {
+                            "commit": "a1b2c3",
+                            "may_not_fit": true,
+                            "note": {
+                              "body": "Why twice?",
+                              "code": "pay();",
+                              "from": 1,
+                              "id": "00000000-0000-0000-0000-000000000002",
+                              "line": 3,
+                              "near": {
+                                "after": null,
+                                "before": "if open {",
+                                "is_alone": true
+                              },
+                              "path": "src/card.rs",
+                              "side": "New",
+                              "written_at": 2
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "not_told": [],
+                  "tree": "t1"
+                }
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002d"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-00000000002e",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Prepare",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002e"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Prepared": {
+                  "to_know": "All changes in a.rs are gone.",
+                  "tree": "t1"
+                }
+              }
+            }
+          },
+          "spent": {
+            "is_price_complete": false,
+            "micro_dollars": 4,
+            "seconds": 9,
+            "tokens": 3,
+            "turns": 2
+          }
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002e"
+    }
+  ],
+  "prepared_replies": [
+    {
+      "asked": "5ca1ab1e",
+      "told": {
+        "at": "1970-01-01T00:00:05Z",
+        "by": "Claude Code",
+        "head": "a1b2c3",
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
+        },
+        "said": {
+          "gaps": [
+            "Title",
+            "Text",
+            "MoreComments",
+            {
+              "Thread": [
+                "PRRT_1",
+                "NewestUnread"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "NoRoom"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "WaitingRemarks"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "OlderRemarks"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "OtherComments"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "LongRemark"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "Lines"
+              ]
+            },
+            {
+              "Thread": [
+                "PRRT_1",
+                "PrivateLines"
+              ]
+            }
+          ],
+          "made_up": 1,
+          "proposals": [
+            {
+              "asked": {
+                "id": "PRRT_1",
+                "is_resolved": true,
+                "remarks": [
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  }
+                ]
+              },
+              "what": {
+                "Reply": "One call can fail."
+              }
+            },
+            {
+              "asked": {
+                "id": "PRRT_1",
+                "is_resolved": true,
+                "remarks": [
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  }
+                ]
+              },
+              "what": {
+                "Change": "Call it once."
+              }
+            },
+            {
+              "asked": {
+                "id": "PRRT_1",
+                "is_resolved": true,
+                "remarks": [
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  }
+                ]
+              },
+              "what": {
+                "Decide": "Only you know the plan."
+              }
+            },
+            {
+              "asked": {
+                "id": "PRRT_1",
+                "is_resolved": true,
+                "remarks": [
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  },
+                  {
+                    "seen": {
+                      "edited": "1970-01-01T00:00:02Z",
+                      "id": "IC_1"
+                    },
+                    "waits": false
+                  }
+                ]
+              },
+              "what": "Nothing"
+            }
+          ]
+        }
+      },
+      "whose": "a1"
     }
   ]
 }

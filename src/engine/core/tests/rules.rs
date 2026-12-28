@@ -46,7 +46,7 @@ fn talk() -> Talk {
 async fn reading() -> (Setup, PrId) {
     let t = synced_engine().await;
     let pr = t.now().prs[0].id.clone();
-    t.fake.talk.lock().expect("lock").replace(talk());
+    t.fake.tell_talk(Ok(talk()));
     (t, pr)
 }
 
@@ -110,7 +110,7 @@ async fn a_known_login_is_not_kept() {
     t.engine.hide_in_comments(hidden);
     let mut said = talk();
     said.threads[0].remarks[0].text = format!("Why is {login} here?");
-    t.fake.talk.lock().expect("lock").replace(said);
+    t.fake.tell_talk(Ok(said));
 
     look(&t, &pr).await;
     t.engine.saved().await;

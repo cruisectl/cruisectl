@@ -633,7 +633,7 @@ fn the_agent_hears_that_there_are_answers_that_nobody_has_read() {
     assert!(order.explains.contains("`unread_replies`"));
 }
 
-fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
+pub fn noted(number: u64, change: impl FnOnce(&mut Noted)) -> Open {
     let mut note = crate::domain::samples::noted();
     note.note.body = format!("Rename it, not {TOKEN}.");
     note.note.from = None;
@@ -656,15 +656,16 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             one.note.code = format!("pay({TOKEN});\n\tpay();");
         }),
         noted(3, |one| {
-            (one.commit, one.may_not_fit) = (None, true);
+            (one.commit, one.may_not_fit, one.is_wanted) = (None, true, true);
             one.note.code = String::new();
         }),
     ];
-    let order = Case::with_told(told).order();
+    let order = Case::with_told(told.clone()).order();
 
     let commit = crate::domain::samples::sha().0;
     let expected = json!([
         {
+            "number": 2,
             "text": "Rename it, not ***.",
             "file": "src/card.rs",
             "line": 3,
@@ -672,6 +673,7 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             "commit": commit,
         },
         {
+            "number": 3,
             "text": "Why twice?",
             "file": "src/card.rs",
             "from_line": 1,
@@ -681,16 +683,25 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
             "commit": commit,
         },
         {
+            "number": 4,
             "text": "Rename it, not ***.",
             "file": "src/card.rs",
             "line": 3,
             "may_not_fit": true,
+            "user_wants": true,
         },
     ]);
     assert_eq!(order.data["line_comments"], expected);
-    assert_eq!(order.asked, [remark_point("r")]);
+    // The answers name them by one count.
+    assert_eq!(order.data["comments"][0]["number"], 1);
+    assert_eq!(order.asked, told);
     assert_eq!(order.not_told, []);
-    for part in ["`line_comments`", "`cannot`", "`may_not_fit`"] {
+    for part in [
+        "`line_comments`",
+        "`answers`",
+        "`may_not_fit`",
+        "`user_wants`",
+    ] {
         assert!(order.task.contains(part), "{part} in:\n{}", order.task);
     }
     assert!(!order.task.contains("Rename it"), "{}", order.task);
@@ -703,7 +714,11 @@ fn a_note_of_the_user_tells_its_lines_and_their_code() {
 fn a_note_alone_is_enough_for_an_order() {
     let order = Case::with_told(vec![noted(1, |_| {})]).order();
     assert!(order.task.contains("`line_comments`"), "{}", order.task);
-    assert!(order.task.contains("`answers` is an empty list"));
+    assert!(!order.task.contains("`answers` is an empty list"));
+    assert!(!order.task.contains("each comment or file with a `number`"));
+    let every = "Each of the `line_comments` has an entry in `answers`";
+    assert!(order.task.contains(every), "{}", order.task);
+    assert_eq!(order.data["line_comments"][0]["number"], 1);
     assert!(!order.data.contains_key("comments"));
 }
 

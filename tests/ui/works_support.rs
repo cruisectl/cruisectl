@@ -89,6 +89,7 @@ pub fn red_page() -> WorkPage {
             at: ago(47),
             is_old: false,
         }),
+        setup: None,
         tests: Some(SeenTests {
             command: Some("just test".into()),
             is_setup: false,
@@ -98,6 +99,8 @@ pub fn red_page() -> WorkPage {
             is_memory_open: false,
             at: ago(27),
         }),
+        notes: Vec::new(),
+        earlier_notes: 0,
         folder: Some("/home/alex/work/feat-PAY-155".into()),
         is_folder_unread: false,
         unread: Vec::new(),

@@ -38,7 +38,7 @@ pub fn known_hints() -> KnownHints {
         head: sha(),
         by: "Claude Code".into(),
         at: at(5),
-        hints: ReviewHints {
+        said: ReviewHints {
             summary: "Shops can take cards.".into(),
             criteria: criteria(),
             places: places(),

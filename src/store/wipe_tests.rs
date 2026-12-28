@@ -7,10 +7,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
 use super::rules::tests::{kept_comments, read};
-use super::sample_tests::saved_hints;
+use super::sample_tests::{saved_hints, saved_replies};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
-use crate::domain::review::Said;
+use crate::domain::replies::Proposed;
+use crate::domain::review;
 use crate::domain::samples::{alex, pr_id};
 use crate::domain::{Person, Pr, Repo, Run, Story, samples};
 
@@ -733,11 +734,24 @@ fn going_back_to_a_copy_that_a_logout_did_not_get_to_goes_on_with_the_logout() {
 /// They have words of GitHub and of Jira.
 #[test]
 fn hints_about_pull_requests_go_with_either_logout() {
-    let hints = || {
+    goes_with_either_logout(|| {
         let mut hints = saved_hints();
-        hints.told.hints.summary = TITLE.into();
+        hints.told.said.summary = TITLE.into();
         hints
-    };
+    });
+}
+
+#[test]
+fn prepared_answers_go_with_either_logout() {
+    goes_with_either_logout(|| {
+        let mut replies = saved_replies();
+        replies.told.said.proposals[0].what = Proposed::Reply(TITLE.into());
+        replies
+    });
+}
+
+/// `said` has [`TITLE`] in it.
+fn goes_with_either_logout<T: Said + PartialEq + std::fmt::Debug>(said: fn() -> SavedSaid<T>) {
     let logouts: [fn(&mut Store); 3] = [
         |store| store.forget_board(Copies::Delete).expect("log out"),
         |store| store.forget_board(Copies::KeepLog).expect("log out"),
@@ -747,16 +761,16 @@ fn hints_about_pull_requests_go_with_either_logout() {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("data.db");
         let mut store = Store::open(&path).expect("open");
-        store.save_hints(&hints()).expect("save");
+        store.save_said(&said()).expect("save");
         drop(store);
         let mut store = open_next(&path);
-        store.save_hints(&hints()).expect("save");
-        assert_eq!(store.hints().expect("load").items, [hints()]);
+        store.save_said(&said()).expect("save");
+        assert_eq!(store.said::<T>().expect("load").items, [said()]);
         assert!(copy_of(&path).exists());
 
         logout(&mut store);
 
-        assert_eq!(store.hints().expect("load").items, []);
+        assert_eq!(store.said::<T>().expect("load").items, []);
         assert!(!files_hold(dir.path(), TITLE), "while the store is open");
         drop(store);
         assert!(!files_hold(dir.path(), TITLE));
@@ -766,7 +780,7 @@ fn hints_about_pull_requests_go_with_either_logout() {
 fn comments_of(whose: &str) -> CommentsOfPr {
     let mut comments = kept_comments();
     for comment in &mut comments {
-        comment.words = Said::of(TITLE).expect("words");
+        comment.words = review::Said::of(TITLE).expect("words");
     }
     CommentsOfPr {
         whose: whose.into(),

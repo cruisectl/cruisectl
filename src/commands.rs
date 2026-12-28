@@ -7,11 +7,12 @@ mod start;
 mod typing;
 
 use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ai::Environment;
 use crate::clean::clean_lines;
 use crate::cli::{Cli, Command, Service};
 use crate::config::Config;
@@ -36,6 +37,10 @@ struct Context<'a> {
     /// The profile as an option for the commands in messages, or empty.
     flags: String,
     home: Option<&'a Path>,
+    /// The folder where the user started cruisectl.
+    started_in: Option<PathBuf>,
+    /// Where the programs of the user are.
+    programs: Environment,
     /// Whether the standard input is a terminal.
     interactive: bool,
     /// Whether the standard output is a terminal.
@@ -61,6 +66,11 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
+    /// Whether the setup can ask what needs more room than lines of text.
+    fn has_guide(&mut self) -> bool {
+        self.talk(|talk| talk.has_screen())
+    }
+
     /// Says or asks something.
     fn talk<T>(&mut self, work: impl FnOnce(&mut dyn Talk) -> T) -> T {
         match &mut self.other_talk {
@@ -88,6 +98,16 @@ impl Context<'_> {
         }
         Ok(())
     }
+}
+
+/// What follows once a command is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    End,
+    /// The demo opens.
+    Demo,
+    /// The UI opens with the settings of now.
+    Work,
 }
 
 /// Whether the command may ask something, and the user can see more than lines of text.
@@ -119,7 +139,7 @@ pub fn run(cli: &Cli) -> ExitCode {
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
         return end(bug_report::run(&profile));
     }
-    let result = profile_of(cli)
+    let next = profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
         .map_err(|error| error.to_string())
         .and_then(|(paths, profile)| {
@@ -130,6 +150,8 @@ pub fn run(cli: &Cli) -> ExitCode {
                 paths: &paths,
                 flags: profile.flags(),
                 home: home.as_deref(),
+                started_in: std::env::current_dir().ok(),
+                programs: Environment::of_this_process(),
                 interactive: stdin.is_terminal(),
                 has_screen: io::stdout().is_terminal(),
                 input: &mut stdin.lock(),
@@ -147,9 +169,26 @@ pub fn run(cli: &Cli) -> ExitCode {
             let result = dispatch(cli, &mut context);
             // First, so that why it failed comes last.
             let ended = context.end_talk();
-            result.and(ended)
+            result.and_then(|next| ended.map(|()| next))
         });
-    end(result)
+    match next.map(|next| what_follows(cli, next)) {
+        Ok(Some(cli)) => run(&cli),
+        other => end(other.map(drop)),
+    }
+}
+
+/// What the program does after this, as if the user had typed it.
+fn what_follows(cli: &Cli, next: Next) -> Option<Cli> {
+    let (demo, profile) = match next {
+        Next::End => return None,
+        Next::Demo => (true, None),
+        Next::Work => (false, cli.profile.clone()),
+    };
+    Some(Cli {
+        demo,
+        profile,
+        command: None,
+    })
 }
 
 fn end(result: Result<(), String>) -> ExitCode {
@@ -180,13 +219,13 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
     }
 }
 
-fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
-    match cli.command {
+fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
+    let done = match cli.command {
         Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }
-        Some(Command::Setup) => connect::set_up(context),
+        Some(Command::Setup) => return connect::set_up(context),
         Some(Command::Login {
             service,
             token_stdin,
@@ -200,8 +239,9 @@ fn dispatch(cli: &Cli, context: &mut Context) -> Result<(), String> {
                 "No settings yet. In a terminal, run: cruisectl setup{flags}"
             ))
         }
-        None => start::start(context, cli.demo),
-    }
+        None => return start::start(context, cli.demo),
+    };
+    done.map(|()| Next::End)
 }
 
 fn name_of(service: Service) -> &'static str {

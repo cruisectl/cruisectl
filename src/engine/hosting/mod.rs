@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::folders::AsideFolders;
 use self::live::Live;
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
@@ -56,6 +57,8 @@ pub struct Host {
     closed: Option<&'static str>,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// What was put aside. Without it, nothing ever is.
+    aside: Option<Arc<dyn AsideFolders>>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -73,6 +76,7 @@ impl Host {
             has_waiting: AtomicBool::new(true),
             closed: None,
             live: None,
+            aside: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
@@ -91,6 +95,14 @@ impl Host {
     fn with_live(self, live: Live) -> Self {
         Self {
             live: Some(live),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_aside(self, aside: Arc<dyn AsideFolders>) -> Self {
+        Self {
+            aside: Some(aside),
             ..self
         }
     }

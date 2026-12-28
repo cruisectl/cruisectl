@@ -12,6 +12,7 @@ mod live;
 mod logins;
 mod lost;
 mod prepare;
+mod put_aside;
 mod quiet;
 mod review;
 mod temp;
@@ -33,6 +34,7 @@ use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
 use self::prepare::{ended, place, variables};
+pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, LoginValues, Runner};
@@ -151,7 +153,10 @@ impl Folders for GitFolders {
                 Ok(start(&newest))
             }
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                make_room(&folders, &folder).await?;
+                // Without it, the copies of its files are a question like all others.
+                let settings = self.linked.settings_of(work).await.ok();
+                let originals = settings.map(|(_, repo)| repo.path);
+                make_room(&folders, &folder, originals).await?;
                 let created = folders.create(&work.branch, &main).await.map_err(failed)?;
                 let newest = folders.newest(&created.folder).await.map_err(failed)?;
                 Ok(start(&newest))
@@ -230,8 +235,12 @@ impl Folders for GitFolders {
         })
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        self.copy_for_reader(work, None).await
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
-        self.copy_for_review(work, commit).await
+        self.copy_for_reader(work, Some(commit)).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
@@ -272,8 +281,18 @@ impl Folders for GitFolders {
         self.clean_up_at(Timestamp::now()).await;
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
-        self.prepare_folder(work, stop).await
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        self.prepare_folder(work, known_secrets, stop).await
+    }
+
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
+        let (folders, folder) = self.open(work).await?;
+        folders.told_of_lost(&folder).await.map_err(failed)
     }
 
     async fn test(
@@ -571,8 +590,13 @@ async fn look_at_programs(
 
 /// Moves the folder of a work that was dropped to the trash, where it stays for two weeks.
 /// It can be of an old main branch. Only one that nobody has changed: the rest is a
-/// question, also files that Git ignores, since they can be all that the user has of them.
-async fn make_room(folders: &WorkFolders, folder: &WorkFolder) -> Result<(), Failure> {
+/// question, also files that Git ignores, since they can be all that the user has of them. What
+/// a setup has installed and unchanged copies of the user's files are not.
+async fn make_room(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    originals: Option<PathBuf>,
+) -> Result<(), Failure> {
     let path = folder.path().display();
     let move_it = |what| {
         format!(
@@ -596,7 +620,11 @@ async fn make_room(folders: &WorkFolders, folder: &WorkFolder) -> Result<(), Fai
     if untouched(folders, folder).await?.is_none() {
         return Err(question(move_it("changes")));
     }
-    match folders.remove(folder, &Agreed::default(), None).await {
+    let agreed = Agreed {
+        originals,
+        ..Agreed::default()
+    };
+    match folders.remove(folder, &agreed, None).await {
         Ok(_) => Ok(()),
         Err(Kept::Busy(busy)) => Err(failed(busy.into())),
         Err(Kept::Unknown(error)) => Err(failed(error)),

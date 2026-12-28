@@ -18,6 +18,7 @@ impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Folder => "making the work folder",
+            Self::Prepare => "setting up the work folder",
             Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
             Self::Agree => "judging how the story will be checked",
@@ -123,6 +124,14 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     }
 }
 
+fn refused_notes(number: usize) -> String {
+    let notes = count(number, "note", "notes");
+    format!(
+        "The agent did nothing about {notes} of yours. Decide each one: have it done all the \
+         same, or leave it. You can also tell the agent more."
+    )
+}
+
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
@@ -191,6 +200,7 @@ fn question(need: &Need) -> String {
                  fixed, or leave it for a reason. You can also drop the work."
             )
         }
+        Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
             format!(

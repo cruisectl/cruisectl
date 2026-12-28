@@ -8,7 +8,7 @@ use fastrand::Rng;
 use uuid::Uuid;
 
 use super::contents::{Contents, Mark, mark};
-use super::support::{files, good, last_files};
+use super::support::{changed, files, good, last_files, with_answers};
 use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
@@ -276,6 +276,10 @@ impl World {
                 passed: !rarely,
             },
             Step::ReadFolder => Yield::Read(self.folder.clone()),
+            Step::Prepare => Yield::Prepared {
+                tree: self.folder.clone(),
+                to_know: None,
+            },
             Step::Build | Step::Fix => self.agent(work, record, random),
             // What an end that got lost has committed is still there.
             Step::Commit if self.folder == self.files_of(self.head.as_ref()) => {
@@ -375,8 +379,16 @@ impl World {
                 to_know: None,
             },
             _ => {
-                let done = told.iter().filter_map(mark);
-                files(self.contents.change(&self.folder, done))
+                let is_done = |_: &&Open| self.is_calm || random.u8(..3) > 0;
+                let (notes, others): (Vec<&Open>, Vec<&Open>) = told
+                    .iter()
+                    .partition(|point| matches!(point, Open::Noted { .. }));
+                let (done, left): (Vec<&Open>, Vec<&Open>) = notes.into_iter().partition(is_done);
+                let marks = others.into_iter().chain(done.iter().copied());
+                let tree = self.contents.change(&self.folder, marks.filter_map(mark));
+                let refused = left.into_iter().filter(|_| random.bool()).map(rejection);
+                let done = done.into_iter().filter_map(changed);
+                with_answers(tree, done.chain(refused).collect())
             }
         }
     }

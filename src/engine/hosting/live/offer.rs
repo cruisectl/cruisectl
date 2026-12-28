@@ -50,6 +50,7 @@ impl Engine {
         account: Option<&JiraAccount>,
         key: &StoryKey,
     ) -> Result<Offer, String> {
+        self.starts_agents()?;
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
         let found = repos(&config, &story);
@@ -68,7 +69,7 @@ impl Engine {
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             let offered = offer_of_repo(&config, repo, name, branch.await);
             repos.push(AgentRepo {
-                prepare: preparing(live, repo).await,
+                prepare: preparing(Some(live), repo).await,
                 ..offered
             });
         }

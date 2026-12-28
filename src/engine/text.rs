@@ -1,6 +1,6 @@
 //! What the engine tells the user.
 
-use crate::clean::cut_after;
+use crate::clean::{clean, cut_after};
 use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
 use crate::protocol::ActionOutcome;
@@ -35,6 +35,11 @@ pub const REPORT: &str = "Something went wrong in cruisectl. Please report this.
 const MAX_CHARS: usize = 300;
 /// A text names at most this many stories or ranks, and counts more of them.
 pub const MAX_NAMED: usize = 3;
+
+/// Safe to show, and with a full stop at the end.
+pub fn sentence(text: &str) -> String {
+    format!("{}.", clean(text).trim_end_matches('.'))
+}
 
 /// The stories for the user.
 pub fn who(keys: &[StoryKey]) -> String {

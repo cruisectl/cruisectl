@@ -10,8 +10,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
-use super::hints::{DELETE_HINTS, HINTS};
 use super::rules::{COMMENTS, DELETE_COMMENTS};
+use super::said::{SAID, delete_all};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files::{self, remove_if_there};
@@ -104,7 +104,7 @@ impl Store {
             tracing::warn!("could not note that a board has to go: {}", error.kind());
         }
         self.conn.execute(DELETE, BOARD)?;
-        self.forget_all_hints()?;
+        self.forget_all_of_ai()?;
         self.wipe_rest()
     }
 
@@ -153,7 +153,7 @@ impl Store {
         };
         if old == OldGitHub::All {
             self.conn.execute(DELETE, GITHUB)?;
-            self.forget_all_hints()?;
+            self.forget_all_of_ai()?;
             self.old_github_is_replaced()?;
         }
         // First, since a copy can fail.
@@ -341,9 +341,11 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
         conn.execute(DELETE, BOARD)?;
     }
     conn.execute(DELETE, kinds)?;
-    // Older copies don't have it.
-    if conn.table_exists(None, HINTS)? {
-        conn.execute(DELETE_HINTS, [])?;
+    for table in SAID {
+        // Older copies don't have it.
+        if conn.table_exists(None, table)? {
+            conn.execute(&delete_all(table), [])?;
+        }
     }
     if kinds == GITHUB && conn.table_exists(None, COMMENTS)? {
         conn.execute(DELETE_COMMENTS, [])?;

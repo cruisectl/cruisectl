@@ -17,7 +17,6 @@ use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
-use super::hints::Hints;
 use super::hub::Hub;
 use super::last_looks::LastLooks;
 use super::linking::Links;
@@ -29,15 +28,17 @@ use super::post::Posts;
 use super::questions::Question;
 use super::recent::Recent;
 use super::rules::ReviewComments;
+use super::said::SaidByAi;
 use super::sessions::Own;
 use super::stop::Stop;
 use super::text::NO_DATA;
 use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
+use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, JiraAccount, Mute, Person, PrId, Session, Snapshot, Story, StoryKey,
+    BoardKind, JiraAccount, Mute, Person, PrId, ReviewHints, Session, Snapshot, Story, StoryKey,
 };
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, OldGitHub, Store, StoreError};
@@ -100,7 +101,8 @@ pub struct State {
     pub last_looks: LastLooks,
     /// Whether the user wants no notifications.
     pub mute: Mute,
-    pub hints: Hints,
+    pub hints: SaidByAi<ReviewHints>,
+    pub replies: SaidByAi<Replies>,
     pub comments: ReviewComments,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
@@ -165,7 +167,8 @@ impl State {
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
             mute: Mute::default(),
-            hints: Hints::default(),
+            hints: SaidByAi::default(),
+            replies: SaidByAi::default(),
             comments: ReviewComments::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
@@ -247,7 +250,7 @@ impl State {
         self.load_reviews();
         self.load_last_looks();
         self.load_muted();
-        self.load_hints();
+        self.load_said();
         self.save_comments();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
@@ -287,6 +290,7 @@ impl State {
             elsewhere: self.new_stories.elsewhere(account),
             revision: self.revision,
             demo: self.demo,
+            service: self.service(),
             account: self.whose.account.clone(),
             me: self.board.me.clone(),
             github_me: self.github.data.me.clone(),

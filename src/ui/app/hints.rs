@@ -330,11 +330,15 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
+        if self.leads_to_item() && !self.messages.has_failed() {
+            available.insert(0, Cmd::Back);
+        }
         if self.is_stuck_here() {
             // The list of a right click shows only the first ones in a small window.
             let at = usize::from(available.first() == Some(&Cmd::Back));
             available.insert(at, Cmd::Why);
         }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 
@@ -375,6 +379,10 @@ impl App {
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
         let report = self.open_report();
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
+            return Some(name);
+        }
+        let slides = self.open_slides();
+        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
             return Some(name);
         }
         let name = self.name_on_work(cmd);

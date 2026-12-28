@@ -71,6 +71,7 @@ impl Request {
                 | AiRequest::CheckMany { .. }
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
+                | AiRequest::Replies { .. }
         )
     }
 }
@@ -78,6 +79,9 @@ impl Request {
 impl App {
     /// For `:ai` with a note.
     pub(in crate::ui::app) fn ask_ai(&mut self, command: AiCommand) -> Vec<Effect> {
+        if self.says_gap(Cmd::AskAi) {
+            return Vec::new();
+        }
         if command.note.is_empty() {
             return self.look_for_stories();
         }
@@ -589,6 +593,11 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             story,
             note,
+            agreed: Some(target),
+        },
+        AiRequest::Replies { id, pr, .. } => AiRequest::Replies {
+            id,
+            pr,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
