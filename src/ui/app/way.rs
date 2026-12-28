@@ -1,6 +1,7 @@
 //! The way from one story to the next through links, and back again.
 
 use super::App;
+use super::next_need::NeedVisit;
 use crate::domain::{ItemRef, Snapshot, StoryKey};
 use crate::ui::ScreenId;
 use crate::ui::screens::detail::Detail;
@@ -16,6 +17,8 @@ pub(super) struct WayBack {
     pub stories: Vec<Detail>,
     /// The screens before this one, oldest first.
     screens: Vec<ScreenStep>,
+    /// The way through what needs the user.
+    pub need: Option<NeedVisit>,
 }
 
 /// A screen that the user has left.
@@ -43,6 +46,7 @@ impl WayBack {
     /// Only the screens stay.
     pub fn forget_stories(&mut self) {
         self.stories.clear();
+        self.need = None;
         for step in &mut self.screens {
             step.stories.clear();
         }

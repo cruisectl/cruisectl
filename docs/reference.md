@@ -12,6 +12,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `gn` | Go to what needs you next |
 | `gw` | Go to My work |
 | `gb` | Go to the board |
 | `gl` | Go to the backlog |

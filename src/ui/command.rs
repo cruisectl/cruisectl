@@ -158,6 +158,8 @@ pub enum Cmd {
     Mute,
     /// Opens what the last message of the engine is about.
     OpenNews,
+    /// The next entry of what needs the user.
+    NextNeed,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -240,6 +242,7 @@ impl Cmd {
                 | Cmd::Sprint(_)
                 | Cmd::Sync
                 | Cmd::OpenNews
+                | Cmd::NextNeed
                 | Cmd::Report(_)
                 | Cmd::Quit
         )

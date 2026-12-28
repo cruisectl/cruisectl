@@ -197,7 +197,12 @@ fn a_small_window_has_room_for_all_screens() {
     let mut ui = Ui::demo();
     ui.size = (80, 24);
     ui.keys("g");
-    assert!(ui.hints().contains(FOLLOWING), "{}", ui.text());
+    let closer = FOLLOWING.replace("   ", "  ");
+    assert!(ui.hints().contains(&closer), "{}", ui.text());
+
+    // What stands closer together is still where the mouse finds it.
+    ui.click("o Log");
+    assert!(is_on(&ui, "[Log"), "{}", ui.text());
 }
 
 #[test]

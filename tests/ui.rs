@@ -73,6 +73,7 @@ mod ui {
     mod new_story_support;
     mod news;
     mod news_care;
+    mod next_need;
     mod older_engine;
     mod on_screen;
     mod opening;

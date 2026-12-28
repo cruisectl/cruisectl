@@ -55,6 +55,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Tab(6), "tab_6", "Detail tab 6", "Tabs", &["6"]),
     action(Cmd::NextTab, "next_tab", "Next tab", "Tabs", &["tab"]),
     action(Cmd::PreviousTab, "previous_tab", "Previous tab", "Tabs", &["shift+tab"]),
+    action(Cmd::NextNeed, "next_need", "Go to what needs you next", "Screens", &["g n"]),
     action(Cmd::Show(ScreenId::Work), "go_to_work", "Go to My work", "Screens", &["g w"]),
     action(Cmd::Show(ScreenId::Board), "go_to_board", "Go to the board", "Screens", &["g b"]),
     action(Cmd::Show(ScreenId::Backlog), "go_to_backlog", "Go to the backlog", "Screens", &["g l"]),
