@@ -17,6 +17,8 @@ pub enum ScreenId {
     Log,
     /// What was done on each day.
     Report,
+    /// What each repo lacks before agents work in it.
+    Repos,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -280,6 +282,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -452,6 +455,7 @@ mod tests {
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
             (":log", Cmd::Show(ScreenId::Log)),
+            (":repos", Cmd::Show(ScreenId::Repos)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),

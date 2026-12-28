@@ -21,6 +21,7 @@ pub(super) mod prompt;
 pub mod proof;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod repos;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -185,6 +186,11 @@ pub trait Screen {
         None
     }
 
+    /// The check of the repos has these too.
+    fn repos(&self) -> Option<&repos::ReposScreen> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
@@ -226,5 +232,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Repos, "Repos", repos::screen()),
     ]
 }

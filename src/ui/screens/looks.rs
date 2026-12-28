@@ -8,6 +8,7 @@ use ratatui::style::Style;
 
 use super::words::{LOADING, age};
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::repo_check::RepoPage;
 use crate::domain::report::Report;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
@@ -21,6 +22,10 @@ use crate::ui::theme::Theme;
 
 /// How often to ask while it is open.
 const REFRESH: SignedDuration = SignedDuration::from_secs(20);
+/// Each look at a repo starts its sandbox, and may ask GitHub.
+const REFRESH_REPO: SignedDuration = SignedDuration::from_secs(60);
+/// The same while its tests run, whose end somebody waits for.
+const REFRESH_RUN: SignedDuration = SignedDuration::from_secs(5);
 /// So many answers are kept for the way back.
 const KEPT: usize = 20;
 /// Of whole logs, which can be large.
@@ -59,8 +64,13 @@ impl Look {
             Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
+        let every = match (&self.at, content) {
+            (Subject::Repo(_), Some(Content::Repo(page))) if page.runs.now.is_some() => REFRESH_RUN,
+            (Subject::Repo(_), Some(_)) => REFRESH_REPO,
+            _ => REFRESH,
+        };
         let waited = now.duration_since(self.asked);
-        let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
+        let is_time = !(SignedDuration::ZERO..every).contains(&waited);
         is_time && !is_final
     }
 }
@@ -313,6 +323,26 @@ impl Looks {
             Content::Report(report) => Some(report),
             _ => None,
         }
+    }
+
+    /// The names of those in the settings.
+    pub fn repos(&self) -> Option<&[String]> {
+        match self.content(&Subject::Repos)? {
+            Content::Repos(names) => Some(names),
+            _ => None,
+        }
+    }
+
+    pub fn repo(&self, name: &str) -> Option<&RepoPage> {
+        match self.content(&Subject::Repo(name.into()))? {
+            Content::Repo(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    /// Why the last question brought nothing.
+    pub fn problem(&self, at: &Subject) -> Option<&str> {
+        self.find(at)?.problem.as_deref()
     }
 
     /// What was done with another login is nobody's business now.

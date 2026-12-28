@@ -58,7 +58,8 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
         | ScreenId::Backlog
         | ScreenId::Pipelines
         | ScreenId::Log
-        | ScreenId::Report => 0,
+        | ScreenId::Report
+        | ScreenId::Repos => 0,
     };
     (count > 0).then_some(count)
 }

@@ -47,6 +47,7 @@ mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod repos;
 mod right_click;
 mod shown;
 mod split;
@@ -270,6 +271,7 @@ pub struct App {
     /// The host name of Jira.
     site: Option<String>,
     reports: reports::Reports,
+    repos: repos::ReposAsked,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -358,6 +360,7 @@ impl App {
             posts: posts::Posts::default(),
             site: None,
             reports: reports::Reports::default(),
+            repos: repos::ReposAsked::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),

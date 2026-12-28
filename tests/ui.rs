@@ -91,6 +91,7 @@ mod ui {
     mod ready_many;
     mod refreshing;
     mod report;
+    mod repos;
     mod reviewing;
     mod reviewing_team;
     mod rows;

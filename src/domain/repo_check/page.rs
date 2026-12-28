@@ -12,6 +12,8 @@ use crate::domain::work::SeenTests;
 pub struct RepoPage {
     /// Its name as the settings have it.
     pub repo: String,
+    /// Its page on GitHub. `None` if the settings can't be read, which say on which one it is.
+    pub address: Option<String>,
     /// Always all of them, see [`check`](super::check).
     pub points: Vec<RepoPoint>,
     pub runs: RepoRuns,
@@ -60,6 +62,8 @@ pub enum RepoRequest {
     /// without the window.
     RunTests(String),
     StopTests(String),
+    /// Forgets what GitHub said some minutes ago, for whoever has just changed something there.
+    LookAgain(String),
 }
 
 impl LastRun {

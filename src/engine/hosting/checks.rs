@@ -33,6 +33,7 @@ use crate::store::SavedMainRun;
 const FRESH: Duration = Duration::from_secs(5 * 60);
 
 const NOT_HERE: &str = "Repos can't be checked here.";
+const NOT_IN_DEMO: &str = "In the demo, no tests run.";
 const NO_COMMITS: &str = "This repo has no commits on GitHub yet.";
 const UNREAD_RUN: &str = "The last run can't be read any more. Run the tests again.";
 const CLOSING: &str = "cruisectl is about to stop, so nothing ran.";
@@ -50,8 +51,9 @@ struct Now {
     problems: HashMap<String, String>,
     /// What GitHub said last about a repo, by the same name.
     told: HashMap<String, Told>,
-    /// How many runs have ended. What GitHub was asked before the last one can be too old.
-    ended: u64,
+    /// How often something has made the answers of GitHub too old: a run that ended, or a user
+    /// who wants to look again. It counts for those that are on their way too.
+    outdated: u64,
 }
 
 struct Running {
@@ -141,11 +143,11 @@ impl RepoChecks {
         is_fresh.then(|| told.facts.clone())
     }
 
-    /// `ended` is from before the question.
-    fn keep(&self, repo: &str, ended: u64, login: u64, facts: &OnGitHub) {
+    /// `outdated` is from before the question.
+    fn keep(&self, repo: &str, outdated: u64, login: u64, facts: &OnGitHub) {
         let mut now = self.lock();
         // Whatever is missing is asked for again the next time.
-        if now.ended == ended && facts.is_whole() {
+        if now.outdated == outdated && facts.is_whole() {
             let told = Told {
                 at: Instant::now(),
                 login,
@@ -186,6 +188,11 @@ impl Engine {
             self.on_github(checks, &name),
             self.last_run(&name),
         );
+        let host = settings
+            .as_ref()
+            .ok()
+            .map(|(config, _)| &config.github.host);
+        let address = host.map(|host| format!("https://{host}/{name}"));
         let with = settings.as_ref().ok().zip(of.as_ref().ok());
         let with = with.map(|((config, _), of)| settings_of_run(config, of));
         let main_run = main_run(&last, with.as_deref(), &on_github.head);
@@ -205,6 +212,7 @@ impl Engine {
             Err(why) => (None, Some(why)),
         };
         Ok(RepoPage {
+            address,
             points: check(&facts),
             repo: clean(&name),
             runs: RepoRuns {
@@ -215,12 +223,49 @@ impl Engine {
         })
     }
 
+    /// The demo has no settings and no sandbox.
+    pub(in crate::engine) fn has_made_up_repos(&self) -> bool {
+        self.host().is_none() && self.lock().demo
+    }
+
+    /// Those whose folder is missing right now come at the end. Several folders can belong
+    /// to one repo.
+    pub(in crate::engine) async fn names_of_repos(&self) -> Result<Vec<String>, String> {
+        let host = self.host().ok_or(NOT_HERE)?;
+        let (config, _) = host.settings.read(false).await?;
+        let there = config.repos.iter().filter_map(|repo| repo.github.as_ref());
+        let missing = config.missing_repos.iter().map(|repo| &repo.github);
+        let mut names: Vec<String> = Vec::new();
+        for name in there.chain(missing) {
+            if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+                names.push(name.clone());
+            }
+        }
+        Ok(names)
+    }
+
     pub(in crate::engine) async fn ask_of_repo(&self, request: RepoRequest) -> ActionOutcome {
         let done = match request {
+            RepoRequest::RunTests(_) | RepoRequest::StopTests(_) if self.has_made_up_repos() => {
+                Err(NOT_IN_DEMO.into())
+            }
+            RepoRequest::LookAgain(repo) => {
+                self.forget_told(&repo);
+                Ok(String::new())
+            }
             RepoRequest::RunTests(repo) => self.run_main_tests(&repo).await,
             RepoRequest::StopTests(repo) => self.stop_main_tests(&repo),
         };
         done.map_or_else(ActionOutcome::Failed, ActionOutcome::Done)
+    }
+
+    fn forget_told(&self, repo: &str) {
+        let host = self.host();
+        if let Some(checks) = host.as_ref().and_then(|host| host.checks.as_ref()) {
+            let mut now = checks.lock();
+            now.told.remove(&repo.to_ascii_lowercase());
+            now.outdated += 1;
+        }
     }
 
     fn stop_main_tests(&self, repo: &str) -> Result<String, String> {
@@ -280,7 +325,7 @@ impl Engine {
             let (name, mut now) = (name.to_ascii_lowercase(), checks.lock());
             // The run can have found a commit that is newer than what GitHub said before it.
             now.told.remove(&name);
-            now.ended += 1;
+            now.outdated += 1;
             if let Err(why) = kept {
                 now.problems.insert(name, why);
             }
@@ -335,9 +380,9 @@ impl Engine {
         if let Some(told) = checks.told(repo, login) {
             return told;
         }
-        let ended = checks.lock().ended;
+        let outdated = checks.lock().outdated;
         let facts = self.ask_about_repo(login, repo).await;
-        checks.keep(repo, ended, login, &facts);
+        checks.keep(repo, outdated, login, &facts);
         facts
     }
 

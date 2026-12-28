@@ -32,9 +32,13 @@ impl Engine {
                 let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
             }
-            Subject::Repo(repo) => {
+            // The demo makes up both.
+            Subject::Repo(repo) if !self.has_made_up_repos() => {
                 let page = self.repo_page(repo).await?;
                 return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
+            Subject::Repos if !self.has_made_up_repos() => {
+                return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
             _ => {}
         }

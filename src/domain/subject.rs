@@ -90,6 +90,8 @@ pub enum Subject {
     ToTeam(PrId),
     /// What this repo of the settings lacks before agents work in it. The engine collects it.
     Repo(String),
+    /// The names of all repos of the settings. The engine reads them.
+    Repos,
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -114,6 +116,8 @@ pub enum Content {
     Report(Box<Report>),
     ToTeam(Box<ToTeam>),
     Repo(Box<RepoPage>),
+    /// As the settings have them, each one once, and in their order.
+    Repos(Vec<String>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

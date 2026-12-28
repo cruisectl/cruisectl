@@ -251,7 +251,7 @@ async fn an_answer_from_before_the_end_of_a_run_is_not_kept() {
     let lab = Lab::new().await;
     let host = lab.stage.engine.host().expect("a host");
     let checks = host.checks.as_ref().expect("checks");
-    let before = checks.lock().ended;
+    let before = checks.lock().outdated;
     let login = *lab.stage.engine.github_logins().borrow();
     let old = lab.stage.engine.ask_about_repo(login, REPO).await;
     lab.pushed("c2");
@@ -512,4 +512,76 @@ async fn a_saved_run_that_cannot_be_read_is_not_none() {
     let state = point(&page, RepoNeed::MainRun).state;
     assert!(matches!(state, RepoPointState::NotRead(_)), "{state:?}");
     assert_eq!(page.runs.problem.as_deref(), Some(UNREAD_RUN));
+}
+
+async fn names(lab: &Lab) -> Result<Vec<String>, String> {
+    match *lab.stage.engine.look_at(Subject::Repos).await? {
+        Content::Repos(names) => Ok(names),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn each_repo_of_the_settings_is_named_once() {
+    let lab = Lab::new().await;
+    let other = "[[repos]]\npath = \"~/gone\"\ngithub = \"shop/gone\"\n";
+    let again = other.replace("gone\"\ngithub", "gone-too\"\ngithub");
+    let same = "[[repos]]\npath = \"~/copy\"\ngithub = \"SHOP/billing-api\"\n";
+    std::fs::create_dir(lab.stage.dir.path().join("copy")).expect("a folder");
+    *lab.stage.settings.lock().expect("no panic") =
+        format!("{}{same}{other}{again}", of_repo(TESTS));
+
+    assert_eq!(names(&lab).await, Ok(vec![REPO.into(), "shop/gone".into()]));
+}
+
+#[tokio::test]
+async fn settings_that_cannot_be_read_are_not_settings_without_repos() {
+    let lab = Lab::new().await;
+    *lab.stage.settings.lock().expect("no panic") = "repos = 3".into();
+
+    let why = names(&lab).await.expect_err("nobody knows them");
+
+    assert!(!why.is_empty());
+}
+
+/// Whoever has just added a rule on GitHub doesn't want to wait for some minutes.
+#[tokio::test]
+async fn whoever_looks_again_gets_a_new_answer_of_github() {
+    let lab = Lab::new().await;
+    lab.page().await;
+    lab.page().await;
+    let times = || lab.stage.fake.asked.lock().expect("no panic").len();
+    assert_eq!(times(), 1);
+
+    let done = lab.ask(RepoRequest::LookAgain(REPO.to_uppercase())).await;
+
+    assert_eq!(done, ActionOutcome::Done(String::new()));
+    lab.page().await;
+    assert_eq!(times(), 2);
+}
+
+#[tokio::test]
+async fn the_page_names_the_github_of_the_settings() {
+    let lab = Lab::new().await;
+    let text = format!("[github]\nhost = \"example.ghe.com\"\n\n{}", of_repo(TESTS));
+    *lab.stage.settings.lock().expect("no panic") = text;
+    let address = lab.page().await.address;
+    assert_eq!(address, Some(format!("https://example.ghe.com/{REPO}")));
+}
+
+/// It has no settings and no sandbox, and makes both up.
+#[tokio::test]
+async fn in_the_demo_the_repos_are_made_up_and_no_tests_run() {
+    let stage = Stage::without_agents().await;
+    let Content::Repos(names) = *stage.engine.look_at(Subject::Repos).await.expect("names") else {
+        panic!("other content");
+    };
+    assert!(names.len() > 1, "{names:?}");
+    for name in names {
+        let at = Subject::Repo(name.clone());
+        assert!(stage.engine.look_at(at).await.is_ok(), "{name}");
+        let request = RepoRequest::RunTests(name);
+        let why = why_not(stage.engine.ask_of_repo(request).await);
+        assert_eq!(why, NOT_IN_DEMO);
+    }
 }

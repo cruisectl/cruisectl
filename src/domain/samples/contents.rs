@@ -37,7 +37,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::ToTeam(_)
-        | Subject::Repo(_) => {}
+        | Subject::Repo(_)
+        | Subject::Repos => {}
     }
     match content {
         Content::Changes(_)
@@ -57,7 +58,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::ToTeam(_)
-        | Content::Repo(_) => {}
+        | Content::Repo(_)
+        | Content::Repos(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -223,7 +225,10 @@ pub fn contents() -> Vec<Content> {
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
-    .chain([Content::Repo(Box::new(repo_page()))])
+    .chain([
+        Content::Repo(Box::new(repo_page())),
+        Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
+    ])
     .collect()
 }
 

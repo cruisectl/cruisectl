@@ -355,6 +355,10 @@ impl App {
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
         }
+        let repos = self.open_repos();
+        if let Some(name) = repos.and_then(|repos| repos.name_of(cmd)) {
+            return Some(name);
+        }
         let name = self.name_on_work(cmd);
         let name = name.or_else(|| self.name_in_talk(cmd));
         name.or_else(|| self.name_in_code(cmd))

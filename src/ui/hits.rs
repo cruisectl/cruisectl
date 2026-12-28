@@ -16,6 +16,7 @@ use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
+use crate::domain::repo_check::RepoNeed;
 use crate::domain::{Action, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
 
@@ -144,6 +145,10 @@ pub enum Spot {
     Output(Uuid, RowId),
     /// Something that was done, in the report.
     Done(RowId),
+    /// A repo of the settings, by its name.
+    Repo(String),
+    /// One of the things that a repo should have.
+    RepoPoint(RepoNeed),
 }
 
 /// A row of a text, described by what it says.
