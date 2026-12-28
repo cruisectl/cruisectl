@@ -16,7 +16,7 @@ use super::own_port::forget_port;
 use super::repack::Most;
 use super::repo::RepoName;
 use super::walk::{Entry, Place, delete};
-use super::work_folder::{WorkFolder, WorkFolders, name_of, read_branch};
+use super::work_folder::{WorkFolder, WorkFolders, check, name_of, read_branch};
 use crate::files::was_never_there;
 
 /// The Git folder of a work folder.
@@ -148,7 +148,7 @@ fn place_in(data_dir: &Path, kind: &str, repo: &RepoName) -> PathBuf {
     data.join(kind).join(repo.as_str())
 }
 
-/// `None` if the work folder is there.
+/// `None` if there is a work folder for it.
 fn left_at(path: PathBuf, works: &Path, names: &Path) -> Result<Option<Trashed>, GitError> {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return Err(GitError::UnknownName(path));
@@ -157,12 +157,8 @@ fn left_at(path: PathBuf, works: &Path, names: &Path) -> Result<Option<Trashed>,
     let Some(branch) = read_branch(names, name)? else {
         return Err(GitError::UnknownName(path));
     };
-    match folder.metadata() {
-        Ok(data) if data.is_dir() => return Ok(None),
-        // Something else has taken its place.
-        Ok(_) => {}
-        Err(error) if error.kind() == ErrorKind::NotFound && was_never_there(&folder) => {}
-        Err(error) => return Err(GitError::file(&folder, &error)),
+    if is_work_folder(&folder)? {
+        return Ok(None);
     }
     let changed = path.metadata().and_then(|data| data.modified());
     let since = changed.and_then(|time| Timestamp::try_from(time).map_err(io::Error::other));
@@ -172,6 +168,18 @@ fn left_at(path: PathBuf, works: &Path, names: &Path) -> Result<Option<Trashed>,
         since,
         path,
     }))
+}
+
+/// Whether [`check`] takes it for one, or an error if it can't be seen. An empty folder in its
+/// place, or a link to where the user has moved it, is none.
+fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
+    let data = folder.join(".git");
+    match fs::read_dir(&data) {
+        Ok(_) => Ok(check(folder).is_ok()),
+        Err(error) if error.kind() == ErrorKind::NotADirectory => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound && was_never_there(&data) => Ok(false),
+        Err(error) => Err(GitError::file(folder, &error)),
+    }
 }
 
 impl WorkFolders {
@@ -188,19 +196,26 @@ impl WorkFolders {
     /// Puts a work folder back to where it was.
     pub async fn restore(&self, trashed: &Trashed) -> Result<WorkFolder, GitError> {
         let _lock = self.lock(&trashed.branch).await?;
-        if trashed.path.parent() != Some(&self.place("trash")) || !trashed.path.exists() {
+        if trashed.path.parent() != Some(&self.place("trash")) {
             return Err(GitError::Missing(trashed.path.clone()));
         }
+        // In its place, anything else would block the branch.
+        let path = trashed.path.clone();
+        on_disk(move || check(&path)).await?;
         let folder = self.folder_of(&trashed.branch);
         match self.check(&folder).await {
             Err(GitError::Missing(_)) => {}
             Ok(()) => return Err(Taken::WorkFolder(folder).into()),
             Err(_) => return Err(Taken::Path(folder.path).into()),
         }
-        self.set_aside(&trashed.branch).await?;
         let path = trashed.path.clone();
         on_disk(move || forget_port(&path)).await?;
-        rename(&trashed.path, &folder.path).await?;
+        self.replace_agent(&trashed.branch, &trashed.path, &folder.path)
+            .await?;
+        // The next action in the folder tries again.
+        if let Err(error) = self.take_out(&folder).await {
+            tracing::warn!("the Git folder of the agent is still in the work folder: {error}");
+        }
         Ok(folder)
     }
 
