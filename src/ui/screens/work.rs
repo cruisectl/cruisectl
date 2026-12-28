@@ -8,9 +8,13 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use super::board::Facts;
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{age, before_jira, marked_title, not_connected, notice, repo_name, story_key};
+use super::words::{
+    Mark, age, before_jira, marked_title, not_connected, notice, repo_name, run_mark, story_key,
+    work_mark,
+};
 use super::{Screen, View};
 use crate::domain::{
     Action, ItemRef, Pr, PrId, Run, RunState, Snapshot, Story, StoryKey, WorkItem, WorkList,
@@ -19,11 +23,17 @@ use crate::domain::{
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
-use crate::ui::signs::LOOK;
+use crate::ui::signs::{AT_WORK, LOOK, WAITS};
 use crate::ui::text::{clean, fit, width};
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
-const COLUMNS: [Column; 4] = [Column::Left, Column::Title, Column::Left, Column::Right];
+const COLUMNS: [Column; 5] = [
+    Column::Sign,
+    Column::Name,
+    Column::Title,
+    Column::Reason,
+    Column::Right,
+];
 /// Longer keys of pull requests lose a part of their repo.
 const PR_KEY_AT_MOST: usize = 16;
 /// With less room than this, a repo says nothing.
@@ -144,7 +154,8 @@ impl Screen for Work {
             empty: empty.as_deref(),
             wraps: false,
         };
-        table.draw(frame, area, view, |row| cells(row, view));
+        let signs = Signs::new(view);
+        table.draw(frame, area, view, |row| cells(row, &signs, view));
     }
 
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect> {
@@ -339,23 +350,78 @@ fn pr_key(id: &PrId) -> String {
     fit(&clean(repo), room) + &number
 }
 
-fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
+/// Whose turn it is in each row, as the board says it.
+struct Signs<'a> {
+    facts: Facts<'a>,
+    found: Items<'a>,
+    theme: Theme,
+}
+
+impl<'a> Signs<'a> {
+    fn new(view: &View<'a>) -> Self {
+        Self {
+            facts: Facts::new(view),
+            found: Items::new(view.snapshot),
+            theme: view.theme,
+        }
+    }
+
+    fn of(&self, row: &Row) -> Span<'static> {
+        let of_story = |key: &StoryKey| {
+            let (sign, tone) = self.facts.turn(self.found.stories.get(key)?, self.theme);
+            Some(Span::styled(sign, self.theme.sign(tone)))
+        };
+        let of_mark = |mark: Mark| Span::styled(mark.symbol, mark.style);
+        let sign = match &row.item {
+            ItemRef::Story(key) => of_story(key),
+            ItemRef::Pr(id) => {
+                let pr = self.found.prs.get(id);
+                pr.and_then(|pr| of_story(pr.story.as_ref()?))
+            }
+            ItemRef::Run(id) => {
+                let run = self.found.runs.get(id);
+                run.map(|run| of_mark(run_mark(run.state, self.theme)))
+            }
+            ItemRef::Work(id) => {
+                let mut works = self.found.snapshot.works.iter().flatten();
+                let work = works.find(|work| work.id == *id);
+                work.map(|work| of_mark(work_mark(work, self.theme)))
+            }
+        };
+        sign.unwrap_or_else(|| {
+            let (sign, tone) = match row.kind {
+                Kind::NeedsYou => (LOOK, Tone::Ask),
+                Kind::Agents => (AT_WORK, Tone::Busy),
+                Kind::Waiting | Kind::ToDo => (WAITS, Tone::Quiet),
+            };
+            Span::styled(sign, self.theme.sign(tone))
+        })
+    }
+}
+
+fn cells(row: &Row, signs: &Signs, view: &View) -> Vec<Span<'static>> {
     let is_late = row.is_asked && row.since < view.too_long_ago();
-    let (mark, waited_style) = if is_late {
-        (LOOK, view.theme.warning())
+    let (reason, reason_style) = if is_late {
+        let style = match row.kind {
+            Kind::NeedsYou => view.theme.warning(),
+            // Somebody else is late. That is worth a look, but it isn't the user's turn.
+            _ => Style::new(),
+        };
+        (format!("{}, late", row.reason), style)
     } else {
-        ("", view.theme.dim())
+        (row.reason.clone(), style(row.kind, view.theme))
     };
     let waited = if row.since == Timestamp::MAX {
         String::new()
     } else {
-        age(view.now, row.since) + mark
+        age(view.now, row.since)
     };
     vec![
+        signs.of(row),
         Span::raw(row.key.clone()),
         Span::raw(row.title.clone()),
-        Span::styled(row.reason.clone(), style(row.kind, view.theme)),
-        Span::styled(waited, waited_style),
+        Span::styled(reason, reason_style),
+        Span::styled(waited, view.theme.dim()),
     ]
 }
 

@@ -95,7 +95,7 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(1, &TWO));
     ui.keys("j");
-    assert!(ui.shows("▌1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯1  Approve"), "{}", ui.text());
     let mut ui = two_on_their_way();
     ui.app
         .on_message(needs(1, vec![field("One", &["A"]), field("Two", &["B"])]));
@@ -139,7 +139,7 @@ fn nothing_is_selected_before_the_user_moves() {
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(1, &TWO));
 
-    assert!(!ui.shows("▌"), "{}", ui.text());
+    assert!(!ui.shows("❯"), "{}", ui.text());
     assert!(!ui.shows("Enter Choose"));
     assert!(ui.shows("1-2 Choose"), "{}", ui.text());
     assert_eq!(ui.key(ENTER), []);

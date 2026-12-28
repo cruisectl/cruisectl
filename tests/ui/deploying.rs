@@ -111,7 +111,7 @@ fn a_waiting_run_is_approved_or_rejected() {
         let title = format!("{what} \"Deploy production\" in shop/billing-api on \"v2.14.0\"");
         assert!(ui.shows(&title), "{}", ui.text());
         ui.read();
-        assert!(ui.shows("▌ production"), "{}", ui.text());
+        assert!(ui.shows("❯ production"), "{}", ui.text());
 
         let effects = ui.key(ENTER);
         let expected = deploy(approve, (PRODUCTION, "production"), "");
@@ -432,7 +432,7 @@ fn a_new_attempt_is_not_approved_by_an_old_question() {
         later(&mut ui, change);
         let text = "The run isn't as you saw it any more.";
         assert!(ui.shows(text), "{}", ui.text());
-        assert!(!ui.shows("▌ production"), "{}", ui.text());
+        assert!(!ui.shows("❯ production"), "{}", ui.text());
         assert_eq!(ui.key(ENTER), []);
 
         let mut ui = opened("a");
@@ -630,7 +630,7 @@ fn many_environments_can_be_scrolled() {
     for _ in 0..39 {
         ui.key(KeyCode::Down);
     }
-    assert!(ui.shows("▌ env-39"), "{}", ui.text());
+    assert!(ui.shows("❯ env-39"), "{}", ui.text());
 }
 
 #[test]
@@ -813,7 +813,7 @@ fn environments_and_changes_share_the_room() {
         .collect();
     many[0].new_there = Some(shipped(50, 0));
     let ui = form("a", &many);
-    for text in ["▌ env-0", "env-1", "New in \"env-0\"", "Change 50"] {
+    for text in ["❯ env-0", "env-1", "New in \"env-0\"", "Change 50"] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }
@@ -830,7 +830,7 @@ fn long_texts_leave_room_for_the_environment_and_its_changes() {
         found.title = "a long title ".repeat(60);
         found.waiting = vec![production.clone(), staging.clone()];
     });
-    for text in ["▌ production", "New in \"production\""] {
+    for text in ["❯ production", "New in \"production\""] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }

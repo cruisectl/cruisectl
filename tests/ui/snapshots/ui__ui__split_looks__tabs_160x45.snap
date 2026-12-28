@@ -6,11 +6,11 @@ expression: look(size).ui.text()
  1 shell in alpha  2 Sessions
 ─ NAVIGATION ─ Sessions ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Running  8, 2 shown
-   ●    claude     PAY-151  Add rate limit           billing-api    working     12m
-   ●    copilot    PAY-148  Fix date parsing         billing-api    working      4m
+   ● claude     PAY-151  Add rate limit           billing-api    working     12m
+   ● copilot    PAY-148  Fix date parsing         billing-api    working      4m
 
  Ended  1
-   ✓    claude     PAY-142  Retry failed webhooks    billing-api    finished    35m
+ ❯ ✓ claude     PAY-142  Retry failed webhooks    billing-api    finished    35m
 
 
 

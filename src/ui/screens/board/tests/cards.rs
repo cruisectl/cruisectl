@@ -132,7 +132,7 @@ fn a_wide_card_has_the_title_beside_the_key() {
     let card = &lines[usize::from(y)..];
 
     assert!(
-        card[0].starts_with(" ▌ ! PAY-142  Cache the customer"),
+        card[0].starts_with(" ❯ ! PAY-142  Cache the customer"),
         "{card:?}"
     );
     assert!(card[0].ends_with("  #88  5 pts"), "{card:?}");

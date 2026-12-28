@@ -138,6 +138,7 @@ cruisectl uses the colors of your terminal. If the terminal shows at least 256 c
 | `=` | `=` | Paused, can go on |
 | `~` | `~` | Not known or not proven |
 | `■` | `#` | Selected |
+| `❯` | `>` | Under the cursor: your keys act on it |
 
 You get the plain signs in the console of Linux (`TERM=linux`) and with a language setting without UTF-8, such as `LANG=C`.
 

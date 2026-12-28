@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+Needs you  1
+❯ = PAY-158  Updat…  shop…  paus…  now
+
+At work  2
+  ● PAY-151  Add r…  shop…  work…  now
+                                1 of 3
+
+Paused. Go on when you like.

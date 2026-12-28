@@ -8,7 +8,7 @@ expression: ui.text()
  │  Title*           Retry failed webhooks                                                                                                                    │
  │  Description      7 lines                                                                                                                                  │
  │  Estimate         5                                                                                                                                        │
- │ ▌Priority*        Low (locked)                                                                                                                             │
+ │ ❯Priority*        Low (locked)                                                                                                                             │
  │  Due date                                                                                                                                                  │
  │                                                                                                                                                            │
  │ ## Why                                                                                                                                                     │

@@ -45,7 +45,7 @@ impl Fact {
     }
 }
 
-pub(super) struct Facts<'a> {
+pub(in crate::ui::screens) struct Facts<'a> {
     /// The open pull requests of each story.
     prs: HashMap<&'a StoryKey, Vec<&'a Pr>>,
     snapshot: &'a Snapshot,
@@ -94,7 +94,7 @@ impl<'a> Facts<'a> {
         Span::styled(format!("{sign} "), theme.sign(tone))
     }
 
-    fn turn(&self, story: &Story, theme: Theme) -> (&'static str, Tone) {
+    pub fn turn(&self, story: &Story, theme: Theme) -> (&'static str, Tone) {
         let key = &story.key;
         if let Some(unsaved) = behind(key, self.snapshot) {
             return match unsaved.stage {
@@ -145,7 +145,7 @@ impl<'a> Facts<'a> {
     }
 
     /// The status, then the most important first.
-    pub fn about(&self, story: &Story, theme: Theme) -> Vec<Fact> {
+    pub(super) fn about(&self, story: &Story, theme: Theme) -> Vec<Fact> {
         let key = &story.key;
         let fact = |text: String, style, needs_attention| Fact {
             text: clean(&text),

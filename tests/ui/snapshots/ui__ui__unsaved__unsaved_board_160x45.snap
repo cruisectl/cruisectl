@@ -18,7 +18,7 @@ expression: ui.text()
      Update API docs                   │     Fix date parsing                   │     waiting for Lena                  │
      nobody has it                     │     not clean: checks failed           │                                       │
                                        │     copilot works                      │   ! PAY-129                #91  3 pts │
- ▌ ○ not saved …                 3 pts │                                        │     Token refresh                     │
+ ❯ ○ not saved …                 3 pts │                                        │     Token refresh                     │
      Pay by card                       │                                        │     Lena · your review, 2h            │
      nobody has it · saving            │                                        │     not proven: checks missing        │
                                        │                                        │                                       │

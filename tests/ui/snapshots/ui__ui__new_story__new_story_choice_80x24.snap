@@ -9,10 +9,10 @@ expression: ui.text()
  │  Title*           Pay by invoice today                                     │
  │  Description      7 lines                                                  │
  │  Estimate                                                                  │
- │ ▌Sprint           Backlog                                                  │
+ │ ❯Sprint           Backlog                                                  │
  │  Priority*                                                                 │
  │  Due da┌ Sprint ──────────────────────────────────────────────────┐        │
- │        │ ▌1  Backlog                                              │        │
+ │        │ ❯1  Backlog                                              │        │
  │ ## Why │  2  Sprint 42 (active)                                   │        │
  │        │  3  Sprint 43                                            │        │
  │ Shops r│                                                          │        │

@@ -147,7 +147,7 @@ fn a_choice_is_selected_first_and_sent_with_the_second_click() {
     };
     let mut ui = start();
     assert_eq!(ui.click("Skip the review"), []);
-    assert!(ui.shows("▌2  Skip the review"), "{}", ui.text());
+    assert!(ui.shows("❯2  Skip the review"), "{}", ui.text());
     assert_eq!(ui.click("Enter Choose"), moved(Some("32"), &[]));
 
     let mut ui = start();
@@ -158,7 +158,7 @@ fn a_choice_is_selected_first_and_sent_with_the_second_click() {
     let place = ui.place_of("Approve");
     ui.blind_mouse(LEFT, place, 100);
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
-    assert!(ui.shows("▌1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯1  Approve"), "{}", ui.text());
 
     // The hint names several keys, so it picks none of them.
     let mut ui = start();
@@ -181,7 +181,7 @@ fn a_choice_of_an_answered_field_is_no_choice_for_the_next() {
     assert_eq!(ui.blind_mouse(LEFT, place, 1200), []);
     assert_eq!(ui.blind_mouse(LEFT, place, 1300), []);
 
-    assert!(ui.shows("Two") && !ui.shows("▌"), "{}", ui.text());
+    assert!(ui.shows("Two") && !ui.shows("❯"), "{}", ui.text());
 }
 
 #[test]
