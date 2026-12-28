@@ -421,10 +421,7 @@ impl App {
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
             Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
-            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
-            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
-            Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
-            Cmd::Answer | Cmd::EditComment => "go to a comment first",
+            Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::Browser | Cmd::Reload => {
@@ -445,6 +442,15 @@ impl App {
                 self.no_pane(cmd)
             }
             _ => NOT_THIS,
+        }
+    }
+
+    fn no_comment_for(&self, cmd: Cmd) -> &'static str {
+        match cmd {
+            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
+            _ if self.is_on_work() => NOT_THIS,
+            _ => "go to a comment first",
         }
     }
 
