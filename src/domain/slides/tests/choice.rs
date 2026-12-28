@@ -129,6 +129,13 @@ fn a_text_is_safe_once_a_file_has_it() {
     choice.toggle(&line("PAY-1", "Refunds"));
     choice.saved(&choice.slides(&now));
     assert_eq!(choice.unsaved(), ["PAY-1"]);
+    choice.toggle(&line("PAY-1", "Refunds"));
+    choice.saved(&choice.slides(&now));
+    assert_eq!(choice.unsaved(), [""; 0]);
+
+    // The file only has the last one that was saved.
+    choice.edit(with_words(&now, "PAY-1", "Money comes back"), &now);
+    assert_eq!(choice.unsaved(), ["PAY-1"]);
 }
 
 /// The slide says so, and does not go on as if nothing had happened.
@@ -175,7 +182,12 @@ fn another_sprint_has_a_choice_of_its_own() {
     choice.turn_to(&sprint_of(42));
     choice.follow(&sprint());
     assert_eq!(chosen(&choice, &sprint()), ["PAY-2", "PAY-3"]);
+
+    // Nothing was chosen there, so the newest suggestion counts.
+    let other = material(vec![done("PAY-9", "Search"), done("PAY-10", "Filters")]);
     choice.turn_to(&sprint_of(43));
     choice.follow(&other);
-    assert_eq!(chosen(&choice, &other), ["PAY-2", "PAY-9"]);
+    assert_eq!(chosen(&choice, &other), ["PAY-9", "PAY-10"]);
+    choice.turn_to(&sprint_of(43));
+    assert_eq!(chosen(&choice, &other), ["PAY-9", "PAY-10"]);
 }
