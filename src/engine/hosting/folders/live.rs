@@ -3,8 +3,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 use super::beside::Beside;
@@ -28,6 +30,9 @@ const MOST_NAMES: usize = 3;
 const SHORT_ID: usize = 8;
 /// Letters of the title of a commit.
 const LONGEST_TITLE: usize = 60;
+
+/// How long the remote gets to say what is pushed. The user waits before they stop an agent.
+const FOR_A_FETCH: Duration = Duration::from_secs(4);
 
 /// How the user gets the commits of an agent. Its files are in the folder already, so Git
 /// of the user would refuse to merge over them. Only after a hard reset, they aren't.
@@ -239,7 +244,19 @@ impl LiveFolders for GitFolders {
 
     async fn open_work(&self, work: &WorkPlace) -> Result<OpenWork, Failure> {
         let (folders, folder) = GitFolders::open(self, work).await?;
-        let found = folders.open_work(&folder).await.map_err(failed)?;
+        let mut found = folders.open_work(&folder).await.map_err(failed)?;
+        // The user can have pushed with their own Git since the last fetch.
+        if found.commits > 0 || found.has_more {
+            let again = async {
+                folders.store().fetch().await?;
+                folders.open_work(&folder).await
+            };
+            match timeout(FOR_A_FETCH, again).await {
+                Ok(Ok(now)) => found = now,
+                Ok(Err(error)) => tracing::warn!("could not ask what is pushed: {error}"),
+                Err(_) => tracing::warn!("could not ask what is pushed in time"),
+            }
+        }
         Ok(OpenWork {
             files: found.files,
             commits: found.commits,

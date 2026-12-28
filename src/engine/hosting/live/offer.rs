@@ -68,8 +68,11 @@ impl Engine {
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             let offered = offer_of_repo(&config, repo, name, branch.await);
-            repos.push(AgentRepo {
+            let offered = AgentRepo {
                 since_main: since_main(live, name, &offered.branch).await,
+                ..offered
+            };
+            repos.push(AgentRepo {
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
