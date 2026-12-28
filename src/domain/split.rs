@@ -10,8 +10,9 @@ use super::HintGap;
 pub struct ProposedSplit {
     /// Why it is split so, or why it should stay one.
     pub why: String,
-    /// In the order in which they go to the team: each one needs only those before it. None
-    /// if the change should stay one.
+    /// In the order in which the AI would send them to the team. It was asked to let each one
+    /// need only those before it, but nobody has checked that. None if the change should stay
+    /// one.
     pub parts: Vec<ProposedPart>,
     /// All changed files that people have to read.
     pub files: Vec<SplitFile>,
@@ -19,7 +20,7 @@ pub struct ProposedSplit {
     pub generated: Vec<String>,
     /// All criteria of the story.
     pub criteria: Vec<String>,
-    /// How many files the AI named that it didn't get.
+    /// How many files the AI named that the pull request doesn't have.
     pub made_up: usize,
     /// What the AI didn't get.
     pub gaps: Vec<HintGap>,
@@ -30,7 +31,8 @@ pub struct ProposedSplit {
 pub struct ProposedPart {
     pub title: String,
     pub words: String,
-    /// Their places in the files of the split.
+    /// Their places in the files of the split. Empty if the AI named none that we know for
+    /// sure. The part stays all the same, because those after it may need it.
     pub files: Vec<usize>,
     /// Their places in the criteria of the split.
     pub criteria: Vec<usize>,
@@ -66,7 +68,7 @@ impl ProposedSplit {
         self.left(&self.files, |part| &part.files)
     }
 
-    /// The criteria that no part meets.
+    /// The criteria that no part with a known file meets, as far as the AI says.
     pub fn criteria_left(&self) -> Vec<&String> {
         self.left(&self.criteria, |part| &part.criteria)
     }
@@ -85,7 +87,11 @@ impl ProposedSplit {
     }
 
     fn left<'a, T>(&self, all: &'a [T], of: fn(&ProposedPart) -> &Vec<usize>) -> Vec<&'a T> {
-        let is_left = |place: &usize| !self.parts.iter().any(|part| of(part).contains(place));
+        let known = |part: &&ProposedPart| !part.files.is_empty();
+        let is_left = |place: &usize| {
+            let mut parts = self.parts.iter().filter(known);
+            !parts.any(|part| of(part).contains(place))
+        };
         let all = all.iter().enumerate();
         let left = all.filter(|(place, _)| !self.is_one_whole() && is_left(place));
         left.map(|(_, one)| one).collect()
@@ -127,6 +133,17 @@ mod tests {
         let left: Vec<_> = split.files_left().iter().map(|file| &file.path).collect();
         assert_eq!(left, ["b.rs"]);
         assert_eq!(split.criteria_left(), ["Visa works"]);
+    }
+
+    /// Without a known file, nobody can say what would meet the criterion.
+    #[test]
+    fn a_part_without_a_file_meets_no_criterion() {
+        let split = split(vec![
+            part(&[0], &[0]),
+            part(&[], &[0, 1]),
+            part(&[1, 2], &[]),
+        ]);
+        assert_eq!(split.criteria_left(), ["Cash works"]);
     }
 
     /// Then nothing is missing anywhere.
