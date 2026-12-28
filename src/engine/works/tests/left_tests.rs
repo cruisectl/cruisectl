@@ -4,7 +4,6 @@ use super::fix_tests::*;
 use super::hand_back_tests::{commit_by_hand, hand_back, take_over};
 use super::review_tests::*;
 use super::*;
-use crate::agent::StepJob;
 use crate::domain::{AboutWork, Left, ToTeam};
 use crate::engine::works::left::{CHECKS, FINDINGS, about};
 use serde_json::{Value, json};
@@ -200,51 +199,80 @@ async fn what_only_the_agent_calls_wrong_is_not_settled() {
     assert!(left.rejected.is_empty() && left.findings.is_empty());
 }
 
-/// What the writer hears once something else has to be fixed as well.
-async fn hears_of_needless(wish: Option<Wish>) -> bool {
-    let all = json!([needless("An export"), finding("It forgets yen", "high")]);
-    let found = review("met", &all, &json!([]));
-    let earlier = json!([
-        { "number": 1, "now": "gone", "line": null, "words": "Fine" },
-        { "number": 2, "now": "gone", "line": null, "words": "Fine" },
-    ]);
-    let last = review("met", &json!([]), &earlier);
-    let end = [found, Turn::fixes("+yen"), last];
-    let first = match &wish {
-        Some(Wish::SendBack(_)) => vec![finds_nothing(), Turn::builds("+export")],
-        Some(_) => vec![finds_nothing()],
-        None => vec![],
+/// A needless part and something that has to be fixed, and what comes after that.
+fn needless_and_wrong() -> [Turn; 3] {
+    let all = json!([needless("An export"), finding("It forgets dollars", "high")]);
+    let gone = |number| json!({ "number": number, "now": "gone", "line": null, "words": "Fine" });
+    let last = review("met", &json!([]), &json!([gone(1), gone(2)]));
+    [
+        review("met", &all, &json!([])),
+        Turn::fixes("+dollars"),
+        last,
+    ]
+}
+
+/// Whether the writer hears of the needless part when it has to fix the other one.
+async fn hears_of_needless(stage: &Stage, id: WorkId) -> bool {
+    let newest = || {
+        let jobs = jobs(stage).into_iter().rev();
+        let mut comments = jobs.filter_map(|job| Some(job.data.get("comments")?.to_string()));
+        comments.find(|text| text.contains("dollars"))
     };
-    let (stage, id) = office(first.into_iter().chain(end)).await;
-    if let Some(wish) = wish {
-        stage.until_phase(id, Phase::Clean).await;
-        if wish == Wish::TakeOver {
-            take_over(&stage, id).await;
-            commit_by_hand(&stage, "+export");
-            hand_back(&stage, id).await;
-        } else {
-            stage.wish(id, wish).await;
-        }
-    }
-    stage
-        .until(id, "a fix", |_| jobs(&stage).iter().any(is_fix))
-        .await;
-    let jobs = jobs(&stage);
-    let fix = jobs.iter().rev().find(|job| is_fix(job)).expect("a fix");
-    fix.data["comments"].to_string().contains("not_needed")
+    stage.until(id, "a fix", |_| newest().is_some()).await;
+    newest().expect("a fix").contains("not_needed")
 }
 
-fn is_fix(job: &StepJob) -> bool {
-    job.data.get("comments").is_some()
-}
-
-/// Its conversation can be lost, and nobody tells it older orders again.
 #[tokio::test(start_paused = true)]
-async fn nothing_is_taken_out_that_the_user_may_have_wanted() {
-    assert!(hears_of_needless(None).await);
+async fn a_needless_part_goes_along_with_what_has_to_be_fixed() {
+    let (stage, id) = office(needless_and_wrong()).await;
+    assert!(hears_of_needless(&stage, id).await);
+}
+
+/// The conversation can be lost, and nobody tells older orders again.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_out_that_the_user_has_ordered() {
+    let first = [finds_nothing(), Turn::builds("+export")];
+    let (stage, id) = office(first.into_iter().chain(needless_and_wrong())).await;
+    stage.until_phase(id, Phase::Clean).await;
     let order = Wish::SendBack("Add an export of all payments".into());
-    assert!(!hears_of_needless(Some(order)).await);
-    assert!(!hears_of_needless(Some(Wish::TakeOver)).await);
+    stage.wish(id, order).await;
+    assert!(!hears_of_needless(&stage, id).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_out_that_the_user_may_have_built() {
+    let turns = [finds_nothing()].into_iter().chain(needless_and_wrong());
+    let (stage, id) = office(turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    take_over(&stage, id).await;
+    commit_by_hand(&stage, "+export");
+    hand_back(&stage, id).await;
+    assert!(!hears_of_needless(&stage, id).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_out_that_the_user_wanted_in_a_dispute() {
+    let first = [finds_one(), rejects(WHY), says("still_there")];
+    let first = first.into_iter().chain([Turn::fixes("+yen")]);
+    let (stage, id) = office(first.chain(needless_and_wrong())).await;
+    let Hold::Needs(Need::Disputed(points)) = stage.until_held(id).await else {
+        panic!("no dispute");
+    };
+    let decided = stage.works.decide(id, points[0].clone(), Decision::Wants);
+    assert_eq!(decided.await, Ok(()));
+    assert!(!hears_of_needless(&stage, id).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_out_if_words_of_the_user_are_lost() {
+    let first = [Turn::plans(), Turn::builds("+form")];
+    let turns = first.into_iter().chain(needless_and_wrong());
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.are_words_lost = true;
+    let id = stage.works.add(new).await.expect("add");
+    assert!(!hears_of_needless(&stage, id).await);
 }
 
 #[tokio::test(start_paused = true)]
