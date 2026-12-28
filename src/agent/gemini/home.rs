@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use super::key;
-use super::settings::{self, Mode, RULES};
+use super::settings::{self, Mode, RULES, SEARCH};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
@@ -149,6 +149,7 @@ fn fill(
         (FOR_QUESTION, settings::for_question(mode).to_string()),
         (TRUST, settings::trust(folder).to_string()),
         (RULES, settings::rules(mode)),
+        (SEARCH, settings::HIDES_NOTHING.into()),
         (KEY, key::file_with(key)),
     ] {
         files::create(&step.folder.join(name), &text)?;
@@ -174,7 +175,12 @@ fn home_in(step: &Path, name: &str, settings: &str, lock: HomeLock) -> io::Resul
     let home = step.join(name);
     let own = home.join(OWN);
     create_private_dir(&own)?;
-    let fixed = [(SETTINGS, settings), (TRUST, TRUST), (RULES, RULES)];
+    let fixed = [
+        (SETTINGS, settings),
+        (TRUST, TRUST),
+        (RULES, RULES),
+        (SEARCH, SEARCH),
+    ];
     for (place, _) in fixed {
         make_file(&own.join(place))?;
     }

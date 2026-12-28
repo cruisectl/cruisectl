@@ -351,16 +351,36 @@ fn a_step_reaches_only_the_service_of_google() {
     assert_eq!(call.arguments, options);
     // The answer has to fit this, and nothing else tells it.
     assert!(!call.input.contains("JSON Schema"));
-    let is_restricted = |call: &Call| {
-        let mut names = call.environment.iter();
-        names.any(|(name, value)| *name == "GEMINI_RESTRICTED_MODE" && value == "true")
+    let has = |call: &Call, name: &str, value: &str| {
+        let mut all = call.environment.iter();
+        all.any(|(other, its)| *other == name && its == value)
     };
-    assert!(!is_restricted(&call));
+    let file = "/home/.gemini/ripgreprc";
+    assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
+    assert!(!has(&call, "RIPGREP_CONFIG_PATH", file));
     let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
         .ok()
         .expect("a call");
     assert!(call.input.contains("JSON Schema"));
-    assert!(is_restricted(&call), "no orders from the work folder");
+    assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
+    assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+}
+
+/// Seen with the real Gemini CLI 0.74.1: `@@` in our words added the file `logo@2x.md`.
+#[test]
+fn no_file_of_the_repo_gets_into_the_task_by_its_name() {
+    let mut job = reader();
+    job.instructions = "The numbers in the lines with `@@` are those of the lines.".into();
+    job.data = json!({"changes": "@@ -1 +1 @@ @logo.md"});
+
+    let call = command(&job, &AgentHome::new("/home/.gemini".into()));
+    let input = call.ok().expect("a call").input;
+
+    assert!(input.contains(r"lines with `\@\@` are"), "{input}");
+    assert!(!input.replace(r"\@", "").contains('@'), "{input}");
+    let (_, data) = input.split_once("# Data\n\n").expect("data");
+    let data: Value = serde_json::from_str(data).expect("JSON");
+    assert_eq!(data["data"], job.data);
 }
 
 #[test]
@@ -381,6 +401,9 @@ fn a_limit_of_the_service_asks() {
     for message in [
         "[API Error: You have exhausted your daily quota on this model.]\nPlease wait",
         "[API Error: You exceeded your current quota.]",
+        // It adds the second line to each answer 429.
+        "[API Error: Your project has exceeded its monthly spending cap.]\nPlease wait and try \
+         again later. To increase your limits, request a quota increase through AI Studio",
     ] {
         let (signs, end) = read(&writer(), &failing(message), None);
         assert!(signs.contains(&Sign::Limit { until: None }));
@@ -463,6 +486,27 @@ fn an_empty_answer_is_no_success() {
     let why = "Gemini CLI got an empty answer from the model";
     assert_eq!(failure(&end), (true, why));
     assert_eq!(end.spent.tokens, Some(60));
+}
+
+/// Gemini CLI ends with these two lines and 0, wherever the agent was.
+#[test]
+fn an_agent_that_only_repeats_itself_is_not_done() {
+    let warning = json!({
+        "type": "error",
+        "severity": "warning",
+        "message": "Loop detected, stopping execution",
+    });
+    let (_, end) = read(
+        &writer(),
+        &format!("{}{warning}\n{}\n", begun(4), last()),
+        Some(0),
+    );
+    let why = "Gemini CLI stopped, because the model did the same thing again and again";
+    assert_eq!(failure(&end), (true, why));
+
+    let went_on = piece("Done.");
+    let output = format!("{}{warning}\n{went_on}\n{}\n", begun(4), last());
+    assert_eq!(self::end(&output).end, StepEnd::Done(Yield::Nothing));
 }
 
 #[test]

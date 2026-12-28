@@ -189,18 +189,20 @@ pub(super) fn command(job: &StepJob, home: &AgentHome) -> Result<Call, Refusal> 
     ];
     // In one argument, so that no name can become an option.
     let model = job.choice.model.as_ref();
-    let mut environment = environment(folder);
-    if Mode::Step(job.rights, job.limits.turns).is_restricted() {
-        environment.push(("GEMINI_RESTRICTED_MODE", "true".into()));
-    }
     arguments.extend(model.map(|model| format!("--model={model}")));
     Ok(Call {
         program: ai::Program::Gemini.command(),
         arguments,
-        environment,
+        environment: environment(folder, Mode::Step(job.rights, job.limits.turns)),
         // It has no option for the form of an answer.
-        input: task(job, job.shape.as_ref().map(ask_for).as_deref()),
+        input: without_files(&task(job, job.shape.as_ref().map(ask_for).as_deref())),
         hosts: &HOSTS,
         model: None,
     })
+}
+
+/// Gemini CLI takes what follows an `@` for a file, looks for one with such a name, and adds it
+/// to the task as if it were ours. In the data there is no `@` any more, so it stays whole.
+fn without_files(task: &str) -> String {
+    task.replace('@', "\\@")
 }

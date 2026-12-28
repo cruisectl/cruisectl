@@ -183,7 +183,7 @@ impl Gemini {
         self.state = State::Complete;
         self.tokens = event["stats"]["total_tokens"].as_u64();
         if event["status"] == "success" {
-            self.fault = None;
+            self.fault = self.fault.take().filter(Fault::is_loop);
         } else if event["error"]["type"] == NO_TURNS_LEFT {
             self.state = State::Limited;
         } else {
@@ -258,10 +258,12 @@ impl Program for Gemini {
             }
             "tool_use" => return self.begin(&event),
             "tool_result" => return vec![self.finish(&event)],
-            // It can go on after a warning.
-            "error" if event["severity"] == "error" => {
-                let message = event["message"].as_str().unwrap_or_default();
-                self.fault = Some(Fault::read(message));
+            "error" => {
+                let fault = Fault::read(event["message"].as_str().unwrap_or_default());
+                // It can go on after any other warning.
+                if event["severity"] == "error" || fault.is_loop() {
+                    self.fault = Some(fault);
+                }
             }
             "result" => return self.close(&event),
             _ => {}

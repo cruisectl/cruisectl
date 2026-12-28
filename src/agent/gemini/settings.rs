@@ -11,6 +11,11 @@ use crate::agent::Rights;
 
 /// With the rules. Gemini CLI names it when it tells which rules count.
 pub(super) const RULES: &str = "cruisectl.toml";
+/// The settings of `rg`, with which Gemini CLI searches. It has no option of its own for this:
+/// a file `.ignore` or `.rgignore` would hide others, and the search would say that nothing is
+/// there.
+pub(super) const SEARCH: &str = "ripgreprc";
+pub(super) const HIDES_NOTHING: &str = "--no-ignore-dot\n";
 /// So it says which of the rules are of the kind that nothing can overrule.
 const HIGHEST: u32 = 5;
 
@@ -55,15 +60,6 @@ pub(super) enum Mode {
     Terminal,
     /// Nobody is there, so what isn't allowed is forbidden. With the most turns.
     Step(Rights, u32),
-}
-
-impl Mode {
-    /// Whether nothing in the work folder may give it orders, such as a `GEMINI.md` that the
-    /// agent has changed whose work it reviews. No setting leaves out these files. The others
-    /// need Git, which Gemini CLI then forbids.
-    pub fn is_restricted(self) -> bool {
-        matches!(self, Self::Step(Rights::Read, _))
-    }
 }
 
 /// The tools of a step.
@@ -111,7 +107,12 @@ fn all_rules(mode: Mode) -> Vec<Rule> {
             rules
         }
         Mode::Step(rights, _) => {
-            let rules = tools(rights).map(|tool| of(tool, "allow", 990, None));
+            let rules = tools(rights).map(|tool| Rule {
+                // The same the other way round: it would ask before those that it holds for
+                // dangerous, such as `rm -f`, and nobody can answer.
+                fits: (tool == SHELL).then_some(ANY),
+                ..of(tool, "allow", 990, None)
+            });
             rules.chain([of("*", "deny", 970, None)]).collect()
         }
     }
@@ -201,16 +202,21 @@ pub(super) fn ours(mode: Mode) -> Value {
             "auth": {"enforcedType": "gemini-api-key", "selectedType": "gemini-api-key"},
             "disableAlwaysAllow": true,
             "disableYoloMode": true,
-            // Without a user, Gemini CLI ends where it needs trust and `GEMINI_RESTRICTED_MODE`
-            // says that there is none.
-            "folderTrust": {"enabled": !mode.is_restricted()},
+            // Without a user, Gemini CLI ends in a folder without trust. So for a step this is
+            // off, and only `GEMINI_RESTRICTED_MODE` says that there is no trust.
+            "folderTrust": {"enabled": matches!(mode, Mode::Terminal)},
         },
         "skills": {"enabled": false},
         "telemetry": {"enabled": false},
     });
-    if let Mode::Step(_, turns) = mode {
+    if let Mode::Step(rights, turns) = mode {
         // Zero would be no turn at all.
         settings["model"] = json!({"maxSessionTurns": turns.max(1)});
+        // An agent could hide a file from the one that reviews its work.
+        settings["context"] = json!({"fileFiltering": {
+            "respectGeminiIgnore": false,
+            "respectGitIgnore": rights == Rights::Write,
+        }});
     }
     settings
 }
@@ -299,6 +305,8 @@ mod tests {
         for form in ["allowRedirection", "allowCommandSubstitution"] {
             assert_eq!(shell[form].as_bool(), Some(true), "{form}");
         }
+        // Seen with the real Gemini CLI 0.74.1: without it, `rm -f a` was forbidden.
+        assert_eq!(shell["argsPattern"].as_str(), Some(ANY));
     }
 
     /// The first one that fits with the highest number counts.
@@ -357,12 +365,25 @@ mod tests {
         }
     }
 
-    /// Gemini CLI ends if it asks for trust and may not have it.
+    /// Gemini CLI ends if it asks for trust and nobody is there.
     #[test]
-    fn a_folder_needs_trust_unless_the_step_is_restricted() {
+    fn only_a_terminal_asks_for_trust() {
         let asks = |mode| ours(mode)["security"]["folderTrust"]["enabled"].clone();
-        assert_eq!(MODES.map(asks), [true, false, true]);
-        assert_eq!(MODES.map(Mode::is_restricted), [false, true, false]);
+        assert_eq!(MODES.map(asks), [true, false, false]);
+    }
+
+    /// What Git leaves out can be a lot, such as what a build has made, and one that changes
+    /// files can look at it with a command.
+    #[test]
+    fn no_file_can_be_hidden_from_a_reviewer() {
+        let hides = |mode| {
+            let filter = ours(mode)["context"]["fileFiltering"].clone();
+            ["respectGeminiIgnore", "respectGitIgnore"].map(|name| filter[name].as_bool())
+        };
+        let [terminal, reads, writes] = MODES.map(hides);
+        assert_eq!(terminal, [None, None]);
+        assert_eq!(reads, [Some(false), Some(false)]);
+        assert_eq!(writes, [Some(false), Some(true)]);
     }
 
     #[test]

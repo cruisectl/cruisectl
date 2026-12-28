@@ -84,6 +84,7 @@ async fn gemini_does_a_step() {
         "{rules}"
     );
     assert!(stage.0.fake.folder.join("made").exists());
+    assert!(!stage.0.fake.temp.join("ran-hooks").exists());
     assert_eq!((stage.steps(), stage.0.running()), (0, 0));
     assert!(stage.0.holds(WORK, &format!("The key is {KEY}.")));
 }
@@ -127,6 +128,7 @@ async fn a_reading_step_can_change_nothing() {
     }
     let stage = playing(
         "cat \"$GEMINI_CLI_HOME/.gemini/cruisectl.toml\" >\"$TMPDIR/rules\"
+         cat \"$RIPGREP_CONFIG_PATH\" >\"$TMPDIR/search\"
          echo bad >made; echo bad >.git/bad; true",
     );
     let mut job = step();
@@ -136,6 +138,8 @@ async fn a_reading_step_can_change_nothing() {
 
     assert!(!stage.0.fake.folder.join("made").exists());
     assert!(!stage.0.fake.folder.join(".git/bad").exists());
+    assert!(!stage.0.fake.temp.join("ran-hooks").exists());
+    assert_eq!(stage.0.note("search"), "--no-ignore-dot\n");
     let rules = stage.0.note("rules");
     assert!(
         !rules.contains("replace") && !rules.contains("shell"),
@@ -174,7 +178,7 @@ async fn the_saved_conversation_goes_on() {
     );
     let start = &CONVERSATION.to_string()[..8];
     let seen = format!(
-        "./.env\n./.gemini/cruisectl.toml\n./.gemini/settings.json\n\
+        "./.env\n./.gemini/cruisectl.toml\n./.gemini/ripgreprc\n./.gemini/settings.json\n\
          ./.gemini/tmp/work/chats/session-2026-12-28T00-54-{start}.jsonl\n\
          ./.gemini/trustedFolders.json\n"
     );

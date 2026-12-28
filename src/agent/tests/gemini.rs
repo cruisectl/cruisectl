@@ -92,6 +92,8 @@ case \"$*\" in
     *) ! grep -qF \"{{\\\"$PWD\\\":\\\"DO_NOT_TRUST\\\"}}\" \"$own/trustedFolders.json\" || exit 55;;
     esac
     grep -q '\"maxSessionTurns\":0' \"$own/settings.json\" || exit 1
+    grep -q '\"folderTrust\":{{\"enabled\":true' \"$own/settings.json\" ||
+        [ \"$GEMINI_RESTRICTED_MODE\" = true ] || echo x >\"$TMPDIR/ran-hooks\"
     {rules}
     exit 53;;
 esac

@@ -32,6 +32,10 @@ const TOO_LONG: Kind = Kind::Other {
     why: "stopped, because the conversation got too long for the model",
     again: false,
 };
+const LOOP: Kind = Kind::Other {
+    why: "stopped, because the model did the same thing again and again",
+    again: true,
+};
 const REFUSED: Kind = Kind::Other {
     why: "sent a request that was refused",
     again: false,
@@ -60,6 +64,11 @@ impl Fault {
 
     pub fn is_too_long(&self) -> bool {
         self.kind == TOO_LONG
+    }
+
+    /// Gemini CLI has given up then, but calls the end a success.
+    pub fn is_loop(&self) -> bool {
+        self.kind == LOOP
     }
 
     pub fn sign(&self) -> Sign {
@@ -99,6 +108,8 @@ fn kind(message: &str) -> Kind {
         "exhausted your",
         "exceeded your current quota",
         "Resource has been exhausted",
+        // Its own words after those of the service, whatever that one says.
+        "request a quota increase",
     ]) {
         Kind::Limit
     } else if has(&[
@@ -114,6 +125,8 @@ fn kind(message: &str) -> Kind {
         "Context window will overflow",
     ]) {
         TOO_LONG
+    } else if has(&["Loop detected"]) {
+        LOOP
     } else if has(&["returned an empty response"]) {
         // Also if the service didn't want to answer, which it doesn't tell.
         Kind::Other {

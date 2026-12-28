@@ -98,7 +98,7 @@ impl Runner {
         place: &AgentPlace,
     ) -> Result<(), Refusal> {
         let stop = CancellationToken::new();
-        let (home, rules) = home_for_question(home).await?;
+        let (home, rules) = home_for_question(home, Mode::Terminal).await?;
         let question = [&*rules, RULES_QUESTION];
         let answer = self.ask_gemini(&home, place, &question, &stop).await?;
         if answer.code != Some(NO_TRUST) {
@@ -121,7 +121,7 @@ impl Runner {
         mode: Mode,
         stop: &CancellationToken,
     ) -> Result<(), Refusal> {
-        let (home, rules) = home_for_question(home).await?;
+        let (home, rules) = home_for_question(home, mode).await?;
         let has_ours = self.gemini_has_our_rules(&home, &rules, place, mode, stop);
         if has_ours.await? {
             Ok(())
@@ -157,13 +157,13 @@ impl Runner {
 }
 
 /// Another home of the same agent, and the option for its rules.
-async fn home_for_question(home: &AgentHome) -> Result<(AgentHome, String), Refusal> {
+async fn home_for_question(home: &AgentHome, mode: Mode) -> Result<(AgentHome, String), Refusal> {
     let home = home.clone();
     let preparing = spawn_blocking(move || home::for_question(&home));
     let home = preparing.await.map_err(crashed)?;
     let mut home = home.map_err(|error| Refusal::Home(error.into()))?;
     let folder = home.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
-    let (rules, variables) = (option_for_rules(folder), environment(folder));
+    let (rules, variables) = (option_for_rules(folder), environment(folder, mode));
     add_variables(&mut home, variables)?;
     Ok((home, rules))
 }
