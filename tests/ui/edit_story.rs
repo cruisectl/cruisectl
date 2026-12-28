@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    BoardId, EditPart, EditStage, ItemRef, JiraAccount, Notice, StoryAnswer, StoryInput, StoryKey,
-    StoryPage, StoryRequest, UnsavedEdit,
+    BoardId, EditPart, EditStage, FormField, FormKind, ItemRef, JiraAccount, Notice, StoryAnswer,
+    StoryInput, StoryKey, StoryPage, StoryRequest, UnsavedEdit,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -352,4 +352,21 @@ fn the_way_to_edit_is_named_at_80_columns() {
     let hints = super::detail_support::hints(&ui);
     assert!(hints.contains("e Edit"), "{hints}");
     assert!(hints.contains("Space Menu"), "{hints}");
+}
+
+#[test]
+fn a_comma_stands_between_labels() {
+    let mut page = edit_page(&[], false);
+    page.form.fields = vec![FormField {
+        id: "labels".into(),
+        name: "Labels".into(),
+        kind: FormKind::Labels,
+        is_required: false,
+    }];
+    page.input.fields = [("labels".to_string(), serde_json::json!(["old,one"]))].into();
+    let mut ui = form_of(page);
+    ui.click("Labels");
+    ui.keys(" web, api");
+    let labels = typed(&tick(&mut ui, 1)).fields["labels"].clone();
+    assert_eq!(labels, serde_json::json!(["old,one", "web", "api"]));
 }

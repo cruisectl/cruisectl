@@ -78,7 +78,7 @@ fn is_color(text: &str) -> bool {
 /// The address of a link to the web. `None` also ends the link before.
 fn link(text: &str) -> Option<String> {
     let (_, address) = text.split_once(';')?;
-    address::web(address).filter(|address| address.len() <= MAX_LINK)
+    address::web_address(address).filter(|address| address.len() <= MAX_LINK)
 }
 
 fn attention(text: &str) -> Option<Order> {

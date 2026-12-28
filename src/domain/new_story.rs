@@ -128,8 +128,8 @@ impl FormField {
     }
 
     /// The value for Jira, from a typed text or from the ID of an option. `None`
-    /// for an empty text. An error says what is wrong.
-    pub fn value(&self, typed: &str) -> Result<Option<Value>, String> {
+    /// for an empty text. An error says what is wrong. `before` is what the field had.
+    pub fn value(&self, typed: &str, before: Option<&Value>) -> Result<Option<Value>, String> {
         let text = typed.trim();
         if text.is_empty() {
             return Ok(None);
@@ -156,7 +156,7 @@ impl FormField {
             FormKind::One(options) => json!({ "id": picked(options)? }),
             FormKind::Many(options) => json!([{ "id": picked(options)? }]),
             FormKind::Person(options) => json!({ "accountId": picked(options)? }),
-            FormKind::Labels => json!(text.split_whitespace().collect::<Vec<_>>()),
+            FormKind::Labels => json!(labels(text, before)),
             FormKind::Parent => {
                 let key = text.to_uppercase();
                 let number = key.rsplit_once('-').map(|(_, number)| number);
@@ -194,6 +194,22 @@ impl FormField {
             _ => plain(value),
         }
     }
+}
+
+/// Between labels is a space or a comma. But Jira takes a comma in a label too, and one
+/// that is there already stays as it is.
+fn labels<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
+    let there = before.and_then(Value::as_array);
+    let is_there = |word: &str| there.is_some_and(|all| all.iter().any(|one| one == word));
+    let mut labels = Vec::new();
+    for word in text.split_whitespace() {
+        if is_there(word) {
+            labels.push(word);
+        } else {
+            labels.extend(word.split(',').filter(|part| !part.is_empty()));
+        }
+    }
+    labels
 }
 
 fn plain(value: &Value) -> String {

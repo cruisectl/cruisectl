@@ -278,6 +278,57 @@ fn a_click_on_a_link_asks_for_it() {
 }
 
 #[test]
+fn an_address_in_the_text_opens_without_a_link_behind_it() {
+    let address = |text: &str| Wish::Link(text.into());
+    let (_, mut pane) = open("Pull request: https://shop.example/33.\nnone");
+    pane.on_cmd(Cmd::MoveUp);
+    assert_eq!(
+        pane.on_cmd(Cmd::Browser),
+        address("https://shop.example/33")
+    );
+    pane.on_cmd(Cmd::MoveDown);
+    assert_eq!(pane.on_cmd(Cmd::Browser), Wish::Say(NO_LINK));
+
+    let (_, mut pane) = open("Pull request: https://shop.example/33.\nnone");
+    for (column, wish) in [
+        (3, Wish::Say("")),
+        (14, address("https://shop.example/33")),
+        (36, address("https://shop.example/33")),
+        (37, Wish::Say("")),
+    ] {
+        mouse(&mut pane, DOWN, (column, 0));
+        assert_eq!(mouse(&mut pane, UP, (column, 0)), Pointed::Wish(wish));
+    }
+}
+
+#[test]
+fn a_wrapped_address_opens_whole_from_each_of_its_lines() {
+    let long = format!("https://shop.example/{}", "a".repeat(80));
+    let (_, mut pane) = open(&format!("one https://other.example\n{long} two\nthree"));
+    for (row, wanted) in [(1, &long), (2, &long), (3, &long)] {
+        mouse(&mut pane, DOWN, (2, row));
+        let wish = mouse(&mut pane, UP, (2, row));
+        assert_eq!(wish, Pointed::Wish(Wish::Link(wanted.clone())), "{row}");
+    }
+    pane.on_cmd(Cmd::MoveUp);
+    assert_eq!(pane.on_cmd(Cmd::Browser), Wish::Link(long));
+}
+
+#[test]
+fn the_first_of_a_line_opens_from_beside_it() {
+    let link = |name: &str| format!("\x1b]8;;https://{name}.example/\x1b\\here\x1b]8;;\x1b\\");
+    for text in [
+        format!("- {} https://b.example/", link("a")),
+        format!("- https://a.example/ {}", link("b")),
+    ] {
+        let (_, mut pane) = open(&format!("{text}\n"));
+        pane.on_cmd(Cmd::MoveUp);
+        let first = Wish::Link("https://a.example/".into());
+        assert_eq!(pane.on_cmd(Cmd::Browser), first, "{text}");
+    }
+}
+
+#[test]
 fn after_a_lost_connection_it_opens_again() {
     let (_, mut pane) = open("one");
     pane.on_cmd(Cmd::MoveUp);

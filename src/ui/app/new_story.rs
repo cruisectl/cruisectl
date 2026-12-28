@@ -325,8 +325,20 @@ impl App {
         saved.into_iter().collect()
     }
 
+    /// Says something about the text of a new story, if the engine had all of it.
+    pub(super) fn tell_saved_story(&mut self, text: &str) {
+        let is_saved = |writing: &&mut Writing| {
+            let is_asked = writing.waits_for.is_some() || writing.keeping.is_some();
+            writing.edits.is_none() && writing.is_typed && !writing.is_dirty && !is_asked
+        };
+        let writing = self.writing().filter(is_saved);
+        if let Some(form) = writing.and_then(|writing| writing.form.as_mut()) {
+            form.problem = Some(text.into());
+        }
+    }
+
     /// Where the text of the form is, as far as the window knows.
-    fn rest_of_open_story(&mut self) -> Rest {
+    pub(super) fn rest_of_open_story(&mut self) -> Rest {
         let open = self.writing().and_then(|writing| {
             let form = writing.form.as_ref()?;
             Some((writing.account.clone(), writing.edits.clone(), form.id))

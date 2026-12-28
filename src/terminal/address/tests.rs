@@ -20,7 +20,7 @@ fn an_address_has_only_ascii() {
             "https://example.com/%22%3Ca%3E",
         ),
     ] {
-        assert_eq!(web(text).as_deref(), Some(expected));
+        assert_eq!(web_address(text).as_deref(), Some(expected));
     }
 }
 
@@ -39,7 +39,7 @@ fn what_is_not_clear_is_no_address() {
         "https://a.example/\u{85}",
         "https://a.example:99999999",
     ] {
-        assert_eq!(web(text), None, "{text:?}");
+        assert_eq!(web_address(text), None, "{text:?}");
     }
 }
 

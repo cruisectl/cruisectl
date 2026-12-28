@@ -329,7 +329,7 @@ The line above the program says where your keys go:
 | `y` | Copy |
 | `gs` | Open its story |
 
-Moving, `/` and `n` work there as well, also in older lines. `o` opens a link after showing you where it leads, and `R` helps if a crashed program left the terminal in a mess.
+Moving, `/` and `n` work there as well, also in older lines. `o` opens a link or a web address after showing you where it leads, and `R` helps if a crashed program left the terminal in a mess.
 
 Drag to select, and use the wheel to see older lines. A program that wants the mouse gets it while you type. A program can use your clipboard only after you allow it.
 

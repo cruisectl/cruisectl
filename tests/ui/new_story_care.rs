@@ -3,7 +3,7 @@
 
 use cruisectl::domain::{
     BoardId, DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer,
-    StoryRequest, Typing, UnsavedStage,
+    StoryKey, StoryRequest, Typing, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -449,4 +449,29 @@ fn a_late_question_before_throwing_away_goes_with_its_account() {
     let text = "The Jira account changed, so nothing was changed.";
     assert!(ui.shows(text), "{}", ui.text());
     assert_eq!(ui.keys("y"), []);
+}
+
+/// The engine crashed after the story went out, and finds it in Jira after its restart.
+#[test]
+fn a_form_says_that_its_story_is_in_jira_after_a_crash() {
+    const GONE: &str = "Jira has it, or it was thrown away.";
+    for after in [
+        &[][..],
+        &[(7, None, UnsavedStage::Created(StoryKey("PAY-201".into())))],
+    ] {
+        let mut ui = form();
+        ui.keys("Pay by card");
+        ui.app.on_disconnect();
+        ui.app.on_message(same_version());
+        let (ask, _) = asked(&tick(&mut ui, 5));
+        show(&mut ui, &[(7, None, UnsavedStage::Unclear)]);
+        answer(&mut ui, ask, kept(ID, None));
+        assert!(!ui.shows(GONE), "{}", ui.text());
+
+        show(&mut ui, after);
+        assert!(ui.shows(GONE), "{}", ui.text());
+        assert!(ui.shows("Pay by card"), "it stays open for the user");
+        assert_eq!(ui.key(ESC), []);
+        assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
+    }
 }

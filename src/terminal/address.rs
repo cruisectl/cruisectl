@@ -4,7 +4,7 @@ use reqwest::Url;
 
 /// The address in the form of a browser, only with ASCII: names of hosts in
 /// other letters start with `xn--`. `None` if it isn't clear or not on the web.
-pub(super) fn web(text: &str) -> Option<String> {
+pub fn web_address(text: &str) -> Option<String> {
     let (scheme, _) = text.split_once("://")?;
     let to_web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
     // Some programs take a backslash for a slash and find another host.
