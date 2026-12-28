@@ -239,6 +239,7 @@ fn another_log_is_not_taken_for_the_whole_one() {
             talk: None,
             review: None,
             criteria: &[],
+            lost: &LostInMerge::default(),
             hide: &ToOwned::to_owned,
         };
         fix_order(&[check()], &known).data["failed_checks"][0]["jobs"][0].clone()
@@ -273,6 +274,7 @@ fn the_whole_log_of_an_unread_job_is_told() {
             talk: None,
             review: None,
             criteria: &[],
+            lost: &LostInMerge::default(),
             hide: &ToOwned::to_owned,
         };
         fix_order(&[check()], &known).data["failed_checks"][0]["jobs"][0].clone()
