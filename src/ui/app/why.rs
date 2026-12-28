@@ -32,8 +32,9 @@ use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::is_unsaved;
 
 const NOTHING: &str = "Nothing holds it up.";
-const UNCLEAR: &str = "No reason in Jira or GitHub, but the check found the story unclear.";
-const TOO_BIG: &str = "No reason in Jira or GitHub, but the check found the story too big.";
+const UNCLEAR: &str = "but the check found the story unclear.";
+const TOO_BIG: &str = "but the check found the story too big.";
+const GONE_ISSUE: &str = "The issue isn't on this board. Look at it on GitHub.";
 const NOT_ALL_READ: &str = "No reason found, but not everything could be read.";
 /// The cursor and the sign, each with a gap behind.
 const BEFORE: usize = 4;
@@ -73,6 +74,10 @@ impl WhyItem {
             Self::Story(key) => clean(&key.0),
             Self::Pr(id) => numbered(&clean(&id.repo), id.number, most),
         }
+    }
+
+    fn is_issue(&self) -> bool {
+        matches!(self, Self::Story(key) if key.issue().is_some())
     }
 
     fn item(&self) -> ItemRef {
@@ -262,6 +267,7 @@ impl WhyBox {
                 let left = columns.saturating_sub(width(&gap));
                 self.number(row, left.max(most_beside(columns))) + &gap
             }
+            Row::Unread(StuckUnread::Story) if self.item.is_issue() => GONE_ISSUE.into(),
             Row::Unread(unread) => unread.to_string(),
         }
     }
@@ -345,12 +351,21 @@ impl WhyBox {
         u16::try_from(height).unwrap_or(u16::MAX)
     }
 
-    fn note(&self) -> Option<&'static str> {
+    fn note(&self) -> Option<String> {
+        let doubt = |but: &str| {
+            let is_issue = self.item.is_issue();
+            let places = if is_issue {
+                "on GitHub"
+            } else {
+                "in Jira or GitHub"
+            };
+            Some(format!("No reason {places}, {but}"))
+        };
         match (&self.why.reasons[..], &self.why.unread[..], self.why.doubt) {
-            ([], [], None) => Some(NOTHING),
-            ([], [], Some(StuckDoubt::Unclear)) => Some(UNCLEAR),
-            ([], [], Some(StuckDoubt::TooBig)) => Some(TOO_BIG),
-            ([], _, _) => Some(NOT_ALL_READ),
+            ([], [], None) => Some(NOTHING.into()),
+            ([], [], Some(StuckDoubt::Unclear)) => doubt(UNCLEAR),
+            ([], [], Some(StuckDoubt::TooBig)) => doubt(TOO_BIG),
+            ([], _, _) => Some(NOT_ALL_READ.into()),
             _ => None,
         }
     }

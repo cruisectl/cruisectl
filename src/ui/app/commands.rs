@@ -42,6 +42,9 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.forget_way_out();
+        if self.says_gap(cmd) {
+            return Vec::new();
+        }
         match cmd {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
@@ -99,7 +102,7 @@ impl App {
                 let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board)),
+                    None => Some(Help::new(&self.keymap, board, self.service())),
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,

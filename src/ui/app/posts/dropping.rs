@@ -8,12 +8,12 @@ const MAY_BE_THERE: &str = "Jira may have this already, because its answer got l
                             stays there.\nThrow the text away here?";
 
 impl App {
-    pub(super) fn drop_post_question(&mut self) -> &'static str {
+    pub(super) fn drop_post_question(&mut self) -> String {
         let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
         if sheet.is_some_and(|sheet| sheet.page().may_be_there) {
-            MAY_BE_THERE
+            self.says(MAY_BE_THERE)
         } else {
-            "Throw this text away?"
+            "Throw this text away?".into()
         }
     }
 
