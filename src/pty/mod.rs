@@ -72,6 +72,7 @@ pub use child::{Running, WriteError, stop_all};
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
+pub use memory::kills::MemoryFull;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
@@ -144,6 +145,9 @@ pub enum Limits {
         temp: PathBuf,
         /// All of the network that is there for it.
         network: Network,
+        /// How much memory it may take with all its children, in bytes. Without it, that is
+        /// half of the computer's. Only [`start_piped`] limits it.
+        most_memory: Option<u64>,
     },
 }
 

@@ -246,11 +246,17 @@ pub(super) fn place(
     temp: &Path,
 ) -> AgentPlace {
     AgentPlace {
+        most_memory: most_memory(repo),
         network: repo.network.clone(),
         tools,
         variables,
         ..AgentPlace::new(git, temp.to_path_buf())
     }
+}
+
+/// In bytes.
+pub(super) fn most_memory(repo: &RepoConfig) -> Option<u64> {
+    Some(u64::from(repo.memory_gb?) * 1024 * 1024 * 1024)
 }
 
 /// The name and the port of the story, which are the same in a terminal of the user.
@@ -273,7 +279,8 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
             again: true,
         }),
         // An agent can have written a loop without an end, and can repair it.
-        TestStop::TimeUp | TestStop::Ended => Ok(Cut::Done(TestRun {
+        // Whoever asks the user shows what it wrote until then.
+        TestStop::TimeUp | TestStop::Ended | TestStop::OutOfMemory(_) => Ok(Cut::Done(TestRun {
             command: command.into(),
             is_setup: false,
             end,

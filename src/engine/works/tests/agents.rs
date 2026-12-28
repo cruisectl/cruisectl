@@ -92,6 +92,7 @@ impl Truth {
         let is_new = !job.conversation.is_started;
         AgentEnd {
             words: format!("{} is done.", job.instructions),
+            out_of_memory: self.plan.agents_out_of_memory,
             spent: Spent {
                 seconds: LONG.as_secs(),
                 turns: Some(3),

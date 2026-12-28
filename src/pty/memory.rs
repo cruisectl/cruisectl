@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 use super::environment::Variables;
 use super::systemd::Systemd;
 
+pub(super) mod kills;
+
+use kills::Counted;
+
 /// What the names of our groups begin with.
 const NAME: &str = "cruisectl";
 /// The way to the systemd of the user.
@@ -35,6 +39,8 @@ pub(super) struct Group {
     pub arguments: Vec<OsString>,
     /// The way to systemd. The real program doesn't get it.
     pub variables: Variables,
+    /// Tells whether the memory ran out.
+    pub counted: Counted,
 }
 
 /// How much memory may be taken, in bytes.
@@ -60,6 +66,13 @@ impl Most {
             all: part(all / 4 * 3),
         })
     }
+
+    /// What the user wants for one instead of the half. The rest of the computer keeps its
+    /// quarter all the same.
+    fn with(self, wanted: Option<u64>) -> Self {
+        let each = wanted.unwrap_or(self.each).min(self.all);
+        Self { each, ..self }
+    }
 }
 
 /// The variables that lead to systemd.
@@ -68,12 +81,16 @@ pub(super) fn bus(env: &[(String, String)]) -> Variables {
     env.iter().filter(is_part).cloned().collect()
 }
 
-/// A group that may take only a part of the computer's memory. `None` if that
-/// doesn't work here. This asks systemd, so it takes a moment.
-pub(super) fn group(bus: &[(String, String)]) -> Option<Group> {
+/// A group that may take only a part of the computer's memory, `wanted` in bytes or the
+/// half. `None` if that doesn't work here. This asks systemd, so it takes a moment.
+pub(super) fn group(bus: &[(String, String)], wanted: Option<u64>) -> Option<Group> {
     let info = fs::read_to_string("/proc/meminfo").ok()?;
     let systemd = Systemd::find(bus, NAME)?;
-    find_with(&systemd, Most::of(&info)?, Instant::now() + MOST_TIME)
+    find_with(
+        &systemd,
+        Most::of(&info)?.with(wanted),
+        Instant::now() + MOST_TIME,
+    )
 }
 
 fn find_with(systemd: &Systemd, most: Most, deadline: Instant) -> Option<Group> {
@@ -100,15 +117,22 @@ fn choose(systemd: &Systemd, most: Most, together: bool, deadline: Instant) -> O
     let mut choices = [&new[..], &others_go_on, &[]].into_iter();
     let more = choices.find(|more| {
         // It has a group of its own, since its name may be there for a moment.
-        let mut order = arguments(systemd, most, together, more);
+        let mut order = arguments(systemd, &systemd.scope(), most, together, more);
         order.extend(["/bin/sh", "-c", SHOW, "sh", UNTOUCHED].map(Into::into));
         let said = systemd.ask(&systemd.run, order, deadline);
         said.is_some_and(|said| counts(&said, most, together))
     })?;
+    let scope = systemd.scope();
     Some(Group {
         program: systemd.run.clone(),
-        arguments: arguments(systemd, most, together, more),
+        arguments: arguments(systemd, &scope, most, together, more),
         variables: systemd.bus.clone(),
+        counted: Counted {
+            scope,
+            most: most.each,
+            can_grow: most.each < most.all,
+            groups: systemd.groups.clone(),
+        },
     })
 }
 
@@ -120,8 +144,14 @@ fn counts(said: &str, most: Most, together: bool) -> bool {
     each && (all || !together) && words.eq([UNTOUCHED])
 }
 
-fn arguments(systemd: &Systemd, most: Most, together: bool, more: &[&str]) -> Vec<OsString> {
-    let unit = format!("--unit={}", systemd.scope());
+fn arguments(
+    systemd: &Systemd,
+    scope: &str,
+    most: Most,
+    together: bool,
+    more: &[&str],
+) -> Vec<OsString> {
+    let unit = format!("--unit={scope}");
     let slice = format!("--slice={}", systemd.slice());
     let most = format!("MemoryMax={}", most.each);
     let mut all = vec!["--user", "--scope", "--quiet", "--collect", &unit];

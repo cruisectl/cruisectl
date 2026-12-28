@@ -116,6 +116,7 @@ pub fn notes(change: impl FnOnce(&mut RunNotes)) -> RunNotes {
         left_out: Vec::new(),
         about_login: None,
         is_memory_open: false,
+        out_of_memory: None,
     };
     change(&mut notes);
     notes

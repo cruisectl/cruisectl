@@ -112,6 +112,7 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         temp: "temp".into(),
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
     }
 }
 
@@ -235,6 +236,7 @@ impl Folders for World {
             temp: "temp".into(),
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
         })
     }
 
@@ -381,8 +383,13 @@ impl Folders for World {
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
             let blocked = truth.plan.blocked.as_deref().unwrap_or("example.com");
+            let mut run = test_run(is_fine, blocked);
+            if let Some(full) = truth.plan.tests_out_of_memory {
+                run.end.how = TestStop::OutOfMemory(full);
+                run.end.code = None;
+            }
             Tested {
-                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, blocked)),
+                run: (!truth.plan.has_no_tests).then_some(run),
                 tree: Tree(files),
             }
         });

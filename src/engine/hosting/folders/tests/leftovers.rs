@@ -43,6 +43,7 @@ fn agent_place(folder: PathBuf, temp: PathBuf) -> AgentPlace {
         temp,
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
     }
 }
 

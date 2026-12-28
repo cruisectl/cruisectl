@@ -7,8 +7,9 @@ use super::super::disks::Space;
 use super::super::follow::{Cut, Followed};
 use super::super::watch::Limit;
 use super::*;
-use crate::domain::work::LimitKind;
-use crate::pty::start_piped;
+use crate::agent::TestStop;
+use crate::domain::work::{LimitKind, OutOfMemory};
+use crate::pty::{Limits, MemoryFull, Network, start_piped};
 
 const LONG: Duration = Duration::from_secs(3600);
 
@@ -144,6 +145,58 @@ async fn it_says_when_nothing_limits_the_memory() {
     let stop = CancellationToken::new();
     let end = stage.runner.run_test(&stage.place(), ":", LONG, stop).await;
     assert_eq!(end.map(|end| end.is_memory_open), Ok(true));
+}
+
+/// The system ended a compiler, for example, and the command only says that it failed.
+#[tokio::test]
+async fn tests_that_failed_without_enough_memory_say_so() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::playing("");
+    let full = MemoryFull::Own {
+        most: 16 * 1024 * 1024 * 1024,
+        can_grow: true,
+    };
+    stage.runner.start =
+        Arc::new(move |launch, input| Ok(start_piped(launch, input)?.pretend_full(full)));
+    let expected = OutOfMemory::Own {
+        most_mb: 16 * 1024,
+        can_grow: true,
+    };
+    let second = Duration::from_secs(1);
+    for (script, limit, how, code) in [
+        ("exit 101", LONG, TestStop::OutOfMemory(expected), None),
+        ("sleep 1000", second, TestStop::OutOfMemory(expected), None),
+        // It could do without what was ended.
+        ("exit 0", LONG, TestStop::Ended, Some(0)),
+    ] {
+        let place = stage.place();
+        let end = stage
+            .runner
+            .run_test(&place, script, limit, CancellationToken::new());
+        let end = end.await.expect("it runs");
+        assert_eq!((end.how, end.code), (how, code), "{script}");
+    }
+    // An agent can go on, but the user should know.
+    assert_eq!(stage.run(job()).await.out_of_memory, Some(expected));
+}
+
+/// The limit of the settings reaches the sandbox.
+#[test]
+fn a_place_can_have_its_own_limit_for_the_memory() {
+    let stage = Stage::new();
+    for most in [None, Some(5)] {
+        let place = AgentPlace {
+            most_memory: most,
+            ..stage.place()
+        };
+        let limits = place.limits(None, true, Network::default());
+        let Limits::Agent { most_memory, .. } = limits else {
+            panic!("no agent");
+        };
+        assert_eq!(most_memory, most);
+    }
 }
 
 /// A command of the agent can write to the output of its program.

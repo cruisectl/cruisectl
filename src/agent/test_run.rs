@@ -6,11 +6,13 @@ use tokio_util::sync::CancellationToken;
 
 use super::follow::{Cut, follow};
 use super::lines::Lines;
+use super::memory::out_of_memory;
 use super::passed::{Names, without_codes};
 use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::domain::proof::Written;
+use crate::domain::work::OutOfMemory;
 use crate::pty::Tail;
 
 /// How much of the end of the output is kept, in bytes.
@@ -24,6 +26,9 @@ pub enum TestStop {
     TimeUp,
     /// We ended it because the disk was nearly full.
     DiskFull,
+    /// The system ended a program of it, and then it failed or didn't end in time. So it says
+    /// nothing about the code.
+    OutOfMemory(OutOfMemory),
     Stopped,
 }
 
@@ -128,6 +133,12 @@ impl Runner {
             Some(Cut::Stopped) => TestStop::Stopped,
             Some(Cut::Limit(Limit::Room)) => TestStop::DiskFull,
             Some(Cut::Limit(_)) => TestStop::TimeUp,
+        };
+        let has_failed =
+            how == TestStop::TimeUp || (how == TestStop::Ended && followed.code != Some(0));
+        let how = match out_of_memory(&piped).await {
+            Some(full) if has_failed => TestStop::OutOfMemory(full),
+            _ => how,
         };
         let ran = names.ran();
         Ok(TestEnd {

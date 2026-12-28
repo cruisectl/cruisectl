@@ -33,7 +33,7 @@ use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
-use self::prepare::{ended, place, variables};
+use self::prepare::{ended, most_memory, place, variables};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
@@ -289,6 +289,7 @@ impl Folders for GitFolders {
         let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
+            most_memory: most_memory(&repo),
             network: repo.network,
             tools,
             variables,

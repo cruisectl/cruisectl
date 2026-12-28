@@ -17,6 +17,7 @@ use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
 use super::lines::Lines;
+use super::memory::out_of_memory;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::refusal::Refusal;
@@ -258,6 +259,7 @@ impl StepRunner for Runner {
             left_out: piped.left_out().to_vec(),
             blocked: piped.blocked(),
             is_memory_open: !piped.has_memory_limit(),
+            out_of_memory: out_of_memory(&piped).await,
             ..end
         };
         let errors = piped.errors().await;

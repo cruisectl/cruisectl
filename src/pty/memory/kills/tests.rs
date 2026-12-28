@@ -1,0 +1,126 @@
+use std::path::Path;
+
+use tempfile::TempDir;
+use tokio::time::timeout;
+
+use super::*;
+use crate::pty::tests::fake::{temp_dir, write};
+
+const MOST: u64 = 5_000_000;
+const NOTHING: &str = "low 0\nhigh 0\nmax 7\noom 0\noom_kill 0\noom_group_kill 0\n";
+const OWN: &str = "low 0\nhigh 0\nmax 9\noom 1\noom_kill 2\noom_group_kill 0\n";
+const SHARED: &str = "low 0\nhigh 0\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n";
+
+/// This test itself, as if it ran in a group of ours.
+struct Played {
+    folder: TempDir,
+    counted: Counted,
+}
+
+impl Played {
+    /// `None` where the system shows no groups as systemd uses them.
+    fn new() -> Option<Self> {
+        let groups = fs::read_to_string("/proc/self/cgroup").expect("our groups");
+        let own = groups.lines().find_map(|line| line.strip_prefix("0::/"))?;
+        let folder = temp_dir();
+        let counted = Counted {
+            scope: own.rsplit('/').next()?.into(),
+            most: MOST,
+            can_grow: true,
+            groups: folder.path().into(),
+        };
+        write(&folder.path().join(own).join("memory.events"), NOTHING);
+        Some(Self { folder, counted })
+    }
+
+    fn file(&self) -> PathBuf {
+        let groups = fs::read_to_string("/proc/self/cgroup").expect("our groups");
+        let own = groups.lines().find_map(|line| line.strip_prefix("0::/"));
+        self.folder
+            .path()
+            .join(own.expect("a group"))
+            .join("memory.events")
+    }
+}
+
+fn us() -> Pid {
+    rustix::process::getpid()
+}
+
+fn change(file: &Path, text: &str) {
+    // In place, since it is open already.
+    fs::write(file, text).expect("should write");
+}
+
+const OWN_END: MemoryFull = MemoryFull::Own {
+    most: MOST,
+    can_grow: true,
+};
+
+#[test]
+fn whose_limit_it_was_is_known_from_the_counts() {
+    let counted = Counted {
+        scope: "ours".into(),
+        most: MOST,
+        can_grow: true,
+        groups: "/".into(),
+    };
+    let meaning = |text| counted.meaning(Counts::of(text).expect("counts"));
+    assert_eq!(meaning(NOTHING), None);
+    assert_eq!(meaning(OWN), Some(OWN_END));
+    assert_eq!(meaning(SHARED), Some(MemoryFull::Shared));
+    assert_eq!(Counts::of("oom_kill 1\n"), None);
+    assert_eq!(Counts::of("oom x\noom_kill 1\n"), None);
+}
+
+#[tokio::test]
+async fn it_reads_along_until_the_end() {
+    let Some(played) = Played::new() else { return };
+    let file = played.file();
+    for (last, expected) in [(NOTHING, None), (OWN, Some(OWN_END))] {
+        change(&file, NOTHING);
+        let (says, state) = watch::channel(State::Runs);
+        let following = tokio::spawn(played.counted.clone().follow(us(), state));
+        sleep(PAUSE * 3).await;
+        assert!(!following.is_finished());
+        // The very last news count as well.
+        change(&file, last);
+        says.send_replace(State::Over);
+        let full = timeout(Duration::from_secs(20), following).await;
+        assert_eq!(full.expect("it ends").expect("no panic"), expected);
+    }
+}
+
+/// systemd removes the group right after the end.
+#[tokio::test]
+async fn what_was_read_before_the_group_went_still_counts() {
+    let Some(played) = Played::new() else { return };
+    let file = played.file();
+    let (says, state) = watch::channel(State::Runs);
+    let following = tokio::spawn(played.counted.clone().follow(us(), state));
+    sleep(PAUSE * 3).await;
+    change(&file, OWN);
+    sleep(Duration::from_millis(600)).await;
+    change(&file, "");
+    says.send_replace(State::Over);
+    let full = timeout(Duration::from_secs(20), following).await;
+    assert_eq!(full.expect("it ends").expect("no panic"), Some(OWN_END));
+}
+
+/// Another group can have the same place in the list for a moment: the one of whoever
+/// started it.
+#[tokio::test]
+async fn the_counts_of_another_group_say_nothing() {
+    let Some(mut played) = Played::new() else {
+        return;
+    };
+    change(&played.file(), OWN);
+    played.counted.scope = "cruisectl-other.scope".into();
+    let (says, state) = watch::channel(State::Runs);
+    let following = tokio::spawn(played.counted.clone().follow(us(), state));
+    sleep(PAUSE * 3).await;
+    assert!(!following.is_finished());
+    says.send_replace(State::Over);
+    let full = timeout(Duration::from_secs(20), following).await;
+    assert_eq!(full.expect("it ends").expect("no panic"), None);
+}

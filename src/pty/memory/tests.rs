@@ -1,9 +1,13 @@
 use std::path::Path;
 use std::process::Command;
 
+use rustix::process::Pid;
+use tokio::sync::watch;
 use uuid::Uuid;
 
+use super::kills::MemoryFull;
 use super::*;
+use crate::pty::stop::State;
 use crate::pty::tests::fake::{has_memory_limit, script, temp_dir};
 
 const MB: u64 = 1024 * 1024;
@@ -141,6 +145,70 @@ fn the_parts_of_the_memory_are_known() {
     };
     assert_eq!(Most::of(info), Some(expected));
     assert_eq!(Most::of("MemFree: 1 kB"), None);
+}
+
+/// More for one never takes the part that is left for everything else.
+#[test]
+fn the_user_can_give_one_more_or_less_but_not_everything() {
+    let each = |wanted| MOST.with(wanted).each;
+    assert_eq!(each(None), 64 * MB);
+    assert_eq!(each(Some(80 * MB)), 80 * MB);
+    assert_eq!(each(Some(10 * MB)), 10 * MB);
+    assert_eq!(each(Some(1000 * MB)), 96 * MB);
+    assert_eq!(MOST.with(Some(1000 * MB)).all, 96 * MB);
+}
+
+/// The program goes on afterwards, as one does that has started a compiler.
+#[tokio::test]
+async fn what_was_ended_for_its_memory_is_noticed() {
+    let Some(real) = Real::find() else { return };
+    let greedy = "(head -c 200000000 /dev/zero | tail -c 200000000 >/dev/null)";
+    for (script, is_full) in [
+        (format!("{greedy}; exit 1"), true),
+        ("sleep 0.3; exit 1".into(), false),
+    ] {
+        let group = find_with(&real.0, MOST, soon()).expect("it worked before");
+        let mut command = tokio::process::Command::new(&group.program);
+        command
+            .args(&group.arguments)
+            .args(["/bin/sh", "-c", &script]);
+        command
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .envs(group.variables);
+        let mut child = command.spawn().expect("should start");
+        let id = child.id().and_then(|id| Pid::from_raw(id.try_into().ok()?));
+        let (says, state) = watch::channel(State::Runs);
+        let following = tokio::spawn(group.counted.follow(id.expect("an ID"), state));
+        child.wait().await.expect("should end");
+        says.send_replace(State::Over);
+        let full = following.await.expect("no panic");
+        let own = MemoryFull::Own {
+            most: 64 * MB,
+            can_grow: true,
+        };
+        assert_eq!(full, is_full.then_some(own), "{script}");
+    }
+}
+
+/// Otherwise the advice would be to raise what can't be raised.
+#[test]
+fn whoever_has_the_most_that_is_possible_can_not_get_more() {
+    let folder = temp_dir();
+    let systemd = played(folder.path(), &[("XDG_RUNTIME_DIR", "/made/up")]);
+    script(&systemd.control, "#!/bin/sh\n:\n");
+    for (wanted, each, can_grow) in [(None, 64 * MB, true), (Some(1000 * MB), 96 * MB, false)] {
+        let line = format!("echo '{each} {} ${{PATH}}'", MOST.all);
+        script(&systemd.run, &format!("#!/bin/sh\n{line}\n"));
+        let group = find_with(&systemd, MOST.with(wanted), soon()).expect("a group");
+        assert_eq!(
+            (group.counted.most, group.counted.can_grow),
+            (each, can_grow)
+        );
+        // What it follows is the group that it starts.
+        let unit = format!("--unit={}", group.counted.scope);
+        assert!(group.arguments.contains(&unit.into()));
+    }
 }
 
 /// It only takes a little more than its small limit.

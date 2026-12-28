@@ -265,6 +265,14 @@ pub fn run_notes() -> RunNotes {
         left_out: vec!["HTTPS_PROXY".into()],
         about_login: Some("Log in again".into()),
         is_memory_open: true,
+        out_of_memory: None,
+    }
+}
+
+pub fn own_memory_full() -> OutOfMemory {
+    OutOfMemory::Own {
+        most_mb: 16_000,
+        can_grow: true,
     }
 }
 
@@ -357,7 +365,22 @@ pub fn work_views() -> Vec<WorkView> {
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
-    std::iter::once(first).chain(rest).collect()
+    let without_memory = [own_memory_full(), OutOfMemory::Shared]
+        .into_iter()
+        .zip(100..);
+    let without_memory = without_memory.map(|(full, number)| WorkView {
+        id: WorkId(Uuid::from_u128(number)),
+        last_run: Some(RunNotes {
+            out_of_memory: Some(full),
+            ..run_notes()
+        }),
+        ..rest[0].clone()
+    });
+    let without_memory: Vec<_> = without_memory.collect();
+    std::iter::once(first)
+        .chain(rest)
+        .chain(without_memory)
+        .collect()
 }
 
 pub fn own_words() -> OwnWords {

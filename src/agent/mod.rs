@@ -25,6 +25,7 @@ mod leak;
 mod lines;
 pub mod live;
 mod login;
+mod memory;
 mod opencode;
 mod owner;
 mod passed;

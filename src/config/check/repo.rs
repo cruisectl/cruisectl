@@ -9,7 +9,7 @@ pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 26] = [
+const FIELDS: [&str; 27] = [
     "path",
     "github",
     "quick_environments",
@@ -34,6 +34,7 @@ const FIELDS: [&str; 26] = [
     "setup",
     "setup_minutes",
     "copy_files",
+    "memory_gb",
     "tidy",
     "tidy_topics",
 ];
@@ -106,6 +107,7 @@ impl Checker<'_> {
             network: self.network(table),
             tools: self.tools(table),
             prepare: self.prepare(table),
+            memory_gb: self.memory_gb(table),
             tidy_ups: self.tidy_ups(table),
             agents,
             path: path?,

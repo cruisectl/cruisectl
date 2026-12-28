@@ -1,5 +1,6 @@
 use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun};
 use super::*;
+use crate::domain::work::OutOfMemory;
 
 const ALL: [RepoNeed; 7] = [
     RepoNeed::Sandbox,
@@ -518,6 +519,18 @@ fn a_run_that_failed_says_what_failed() {
             Some(TestsEnd::NotRun),
             Gap,
             "The tests didn't start",
+        ),
+        (
+            passed,
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            Hint,
+            "The memory ran out while the tests ran",
+        ),
+        (
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            None,
+            Hint,
+            "The memory ran out during the setup",
         ),
         (passed, None, Gap, "The tests didn't start"),
         (None, None, Gap, "The tests didn't start"),

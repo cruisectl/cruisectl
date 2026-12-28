@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
-    report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, own_memory_full,
+    place, pr_id, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -14,8 +14,8 @@ use crate::domain::put_aside::{
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd, ToSettle,
-    Tried, WorkId, WorkPage,
+    HowEnded, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step,
+    TestsEnd, ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::tz::TimeZone;
@@ -471,7 +471,8 @@ fn work_pages() -> Vec<WorkPage> {
             | TestsEnd::Passed
             | TestsEnd::Code(_)
             | TestsEnd::Signal
-            | TestsEnd::TimeUp => {}
+            | TestsEnd::TimeUp
+            | TestsEnd::OutOfMemory(OutOfMemory::Own { .. } | OutOfMemory::Shared) => {}
         }
     };
     let ends = [
@@ -530,6 +531,8 @@ fn work_pages() -> Vec<WorkPage> {
         TestsEnd::Passed,
         TestsEnd::Signal,
         TestsEnd::TimeUp,
+        TestsEnd::OutOfMemory(own_memory_full()),
+        TestsEnd::OutOfMemory(OutOfMemory::Shared),
     ];
     let others = others.map(|how| WorkPage {
         tests: Some(tests(how)),

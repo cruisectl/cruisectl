@@ -35,6 +35,8 @@ pub struct AgentPlace {
     /// What this story has for itself, such as a port, see
     /// [`crate::git::WorkFolders::own_variables`].
     pub variables: Vec<(String, String)>,
+    /// How much memory may be taken, in bytes, if the user has set it for the repo.
+    pub most_memory: Option<u64>,
 }
 
 impl AgentPlace {
@@ -49,6 +51,7 @@ impl AgentPlace {
             temp,
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
         }
     }
 
@@ -92,6 +95,7 @@ impl AgentPlace {
             home: home.map(Box::new),
             temp: self.temp.clone(),
             network,
+            most_memory: self.most_memory,
         }
     }
 }

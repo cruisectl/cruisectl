@@ -439,6 +439,12 @@ fn what_failed(run: &MainRun) -> Option<(RepoPointState, &'static str)> {
             "The tests took too long. Give them more `minutes` under `[loop]` in your settings, or \
                 name a faster command."
         }
+        (None | Some(TestsEnd::Passed), Some(TestsEnd::OutOfMemory(_))) => {
+            // Nobody knows whether they pass.
+            state = RepoPointState::Hint;
+            "The memory ran out while the tests ran. Give them more with `memory_gb` in your \
+                settings, or let them do less at the same time."
+        }
         (None | Some(TestsEnd::Passed), None | Some(TestsEnd::NotRun)) => {
             "The tests didn't start. Check the command `test` in your settings."
         }
@@ -455,6 +461,11 @@ fn what_failed(run: &MainRun) -> Option<(RepoPointState, &'static str)> {
         (Some(TestsEnd::TimeUp), _) => {
             "The setup took too long, so the tests didn't run. Give it more time with \
                 `setup_minutes` in your settings."
+        }
+        (Some(TestsEnd::OutOfMemory(_)), _) => {
+            state = RepoPointState::Hint;
+            "The memory ran out during the setup, so the tests didn't run. Give it more with \
+                `memory_gb` in your settings, or let it do less at the same time."
         }
         (Some(TestsEnd::NotRun), _) => {
             "The setup didn't start. Check the command `setup` in your settings."

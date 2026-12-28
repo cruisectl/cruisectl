@@ -13,7 +13,7 @@ use tokio::task::AbortHandle;
 
 use super::crew::Crew;
 use super::environment::proxies;
-use super::memory;
+use super::memory::{self, kills::MemoryFull};
 use super::network::{Internet, Open, Outside, Refusals};
 use super::output::Output;
 use super::quiet::{self, Started};
@@ -40,6 +40,8 @@ pub struct Piped {
     left_out: Vec<String>,
     refusals: Refusals,
     has_memory_limit: bool,
+    /// Nobody can change it any more once the program has ended.
+    memory: watch::Receiver<Option<MemoryFull>>,
 }
 
 /// Starts an agent, writes `input` to its standard input, and closes that then.
@@ -58,19 +60,19 @@ pub(crate) fn start_piped_with(
     outside: Arc<dyn Outside>,
 ) -> Result<Piped, StartError> {
     let runtime = Handle::try_current().map_err(io::Error::other)?;
-    let Limits::Agent { home, .. } = &launch.limits else {
+    let Limits::Agent {
+        home, most_memory, ..
+    } = &launch.limits
+    else {
         let why = "only an agent in a sandbox can run without a terminal.";
         return Err(StartError::Unsafe(why.into()));
     };
-    let home = home.clone();
+    let (home, most_memory) = (home.clone(), *most_memory);
     let left_out = proxies(&launch.env);
     let bus = memory::bus(&launch.env);
     let mut plan = plan(launch, bwrap, &left_out, false, outside)?;
-    let group = memory::group(&bus);
-    let has_memory_limit = group.is_some();
-    if let Some(group) = group {
-        plan.enter_group(group);
-    }
+    let group = memory::group(&bus, most_memory);
+    let counted = group.map(|group| plan.enter_group(group));
     let open = plan.open.take();
     let refusals = open.as_ref().map(Open::refusals).unwrap_or_default();
     let started = on_lasting_thread({
@@ -83,8 +85,15 @@ pub(crate) fn start_piped_with(
     let mut started = started?.map_err(StartError::from)?;
     started.session = started.session.keep(home, open);
     let _runtime = runtime.enter();
+    let id = started.id;
     let mut piped = Piped::new(started, input, left_out);
-    piped.has_memory_limit = has_memory_limit;
+    piped.has_memory_limit = counted.is_some();
+    if let Some(counted) = counted {
+        let (tell, memory) = watch::channel(None);
+        let state = piped.state.clone();
+        tokio::spawn(async move { tell.send_replace(counted.follow(id, state).await) });
+        piped.memory = memory;
+    }
     piped.refusals = refusals;
     Ok(piped)
 }
@@ -114,6 +123,7 @@ impl Piped {
             left_out,
             refusals: Refusals::default(),
             has_memory_limit: false,
+            memory: watch::channel(None).1,
         }
     }
 
@@ -134,6 +144,24 @@ impl Piped {
     /// Without systemd nothing does. So show this.
     pub fn has_memory_limit(&self) -> bool {
         self.has_memory_limit
+    }
+
+    /// Whether the system ended something of it because the memory ran out. The program itself
+    /// often can't tell, and only sees that a child is gone. Waits for its end.
+    pub async fn memory_full(&self) -> Option<MemoryFull> {
+        let mut memory = self.memory.clone();
+        // Whoever follows it lets go at the end.
+        while memory.changed().await.is_ok() {}
+        *memory.borrow()
+    }
+
+    /// Says that the memory ran out, though it didn't. Only few computers of developers can try
+    /// the real thing.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn pretend_full(mut self, full: MemoryFull) -> Self {
+        self.memory = watch::channel(Some(full)).1;
+        self
     }
 
     /// The next piece of what the program writes, and `None` at the end. It may
