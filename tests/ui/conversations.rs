@@ -877,7 +877,7 @@ fn what_an_agent_has_settled_is_told_as_its_word() {
         });
         go_to(&mut ui, "src/date.rs:22");
         ui.key(ENTER);
-        let shown = ui.text().replace(['│', '┃', '▌'], " ");
+        let shown = ui.text().replace(['│', '┃', '❯'], " ");
         let shown: Vec<_> = shown.split_whitespace().collect();
         assert!(shown.join(" ").contains(text), "{}", ui.text());
     }

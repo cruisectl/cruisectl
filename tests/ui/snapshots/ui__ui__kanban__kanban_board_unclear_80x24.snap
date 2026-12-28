@@ -7,7 +7,7 @@ expression: ui.text()
  Stories of a backlog may be in these columns too.
  [To Do 7]  In Progress 3   In Review 3   Done 1
 
- ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+ ❯ ○ PAY-155  Cache customer lookup                                       3 pts
               ready
 
    ○ PAY-160  Refund webhook event                                        3 pts

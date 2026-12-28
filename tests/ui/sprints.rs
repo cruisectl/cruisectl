@@ -336,7 +336,7 @@ fn the_wheel_before_the_list_of_places_was_seen_says_nothing() {
     let down = crossterm::event::MouseEventKind::ScrollDown;
     assert_eq!(ui.blind_mouse(down, place, 1_500), []);
     assert!(ui.shows("Where do the 2 open stories go?"), "{}", ui.text());
-    assert!(!ui.shows("! "), "{}", ui.text());
+    assert!(!ui.bottom().contains("! "), "{}", ui.text());
     assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
 
     let place = ui.place_of("The backlog");

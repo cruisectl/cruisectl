@@ -26,6 +26,12 @@ pub trait Entry {
         texts.any(|text| clean(text).to_lowercase().contains(wanted))
     }
 
+    /// Whether nothing is left to do about it, so that its row is pale. Not if it failed.
+    /// Only for lists that tell under a heading what is over.
+    fn is_over(&self) -> bool {
+        false
+    }
+
     /// The title in at most `columns`, if it is not simply cut at its end.
     fn short_title(&self, _columns: usize) -> Option<String> {
         None

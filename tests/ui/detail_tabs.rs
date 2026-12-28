@@ -119,7 +119,7 @@ fn new_output_is_followed_until_you_move() {
     let longer = format!("{}last\nnewer", "line\n".repeat(50));
     show(&mut ui, more(&longer));
     assert!(!cursor(&ui).contains("newer"), "{}", ui.text());
-    assert_eq!(cursor(&ui), "▌line", "{before}");
+    assert_eq!(cursor(&ui), "❯line", "{before}");
     ui.keys("G");
     show(&mut ui, more(&format!("{longer}\nnewest")));
     assert!(cursor(&ui).contains("newest"));

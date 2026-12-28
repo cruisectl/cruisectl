@@ -5,7 +5,7 @@ expression: ui.text()
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
- │ ▌Repo     ← shop/billing-api (1 of 2) →                                                                                                                    │
+ │ ❯Repo     ← shop/billing-api (1 of 2) →                                                                                                                    │
  │  Agent    Claude Code                                                                                                                                      │
  │  Story    ← goes from To Do to In Progress →                                                                                                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                                                                                                               │

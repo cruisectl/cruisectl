@@ -27,7 +27,7 @@ use crate::ui::text::{clean, fit};
 use columns::Board;
 use cursor::Cursor;
 use draw::{Painter, Scroll};
-use facts::Facts;
+pub(super) use facts::Facts;
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(BoardScreen::default())

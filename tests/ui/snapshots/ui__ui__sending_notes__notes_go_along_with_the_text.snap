@@ -7,7 +7,7 @@ expression: ui.text()
  Tell claude what to change in PAY-155
 
  Your notes on lines, 2 of 2 go along:
-▌ [x] src/pay.rs:11 Rename it
+  [x] src/pay.rs:11 Rename it
   [x] src/pay.rs:12 Why?
 
  Say what the agent should do.

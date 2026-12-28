@@ -21,11 +21,11 @@ use crate::ui::text::{clean, cut_rows, wrap};
 use crate::ui::theme::Theme;
 
 const COLUMNS: [Column; 6] = [
-    Column::Left,
+    Column::Sign,
     Column::Left,
     Column::Title,
     Column::Left,
-    Column::Left,
+    Column::Reason,
     Column::Right,
 ];
 const EMPTY: &str = "Nothing runs yet. Type :shell to open a shell.";
@@ -73,6 +73,10 @@ impl Entry for Row<'_> {
     fn texts(&self) -> Vec<&str> {
         let mark = session_mark(self.state, Theme::default());
         vec![&self.what, &self.title, &self.place, mark.word]
+    }
+
+    fn is_over(&self) -> bool {
+        self.state.is_over() && !matches!(self.state, SessionState::Failed(_))
     }
 }
 
@@ -267,7 +271,7 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
         }
     };
     vec![
-        group("Needs you", "Nothing waits for you.", &needs_user),
+        group("Needs you", "No agent waits for you.", &needs_user),
         group(
             "Running",
             "Nothing is running.",

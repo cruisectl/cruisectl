@@ -2,7 +2,8 @@
 
 mod cells;
 
-use crate::ui::signs;
+use std::iter;
+
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -12,13 +13,23 @@ use cells::{pad_left, widths, wrapped};
 use super::View;
 use super::list::{Entry, ListState};
 use crate::ui::hits::{Pane, Spot, Target};
+use crate::ui::signs;
 use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::theme::Theme;
 
-/// The start of a selected row. Other rows have spaces there.
+/// Before each row. The sign of the cursor has its place there.
 const INDENT: &str = "  ";
+/// Between a sign and the text that it belongs to.
+const AFTER_SIGN: usize = 1;
 /// Titles keep at least this many columns before others are cut too.
 const MIN_TITLE: usize = 20;
+/// What each kind of column keeps before a reason is cut. The number and the key of a pull
+/// request fit into the second one.
+const LEAST_TITLE: usize = 8;
+const LEAST: usize = 12;
+const LEAST_NAME: usize = 16;
+/// Room for the key of a story.
+const LEAST_KEY: usize = 8;
 /// From this width on, the columns stand further apart.
 const ROOMY: u16 = 100;
 
@@ -34,10 +45,44 @@ pub struct Group<E> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Column {
+    /// The first one, for how the row stands. If it is selected, that sign takes the place.
+    Sign,
+    /// The key of a story or another name that the user looks for.
+    Name,
     Left,
     Right,
     /// On the left, and cut before all others.
     Title,
+    /// On the left, and cut after all others: why the row is there.
+    Reason,
+}
+
+impl Column {
+    /// How far away the next one is, if others stand `usual` apart.
+    fn gap(self, usual: usize) -> usize {
+        match self {
+            Column::Sign => AFTER_SIGN,
+            _ => usual,
+        }
+    }
+
+    /// How wide it stays as long as something else can be cut.
+    fn least(self) -> usize {
+        match self {
+            Column::Name => LEAST_NAME,
+            Column::Reason => usize::MAX,
+            Column::Title => LEAST_TITLE,
+            Column::Sign | Column::Left | Column::Right => LEAST,
+        }
+    }
+
+    /// The same if that is still too wide. Of a key, only the end tells which one it is.
+    fn least_in_a_small_window(self) -> usize {
+        match self {
+            Column::Name => LEAST_KEY,
+            _ => 1,
+        }
+    }
 }
 
 pub struct Table<'a, E: Entry> {
@@ -53,6 +98,8 @@ pub struct Table<'a, E: Entry> {
 
 /// What all rows of a frame share.
 struct Look<Id> {
+    /// How wide the table is.
+    width: usize,
     widths: Vec<usize>,
     gap: usize,
     current: Option<Id>,
@@ -245,6 +292,7 @@ impl<E: Entry> Table<'_, E> {
         // All entries count, so that nothing jumps while scrolling or filtering.
         let content = self.entries().map(cells);
         Look {
+            width: usize::from(area.width),
             widths: widths(self.columns, content, room, gap),
             gap,
             current: self.list.current(),
@@ -262,7 +310,7 @@ impl<E: Entry> Table<'_, E> {
     ) -> Vec<Line<'static>> {
         let entry = match row {
             Row::Blank => return vec![Line::default()],
-            Row::Heading(group, shown) => return vec![heading(group, *shown, look.theme)],
+            Row::Heading(group, shown) => return vec![heading(group, *shown, look)],
             Row::Empty(group) => {
                 let text = format!("{INDENT}{}", group.empty);
                 return vec![Line::styled(text, look.theme.dim())];
@@ -270,31 +318,42 @@ impl<E: Entry> Table<'_, E> {
             Row::Entry(entry) => entry,
         };
         let id = entry.id();
-        let is_selected = look.selected.contains(&id);
-        let mark = if is_selected {
-            pad(signs::SELECTED, INDENT.len())
-        } else {
-            INDENT.into()
-        };
+        let theme = look.theme;
+        let has_cursor = look.current.as_ref() == Some(&id);
         let mut cells = cells(entry);
+        for (cell, column) in cells.iter_mut().zip(self.columns) {
+            match column {
+                Column::Sign if look.selected.contains(&id) => {
+                    *cell = Span::styled(signs::SELECTED, theme.title());
+                }
+                Column::Sign => {}
+                _ if entry.is_over() => cell.style = theme.dim(),
+                Column::Name => cell.style = cell.style.patch(theme.key()),
+                _ => {}
+            }
+            if has_cursor {
+                cell.style = theme.chosen(cell.style);
+            }
+        }
         for ((cell, column), limit) in cells.iter_mut().zip(self.columns).zip(&look.widths) {
             if *column == Column::Title && width(&cell.content) > *limit {
                 let short = entry.short_title(*limit);
                 cell.content = short.map_or(cell.content.clone(), Into::into);
             }
         }
-        if look.current.as_ref() != Some(&id) {
-            return vec![self.line(mark, cells, look)];
+        if !has_cursor {
+            return vec![self.line(Span::raw(INDENT), cells, look)];
         }
         let parts = if self.wraps {
             wrapped(cells, &look.widths)
         } else {
             vec![cells]
         };
-        let marks = [mark].into_iter().chain(std::iter::repeat(INDENT.into()));
+        let cursor = Span::styled(pad(signs::CURSOR, INDENT.len()), theme.here());
+        let marks = [cursor].into_iter().chain(iter::repeat(Span::raw(INDENT)));
         let lines = marks.zip(parts);
         lines
-            .map(|(mark, cells)| highlighted(self.line(mark, cells, look), look.theme))
+            .map(|(mark, cells)| self.line(mark, cells, look))
             .collect()
     }
 
@@ -350,19 +409,24 @@ impl<E: Entry> Table<'_, E> {
         self.list.scroll(see, cursor, rows.len() + extra, height)
     }
 
-    fn line(&self, mark: String, cells: Vec<Span<'static>>, look: &Look<E::Id>) -> Line<'static> {
-        let mut spans = vec![Span::raw(mark)];
+    fn line(
+        &self,
+        mark: Span<'static>,
+        cells: Vec<Span<'static>>,
+        look: &Look<E::Id>,
+    ) -> Line<'static> {
+        let mut spans = vec![mark];
+        let mut gap = 0;
         for ((cell, column), width) in cells.into_iter().zip(self.columns).zip(&look.widths) {
             // A column without any content needs no gap either.
             if *width == 0 {
                 continue;
             }
-            if spans.len() > 1 {
-                spans.push(Span::raw(" ".repeat(look.gap)));
-            }
+            spans.push(Span::raw(" ".repeat(gap)));
+            gap = column.gap(look.gap);
             let text = match column {
-                Column::Left | Column::Title => pad(&cell.content, *width),
                 Column::Right => pad_left(&cell.content, *width),
+                _ => pad(&cell.content, *width),
             };
             spans.push(Span::styled(text, cell.style));
         }
@@ -400,18 +464,15 @@ pub fn draw_footer<Id: Clone + PartialEq>(
     rest
 }
 
-fn heading<E>(group: &Group<E>, shown: Option<usize>, theme: Theme) -> Line<'static> {
+fn heading<E, Id>(group: &Group<E>, shown: Option<usize>, look: &Look<Id>) -> Line<'static> {
     let shown = shown.map(|shown| format!("{shown} shown"));
     let notes = [Some(group.note.clone()), shown].into_iter().flatten();
     let notes: Vec<String> = notes.filter(|note| !note.is_empty()).collect();
+    let name = fit(&group.name, look.width);
+    let room = look.width.saturating_sub(width(&name));
+    let notes = fit(&format!("  {}", notes.join(", ")), room);
     Line::from(vec![
-        Span::styled(group.name.clone(), theme.title()),
-        Span::styled(format!("  {}", notes.join(", ")), theme.dim()),
+        Span::styled(name, look.theme.title()),
+        Span::styled(notes, look.theme.dim()),
     ])
-}
-
-/// Colors under reversed text would make a patchwork of the row.
-fn highlighted(line: Line<'static>, theme: Theme) -> Line<'static> {
-    let texts = line.spans.into_iter().map(|span| Span::raw(span.content));
-    Line::from_iter(texts).style(theme.selected())
 }

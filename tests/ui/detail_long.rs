@@ -237,7 +237,7 @@ fn many_reviewers_take_several_rows() {
     }
     // The further rows start below the first value.
     let second = line(&ui, "✗ Marta");
-    let start = second.trim_start_matches(['▌', ' ']);
+    let start = second.trim_start_matches(['❯', ' ']);
     let first = line(&ui, "Reviews");
     assert_eq!(column(&second, start), column(&first, "✗ Lena"));
 }

@@ -9,7 +9,7 @@ expression: ui.text()
  │  Title*           Pay by invoice today                                                                                                                     │
  │  Description      7 lines                                                                                                                                  │
  │  Estimate                                                                                                                                                  │
- │ ▌Sprint           Backlog                                                                                                                                  │
+ │ ❯Sprint           Backlog                                                                                                                                  │
  │  Priority*                                                                                                                                                 │
  │  Due date                                                                                                                                                  │
  │                                                                                                                                                            │
@@ -22,7 +22,7 @@ expression: ui.text()
  │ - [ ] It works                                                                                                                                             │
  │                                                                                                                                                            │
  │                                                ┌ Sprint ──────────────────────────────────────────────────┐                                                │
- │                                                │ ▌1  Backlog                                              │                                                │
+ │                                                │ ❯1  Backlog                                              │                                                │
  │                                                │  2  Sprint 42 (active)                                   │                                                │
  │                                                │  3  Sprint 43                                            │                                                │
  │                                                │                                                          │                                                │

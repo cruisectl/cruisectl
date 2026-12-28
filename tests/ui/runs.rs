@@ -387,7 +387,7 @@ fn from_a_pull_request_the_other_repos_are_a_step_back() {
     assert!(ui.shows("Which workflow of shop/billing-api?"));
     ui.key(ESC);
     assert!(ui.shows("Start a workflow in which repo?"), "{}", ui.text());
-    assert!(ui.shows("\u{258c} shop/billing-api"), "{}", ui.text());
+    assert!(ui.shows("❯ shop/billing-api"), "{}", ui.text());
 
     ui.keys("web");
     ui.key(ENTER);
@@ -837,7 +837,7 @@ fn a_long_description_leaves_room_for_the_inputs() {
     one.required = true;
     let mut ui = asked(&[one]);
     ui.size = (80, 24);
-    assert!(ui.shows("\u{258c} version"), "{}", ui.text());
+    assert!(ui.shows("❯ version"), "{}", ui.text());
     assert!(ui.shows("word\u{2026}"), "{}", ui.text());
     assert!(ui.shows("It has to be filled in."), "{}", ui.text());
 }

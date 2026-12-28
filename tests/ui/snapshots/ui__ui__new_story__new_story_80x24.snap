@@ -6,7 +6,7 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  ┌ New story in PAY ──────────────────────────────────────────────────────────┐
  │  Type             Story                                                    │
- │ ▌Title*           Pay by invoice today                                     │
+ │ ❯Title*           Pay by invoice today                                     │
  │  Description      7 lines                                                  │
  │  Estimate                                                                  │
  │  Sprint           Backlog                                                  │

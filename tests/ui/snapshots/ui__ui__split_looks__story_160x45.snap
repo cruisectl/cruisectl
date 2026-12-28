@@ -19,7 +19,7 @@ expression: look(size).ui.text()
    + }                                                                         │
                                                                                │
  ● Run   cargo test limit                                                      │
-▌  running 6 tests...                                                          │
+❯  running 6 tests...                                                          │
                                                                                │
                                                                                │
                                                                                │

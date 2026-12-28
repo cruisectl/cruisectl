@@ -21,7 +21,7 @@ expression: ui.text()
    38   38   use support::{hook, sender, FlakyServer};
         39 +
         40 + #[tokio::test]
-▌    Copilot (AI)   resolved   Check the number of calls.
+❯    Copilot (AI)   resolved   Check the number of calls.
         41 + async fn a_failed_webhook_is_sent_again() {
         42 +     let server = FlakyServer::failing(2);
         43 +     sender(&server).deliver(hook()).await.expect("delivered");

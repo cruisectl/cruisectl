@@ -26,7 +26,7 @@ fn remark(id: &str) -> RemarkId {
 /// The rows of a field, without the label and the space around them.
 fn rows_of(ui: &Ui, label: &str) -> Vec<String> {
     let lines = body(ui);
-    let mut lines = lines.iter().map(|line| line.trim_start_matches('▌'));
+    let mut lines = lines.iter().map(|line| line.trim_start_matches('❯'));
     let first = lines.by_ref().find(|line| line.trim().starts_with(label));
     let first = first.unwrap_or_else(|| panic!("no {label} in\n{}", ui.text()));
     let first = first.trim().trim_start_matches(label);
@@ -333,8 +333,12 @@ fn a_review_that_takes_too_long_stands_out_everywhere() {
         ui.command(":work");
         let row = from(&ui, "PAY-133");
         let row = row.lines().next().expect("a row");
-        let mark = if is_too_long { "!" } else { "" };
-        assert!(row.ends_with(&format!("  {waited}{mark}")), "{row}");
+        assert!(row.ends_with(&format!("  {waited}")), "{row}");
+        assert_eq!(
+            row.contains("waiting for Lena, late "),
+            is_too_long,
+            "{row}"
+        );
     }
 }
 

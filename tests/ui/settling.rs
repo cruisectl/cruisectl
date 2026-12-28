@@ -224,7 +224,7 @@ fn an_answer_that_somebody_has_changed_says_so() {
             page(9, Unsettled::Disputed(dispute(vec![asked]))),
         ));
         // Where a line ends doesn't matter here.
-        let text = text.replace('▌', " ");
+        let text = text.replace('❯', " ");
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     };
     let yours = shown("alex", true, Answerer::Writer, "le\u{202e}na");

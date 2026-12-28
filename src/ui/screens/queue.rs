@@ -21,11 +21,11 @@ use crate::ui::text::{clean, fit};
 use crate::ui::theme::Theme;
 
 const COLUMNS: [Column; 6] = [
-    Column::Left,
-    Column::Left,
+    Column::Sign,
+    Column::Name,
     Column::Title,
     Column::Left,
-    Column::Left,
+    Column::Reason,
     Column::Right,
 ];
 const NONE: &str = "No agent builds a story by itself.";
@@ -90,6 +90,10 @@ impl Entry for Row<'_> {
     fn texts(&self) -> Vec<&str> {
         let mark = work_mark(self.work, Theme::default());
         vec![&self.story, &self.title, &self.repo, mark.word]
+    }
+
+    fn is_over(&self) -> bool {
+        self.work.phase.is_over()
     }
 }
 
