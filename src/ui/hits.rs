@@ -18,7 +18,7 @@ use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
-use crate::domain::{Action, ItemRef, Snapshot, StatusId, StoryKey};
+use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
 
 /// What a click does.
@@ -60,6 +60,9 @@ pub enum Target {
     Link(Link),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Opens what a message of the engine is about, or the first list if it's about more
+    /// than one.
+    News(Option<Cause>),
     /// Saves the open page of the report as such a file.
     SaveReport(Format),
     /// Writes the slides into this file. `None` if nobody was asked about agents yet.

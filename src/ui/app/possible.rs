@@ -82,6 +82,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Shutdown
             | Cmd::Sprints
             | Cmd::Sprint(_)
+            | Cmd::OpenNews
             | Cmd::Report(_)
             | Cmd::Slides(_)
     )
@@ -315,6 +316,7 @@ impl App {
             | Cmd::Bottom
             | Cmd::HalfDown
             | Cmd::HalfUp => true,
+            Cmd::OpenNews => self.has_news_to_open(),
             Cmd::MoveLeft | Cmd::MoveRight if self.detail.is_none() => {
                 is_in_pane || self.is_on(ScreenId::Board)
             }
@@ -388,6 +390,7 @@ impl App {
             Cmd::Open | Cmd::Type if is_in_pane => "this program has ended",
             Cmd::Open => "there is nothing to open",
             Cmd::Back => "there is nothing to close",
+            Cmd::OpenNews => "there is no news",
             Cmd::Why => match self.why_item() {
                 Err(NoWhy::Several) => ONLY_ONE,
                 Err(NoWhy::OtherSite) => "its story is at another site",
