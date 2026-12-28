@@ -157,11 +157,18 @@ impl OpenCode {
             }
             Release::Two => of_version_2(&self.provider),
         };
+        let form = all.first().map_or(Form::One, |(form, _)| *form);
+        let is_here = self
+            .wanted_in(&found)?
+            .is_some_and(|wanted| wanted.is_here());
         let Found {
             release,
             mut provider,
             ..
         } = found;
+        if is_here {
+            provider.wait_for_first_word(&self.provider, form);
+        }
         if let Value::Object(ours) = ours {
             provider.settings.extend(ours);
         }
@@ -188,6 +195,26 @@ impl OpenCode {
         }
         found.dedup();
         Ok(found)
+    }
+
+    fn wanted_in(&self, found: &Found) -> Result<Option<Wanted>, AiError> {
+        let model = self.model_name();
+        let settings = found.settings(&self.provider).into_iter();
+        // The other models don't get the text.
+        let settings: Vec<_> = settings
+            .map(|(form, one)| (form, with_one_model(one, model)))
+            .collect();
+        let addresses = self.addresses(settings.iter().map(|(_, one)| one))?;
+        let addresses = addresses.into_iter();
+        let addresses: Vec<_> = addresses.filter_map(|one| one.address).collect();
+        let wanted = wanted((&self.provider, model), &settings, &addresses);
+        Ok(wanted.map(|wanted| Wanted {
+            server: match found.said {
+                Some(_) => wanted.server,
+                None => Server::Unclear(UNREAD),
+            },
+            ..wanted
+        }))
     }
 
     fn arguments(&self, release: Release) -> Vec<String> {
@@ -221,14 +248,13 @@ struct Found {
 impl Found {
     /// All settings of the provider, each from another place and with the form it has there.
     fn settings(&self, provider: &str) -> Vec<(Form, &Value)> {
-        let names = [("provider", Form::One), ("providers", Form::Two)];
-        let ours = names.map(|(name, form)| {
-            let settings = self.provider.settings.get(name)?.get(provider)?;
-            Some((form, settings))
+        let ours = Form::ALL.map(|form| {
+            let settings = self.provider.settings.get(form.place())?;
+            Some((form, settings.get(provider)?))
         });
         let said = self.said.iter().flatten();
         let more = said.flat_map(|said| {
-            names.map(|(name, form)| Some((form, said.get(name)?.get(provider)?)))
+            Form::ALL.map(|form| Some((form, said.get(form.place())?.get(provider)?)))
         });
         ours.into_iter().chain(more).flatten().collect()
     }
@@ -295,31 +321,14 @@ impl Writer for OpenCode {
             ..launch(release, &provider.settings.into())
         };
         let wanted = self.wanted(answers)?;
-        if wanted.is_some_and(|wanted| matches!(wanted.server, Server::Here(_))) {
+        if wanted.is_some_and(|wanted| wanted.is_here()) {
             launch.variables.extend(self.environment.no_proxy_here());
         }
         Ok(launch)
     }
 
     fn wanted(&self, answers: &[Output]) -> Result<Option<Wanted>, AiError> {
-        let found = self.found(answers)?;
-        let model = self.model_name();
-        let settings = found.settings(&self.provider).into_iter();
-        // The other models don't get the text.
-        let settings: Vec<_> = settings
-            .map(|(form, one)| (form, with_one_model(one, model)))
-            .collect();
-        let addresses = self.addresses(settings.iter().map(|(_, one)| one))?;
-        let addresses = addresses.into_iter();
-        let addresses: Vec<_> = addresses.filter_map(|one| one.address).collect();
-        let wanted = wanted((&self.provider, model), &settings, &addresses);
-        Ok(wanted.map(|wanted| Wanted {
-            server: match found.said {
-                Some(_) => wanted.server,
-                None => Server::Unclear(UNREAD),
-            },
-            ..wanted
-        }))
+        self.wanted_in(&self.found(answers)?)
     }
 
     fn read(&self, output: &Output) -> Result<Candidate, AiError> {

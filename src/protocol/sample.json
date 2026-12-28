@@ -3235,6 +3235,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "is_at_work": true,
         "is_cut": true,
         "last_looks": [
           {
