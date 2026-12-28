@@ -345,7 +345,7 @@ mod tests {
 
         let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
         assert_eq!(
-            lines[7..],
+            lines[8..],
             [
                 "CRUISECTL_JIRA_TOKEN: set",
                 "CRUISECTL_GITHUB_TOKEN: not set",
