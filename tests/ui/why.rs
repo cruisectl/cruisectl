@@ -1044,9 +1044,6 @@ fn a_service_that_isnt_set_up_is_called_so() {
     let ui = why(unread, story(133));
     assert!(ui.shows(text), "{}", ui.text());
     assert!(!ui.shows("Not all pull requests"), "{}", ui.text());
-    // Without agents nothing is missing.
-    let ui = why(data("No connection to any agent yet."), story(133));
-    assert!(ui.shows("Nothing holds it up."), "{}", ui.text());
 }
 
 /// `Enter` on the row of a job is still about its run.

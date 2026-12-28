@@ -61,7 +61,7 @@ impl App {
         if let Some(pane) = self.panes.open_mut() {
             pane.leave_typing();
         }
-        self.follow_typing();
+        self.panes.follow_typing();
         let subject = self.subject();
         let (mut optional, fixed) = self.hints_behind();
         if self.leads_to_screen() {

@@ -108,3 +108,21 @@ async fn without_the_right_for_issues_only_these_stay_unknown() {
     assert_eq!(second.issues, unknown);
     assert!(is_clean(&second), "{:?}", second.clean);
 }
+
+/// An error about these says nothing about what an organization hides besides.
+#[tokio::test(start_paused = true)]
+async fn beside_an_unknown_issue_something_else_can_be_left_out() {
+    let path = format!("repository.pullRequest.{CLOSES}");
+    for is_short in [false, true] {
+        let world = board(closing()).await;
+        let mut answer = world.answer_in_full(7);
+        answer["repository"]["pullRequest"][CLOSES] = Value::Null;
+        let mut answer = Reply::graph(&answer, &[("FORBIDDEN", &path)]);
+        if is_short {
+            answer = answer.header("X-GitHub-SSO", "partial-results; organizations=21955855");
+        }
+        world.answers_in_full(answer);
+        let pr = only(world.fetch(&whole()).await);
+        assert_eq!(is_clean(&pr), !is_short, "{:?}", pr.clean);
+    }
+}

@@ -19,7 +19,7 @@ use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::pane::Pane;
 use crate::ui::screens::detail::Tab;
-use crate::ui::screens::{AGENTS, GITHUB, is_about_connection, misses};
+use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::{Cmd, ScreenId, below};
@@ -31,6 +31,7 @@ const QUIT: &str = ":q";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
+const WAITS_BEHIND: &str = "Something needs your answer. It comes once you close this.";
 
 /// What the message line says.
 struct Message {
@@ -171,7 +172,7 @@ impl App {
         // The names of the screens bring their own padding.
         let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
-        let numbers = self.names.numbers();
+        let numbers = self.panes.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
         let view = view.map(|(snapshot, work)| View {
             snapshot,
@@ -426,7 +427,7 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report | ScreenId::Slides => false,
+            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
@@ -659,6 +660,9 @@ impl App {
             let offer = self.offer_restart();
             return Some(Message { offer, ..message });
         }
+        if self.has_question_behind() {
+            return Some(Message::new(WAITS_BEHIND.into(), self.theme.warning()));
+        }
         let problems = self.problems();
         let first = Message::new(clean(problems.first()?), self.theme.warning());
         Some(Message {
@@ -667,6 +671,14 @@ impl App {
             may_grow: !self.has_panes_in_view(),
             ..first
         })
+    }
+
+    /// Whether a question waits until something else is closed. A question in front says so
+    /// itself. How to send a form matters more, because nothing else tells that.
+    fn has_question_behind(&self) -> bool {
+        let front = self.dialog().filter(|dialog| !dialog.is_question());
+        let has_advice = self.how_to_send.is_some() && front.is_some_and(Dialog::is_form);
+        front.is_some() && !has_advice && self.dialogs.iter().any(Dialog::is_question)
     }
 
     fn has_panes_in_view(&self) -> bool {
@@ -708,18 +720,10 @@ impl App {
         let is_covered = self.help.is_some() || self.detail.is_some();
         let page = self.pages.get(self.open).filter(|_| !is_covered);
         let is_said = page.is_some_and(|page| page.screen.says_not_connected(snapshot));
-        let is_jira = page.is_some_and(|page| {
-            matches!(
-                page.id,
-                ScreenId::Work | ScreenId::Board | ScreenId::Backlog
-            )
-        });
         let is_github = self.shows_github();
         // Where a service has no place, nobody misses it.
         let is_needless = |problem: &str| {
-            (is_said && is_about_connection(problem))
-                || (!is_github && misses(problem, GITHUB))
-                || (is_jira && misses(problem, AGENTS))
+            (is_said && is_about_connection(problem)) || (!is_github && misses(problem, GITHUB))
         };
         let problems = snapshot.problems.iter();
         let problems = problems.filter(|problem| !is_needless(problem));

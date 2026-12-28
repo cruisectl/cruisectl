@@ -233,6 +233,25 @@ fn earlier_sessions_come_before_the_newest() {
     assert!(at("I made a plan.") < at("I'll add the limiter"));
 }
 
+/// cruisectl keeps nothing of what an agent writes in a terminal, so nothing will come.
+#[test]
+fn a_session_without_output_does_not_promise_any() {
+    for state in [
+        SessionState::Working,
+        SessionState::Finished,
+        SessionState::Ended(How::Stopped),
+    ] {
+        let s = with(|s| {
+            let session = session_in(s, 151);
+            session.output.clear();
+            session.state = state.clone();
+        });
+        let ui = tab(s, story(151), "3");
+        assert!(ui.shows("No output was recorded."), "{}", ui.text());
+        assert!(!ui.shows("yet"), "{state:?}\n{}", ui.text());
+    }
+}
+
 #[test]
 fn empty_tabs_say_what_is_missing() {
     for (number, text) in [

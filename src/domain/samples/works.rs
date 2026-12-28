@@ -2,6 +2,9 @@
 
 use super::{account, at, key, pr_id, review_draft, sha};
 use crate::domain::agreed::Agreed;
+use crate::domain::noticed::{
+    Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
+};
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey,
@@ -11,7 +14,10 @@ use uuid::Uuid;
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
 const _: fn(WorkRequest, UserWish) = |request, wish| {
     match request {
-        WorkRequest::Start(_) | WorkRequest::Move { .. } | WorkRequest::Tell { .. } => {}
+        WorkRequest::Start(_)
+        | WorkRequest::Move { .. }
+        | WorkRequest::Tell { .. }
+        | WorkRequest::PutAway(_) => {}
     }
     match wish {
         UserWish::Pause
@@ -33,6 +39,44 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::Drop => {}
     }
 };
+
+/// One of each form that a file can have.
+fn noticed() -> Vec<Noticed> {
+    let one = |file: Option<&str>, why: Option<&str>| serde_json::json!({ "file": file, "line": 12, "what": "The refund rounds", "why": why });
+    let list = serde_json::json!([
+        one(
+            Some("src/refund.rs"),
+            Some("Customers get too little back.")
+        ),
+        one(Some("src/none.rs"), None),
+        one(Some("src/unread.rs"), None),
+        one(None, None),
+    ]);
+    Claims::read(&list, str::to_owned).keep(&origin(4), |path| match path {
+        "src/refund.rs" => InCommit::Yes { lines: None },
+        "src/none.rs" => InCommit::No,
+        _ => InCommit::Unknown,
+    })
+}
+
+fn origin(step: u128) -> Origin {
+    Origin {
+        site: Some("example.atlassian.net".into()),
+        repo: "shop/pay".into(),
+        story: key(),
+        step: Uuid::from_u128(step),
+        at: at(3),
+    }
+}
+
+pub fn noticed_page() -> NoticedPage {
+    let gap = NoticedGap {
+        from: origin(5),
+        left_out: Some(2),
+    };
+    let page = NoticedPage::new(noticed(), &[gap], vec!["One is damaged.".into()]);
+    NoticedPage { older: 1, ..page }
+}
 
 pub fn conversation() -> Conversation {
     Conversation {
@@ -411,5 +455,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         start(false),
         WorkRequest::Move { work, place: 1 },
     ];
-    first.into_iter().chain(wishes).collect()
+    let away = NoticedPutAway {
+        noticed: vec![noticed()[0].id()],
+        gaps: vec![Uuid::from_u128(5)],
+    };
+    let last = [WorkRequest::PutAway(away)];
+    first.into_iter().chain(wishes).chain(last).collect()
 }
