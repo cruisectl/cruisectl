@@ -70,7 +70,8 @@ struct About<'a> {
 impl App {
     /// `None` if nothing is to do, or nothing of it is possible now.
     pub(super) fn next_step(&self) -> Option<Suggestion> {
-        let is_free = !self.shows_no_item() && !self.awaits_story() && !self.subject().is_several();
+        let is_free =
+            !self.shows_no_item() && !self.panes.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
         if let Some(id) = self.current_session() {
             return self.first_possible(&for_session(self.agent(id)?, snapshot));

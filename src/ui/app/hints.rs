@@ -330,7 +330,7 @@ impl App {
             });
             return cmds.collect();
         }
-        if self.awaits_story() {
+        if self.panes.awaits_story() {
             return vec![Cmd::Back];
         }
         let both = self.snapshot.as_ref().zip(self.pages.get(self.open));
