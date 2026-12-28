@@ -314,7 +314,6 @@ fn the_arrow_stays_in_the_list() {
     assert_eq!(ticked.expect("answered").places, [0, 1, 2]);
 }
 
-/// Saving can take a moment, and until then nothing can be clicked.
 #[test]
 fn the_arrow_can_begin_at_another_answer() {
     let ways = ["gh".to_string(), "token".to_string()];
@@ -331,6 +330,7 @@ fn the_arrow_can_begin_at_another_answer() {
     }
 }
 
+/// Saving can take a moment, and until then nothing can be clicked.
 #[test]
 fn an_answer_is_followed_by_a_sign_of_life() {
     let person = Person::new(SMALL, [key(ENTER)]);

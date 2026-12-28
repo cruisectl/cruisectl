@@ -484,6 +484,22 @@ fn a_token_for_github_is_tested_and_saved() {
     assert!(shown.has("with your own token."));
 }
 
+/// The question is there again, so nobody needs the command.
+#[test]
+fn a_wrong_token_names_no_command_in_another_profile_either() {
+    let world = with_repos("");
+    let keys = [ESC, DOWN, ENTER, "made-up-one", ENTER, ESC, ESC];
+
+    let (shown, _) = on_screen(&world, &keys, |context| {
+        context.flags = " --profile work".into();
+        set_up_all(context)
+    });
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(shown.has("https://github.com/settings/tokens. You can try again here."));
+    assert!(!shown.has("cruisectl login github"));
+}
+
 #[test]
 fn wrong_tokens_for_github_do_not_go_on_forever() {
     let world = with_repos("");
