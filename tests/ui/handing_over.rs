@@ -1009,12 +1009,21 @@ fn a_warning_about_a_model_hides_nothing() {
     says(&ui, "It runs at aaaa.");
 }
 
+fn service(program: &str) -> &'static str {
+    match program {
+        "Codex" => "OpenAI",
+        "OpenCode" => "OpenRouter",
+        _ => "Anthropic",
+    }
+}
+
 /// One with this program and model, and after it a reviewer with that one.
 fn with_notes(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
     let id = |name: &str| name.to_lowercase();
     let note = |(name, price): (&str, Price)| AgentNote {
         agent: id(name),
         model: None,
+        receiver: Some(service(name).into()),
         price,
         goes_on: false,
         needs: None,
@@ -1129,6 +1138,7 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
     offer.notes = vec![AgentNote {
         agent: "claude".into(),
         model: None,
+        receiver: Some("Anthropic".into()),
         price: Price::Told,
         goes_on: true,
         needs: Some(format!("{needs} It is another one than yours.")),
@@ -1313,6 +1323,74 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     assert!(agreed > 0, "some have room for the setup");
 }
 
+/// Without this, only a missing sentence would say that a service gets the code.
+#[test]
+fn the_services_that_get_the_code_are_named_before_the_start() {
+    for (writer, reviewer, live, alone) in [
+        (CODEX, CODEX, "OpenAI", "OpenAI"),
+        (CODEX, CLAUDE, "OpenAI", "OpenAI and to Anthropic"),
+        (
+            CLAUDE,
+            OPEN_CODE,
+            "Anthropic",
+            "Anthropic and to OpenRouter",
+        ),
+    ] {
+        let mut offer = with_notes(writer, reviewer);
+        let mut ui = with_form(offer.clone());
+        assert_eq!(ui.size, (80, 24));
+        says(&ui, &format!("Your code goes to {live}."));
+        ui.click(LIVE);
+        says(&ui, &format!("Your code goes to {alone}."));
+        assert!(!hands_over(&mut ui).1.only_here);
+
+        offer.repos[0].asks_copilot = true;
+        let mut ui = with_form(offer);
+        says(&ui, &format!("Your code goes to {live}."));
+        ui.click(LIVE);
+        says(&ui, &format!("Your code goes to {alone} and to Copilot."));
+    }
+}
+
+/// The reviewer can be the one that a service runs, or the only one that none does.
+#[test]
+fn a_service_is_named_beside_a_model_on_this_computer() {
+    let of = |agent: &str, model: &str, receiver: &str| AgentNote {
+        agent: agent.into(),
+        model: Some(model.into()),
+        receiver: Some(receiver.into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: None,
+    };
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, None)]);
+    offer.notes = vec![of("claude", "opus", "Anthropic")];
+    let ui = by_itself(offer);
+    says(
+        &ui,
+        "on this computer, but your code also goes to Anthropic.",
+    );
+
+    let gpt = "openai/gpt-6-sol";
+    let away = LocalNote {
+        is_here: false,
+        ..note(QWEN, None)
+    };
+    for (local, whole) in [
+        (note(QWEN, None), "Your code goes to OpenAI."),
+        (
+            away,
+            "Your code goes to OpenAI and to OpenCode, model ollama/qwen3:8b.",
+        ),
+    ] {
+        let mut offer = with_models(gpt, ("opencode", QWEN), vec![local]);
+        offer.notes = vec![of("opencode", gpt, "OpenAI")];
+        let mut ui = by_itself(offer);
+        says(&ui, whole);
+        assert!(!hands_over(&mut ui).1.only_here);
+    }
+}
+
 #[test]
 fn a_conversation_that_can_not_go_on_is_named_only_in_a_terminal() {
     let mut ui = with_form(with_notes(CODEX, CODEX));
@@ -1327,6 +1405,8 @@ fn an_agent_without_gaps_shows_none() {
     let mut offer = with_notes(("Claude Code", Price::Told), ("OpenCode", Price::Told));
     for note in &mut offer.notes {
         note.goes_on = true;
+        // Who gets the code is no gap.
+        note.receiver = None;
     }
     offer.repos = plain.repos.clone();
     offer.notes[0].agent = "claude".into();

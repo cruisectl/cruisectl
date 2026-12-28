@@ -34,6 +34,9 @@ pub struct AgentNote {
     pub agent: String,
     /// As in the settings.
     pub model: Option<String>,
+    /// Who runs the model and so gets the code, in words for the user. `None` if it should run
+    /// on this computer.
+    pub receiver: Option<String>,
     pub price: Price,
     /// Whether its conversation in a terminal can go on after it has ended.
     pub goes_on: bool,

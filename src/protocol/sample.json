@@ -18763,21 +18763,24 @@
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Told"
+                  "price": "Told",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "TellsSome"
+                  "price": "TellsSome",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Untold"
+                  "price": "Untold",
+                  "receiver": "Anthropic"
                 }
               ],
               "repos": [
@@ -18881,21 +18884,24 @@
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Told"
+                  "price": "Told",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "TellsSome"
+                  "price": "TellsSome",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Untold"
+                  "price": "Untold",
+                  "receiver": "Anthropic"
                 }
               ],
               "repos": [

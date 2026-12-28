@@ -281,8 +281,8 @@ impl AgentSheet {
         about
     }
 
-    /// What the user agrees to besides the rows above: how an agent works by itself, who sees
-    /// the code if its model runs on this computer, and what happens in the folder before.
+    /// What the user agrees to besides the rows above: how an agent works by itself, who gets
+    /// the code, and what happens in the folder before.
     fn about(&self, columns: usize, how: How, detail: Detail) -> Vec<String> {
         let columns = columns.saturating_sub(1);
         let wrapped = |texts: Vec<String>| -> Vec<String> {
@@ -290,7 +290,7 @@ impl AgentSheet {
         };
         let of_agent = self.about_agent(detail);
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
-            let mut rows = wrapped([of_agent, self.about_local()].concat());
+            let mut rows = wrapped([of_agent, self.about_code()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if let Some(repo) = self
                 .repo()
@@ -338,7 +338,7 @@ impl AgentSheet {
             ));
         }
         texts.extend(of_agent);
-        texts.extend(self.about_local());
+        texts.extend(self.about_code());
         if let Some(me) = &self.me {
             texts.push(format!("On GitHub, it acts as {}.", clean(me)));
         }
