@@ -55,6 +55,17 @@ impl Menu {
         })
     }
 
+    /// Whether it offers the report or the slides as a file or a copy.
+    pub fn is_about_report(&self) -> bool {
+        let is_it = |target: &Target| {
+            matches!(
+                target,
+                Target::SaveReport(_) | Target::SaveSlides(..) | Target::CopySlides(_)
+            )
+        };
+        self.targets.iter().any(is_it)
+    }
+
     /// As with every box, nothing is picked in the first moment.
     pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Picked {
         if event.code == KeyCode::Esc {

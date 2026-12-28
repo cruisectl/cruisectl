@@ -1512,9 +1512,7 @@ fn a_report_that_isnt_here_yet_is_no_first_day() {
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
     assert!(!texts(&all).contains(&"Change status"));
-    for keys in ["m", ":demo"] {
-        assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
-    }
+    assert!(all.iter().all(|entry| entry.keys != "m"));
     // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }

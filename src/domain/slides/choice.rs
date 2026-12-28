@@ -1,17 +1,23 @@
 //! What the user has decided about the slides.
 
+use std::mem;
+
 use super::{DemoMaterial, Slide, suggest};
 use crate::domain::StoryKey;
-use crate::domain::report::StoryLine;
+use crate::domain::report::{ReportOf, StoryLine};
 
 /// Which stories get a slide, in which order, and with which texts. It only knows them, so
 /// that newer facts can come from [`DemoMaterial`] at any time.
 #[derive(Debug, Default)]
 pub struct SlideChoice {
+    /// The sprint or the days that `chosen` is from.
+    of: Option<ReportOf>,
     /// Also those that aren't finished any more: they can be again before the demo.
     chosen: Vec<StoryLine>,
     /// Whether the user has chosen anything. Else the newest suggestion counts.
     is_own: bool,
+    /// What the user has chosen for other sprints and days.
+    others: Vec<(ReportOf, Vec<StoryLine>)>,
     /// With texts of the user, also those of stories without a slide.
     changed: Vec<Slide>,
     /// As they are in a file.
@@ -19,6 +25,22 @@ pub struct SlideChoice {
 }
 
 impl SlideChoice {
+    /// The slides are about something else now. The texts are for a story, so they stay, and
+    /// what the user has chosen is there again on the way back.
+    pub fn turn_to(&mut self, of: &ReportOf) {
+        if self.of.as_ref() == Some(of) {
+            return;
+        }
+        let chosen = mem::take(&mut self.chosen);
+        if let Some(before) = self.of.replace(of.clone()).filter(|_| self.is_own) {
+            self.others.push((before, chosen));
+        }
+        let kept = self.others.iter().position(|(other, _)| other == of);
+        let kept = kept.map(|place| self.others.remove(place).1);
+        self.is_own = kept.is_some();
+        self.chosen = kept.unwrap_or_default();
+    }
+
     /// There is newer material.
     pub fn follow(&mut self, material: &DemoMaterial) {
         if self.is_own {
@@ -65,6 +87,11 @@ impl SlideChoice {
         let line = self.chosen.remove(from);
         self.chosen.insert(to, line);
         true
+    }
+
+    /// Whether the first of these two has its slide before the other one.
+    pub fn is_before(&self, first: &StoryKey, other: &StoryKey) -> bool {
+        self.place(first) < self.place(other)
     }
 
     /// All that were chosen. [`deck`](super::deck) takes out what isn't finished any more.

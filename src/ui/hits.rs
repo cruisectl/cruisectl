@@ -16,6 +16,7 @@ use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
+use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, ItemRef, Snapshot, StoryKey};
 use crate::protocol::UndoOffer;
 
@@ -44,7 +45,10 @@ pub enum Target {
     /// Fills in this command.
     Completion(&'static str),
     /// Puts the cursor into a text of which `limit` columns are visible.
-    Input { text: String, limit: usize },
+    Input {
+        text: String,
+        limit: usize,
+    },
     /// Selects something on the screen.
     Spot(Spot),
     /// Selects the row, or opens the link with this number in it.
@@ -55,13 +59,19 @@ pub enum Target {
     Item(ItemRef),
     /// Saves the open page of the report as such a file.
     SaveReport(Format),
+    /// Writes the slides into this file.
+    SaveSlides(PathBuf, AgentsOnSlides),
+    CopySlides(AgentsOnSlides),
     /// Opens a shell in this folder.
     Folder(PathBuf),
     /// The option of a dialog with this ID.
     Choice(String),
     /// A row of the form for a new story or a comment, of whose value `limit` columns are
     /// visible.
-    Field { row: usize, limit: usize },
+    Field {
+        row: usize,
+        limit: usize,
+    },
     /// Does this with a story that Jira doesn't show.
     Unsaved(Uuid, StoryStep),
     /// Goes on with a comment or logged time that Jira doesn't have.
@@ -135,6 +145,8 @@ pub enum Spot {
     Output(Uuid, RowId),
     /// Something that was done, in the report.
     Done(RowId),
+    /// A story that has a slide or could have one.
+    Slide(RowId),
 }
 
 /// A row of a text, described by what it says.

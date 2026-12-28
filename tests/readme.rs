@@ -62,7 +62,7 @@ fn the_commands_exist() {
 
     for typed in rows.iter().flat_map(|(commands, _)| commands.split(" or ")) {
         let cmd = command::parse(typed.trim_matches('`'));
-        assert!(!matches!(cmd, Err(_) | Ok(Cmd::NotReady(_))), "{typed}");
+        assert!(cmd.is_ok(), "{typed}");
     }
 }
 

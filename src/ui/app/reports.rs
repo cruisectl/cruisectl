@@ -12,9 +12,9 @@ use super::{App, Effect, Engine, NewFile, Note, SavedFile};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
 use crate::domain::{Person, Subject};
 use crate::ui::browser;
-use crate::ui::command::{ReportCmd, ReportCommand};
+use crate::ui::command::{DaysCommand, ReportCmd};
 use crate::ui::hits::Target;
-use crate::ui::saving::Format;
+use crate::ui::saving::{FileAbout, Format};
 use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::{clean, width};
 use crate::ui::{Cmd, ScreenId};
@@ -95,29 +95,36 @@ impl App {
         }
     }
 
-    pub(super) fn run_typed_report(
-        &mut self,
-        command: Result<ReportCommand, &'static str>,
-    ) -> Vec<Effect> {
+    pub(super) fn run_typed_report(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
         self.help = None;
         match command {
-            Ok(ReportCommand::Days(first, last)) => {
-                match Period::of_days(first, last, &self.time_zone) {
-                    Ok(period) => self.read_report(Some(ReportOf::Days(period)), first != last),
-                    Err(why) => self.messages.fail(&why.to_string()),
+            Ok(DaysCommand::Days(first, last)) => {
+                if let Some(of) = self.days(first, last) {
+                    self.read_report(Some(of), first != last);
                 }
                 Vec::new()
             }
-            Ok(ReportCommand::Save(name)) => self.save_as(&name),
+            Ok(DaysCommand::Save(name)) => self.save_as(&name),
             Err(why) => {
-                self.messages.fail(why);
+                self.messages.fail(&why);
                 Vec::new()
             }
         }
     }
 
+    /// Says why if a report can't be about these days.
+    pub(super) fn days(&mut self, first: Date, last: Date) -> Option<ReportOf> {
+        match Period::of_days(first, last, &self.time_zone) {
+            Ok(period) => Some(ReportOf::Days(period)),
+            Err(why) => {
+                self.messages.fail(&why.to_string());
+                None
+            }
+        }
+    }
+
     /// The active sprint, or the last days. `None` as long as nobody knows the sprints.
-    fn usual_report(&self) -> Option<ReportOf> {
+    pub(super) fn usual_report(&self) -> Option<ReportOf> {
         let snapshot = self.snapshot.as_ref()?;
         let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
         if let Some(sprint) = sprint {
@@ -160,6 +167,7 @@ impl App {
         {
             screen.open(of, false);
         }
+        self.settle_slides();
     }
 
     /// Somebody else can be logged in on GitHub now, also after a time without anybody. An
@@ -181,6 +189,7 @@ impl App {
         if let Some(screen) = self.report_screen() {
             screen.forget();
         }
+        self.forget_slides();
     }
 
     /// `None` if the command isn't for the report, or if the report can do it by itself.
@@ -214,7 +223,7 @@ impl App {
     }
 
     /// Addresses come from outside, so only pages of Jira and GitHub are opened.
-    fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
         let Some(link) = link else {
             self.messages.inform("This row has no page.");
             return Vec::new();
@@ -252,9 +261,25 @@ impl App {
             entry(Format::Markdown, "(text)"),
             entry(Format::Csv, "(table)"),
         ];
-        let title = format!("Save in {}", end_of(&self.reports.folder));
+        self.list_choices(&self.save_in(), entries);
+    }
+
+    /// The title of a list with names of files.
+    pub(super) fn save_in(&self) -> String {
+        format!("Save in {}", end_of(&self.reports.folder))
+    }
+
+    pub(super) fn list_choices(&mut self, title: &str, entries: Vec<(String, Target)>) {
         let menu = Menu::new(title, entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
+    }
+
+    /// Where a file goes that the user calls so.
+    pub(super) fn path_of(&self, name: &str) -> PathBuf {
+        match name.strip_prefix("~/") {
+            Some(rest) => self.panes.home.join(rest),
+            None => self.reports.folder.join(name),
+        }
     }
 
     /// Under the name that the list has shown.
@@ -268,10 +293,7 @@ impl App {
     }
 
     fn save_as(&mut self, name: &str) -> Vec<Effect> {
-        let path = match name.strip_prefix("~/") {
-            Some(rest) => self.panes.home.join(rest),
-            None => self.reports.folder.join(name),
-        };
+        let path = self.path_of(name);
         let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
             self.messages.fail(OTHER_ENDING);
             return Vec::new();
@@ -288,7 +310,7 @@ impl App {
         self.write(NewFile {
             path,
             text,
-            for_client,
+            about: FileAbout::Report { for_client },
             replaces: false,
         })
     }
@@ -302,19 +324,26 @@ impl App {
     pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
         self.reports.saving = self.reports.saving.saturating_sub(1);
         match saved {
-            Ok(SavedFile::Done) => {
-                let path = file.path.to_string_lossy();
-                self.messages.inform(&if file.for_client {
-                    format!("Saved for a client: {path}")
-                } else {
-                    format!("Saved {path}")
-                });
-            }
+            Ok(SavedFile::Done) => self.tell_saved(&file, &[]),
+            Ok(SavedFile::WithoutPictures(missing)) => self.tell_saved(&file, &missing),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace(file, behind);
                 self.dialogs.push_back(question.into());
             }
             Err(why) => self.messages.fail(&why),
+        }
+    }
+
+    fn tell_saved(&mut self, file: &NewFile, missing: &[PathBuf]) {
+        let path = file.path.to_string_lossy();
+        match &file.about {
+            FileAbout::Report { for_client: true } => {
+                self.messages.inform(&format!("Saved for a client: {path}"));
+            }
+            FileAbout::Report { for_client: false } => {
+                self.messages.inform(&format!("Saved {path}"));
+            }
+            FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, missing),
         }
     }
 }

@@ -28,6 +28,9 @@ impl App {
         if let Some(command) = command::report(text) {
             return self.run_typed_report(command);
         }
+        if let Some(command) = command::slides(text) {
+            return self.run_typed_slides(command);
+        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
@@ -67,6 +70,7 @@ impl App {
                 return self.run_on_sprints(cmd);
             }
             Cmd::Report(cmd) => self.run_report(cmd),
+            Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -79,7 +83,6 @@ impl App {
                 }
                 self.follow_typing();
             }
-            Cmd::NotReady(_) => self.messages.inform(&cmd.notice().unwrap_or_default()),
             // Their forms take the keys, so there has to be something to look at.
             Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_)
                 if self.shows_no_item() =>
@@ -168,7 +171,8 @@ impl App {
             return effects;
         }
         let effects = self.run_on_works(cmd);
-        if let Some(effects) = effects.or_else(|| self.run_on_report(cmd)) {
+        let effects = effects.or_else(|| self.run_on_report(cmd));
+        if let Some(effects) = effects.or_else(|| self.run_on_slides(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its

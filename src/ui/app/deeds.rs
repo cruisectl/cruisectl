@@ -65,7 +65,7 @@ impl App {
                     return Some(Vec::new());
                 }
                 // A command names itself, as long as it can't do anything.
-                let why = cmd.notice().unwrap_or(why);
+                let why = why;
                 let offer = self.offer_in(&why);
                 let why = self.with_keys(why);
                 self.messages.inform_with(&why, offer);
@@ -288,6 +288,9 @@ impl App {
         self.redraws += 1;
         if let Some(why) = &edited.why {
             self.messages.fail(why);
+        }
+        if self.on_slide_text(edited.text.as_deref()) {
+            return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
             return;

@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::fixtures::key;
+use crate::domain::report::{ReportOf, Zone};
 
 fn sprint() -> DemoMaterial {
     material(vec![
@@ -150,4 +151,31 @@ fn a_chosen_story_that_is_gone_is_dropped_by_the_deck() {
     // It can be finished again until the demo.
     assert_eq!(choice.unsaved(), ["PAY-1"]);
     assert_eq!(chosen(&choice, &sprint()), ["PAY-1", "PAY-2", "PAY-3"]);
+}
+
+#[test]
+fn another_sprint_has_a_choice_of_its_own() {
+    let sprint_of = |id| ReportOf::Sprint(id, Zone::of(&jiff::tz::TimeZone::UTC));
+    let mut choice = SlideChoice::default();
+    choice.turn_to(&sprint_of(42));
+    choice.follow(&sprint());
+    choice.toggle(&line("PAY-1", "Refunds"));
+    choice.edit(with_words(&sprint(), "PAY-2", "Quiet logs"), &sprint());
+
+    let other = material(vec![
+        done("PAY-2", "Tidy up the logs"),
+        done("PAY-9", "Search"),
+    ]);
+    choice.turn_to(&sprint_of(43));
+    assert_eq!(chosen(&choice, &other), [""; 0]);
+    choice.follow(&other);
+    assert_eq!(chosen(&choice, &other), ["PAY-2", "PAY-9"]);
+    assert_eq!(choice.unsaved(), ["PAY-2"]);
+
+    choice.turn_to(&sprint_of(42));
+    choice.follow(&sprint());
+    assert_eq!(chosen(&choice, &sprint()), ["PAY-2", "PAY-3"]);
+    choice.turn_to(&sprint_of(43));
+    choice.follow(&other);
+    assert_eq!(chosen(&choice, &other), ["PAY-2", "PAY-9"]);
 }

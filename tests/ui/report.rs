@@ -1181,7 +1181,7 @@ fn closing_waits_for_a_file_that_is_being_saved() {
     let mut ui = in_folder(showing(facts()));
     let file = written(&ui.command(":report save week.md"));
     assert_eq!(ui.command(":q"), []);
-    assert_shows(&ui, &["The report is still being saved. Quit anyway?"]);
+    assert_shows(&ui, &["A file is still being saved. Quit anyway?"]);
     ui.keys("n");
     ui.app.on_saved(file, Ok(SavedFile::Done));
     assert!(ui.command(":q").contains(&Effect::Quit));
@@ -1309,4 +1309,17 @@ fn a_report_asks_the_engine_for_nothing_else() {
     let sent = ui.app.on_tick(now());
     let is_look = |x: &Effect| matches!(x, Effect::Send(ToEngine::Look { .. }));
     assert!(!sent.iter().any(is_look), "{sent:?}");
+}
+
+/// The list can be open when the story under the cursor leaves the board.
+#[test]
+fn a_kind_of_file_still_counts_after_the_board_has_changed() {
+    let mut ui = in_folder(showing(facts()));
+    go_to(&mut ui, "Merged");
+    ui.command(":report save");
+    let mut data = real_snapshot();
+    data.stories.clear();
+    receive(&mut ui, data);
+
+    written(&ui.click("report-2026-03-10.csv"));
 }

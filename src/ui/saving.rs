@@ -4,6 +4,8 @@ use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use crate::domain::StoryKey;
+use crate::domain::slides::Slide;
 use crate::files::{is_missing, replace, replace_if};
 use crate::ui::text::clean;
 
@@ -34,10 +36,39 @@ impl Format {
 pub struct NewFile {
     pub path: PathBuf,
     pub text: String,
-    /// Whether it lacks what a client needn't see.
-    pub for_client: bool,
+    pub about: FileAbout,
     /// Whether the user wants it in the place of the one that is there.
     pub replaces: bool,
+}
+
+/// What to tell the user once it is written.
+#[derive(Clone, PartialEq, Eq)]
+pub enum FileAbout {
+    Report {
+        /// Whether it lacks what a client needn't see.
+        for_client: bool,
+    },
+    Slides(SlidesInFile),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SlidesInFile {
+    pub slides: Vec<Slide>,
+    /// They were chosen, but aren't finished any more.
+    pub dropped: Vec<StoryKey>,
+}
+
+impl SlidesInFile {
+    /// Those that a program can't find, whatever folder it starts in.
+    fn missing_pictures(&self) -> Vec<PathBuf> {
+        let pictures = self
+            .slides
+            .iter()
+            .filter_map(|slide| slide.picture.as_ref());
+        let pictures = pictures.map(PathBuf::from);
+        let is_missing = |path: &PathBuf| !(path.is_absolute() && path.is_file());
+        pictures.filter(is_missing).collect()
+    }
 }
 
 /// The text can be long, and it is nobody's business.
@@ -46,15 +77,16 @@ impl fmt::Debug for NewFile {
         f.debug_struct("NewFile")
             .field("path", &self.path)
             .field("length", &self.text.len())
-            .field("for_client", &self.for_client)
             .field("replaces", &self.replaces)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavedFile {
     Done,
+    /// The file is there, but it names pictures that aren't.
+    WithoutPictures(Vec<PathBuf>),
     /// There is another one, which stays as it is.
     /// If its name is a link, this is the file that it leads to.
     IsThere(Option<PathBuf>),
@@ -84,7 +116,7 @@ pub fn save(file: &NewFile) -> Result<SavedFile, String> {
     let folder = path.parent().unwrap_or(Path::new("/"));
     let folder = clean(&folder.to_string_lossy());
     match written {
-        Ok(true) => Ok(SavedFile::Done),
+        Ok(true) => Ok(written_all(&file.about)),
         Ok(false) => Ok(SavedFile::IsThere(behind(path))),
         Err(error) => Err(match error.kind() {
             ErrorKind::NotFound => {
@@ -95,6 +127,18 @@ pub fn save(file: &NewFile) -> Result<SavedFile, String> {
             }
             kind => format!("{shown} could not be saved: {kind}."),
         }),
+    }
+}
+
+fn written_all(about: &FileAbout) -> SavedFile {
+    let missing = match about {
+        FileAbout::Report { .. } => Vec::new(),
+        FileAbout::Slides(slides) => slides.missing_pictures(),
+    };
+    if missing.is_empty() {
+        SavedFile::Done
+    } else {
+        SavedFile::WithoutPictures(missing)
     }
 }
 
@@ -116,7 +160,7 @@ mod tests {
         NewFile {
             path: folder.path().join(name),
             text: "# 2026-12-01\n".into(),
-            for_client: false,
+            about: FileAbout::Report { for_client: false },
             replaces: false,
         }
     }
@@ -196,6 +240,50 @@ mod tests {
             let why = save(&new).expect_err("a folder");
             assert!(why.contains("is a folder"), "{why}");
         }
+    }
+
+    /// Who shows the slides starts in another folder.
+    #[test]
+    fn a_picture_that_isnt_there_is_named_and_the_slides_are_saved() {
+        let folder = TempDir::new().expect("a folder");
+        let here = folder.path().join("here.png");
+        fs::write(&here, "a picture").expect("write");
+        let gone = folder.path().join("gone.png");
+        let slide = |picture: Option<&Path>| Slide {
+            story: crate::domain::report::StoryLine {
+                key: StoryKey("PAY-1".into()),
+                title: None,
+                link: None,
+            },
+            better: "Refunds".into(),
+            for_whom: String::new(),
+            details: Vec::new(),
+            picture: picture.map(|path| path.to_string_lossy().into_owned()),
+            show: String::new(),
+            prs: Vec::new(),
+            by_agent: false,
+        };
+        let saved = |name: &str, pictures: &[Option<&Path>]| {
+            let slides = pictures.iter().map(|picture| slide(*picture)).collect();
+            let new = NewFile {
+                about: FileAbout::Slides(SlidesInFile {
+                    slides,
+                    dropped: Vec::new(),
+                }),
+                ..file(&folder, name)
+            };
+            let saved = save(&new);
+            assert!(new.path.is_file(), "{name}");
+            saved
+        };
+
+        assert_eq!(saved("a.md", &[None, Some(&here)]), Ok(SavedFile::Done));
+        let near = Path::new("near.png");
+        let missing = vec![gone.clone(), near.into()];
+        assert_eq!(
+            saved("b.md", &[Some(&gone), Some(&here), Some(near)]),
+            Ok(SavedFile::WithoutPictures(missing))
+        );
     }
 
     #[test]
