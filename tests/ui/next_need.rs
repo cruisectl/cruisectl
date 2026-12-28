@@ -5,7 +5,7 @@ use cruisectl::protocol::ToUi;
 
 use super::detail_support::{ago, body, person, session_in, show, with};
 use super::lists::without_data;
-use super::split_support::{LARGE, Split};
+use super::split_support::{LARGE, Split, with_shells};
 use super::support::*;
 use super::way_back::{first, follow, read};
 
@@ -252,6 +252,63 @@ fn after_a_page_that_closed_by_itself_it_goes_on() {
     assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
 }
 
+#[test]
+fn a_page_opened_by_hand_after_that_ends_it() {
+    let mut ui = ui();
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    ui.double_click("Add rate limit");
+    ui.key(ESC);
+    ui.keys("gn");
+    assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
+}
+
+#[test]
+fn an_entry_that_was_settled_and_comes_back_is_new() {
+    let mut ui = ui();
+    ui.keys("gngn");
+    let data = with(|data| {
+        let is_other = |key: &StoryKey| key.0 != "PAY-129";
+        data.prs.retain(|pr| pr.story.as_ref().is_none_or(is_other));
+    });
+    show(&mut ui, data);
+    ui.keys("gn");
+    show(&mut ui, snapshot());
+    ui.keys("gn");
+    assert_at(&ui, 1);
+}
+
+/// The user is there already.
+#[test]
+fn an_entry_that_a_link_led_to_isnt_the_next() {
+    let mut ui = ui();
+    ui.keys("gngn");
+    read(&mut ui, 129, &[142]);
+    follow(&mut ui, 142);
+    ui.keys("gn");
+    assert_at(&ui, 3);
+}
+
+#[test]
+fn a_new_round_leaves_out_the_open_entry() {
+    let two = |minutes| {
+        with(|data| {
+            let is_one = |key: &StoryKey| ["PAY-129", "PAY-142"].contains(&&*key.0);
+            data.stories.retain(|story| is_one(&story.key));
+            data.runs.clear();
+            session_in(data, 142).since = ago(minutes);
+        })
+    };
+    let mut ui = Ui::showing(two(1));
+    assert_eq!(work_list(&two(1)).needs_you.len(), 2);
+    ui.keys("gngn");
+    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    // Now it is the first of both.
+    show(&mut ui, two(60 * 24));
+    ui.keys("gn");
+    assert_eq!(ui.bottom(), " 2 of 2 that need you: your review.");
+}
+
 /// An agent can be done with a story before Jira has told it.
 #[test]
 fn an_entry_that_cant_be_opened_is_named() {
@@ -285,7 +342,7 @@ fn an_entry_that_cant_be_opened_is_named() {
     let mut early = Ui::showing(data);
     early.keys("gn");
     let says = " 1 of 1 that need you: your check. PAY-142 isn't loaded yet.";
-    assert!(early.bottom().starts_with(says), "{}", early.text());
+    assert!(early.shows(says), "{}", early.text());
 }
 
 /// It stands in the list as the pull request, and its page is the story.
@@ -447,17 +504,56 @@ fn it_leaves_the_help_and_a_program() {
 
 #[test]
 fn another_account_begins_anew() {
-    let of = |site: &str| {
-        let mut data = snapshot();
+    let of = |site: &str, change: &dyn Fn(&mut Snapshot)| {
+        let mut data = with(change);
         data.account = Some(super::accounts::account(site));
+        for session in &mut data.sessions {
+            session.account.clone_from(&data.account);
+        }
         ToUi::Snapshot(Box::new(data))
     };
     let mut ui = ui();
-    ui.app.on_message(of("one.example"));
+    ui.app.on_message(of("one.example", &|_| {}));
     ui.keys("gngn");
-    ui.app.on_message(of("two.example"));
+    ui.app.on_message(of("two.example", &|_| {}));
     ui.keys("gn");
     assert!(ui.bottom().starts_with(" 1 of "), "{}", ui.text());
+
+    // Also if the last page closed by itself.
+    ui.keys("gngngn");
+    ui.app
+        .on_message(of("two.example", &|data| remove_run(data, 3)));
+    ui.app.on_message(of("three.example", &|_| {}));
+    ui.keys("gn");
+    assert!(ui.bottom().starts_with(" 1 of "), "{}", ui.text());
+}
+
+/// The run stays open, because GitHub is the same. What was seen before it has the key of
+/// another story now.
+#[test]
+fn a_run_beside_the_agents_forgets_the_stories_of_another_account() {
+    let of = |site: &str, minutes| {
+        let mut data = with_shells(6);
+        session_in(&mut data, 142).since = ago(minutes);
+        data.account = Some(super::accounts::account(site));
+        for session in &mut data.sessions {
+            session.account.clone_from(&data.account);
+        }
+        ToUi::Snapshot(Box::new(data))
+    };
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.ui.app.on_message(of("one.example", 35));
+    split.ui.keys("gngngngn");
+    assert!(split.ui.shows("4 of 6 "), "{}", split.ui.text());
+    split.window("h");
+    split.ui.app.on_message(of("two.example", 0));
+    split.window("l");
+    let mut shown = Vec::new();
+    for _ in 0..3 {
+        split.ui.keys("gn");
+        shown.push(split.ui.shows("5 of 6 that need you: your check."));
+    }
+    assert!(shown.contains(&true), "{}", split.ui.text());
 }
 
 #[test]
