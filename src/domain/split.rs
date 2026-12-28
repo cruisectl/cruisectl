@@ -69,9 +69,12 @@ impl ProposedSplit {
 
     /// The criteria that no part with a known file meets, as far as the AI says.
     pub fn criteria_left(&self) -> Vec<&String> {
-        let uses = self.count(self.criteria.len(), |part| match part.files.is_empty() {
-            true => &[],
-            false => &part.criteria,
+        let uses = self.count(self.criteria.len(), |part| {
+            if part.files.is_empty() {
+                &[]
+            } else {
+                &part.criteria
+            }
         });
         self.left(&self.criteria, &uses)
     }
@@ -105,7 +108,7 @@ impl ProposedSplit {
 
     fn count(&self, all: usize, of: impl Fn(&ProposedPart) -> &[usize]) -> Vec<usize> {
         let mut uses = vec![0; all];
-        for place in self.parts.iter().flat_map(|part| of(part)) {
+        for place in self.parts.iter().flat_map(of) {
             if let Some(uses) = uses.get_mut(*place) {
                 *uses += 1;
             }
