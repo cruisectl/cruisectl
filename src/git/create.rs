@@ -141,9 +141,7 @@ impl WorkFolders {
         folder: WorkFolder,
         commit: &Commit,
     ) -> Result<(Arc<Temp>, Created), GitError> {
-        let temp = Arc::new(self.store.scratch.folder()?);
-        self.write_clone(&temp.path.join(".git"), &folder.branch, commit)
-            .await?;
+        let temp = self.write_empty(&folder, commit).await?;
         // No agent was here yet, and all settings are ours.
         let words = ["reset", "--hard", "--quiet", "--no-recurse-submodules"];
         let call = Call::new(Settings::Ours, words)
@@ -153,6 +151,18 @@ impl WorkFolders {
         self.store.git.ask(&call.long()).await?;
         let created = self.describe(&temp.path, folder).await?;
         Ok((temp, created))
+    }
+
+    /// A clone in which all files are still missing.
+    pub(super) async fn write_empty(
+        &self,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<Arc<Temp>, GitError> {
+        let temp = Arc::new(self.store.scratch.folder()?);
+        let data = temp.path.join(".git");
+        self.write_clone(&data, &folder.branch, commit).await?;
+        Ok(temp)
     }
 
     pub(super) async fn put_in_place(

@@ -34,7 +34,7 @@ async fn make_with_stops(each: usize) {
 
         let folders = &story.world.folders;
         let made = match folders.find(PART).await.expect("look") {
-            Some(folder) => folders.untouched_part(&folder).await.expect("look"),
+            Some(folder) => folders.untouched_part(&folder, &part).await.expect("look"),
             None => {
                 again += 1;
                 folders.create_part(PART, &main, &part).await.ok()

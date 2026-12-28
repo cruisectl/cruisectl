@@ -178,7 +178,7 @@ impl Folders for GitFolders {
         let main = main_of(&folders).await?;
         let part = PartOfChange {
             whole: &commit_of(whole)?,
-            files: &files.iter().map(PathBuf::from).collect::<Vec<_>>(),
+            files: &paths_of(files),
         };
         let made = match folders.create_part(&work.branch, &main, &part).await {
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
@@ -190,12 +190,22 @@ impl Folders for GitFolders {
         part_start(&folders, made.map_err(failed)?).await
     }
 
-    async fn find_part(&self, work: &WorkPlace) -> Result<Option<PartStart>, Failure> {
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
         let folders = self.linked.folders(&work.repo).await?;
         let Some(folder) = folders.find(&work.branch).await.map_err(failed)? else {
             return Ok(None);
         };
-        match folders.untouched_part(&folder).await.map_err(failed)? {
+        let part = PartOfChange {
+            whole: &commit_of(whole)?,
+            files: &paths_of(files),
+        };
+        let found = folders.untouched_part(&folder, &part).await;
+        match found.map_err(failed)? {
             Some(part) => part_start(&folders, part).await.map(Some),
             None => Ok(None),
         }
@@ -658,7 +668,12 @@ async fn part_start(folders: &WorkFolders, part: PartFolder) -> Result<PartStart
         start: start(&newest.map_err(failed)?),
         conflicts: names_in(&part.conflicts),
         missing: names_in(&part.missing),
+        held_up: names_in(&part.held_up),
     })
+}
+
+fn paths_of(files: &[String]) -> Vec<PathBuf> {
+    files.iter().map(PathBuf::from).collect()
 }
 
 /// They come from the repo, so they are made safe for the terminal.

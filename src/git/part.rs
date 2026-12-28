@@ -5,17 +5,22 @@
 //! since gets lost. Nothing is committed: the part first has to work without the rest.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use sha2::{Digest, Sha256};
 
 use super::blobs::one_line;
 use super::call::{Call, Settings};
+use super::commit::changed_with_filter;
 use super::compare::parted;
 use super::create::Created;
-use super::create_commit::{Author, NewCommit};
+use super::create_commit::NewCommit;
 use super::differ::{Change, differ};
+use super::doubts::Look;
 use super::error::GitError;
-use super::import::set_ref;
+use super::files::{on_disk, read_small, replace_bytes};
 use super::merge::merged;
 use super::program::failure;
 use super::refused::Refused;
@@ -23,12 +28,12 @@ use super::repo::Commit;
 use super::scratch::Temp;
 use super::stand_in::StandIn;
 use super::state::check_idle;
-use super::tree::{Purpose, Tree, sorted, tip_of};
+use super::tree::{Files, Purpose, Tree, sorted, tip_of, tree_of};
 use super::work_folder::{WorkFolder, WorkFolders};
 
-/// Names a commit with the files as they were made. Its parents are main and a commit with
-/// nothing but the changes of the part.
-const MADE: &str = "refs/cruisectl/part";
+/// In the Git folder of a part: what [`Made`] says. A name for a commit would keep the folder
+/// from ever being removed, since it would count as work that only this folder has.
+const MADE: &str = "cruisectl-part";
 
 /// Some files of a change that becomes several pull requests.
 #[derive(Clone, Copy, Debug)]
@@ -46,9 +51,14 @@ pub struct PartFolder {
     /// Main has changed them too, in a way that somebody has to sort out. In most of them are
     /// the marks of a conflict.
     pub conflicts: Vec<PathBuf>,
-    /// Files of the part that no commit of ours would take, because Git ignores them, they look
-    /// like a key or a login, or they are submodules. The whole change still has them.
+    /// Files of the part that every commit of ours would leave out without a word, because Git
+    /// ignores them, they are new and look like a key or a login, or they are submodules. The
+    /// whole change still has them.
     pub missing: Vec<PathBuf>,
+    /// Files of the part that make a commit of ours fail as they are now, apart from
+    /// `conflicts`. They belong to a filter such as Git LFS, or the user has to look at them
+    /// first, see [`Refused::Doubts`].
+    pub held_up: Vec<PathBuf>,
 }
 
 impl WorkFolders {
@@ -65,63 +75,65 @@ impl WorkFolders {
             return Err(GitError::NoCommit(part.whole.to_string()));
         }
         self.check_agent_work(&folder).await?;
-        let (temp, created) = self.write_folder(folder, main).await?;
+        let temp = self.write_empty(&folder, main).await?;
         let own = StandIn::of_folder(&self.store, &temp.path).await?;
         let alone = part.alone(&own, main).await?;
         let (tree, conflicts) = merged(&own, main, &alone).await?;
+        // Main itself never gets here before, since the part can have other attributes. Then
+        // the files that stay as in main would count as changed too.
         self.write_files(&temp, &tree).await?;
 
-        // A submodule that the change removes is back in the index, but without its mark.
-        let created = self.describe(&temp.path, created.folder).await?;
+        let created = self.describe(&temp.path, folder).await?;
         let here = WorkFolder {
             path: temp.path.clone(),
             ..created.folder.clone()
         };
         let files = self.files_now(&own, &here, None, &Purpose::Commit).await?;
-        let made = NewCommit {
-            tree: &files.tree,
-            parents: &[main, &alone],
-            message: "A part as it was made\n",
+        let made = Made {
+            files: files.tree.clone(),
+            main: main.clone(),
         };
-        let made = made.write(&own, &Author::program()).await?;
-        set_ref(&own, MADE, &made).await?;
+        made.write(&here, part).await?;
         let missing = missing(&own, &tree, &files.tree).await?;
+        let held_up = held_up(&own, main, &files).await?;
         self.put_in_place(&temp, &created).await?;
         Ok(PartFolder {
             created,
             conflicts,
             missing,
+            held_up,
         })
     }
 
-    /// What [`WorkFolders::create_part`] has made there, for example before a crash. `None` if
-    /// it is no such folder, or if its files or its branch have changed since.
+    /// What [`WorkFolders::create_part`] has made there for this part, for example before a
+    /// crash. `None` if it is no such folder or one for another part, or if its files or its
+    /// branch have changed since.
     pub async fn untouched_part(
         &self,
         folder: &WorkFolder,
+        part: &PartOfChange<'_>,
     ) -> Result<Option<PartFolder>, GitError> {
         let _lock = self.enter(folder).await?;
         check_idle(&folder.data()).await?;
-        let (own, files) = match self.look(folder).await {
+        let Some(made) = Made::read(folder, part).await? else {
+            return Ok(None);
+        };
+        let (own, looked) = match self.look(folder).await {
             Err(GitError::OtherHead) => return Ok(None),
             looked => looked?,
         };
-        let Some(Made {
-            files: before,
-            main,
-            alone,
-        }) = made(&own).await?
-        else {
-            return Ok(None);
-        };
-        if files.tree != before || tip_of(&own, folder).await? != main {
+        let main = made.main;
+        if looked.tree != made.files || tip_of(&own, folder).await? != main {
             return Ok(None);
         }
+        let alone = part.alone(&own, &main).await?;
         let (tree, conflicts) = merged(&own, &main, &alone).await?;
+        let files = self.files_now(&own, folder, None, &Purpose::Commit).await?;
         Ok(Some(PartFolder {
             created: self.describe(&folder.path, folder.clone()).await?,
             conflicts,
             missing: missing(&own, &tree, &files.tree).await?,
+            held_up: held_up(&own, &main, &files).await?,
         }))
     }
 
@@ -155,7 +167,8 @@ impl WorkFolders {
 
 impl PartOfChange<'_> {
     /// A commit with nothing but the changes of the part, on the one where the whole change
-    /// and main have parted. So Git can merge it like a branch.
+    /// and main have parted. So Git can merge it like a branch. It is the same one each time,
+    /// since its ID stands beside the marks of a conflict.
     async fn alone(&self, own: &StandIn<'_>, main: &Commit) -> Result<Commit, GitError> {
         let start = parted(own, main, self.whole).await?;
         let nothing = || GitError::Failed("the change has nothing in common with main".into());
@@ -178,7 +191,7 @@ impl PartOfChange<'_> {
             parents: &[&start],
             message: "The changes of a part\n",
         };
-        new.write(own, &Author::program()).await
+        new.write_undated(own).await
     }
 
     fn changes(&self, all: Vec<Change>) -> Result<Vec<Change>, GitError> {
@@ -189,11 +202,51 @@ impl PartOfChange<'_> {
             let unknown = unknown.into_iter().cloned().collect();
             return Err(Refused::NotInChange(unknown).into());
         }
-        let changes = all.into_iter();
-        Ok(changes
-            .filter(|change| wanted.contains(&change.path))
-            .collect())
+        let is_wanted = |change: &Change| wanted.contains(&change.path);
+        let also_gone = also_gone(&all, is_wanted);
+        if !also_gone.is_empty() {
+            return Err(Refused::AlsoGone(also_gone).into());
+        }
+        Ok(all.into_iter().filter(is_wanted).collect())
     }
+
+    /// The same part has the same one, in whatever order its files are named. A list of all
+    /// files can be long.
+    fn hash(&self) -> String {
+        let files: BTreeSet<&[u8]> = self.files.iter().map(|file| bytes_of(file)).collect();
+        let whole = self.whole.as_str().as_bytes();
+        let mut hash = Sha256::new();
+        for part in [whole].into_iter().chain(files) {
+            hash.update(part);
+            // No name has this in it, so "ab" and "c" aren't "a" and "bc".
+            hash.update(b"\0");
+        }
+        let bytes = hash.finalize();
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+fn bytes_of(file: &Path) -> &[u8] {
+    file.as_os_str().as_bytes()
+}
+
+/// The files that nobody has chosen, but that have to go since a chosen one takes their place:
+/// a folder can become a file, and a file a folder.
+fn also_gone(all: &[Change], is_wanted: impl Fn(&Change) -> bool) -> Vec<PathBuf> {
+    let (wanted, others): (Vec<&Change>, Vec<&Change>) =
+        all.iter().partition(|change| is_wanted(change));
+    let come = wanted.into_iter().filter(|change| change.is_there());
+    let come: HashSet<&Path> = come.map(|change| change.path.as_path()).collect();
+    let folders: HashSet<&Path> = come.iter().flat_map(|path| above(path)).collect();
+    let gone = others.into_iter().filter(|change| !change.is_there());
+    let gone = gone
+        .map(|change| change.path.as_path())
+        .filter(|path| folders.contains(path) || above(path).any(|folder| come.contains(folder)));
+    sorted(gone.map(Path::to_path_buf).collect())
+}
+
+fn above(path: &Path) -> impl Iterator<Item = &Path> {
+    path.ancestors().skip(1)
 }
 
 async fn missing(own: &StandIn<'_>, all: &Tree, here: &Tree) -> Result<Vec<PathBuf>, GitError> {
@@ -201,23 +254,54 @@ async fn missing(own: &StandIn<'_>, all: &Tree, here: &Tree) -> Result<Vec<PathB
     Ok(sorted(missing.into_iter().map(|one| one.path).collect()))
 }
 
-/// What the commit with the name [`MADE`] says.
+/// Asks the same as a commit would.
+async fn held_up(
+    own: &StandIn<'_>,
+    main: &Commit,
+    files: &Files,
+) -> Result<Vec<PathBuf>, GitError> {
+    let look = Look {
+        files,
+        commits: [main, main],
+        rules: &[main],
+    };
+    let doubts = look.doubts(own, |_, _| false).await?;
+    let mut held_up: Vec<PathBuf> = doubts.into_iter().map(|doubt| doubt.path).collect();
+    let before = tree_of(own, main).await?;
+    held_up.extend(changed_with_filter(own, files, &before).await?);
+    held_up.sort();
+    held_up.dedup();
+    Ok(held_up)
+}
+
+/// The folder of a part as it was made.
 struct Made {
     files: Tree,
     main: Commit,
-    alone: Commit,
 }
 
-/// `None` if no part was made here.
-async fn made(own: &StandIn<'_>) -> Result<Option<Made>, GitError> {
-    let words = ["for-each-ref", "--format=%(tree) %(parent)", MADE];
-    let answer = own.ask(&own.call(words)).await?;
-    let line = one_line(&answer);
-    let ids: Vec<&str> = line.split(' ').collect();
-    let [files, main, alone] = ids[..] else {
-        return Ok(None);
-    };
-    let both = Commit::parse(main).zip(Commit::parse(alone));
-    let made = Tree::parse(files).zip(both);
-    Ok(made.map(|(files, (main, alone))| Made { files, main, alone }))
+impl Made {
+    async fn write(&self, folder: &WorkFolder, part: &PartOfChange<'_>) -> Result<(), GitError> {
+        let text = format!("{} {} {}\n", self.files, self.main, part.hash());
+        let file = folder.data().join(MADE);
+        let write = move || {
+            let written = replace_bytes(&file, text.as_bytes());
+            written.map_err(|error| GitError::file(&file, &error))
+        };
+        on_disk(write).await
+    }
+
+    /// `None` if no part was made here, or another one.
+    async fn read(folder: &WorkFolder, part: &PartOfChange<'_>) -> Result<Option<Self>, GitError> {
+        let file = folder.data().join(MADE);
+        let text = on_disk(move || read_small(&file)).await?;
+        let text = one_line(&text.unwrap_or_default());
+        let facts: Vec<&str> = text.split(' ').collect();
+        let [files, main, of] = facts[..] else {
+            return Ok(None);
+        };
+        let both = Tree::parse(files).zip(Commit::parse(main));
+        let made = both.map(|(files, main)| Self { files, main });
+        Ok(made.filter(|_| of == part.hash()))
+    }
 }

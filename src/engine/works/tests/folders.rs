@@ -115,7 +115,12 @@ impl Folders for World {
         unreachable!("no work here is a part")
     }
 
-    async fn find_part(&self, _: &WorkPlace) -> Result<Option<PartStart>, Failure> {
+    async fn find_part(
+        &self,
+        _: &WorkPlace,
+        _: &Sha,
+        _: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
         unreachable!("no work here is a part")
     }
 

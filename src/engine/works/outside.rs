@@ -95,9 +95,12 @@ pub struct PartStart {
     pub start: Start,
     /// Files that the main branch has changed too, in a way that somebody has to sort out.
     pub conflicts: Vec<String>,
-    /// Files of the part that aren't there as the whole change has them, since no commit of
-    /// ours would take them.
+    /// Files of the part that every commit of ours would leave out without a word, such as
+    /// ignored ones.
     pub missing: Vec<String>,
+    /// Files that would make a commit of ours fail as they are now: they belong to a filter
+    /// such as Git LFS, or the user has to look at them first.
+    pub held_up: Vec<String>,
 }
 
 /// The newest commit of a folder.
@@ -242,9 +245,14 @@ pub trait Folders: Send + Sync {
         files: &[String],
     ) -> Result<PartStart, Failure>;
 
-    /// The folder of a part as it was made. `None` if there is none, or if somebody has
-    /// changed something in it.
-    async fn find_part(&self, work: &WorkPlace) -> Result<Option<PartStart>, Failure>;
+    /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
+    /// for another part, or if somebody has changed something in it.
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure>;
 
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;

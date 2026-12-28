@@ -31,6 +31,11 @@ async fn make(site: &Site, whole: &Sha, files: &[&str]) -> Result<PartStart, Fai
     site.folders.make_part(&part(), whole, &files).await
 }
 
+async fn find(site: &Site, whole: &Sha, files: &[&str]) -> Result<Option<PartStart>, Failure> {
+    let files = names(files);
+    site.folders.find_part(&part(), whole, &files).await
+}
+
 async fn read(site: &Site, file: &str) -> Option<String> {
     let folder = site.folder_of(&part().branch).await;
     fs::read_to_string(folder.join(file)).ok()
@@ -53,7 +58,8 @@ async fn a_part_begins_with_the_newest_main_and_its_own_files() {
     let now = site.folders.tree(&part()).await.expect("files");
     assert_ne!(now, made.start.tree);
     assert_eq!(site.read("total.rs").await, "ours\n", "the whole one stays");
-    assert_eq!(site.folders.find_part(&part()).await, Ok(Some(made)));
+    assert_eq!(find(&site, &whole, &["total.rs"]).await, Ok(None));
+    assert_eq!(find(&site, &whole, &["tax.rs"]).await, Ok(Some(made)));
 }
 
 #[tokio::test]
@@ -90,7 +96,26 @@ async fn a_file_that_is_not_in_the_change_is_a_question() {
     assert!(!failure.again, "{failure:?}");
     assert!(failure.why.contains("nowhere.rs"), "{failure:?}");
     assert_eq!(site.folders.path(&part()).await, Ok(None));
-    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+    assert_eq!(find(&site, &whole, &["tax.rs"]).await, Ok(None));
+}
+
+/// The user can say something about it before an agent has worked.
+#[tokio::test]
+async fn a_file_that_would_stop_a_commit_is_named() {
+    let site = Site::new().await;
+    site.make().await;
+    let large = "x\n".repeat(3 * 1024 * 1024);
+    site.write("large.txt", &large).await;
+    site.write("tax.rs", "tax\n").await;
+    // By hand, since a commit of ours would stop here too.
+    let folder = site.folder().await;
+    let git = |words: &[&str]| site.world.git_in(&folder, words);
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "whole"]);
+    git(&["push", "--quiet", "origin", "HEAD"]);
+    let whole = Sha(git(&["rev-parse", "HEAD"]));
+    let made = make(&site, &whole, &["large.txt", "tax.rs"]).await;
+    assert_eq!(made.expect("a part").held_up, names(&["large.txt"]));
 }
 
 /// It can be all that somebody has of their work on it.
@@ -101,7 +126,7 @@ async fn an_earlier_folder_of_a_part_stays() {
     make(&site, &whole, &["tax.rs"]).await.expect("a part");
     let folder = site.folder_of(&part().branch).await;
     fs::write(folder.join("tax.rs"), "mine\n").expect("write");
-    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+    assert_eq!(find(&site, &whole, &["tax.rs"]).await, Ok(None));
 
     let failure = make(&site, &whole, &["total.rs"]).await;
 
@@ -116,7 +141,7 @@ async fn an_empty_folder_from_earlier_makes_room_for_a_part() {
     let site = Site::new().await;
     let whole = finished(&site).await;
     site.folders.make(&part()).await.expect("a folder");
-    assert_eq!(site.folders.find_part(&part()).await, Ok(None));
+    assert_eq!(find(&site, &whole, &["tax.rs"]).await, Ok(None));
     make(&site, &whole, &["tax.rs"]).await.expect("a part");
     assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
 }

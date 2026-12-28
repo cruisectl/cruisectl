@@ -53,6 +53,42 @@ async fn try_part(story: &Story, whole: &Commit, files: &[&str]) -> Result<PartF
     folders.create_part(PART, &main, &part).await
 }
 
+/// Whether the folder is still as it was made for these files.
+async fn known(
+    story: &Story,
+    folder: &WorkFolder,
+    whole: &Commit,
+    files: &[&str],
+) -> Result<Option<PartFolder>, GitError> {
+    let files = paths(files);
+    let part = PartOfChange {
+        whole,
+        files: &files,
+    };
+    let folders = &story.world.folders;
+    folders.untouched_part(folder, &part).await
+}
+
+/// The same world, seen from the folder of the part.
+fn inside(story: Story, made: &PartFolder) -> Story {
+    Story {
+        folder: made.created.folder.clone(),
+        start: story.world.commit_of("remote", "main"),
+        world: story.world,
+    }
+}
+
+/// A change that somebody has made with Git alone.
+async fn changed_by_hand(files: &[(&str, &str)], change: impl FnOnce(&Story)) -> (Story, Commit) {
+    let story = Story::with_files(files).await;
+    change(&story);
+    story.git(&["add", "--all", "--force"]);
+    story.git(&["commit", "--quiet", "-m", "whole"]);
+    story.push_by_hand().await;
+    let whole = story.head();
+    (story, whole)
+}
+
 async fn part(story: &Story, whole: &Commit, files: &[&str]) -> PartFolder {
     let part = try_part(story, whole, files).await;
     part.expect("a folder for the part")
@@ -93,6 +129,7 @@ async fn a_part_has_its_files_as_they_are_in_the_whole_change() {
         ["M a.rs", "D gone.rs", "?? new/c.rs"]
     );
     assert_eq!((made.conflicts, made.missing), (vec![], vec![]));
+    assert_eq!(made.held_up, paths(&[]));
     assert_eq!(story.world.leftovers(), 0);
     // The change itself stays as it is.
     assert_eq!((story.head(), story.status()), (whole, String::new()));
@@ -216,7 +253,7 @@ async fn other_ends_of_lines_are_no_change() {
     let folder = made.created.folder.clone();
     assert_eq!(read(&folder, "b.txt").as_deref(), Some("b\r\n"));
     assert_eq!(made.missing, paths(&[]));
-    let known = story.world.folders.untouched_part(&folder).await;
+    let known = known(&story, &folder, &whole, &["a.txt", "b.txt"]).await;
     assert_eq!(known, Ok(Some(made)));
 }
 
@@ -313,22 +350,145 @@ async fn a_part_is_known_until_somebody_changes_it() {
     story.world.start_again().await;
     let folder = made.created.folder.clone();
 
-    let folders = &story.world.folders;
-    assert_eq!(folders.untouched_part(&folder).await, Ok(Some(made)));
-    assert_eq!(folders.untouched_part(&story.folder).await, Ok(None));
+    let files = ["b.rs", "new/c.rs"];
+    let known = async |folder| known(&story, folder, &whole, &files).await;
+    assert_eq!(known(&folder).await, Ok(Some(made)));
+    assert_eq!(known(&story.folder).await, Ok(None));
 
     let more = folder.path().join("more.rs");
     fs::write(&more, "more\n").expect("write");
-    assert_eq!(folders.untouched_part(&folder).await, Ok(None));
+    assert_eq!(known(&folder).await, Ok(None));
     // The same files, but somebody has committed something meanwhile.
     fs::remove_file(more).expect("delete");
     let words = ["commit", "--quiet", "--allow-empty", "-m", "mine"];
     story.world.git_in(folder.path(), &words);
-    assert_eq!(folders.untouched_part(&folder).await, Ok(None));
+    assert_eq!(known(&folder).await, Ok(None));
 
     let words = ["checkout", "--quiet", "-b", "mine"];
     story.world.git_in(folder.path(), &words);
-    assert_eq!(folders.untouched_part(&folder).await, Ok(None));
+    assert_eq!(known(&folder).await, Ok(None));
+}
+
+/// An agent would build on files that nobody means any more.
+#[tokio::test]
+async fn a_folder_for_another_part_is_not_this_one() {
+    let (story, whole) = finished().await;
+    let made = part(&story, &whole, &["a.rs", "b.rs"]).await;
+    let folder = made.created.folder.clone();
+    story.write("a.rs", "later\n");
+    let later = story.commit(&whole).await;
+    story.push_by_hand().await;
+
+    let known = async |whole, files: &[&str]| known(&story, &folder, whole, files).await;
+    assert_eq!(known(&later, &["a.rs", "b.rs"]).await, Ok(None));
+    for files in [&["a.rs"][..], &["a.rs", "b.rs", "gone.rs"], &["a.rsb.rs"]] {
+        assert_eq!(known(&whole, files).await, Ok(None), "{files:?}");
+    }
+    // Their order says nothing.
+    assert_eq!(known(&whole, &["b.rs", "a.rs"]).await, Ok(Some(made)));
+}
+
+#[tokio::test]
+async fn nobody_looks_at_a_part_in_the_middle_of_a_rebase() {
+    let (story, whole) = finished().await;
+    let folder = part(&story, &whole, &["a.rs"]).await.created.folder;
+    fs::create_dir(folder.path().join(".git/rebase-merge")).expect("folder");
+    let known = known(&story, &folder, &whole, &["a.rs"]).await;
+    assert!(matches!(known, Err(GitError::Busy(_))), "{known:?}");
+}
+
+/// Nothing that was noted for the part counts as work of somebody.
+#[tokio::test]
+async fn a_pushed_part_can_be_removed_and_nothing_is_only_there() {
+    let (story, whole) = finished().await;
+    let made = part(&story, &whole, &["a.rs"]).await;
+    let part = inside(story, &made);
+    let done = part.commit(&part.start).await;
+    let folders = &part.world.folders;
+    let pushed = folders.push(&part.folder, &done, &[], &[]).await;
+    pushed.expect("push");
+
+    let removed = part.world.remove(&part.folder).await.expect("removed");
+
+    let left = folders.only_there(&removed).await.expect("look");
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// The files that stay as in main were written by the rules of main otherwise.
+#[tokio::test]
+async fn other_attributes_change_no_other_file() {
+    let files = [
+        (".gitattributes", "* text=auto eol=crlf\n"),
+        ("a.txt", "a\n"),
+        ("b.txt", "b\n"),
+    ];
+    let (story, whole) = changed_by_hand(&files, |story| {
+        story.write(".gitattributes", "* -text\n");
+        // As after a new checkout.
+        story.write("a.txt", "a\n");
+        story.write("b.txt", "b\n");
+    })
+    .await;
+
+    let made = part(&story, &whole, &[".gitattributes"]).await;
+
+    assert_eq!(made.missing, paths(&[]));
+    let part = inside(story, &made);
+    let done = part.commit(&part.start).await;
+    let names = part.git(&["show", "--name-only", "--format=", done.as_str()]);
+    assert_eq!(names, ".gitattributes");
+}
+
+/// Otherwise they would be gone from the part, and nobody would hear of it.
+#[tokio::test]
+async fn files_that_make_way_for_a_part_have_to_be_in_it() {
+    let files = [("dir/x.rs", "x\n"), ("dir/y.rs", "y\n"), ("one", "one\n")];
+    let (story, whole) = changed_by_hand(&files, |story| {
+        fs::remove_dir_all(story.path("dir")).expect("delete");
+        story.write("dir", "a file now\n");
+        fs::remove_file(story.path("one")).expect("delete");
+        story.write("one/z.rs", "z\n");
+    })
+    .await;
+    let also_gone = |files: &[&str]| refused(Refused::AlsoGone(paths(files)));
+
+    let made = try_part(&story, &whole, &["dir", "dir/x.rs"]).await;
+    assert_eq!(made, also_gone(&["dir/y.rs"]));
+    let made = try_part(&story, &whole, &["one/z.rs"]).await;
+    assert_eq!(made, also_gone(&["one"]));
+
+    // The other way round nothing is in the way.
+    let made = part(&story, &whole, &["dir", "dir/x.rs", "dir/y.rs", "one"]).await;
+    let status = status(&story, &made.created.folder);
+    assert_eq!(status, ["D dir/x.rs", "D dir/y.rs", "D one", "?? dir"]);
+}
+
+/// An agent would only hear of it after all its work.
+#[tokio::test]
+async fn files_at_which_a_commit_stops_are_named() {
+    let files = [
+        (".gitattributes", "*.bin filter=lfs\n"),
+        ("a.rs", "a\n"),
+        ("key.rs", "none\n"),
+        ("other.bin", "stays\n"),
+        ("x.bin", "old\n"),
+    ];
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    let (story, whole) = changed_by_hand(&files, |story| {
+        story.write("a.rs", "A\n");
+        story.write("key.rs", &key);
+        story.write("x.bin", "new\n");
+        story.write("large.txt", "x".repeat(6 * 1024 * 1024));
+    })
+    .await;
+    let files = ["a.rs", "key.rs", "x.bin", "large.txt"];
+
+    let made = part(&story, &whole, &files).await;
+
+    assert_eq!(made.held_up, paths(&["key.rs", "large.txt", "x.bin"]));
+    assert_eq!(made.missing, paths(&[]));
+    let known = known(&story, &made.created.folder, &whole, &files).await;
+    assert_eq!(known, Ok(Some(made)));
 }
 
 /// The rest is what the whole change still has once main has the part.

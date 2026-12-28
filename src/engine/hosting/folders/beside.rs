@@ -91,9 +91,14 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn find_part(&self, work: &WorkPlace) -> Result<Option<PartStart>, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.find_part(&work).await })
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.find_part(&work, &whole, &files).await })
             .await
     }
 
