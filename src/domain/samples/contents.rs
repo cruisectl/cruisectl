@@ -10,7 +10,7 @@ use crate::domain::proof::{
 };
 use crate::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    UnreadAside,
+    PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
@@ -243,7 +243,7 @@ pub fn contents() -> Vec<Content> {
     .collect()
 }
 
-fn aside_id(kind: AsideKind) -> AsideId {
+pub fn aside_id(kind: AsideKind) -> AsideId {
     AsideId {
         repo: REPO.into(),
         kind,
@@ -270,6 +270,22 @@ fn aside_list() -> AsideList {
             why: "Permission denied.".into(),
         }],
     }
+}
+
+/// One of each kind.
+pub fn put_back() -> [PutBack; 3] {
+    let path = || "/data/works/shop/pay/feat~card".to_string();
+    let only = only_aside(true);
+    [
+        PutBack::WorkFolder(path()),
+        PutBack::AgentGit(path()),
+        PutBack::NewFolder(RescuedWork {
+            path: path(),
+            commits: only.agent,
+            staged: only.staged,
+            repos: only.repos,
+        }),
+    ]
 }
 
 /// Without files, other repos are among them.

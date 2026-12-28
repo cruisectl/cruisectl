@@ -429,7 +429,7 @@ impl Stage {
         self.engine.set_host(self.host().with_live(live));
     }
 
-    fn host(&self) -> Host {
+    pub fn host(&self) -> Host {
         let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
         let read = move |_| {
             let text = settings.lock().expect("no panic").clone();

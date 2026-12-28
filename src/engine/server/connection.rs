@@ -15,6 +15,7 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
+use crate::domain::put_aside::AsideId;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
@@ -222,6 +223,9 @@ impl Server {
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
+                Some(ToEngine::PutBack { ask, id }) => {
+                    self.put_back(ask, id, place_in(&outcomes)?).await;
+                }
                 Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
                 Some(ToEngine::Sync) => {
@@ -262,6 +266,15 @@ impl Server {
         self.begin(async move {
             let answer = engine.open_file(wish).await;
             place.send(ToUi::File { ask, answer });
+        })
+        .await;
+    }
+
+    async fn put_back(&self, ask: u64, id: AsideId, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
+            place.send(ToUi::PutBack { ask, answer });
         })
         .await;
     }

@@ -1,0 +1,157 @@
+//! Putting something back, beside agents that may work on the same branch.
+
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use tokio::sync::Notify;
+
+use super::stage::*;
+use crate::domain::AgentAnswer;
+use crate::domain::put_aside::{AsideId, AsideKind, AsideList, OnlyAside, PutBack};
+use crate::engine::hosting::AsideFolders;
+use crate::engine::works::Failure;
+use crate::protocol::ActionOutcome;
+
+const BRANCH: &str = "feat/PAY-155";
+
+/// Has one thing, of the branch above.
+#[derive(Default)]
+struct OneAside {
+    put_back: Mutex<Vec<AsideId>>,
+    /// Waits for `go_on` while it puts it back.
+    is_slow: bool,
+    has_begun: Notify,
+    go_on: Notify,
+}
+
+#[async_trait]
+impl AsideFolders for OneAside {
+    async fn put_aside(&self) -> Result<AsideList, Failure> {
+        Ok(AsideList::default())
+    }
+
+    async fn only_aside(&self, _: &AsideId) -> Result<OnlyAside, Failure> {
+        Err(failure("Nobody asks for it here"))
+    }
+
+    async fn branch_aside(&self, id: &AsideId) -> Result<String, Failure> {
+        match &*id.folder {
+            "gone" => Err(failure("It isn't there any more")),
+            _ => Ok(BRANCH.into()),
+        }
+    }
+
+    async fn put_back(&self, id: &AsideId) -> Result<PutBack, Failure> {
+        self.has_begun.notify_one();
+        if self.is_slow {
+            self.go_on.notified().await;
+        }
+        self.put_back.lock().expect("no panic").push(id.clone());
+        Ok(back())
+    }
+}
+
+fn back() -> PutBack {
+    PutBack::WorkFolder("/works/billing".into())
+}
+
+fn id(folder: &str) -> AsideId {
+    AsideId {
+        // As GitHub takes it too.
+        repo: REPO.to_uppercase(),
+        kind: AsideKind::WorkFolder,
+        folder: folder.into(),
+    }
+}
+
+async fn with(aside: OneAside) -> (Stage, Arc<OneAside>) {
+    let stage = Stage::without_agents().await;
+    let aside = Arc::new(aside);
+    let host = stage.host().with_live(stage.live());
+    stage.engine.set_host(host.with_aside(aside.clone()));
+    (stage, aside)
+}
+
+impl OneAside {
+    fn was_put_back(&self) -> Vec<AsideId> {
+        self.put_back.lock().expect("no panic").clone()
+    }
+}
+
+#[tokio::test]
+async fn something_is_put_back_if_nobody_works_on_its_branch() {
+    let (mut stage, aside) = with(OneAside::default()).await;
+    assert_eq!(stage.engine.put_back(&id("one")).await, Ok(back()));
+    stage.run().await;
+    assert_eq!(stage.engine.put_back(&id("two")).await, Ok(back()));
+
+    assert_eq!(aside.was_put_back(), [id("one"), id("two")]);
+    let gone = stage.engine.put_back(&id("gone")).await;
+    assert_eq!(gone, Err("It isn't there any more.".into()));
+    stage.stop().await;
+}
+
+/// The agent would find other commits or files from one moment to the next.
+#[tokio::test]
+async fn nothing_is_put_back_beside_an_agent_in_a_terminal() {
+    let (stage, aside) = with(OneAside::default()).await;
+    let session = stage.start().await;
+
+    let answer = stage.engine.put_back(&id("one")).await;
+
+    let why = answer.expect_err("an agent is there");
+    let busy = "Another agent still works on the branch feat/PAY-155";
+    assert!(why.starts_with(busy), "{why}");
+    assert_eq!(aside.was_put_back(), []);
+    stage.engine.terminals().stop(session).expect("runs");
+    stage.until_put_away(session).await;
+    // The note comes a moment before the end.
+    while stage.engine.put_back(&id("one")).await != Ok(back()) {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_put_back_beside_an_agent_that_works_by_itself() {
+    let (mut stage, aside) = with(OneAside::default()).await;
+    stage.run().await;
+    let outcome = stage.hand_over(BRANCH).await;
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+
+    let answer = stage.engine.put_back(&id("one")).await;
+
+    let why = "An agent works by itself on the branch feat/PAY-155, so nothing was put back. \
+               Finish or drop that work first.";
+    assert_eq!(answer, Err(why.into()));
+    assert_eq!(aside.was_put_back(), []);
+    stage.stop().await;
+}
+
+#[tokio::test]
+async fn no_agent_starts_while_something_is_put_back() {
+    let (mut stage, aside) = with(OneAside {
+        is_slow: true,
+        ..OneAside::default()
+    })
+    .await;
+    stage.run().await;
+    let seen = stage.seen().await;
+    let one = id("one");
+    let meanwhile = async {
+        aside.has_begun.notified().await;
+        let answer = stage.begin_with(seen).await;
+        let outcome = stage.hand_over(BRANCH).await;
+        let second = stage.engine.put_back(&id("two")).await;
+        aside.go_on.notify_one();
+        (answer, outcome, second)
+    };
+
+    let (first, (answer, outcome, second)) = tokio::join!(stage.engine.put_back(&one), meanwhile);
+
+    assert_eq!(first, Ok(back()));
+    assert!(matches!(answer, AgentAnswer::Failed(_)), "{answer:?}");
+    assert!(matches!(outcome, ActionOutcome::Failed(_)), "{outcome:?}");
+    assert!(second.is_err(), "{second:?}");
+    assert_eq!(aside.was_put_back(), [one]);
+    stage.stop().await;
+}

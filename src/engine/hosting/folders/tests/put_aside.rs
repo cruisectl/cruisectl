@@ -7,11 +7,14 @@ use std::os::unix::fs::PermissionsExt;
 use super::*;
 use crate::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
+    PutBack, RescuedWork,
 };
 use crate::engine::hosting::AsideFolders;
 use crate::engine::hosting::folders::beside::Beside;
-use crate::engine::hosting::folders::put_aside::{GONE, MOVED, NO_STORE, only_aside};
-use crate::git::{Commit, LeftBehind, LostCommit, OnlyThere, OpenFiles, StagedFile, Trashed};
+use crate::engine::hosting::folders::put_aside::{GONE, MOVED, NO_STORE, only_aside, rescued_work};
+use crate::git::{
+    Commit, Created, LeftBehind, LostCommit, OnlyThere, OpenFiles, Rescued, StagedFile, Trashed,
+};
 
 const TWO_WEEKS: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// In milliseconds. Its name in a folder is as Git's part of cruisectl writes it.
@@ -491,4 +494,166 @@ async fn what_is_not_there_any_more_is_an_error() {
     site.only(&other).await.expect_err("no repo");
     fs::remove_dir_all(&trashed.path).expect("remove");
     assert_eq!(site.only(&id).await, Err(gone()));
+}
+
+#[tokio::test]
+async fn a_removed_work_folder_comes_back_to_its_place() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    fs::write(trashed.path.join("late.rs"), "late").expect("write");
+    let id = site.list().await.entries[0].id.clone();
+    assert_eq!(site.folders.branch_aside(&id).await.as_deref(), Ok(BRANCH));
+
+    let back = Beside::new(site.next()).put_back(&id).await;
+
+    let folder = site.folder().await;
+    assert_eq!(back, Ok(PutBack::WorkFolder(folder.display().to_string())));
+    assert_eq!(
+        fs::read_to_string(folder.join("late.rs")).expect("read"),
+        "late"
+    );
+    assert_eq!(site.list().await, AsideList::default());
+    // Two windows can have the same list.
+    assert_eq!(site.folders.put_back(&id).await, Err(question(GONE)));
+}
+
+#[tokio::test]
+async fn nothing_is_put_back_over_a_work_folder_or_a_file() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let before = site.list().await;
+    let id = &before.entries[0].id;
+    let folders = site.git_folders().await;
+    let folder = folders.folder_of(BRANCH).path().to_path_buf();
+    let why = question(format!(
+        "{} is in its place now, so nothing was put back. Move that away first, or take what \
+         you need from {}",
+        folder.display(),
+        trashed.path.display()
+    ));
+
+    fs::write(&folder, "mine").expect("write");
+    assert_eq!(site.folders.put_back(id).await, Err(why.clone()));
+    assert_eq!(fs::read_to_string(&folder).expect("read"), "mine");
+    fs::remove_file(&folder).expect("remove");
+    folders.adopt(BRANCH).await.expect("a new one");
+    fs::write(folder.join("mine.rs"), "mine").expect("write");
+    assert_eq!(site.folders.put_back(id).await, Err(why));
+
+    assert!(folder.join("mine.rs").exists());
+    assert_eq!(site.list().await, before);
+}
+
+/// The name of a folder for this branch, as Git's part of cruisectl writes it.
+fn folder_name() -> String {
+    BRANCH.replace('/', "~")
+}
+
+#[tokio::test]
+async fn an_agent_gets_its_git_folder_back_and_the_later_one_joins_the_list() {
+    let site = Site::new().await;
+    site.make().await;
+    let old = site.old_agent("shop/pay", &format!("{SINCE}~{}", folder_name()));
+    fs::write(old.join("first"), "").expect("write");
+    let now = site.world.path("works/agents/shop/pay").join(folder_name());
+    fs::create_dir_all(&now).expect("folder");
+    fs::write(now.join("second"), "").expect("write");
+    let id = site.list().await.entries[0].id.clone();
+
+    let back = site.folders.put_back(&id).await;
+
+    let folder = site.folder().await.display().to_string();
+    assert_eq!(back, Ok(PutBack::AgentGit(folder)));
+    assert!(now.join("first").exists());
+    let list = site.list().await;
+    assert_eq!(list.entries.len(), 1, "{list:?}");
+    assert_ne!(list.entries[0].id, id);
+    assert!(Path::new(&list.entries[0].path).join("second").exists());
+}
+
+#[tokio::test]
+async fn nothing_is_put_back_while_a_program_still_runs_there() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let old = site.old_agent("shop/pay", &format!("{SINCE}~{}", folder_name()));
+    let id = site.list().await.entries[0].id.clone();
+    let folder = site.folder().await;
+    let program = in_sandbox(&folder);
+
+    let failure = site.folders.put_back(&id).await.expect_err("it runs");
+
+    drop(program);
+    let why = "A program from earlier still runs in the work folder";
+    assert!(failure.why.starts_with(why) && failure.again, "{failure:?}");
+    assert!(old.exists());
+}
+
+/// The user has deleted the work folder by hand.
+#[tokio::test]
+async fn commits_of_an_agent_without_a_work_folder_come_into_a_new_one() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let folders = site.git_folders().await;
+    let folder = folders.folder_of(BRANCH);
+    let agent = folders.prepare_agent(&folder).await.expect("an agent");
+    let commit = site.world.agent_work(&agent, "late.rs");
+    fs::remove_dir_all(folder.path()).expect("delete");
+    folders.put_agent_aside(BRANCH).await.expect("aside");
+    let newest = site.main_moves("main.rs", "main");
+    let before = site.list().await;
+
+    let back = site.folders.put_back(&before.entries[0].id).await;
+
+    let Ok(PutBack::NewFolder(rescued)) = back else {
+        panic!("a new folder: {back:?}");
+    };
+    assert_eq!(rescued.path, folder.path().display().to_string());
+    assert_eq!(rescued.commits.total, 1);
+    assert_eq!(rescued.commits.first[0].id, Sha(commit.to_string()));
+    let name = format!("refs/agent/kept/{commit}");
+    assert_eq!(site.world.commit_of(folder.path(), &name), commit);
+    let head = site.world.commit_of(folder.path(), "HEAD");
+    assert_eq!(Sha(head.to_string()), newest);
+    assert_eq!(site.list().await, before);
+}
+
+#[tokio::test]
+async fn what_stays_behind_of_an_agent_is_named() {
+    let site = Site::new().await;
+    site.make().await;
+    let folder = site.git_folders().await.folder_of(BRANCH);
+    let path = folder.path().display().to_string();
+    let id = Commit::parse(&"c".repeat(40)).expect("an id");
+
+    let shown = rescued_work(&Rescued {
+        created: Created {
+            folder,
+            has_filters: false,
+            submodules: Vec::new(),
+        },
+        commits: Vec::new(),
+        staged: vec![StagedFile {
+            id,
+            path: "sta\u{202e}ged".into(),
+        }],
+        repos: vec!["modules/lib".into()],
+    });
+
+    let none = FirstOf {
+        first: Vec::new(),
+        total: 0,
+    };
+    let expected = RescuedWork {
+        path,
+        commits: none,
+        staged: one("staged".into()),
+        repos: one("modules/lib".into()),
+    };
+    assert_eq!(shown, expected);
 }

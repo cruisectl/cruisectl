@@ -1102,6 +1102,16 @@
         }
       }
     ],
+    {
+      "PutBack": {
+        "ask": 1,
+        "id": {
+          "folder": "1767225600000~feat~card",
+          "kind": "WorkFolder",
+          "repo": "shop/pay"
+        }
+      }
+    },
     [
       {
         "Do": {
@@ -16228,6 +16238,71 @@
               "repo": "shop/pay"
             }
           }
+        }
+      }
+    ],
+    [
+      {
+        "PutBack": {
+          "answer": {
+            "Ok": {
+              "WorkFolder": "/data/works/shop/pay/feat~card"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "PutBack": {
+          "answer": {
+            "Ok": {
+              "AgentGit": "/data/works/shop/pay/feat~card"
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "PutBack": {
+          "answer": {
+            "Ok": {
+              "NewFolder": {
+                "commits": {
+                  "first": [
+                    {
+                      "date": null,
+                      "id": "a1b2c3",
+                      "is_amended": false,
+                      "title": "Add card form"
+                    }
+                  ],
+                  "total": 201
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "repos": {
+                  "first": [
+                    "vendor/other"
+                  ],
+                  "total": 1
+                },
+                "staged": {
+                  "first": [
+                    "staged.rs"
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "PutBack": {
+          "answer": {
+            "Err": "It isn't there."
+          },
+          "ask": 1
         }
       }
     ],
