@@ -5,12 +5,14 @@ use std::os::unix::fs::symlink;
 use std::time::Duration;
 
 use super::super::super::background::tests::engine_of;
+use super::super::agents::{allow, repos_of};
 use super::super::{Next, Offered, offer as offer_first, set_up as set_up_all};
 use super::on_screen::{
     DOWN, ENTER, ESC, LEAVE, LOGIN, STOP_THERE, Shown, hang, new_user, on_screen as on_screen_of,
 };
 use super::steps::make_repo;
 use super::*;
+use crate::ai::Program;
 use crate::commands::start::{Settings, ask_first};
 use crate::config::TokenFrom;
 use crate::protocol::{PROTOCOL, ToEngine};
@@ -402,6 +404,19 @@ fn wrong_tokens_for_github_do_not_go_on_forever() {
     assert!(frame.contains("– GitHub   not connected"), "{frame}");
 }
 
+/// Only wrong tokens can lock the user out, and gh may be logged in by now.
+#[test]
+fn gh_can_be_tried_again_and_again() {
+    let mut world = with_repos("");
+    world.gh = Some("made-up-one");
+    let keys = [ESC, ENTER, ENTER, ENTER, ENTER, ESC, ESC];
+
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert_eq!(tried(&world), [TokenFrom::Gh; 4]);
+}
+
 /// Without gh there is only one way.
 #[test]
 fn without_gh_the_token_is_asked_for_at_once() {
@@ -479,7 +494,7 @@ fn a_token_for_another_host_is_not_sent() {
     let other = crate::secrets::github::entry("github.com", &Secret::new("typed-token"));
     world.store.set(Service::Github, &other).expect("save");
 
-    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+    let (shown, _) = on_screen(&world, &[ESC, ESC, ESC], set_up_all);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let asked = shown.frame("How should cruisectl log in to GitHub?");
@@ -549,6 +564,43 @@ fn no_agent_is_allowed_without_a_tick() {
     let (shown, _) = on_screen(&world, &[ESC], set_up_all);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("Which repos may"));
+}
+
+/// Somebody edits the settings while the question waits. The yes was for something else.
+#[test]
+fn a_yes_for_an_agent_counts_only_for_what_was_shown() {
+    let world = with_repos("");
+    let before = world.settings();
+    let outcome = world.with(String::new(), "", |context| {
+        let mut repos = repos_of(&current(context)?, context.home);
+        world.write(&before.replacen("[]", "[\"opencode: made/up\"]", 1));
+        allow(context, Program::Claude, &mut repos[0])
+    });
+
+    assert_eq!(outcome.result, Ok(()));
+    let said = "Your settings have changed meanwhile, so Claude Code may not work on shop/api yet. \
+                To choose again, run: cruisectl setup\n";
+    assert_eq!(outcome.output, said);
+    assert!(!world.settings().contains("claude"));
+}
+
+/// Whoever has repos only wanted to connect Jira.
+#[test]
+fn a_start_with_repos_asks_only_for_jira() {
+    let world = with_repos("");
+    let settings = world.settings().replace(&format!("{JIRA}board = 7\n"), "");
+    world.write(&settings);
+    let keys = [&[DOWN, ENTER], &LOGIN[..], &["pay", ENTER]].concat();
+
+    let (shown, offered) = on_screen(&world, &keys, |context| {
+        let config = current(context)?;
+        offer_first(context, &config)
+    });
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert_eq!(offered, Some(Offered::Asked));
+    assert!(shown.has("step 2 of 2"));
+    assert!(tried(&world).is_empty());
 }
 
 /// Two agents for the same repo, whose code is in two folders.

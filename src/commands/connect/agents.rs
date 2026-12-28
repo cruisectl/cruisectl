@@ -27,7 +27,7 @@ pub(super) fn installed(context: &Context) -> Option<Installed> {
 
 /// A repo on GitHub, whose code can be in several folders.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct RepoToAllow {
+pub(super) struct RepoToAllow {
     /// `owner/name`
     github: String,
     /// Also those that are missing right now.
@@ -36,7 +36,7 @@ struct RepoToAllow {
     agents: Vec<AgentEntry>,
 }
 
-fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
+pub(super) fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
     let config = with_names(config.clone());
     let there = config.repos.into_iter();
     let there = there.filter_map(|repo| Some((repo.github?, repo.path, repo.agents)));
@@ -175,7 +175,11 @@ fn ask(
 }
 
 /// Nothing here is a failure of the setup: all the rest works without agents.
-fn allow(context: &mut Context, program: Program, repo: &mut RepoToAllow) -> Result<(), String> {
+pub(super) fn allow(
+    context: &mut Context,
+    program: Program,
+    repo: &mut RepoToAllow,
+) -> Result<(), String> {
     let agent = AgentEntry {
         name: program.command().into(),
         model: None,

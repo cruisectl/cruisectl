@@ -223,6 +223,11 @@ fn the_steps_say_what_came_out_of_them() {
         assert!(shown.has(part), "{part}: {}", shown.outcome.output);
     }
     // Nobody saw this one, so it stands in the terminal afterwards.
+    let github = shown.frame("How should cruisectl log in to GitHub?");
+    assert!(
+        !github.contains("No agent may"),
+        "agents come later: {github}"
+    );
     let end = "Jira is connected. To see your board, run: cruisectl\n";
     assert!(
         shown.outcome.output.ends_with(end),

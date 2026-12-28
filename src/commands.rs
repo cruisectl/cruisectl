@@ -68,7 +68,7 @@ struct Context<'a> {
 impl Context<'_> {
     /// Whether the setup can ask what needs more room than lines of text.
     fn has_guide(&mut self) -> bool {
-        self.interactive && self.talk(|talk| talk.has_screen())
+        self.talk(|talk| talk.has_screen())
     }
 
     /// Says or asks something.
