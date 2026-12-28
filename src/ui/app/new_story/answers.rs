@@ -199,6 +199,7 @@ impl App {
                 Some(form) => {
                     // The engine has it only in memory so far.
                     writing.is_dirty = writing.is_typed;
+                    writing.has_new_kind |= form.input().kind != page.input.kind;
                     form.with_page(page, snapshot.as_ref())
                 }
                 None => Form::new(page, snapshot.as_ref()),

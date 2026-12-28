@@ -62,6 +62,8 @@ pub(super) struct Writing {
     /// Whether there is something new to save, and whether there ever was.
     is_dirty: bool,
     is_typed: bool,
+    /// Whether the user has chosen another work type. That alone makes no draft.
+    has_new_kind: bool,
     /// Whether the user knows what is wrong with the text.
     is_agreed: bool,
     shown: Shown,
@@ -163,6 +165,7 @@ impl Writing {
             kept_at: None,
             is_dirty: false,
             is_typed,
+            has_new_kind: false,
             is_agreed: false,
             shown: Shown::default(),
         }

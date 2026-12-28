@@ -117,9 +117,9 @@ fn throwing_a_text_away_asks_first() {
 /// There is nothing to lose, also after the last letter is gone again.
 #[test]
 fn an_empty_form_closes_without_a_question() {
-    for kind in [PostKind::Comment, PostKind::Time] {
-        for typed in [&[][..], &[KeyCode::Char('N'), KeyCode::Backspace]] {
-            let mut ui = form_with(page(kind.clone()));
+    for page in [page(PostKind::Comment), time_page()] {
+        for typed in [&[][..], &[KeyCode::Char('9'), KeyCode::Backspace]] {
+            let mut ui = form_with(page.clone());
             for key in typed {
                 ui.key(*key);
             }
@@ -155,6 +155,38 @@ fn a_comment_of_jira_whose_text_was_deleted_still_asks() {
 }
 
 /// One answer settles it.
+/// Logged time as the engine opens it, with the time of now as its start.
+fn time_page() -> PostPage {
+    let mut page = page(PostKind::Time);
+    page.input.started = "2026-12-28 04:00".into();
+    page
+}
+
+#[test]
+fn a_start_that_was_typed_is_asked_about() {
+    let mut ui = form_with(time_page());
+    ui.key(KeyCode::Tab);
+    for _ in "04:00".chars() {
+        ui.key(KeyCode::Backspace);
+    }
+    ui.keys("09:15");
+    assert!(ui.shows("2026-12-28 09:15"), "{}", ui.text());
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
+/// The start of a draft was typed before, although it is as the form was opened.
+#[test]
+fn a_draft_that_has_only_a_start_is_asked_about() {
+    let page = PostPage {
+        is_kept: true,
+        ..time_page()
+    };
+    let mut ui = form_with(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
 #[test]
 fn the_form_behind_a_question_is_not_counted_as_another_one() {
     let mut ui = form();

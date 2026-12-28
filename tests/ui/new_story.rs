@@ -290,6 +290,22 @@ fn another_work_type_keeps_what_was_typed() {
     assert_eq!(typed(&tick(&mut ui, 1)).kind, "Bug");
 }
 
+/// A form in which only the work type was chosen.
+#[test]
+fn a_story_with_another_work_type_is_asked_about() {
+    let mut ui = form();
+    ui.key(KeyCode::Up);
+    ui.key(ENTER);
+    let (ask, _) = asked(&ui.keys("2"));
+    let mut bug = page();
+    bug.form.kind = "Bug".into();
+    bug.input.kind = "Bug".into();
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(bug)));
+
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+}
+
 /// The engine has the words of a waiting form only in memory.
 #[test]
 fn closing_while_jira_answers_keeps_the_words() {

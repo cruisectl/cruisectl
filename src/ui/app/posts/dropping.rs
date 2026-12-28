@@ -24,7 +24,12 @@ impl App {
             let is_typed = posting.is_typed;
             posting.sheet.as_ref().is_some_and(|sheet| {
                 let page = sheet.page();
-                let is_blank = sheet.input().is_empty() && !matches!(page.kind, PostKind::Edit(_));
+                let input = sheet.input();
+                // The form begins with the time of now. The start of a draft is the user's.
+                let has_start = !input.started.trim().is_empty()
+                    && (page.is_kept || input.started != page.input.started);
+                let is_edit = matches!(page.kind, PostKind::Edit(_));
+                let is_blank = input.is_empty() && !has_start && !is_edit;
                 !page.may_be_there && (!is_typed || is_blank)
             })
         })
