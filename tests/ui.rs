@@ -95,6 +95,7 @@ mod ui {
     mod refreshing;
     mod report;
     mod repos;
+    mod repos_runs;
     mod reviewing;
     mod reviewing_team;
     mod rows;

@@ -14,9 +14,7 @@ use super::list::ListState;
 use super::table::{Column, Group, Table};
 use super::words::notice;
 use super::{Screen, View};
-use crate::domain::repo_check::{
-    RepoNeed, RepoPage, RepoPoint, RepoPointState, RepoRequest, RepoWay,
-};
+use crate::domain::repo_check::{RepoNeed, RepoPage, RepoPoint, RepoRequest, RepoWay};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -88,7 +86,7 @@ impl ReposScreen {
     /// The one under the cursor of an open page.
     fn point(&self) -> Option<RepoPoint> {
         let what = self.open.as_ref()?.points.current()?;
-        self.with_page(|page| point_of(page, what).cloned())?
+        self.with_page(|page| page.point(what).cloned())?
     }
 
     /// Takes over what the engine has told, for the commands.
@@ -138,27 +136,15 @@ impl ReposScreen {
 
     /// Whether the tests of this repo run right now.
     fn runs_now(&self) -> bool {
-        let runs = |page: &RepoPage| {
-            let now = page.runs.now.as_ref();
-            now.is_some_and(|now| now.repo.eq_ignore_ascii_case(&page.repo))
-        };
-        self.with_page(runs).unwrap_or(false)
+        self.with_page(RepoPage::is_tested_now).unwrap_or(false)
     }
 
     fn why_not_run(&self) -> Option<String> {
         if self.runs_now() {
             return Some(RUN_ALREADY.into());
         }
-        let why = self.with_page(|page| {
-            let run = point_of(page, RepoNeed::MainRun)?;
-            let can_run = run.state == RepoPointState::Fine || run.way == Some(RepoWay::RunTests);
-            let why = match &run.state {
-                RepoPointState::NotRead(why) => Some(why.clone()),
-                _ => run.help.clone(),
-            };
-            (!can_run).then(|| why.unwrap_or_else(|| NOT_HERE.into()))
-        });
-        why.unwrap_or_else(|| Some(NOT_HERE.into()))
+        self.with_page(RepoPage::why_not_run)
+            .unwrap_or_else(|| Some(NOT_HERE.into()))
     }
 
     /// The rules, if the cursor is on them, or else the repo itself. It comes from the engine.
@@ -168,7 +154,8 @@ impl ReposScreen {
             matches!(point.what, RepoNeed::RequiredChecks | RepoNeed::Protection)
         });
         Some(if is_rule {
-            format!("{address}/settings/rules")
+            // Its settings show them too, but only to those who may change them.
+            format!("{address}/rules")
         } else {
             address
         })
@@ -185,8 +172,7 @@ impl ReposScreen {
         }
         let output = self.with_page(|page| {
             let last = page.runs.last.as_ref()?;
-            let part = last.tests.as_ref().or(last.setup.as_ref())?;
-            let output = part.seen.output.clone();
+            let output = last.last_part()?.seen.output.clone();
             (!output.trim().is_empty()).then_some(output)
         });
         Some((output??, COPIED_OUTPUT))
@@ -251,10 +237,6 @@ fn draw_above(frame: &mut Frame, area: Rect, texts: Vec<(String, ratatui::style:
         Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
     frame.render_widget(Paragraph::new(lines), top);
     rest
-}
-
-fn point_of(page: &RepoPage, what: RepoNeed) -> Option<&RepoPoint> {
-    page.points.iter().find(|point| point.what == what)
 }
 
 impl Screen for ReposScreen {

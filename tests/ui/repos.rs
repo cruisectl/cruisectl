@@ -191,13 +191,13 @@ fn settings_without_repos_differ_from_those_that_cannot_be_read() {
 }
 
 #[test]
-fn a_missing_sandbox_does_for_unattended_work() {
+fn a_missing_sandbox_stops_all_agents() {
     let without = |page: &mut RepoPage| {
         let mut points = page.points.iter_mut();
         let point = points.find(|point| point.what == RepoNeed::Sandbox);
         point.expect("a sandbox").state = RepoPointState::Gap;
     };
-    let stops = "No agent works by itself here without the sandbox.";
+    let stops = "No agent starts here without the sandbox.";
     assert_shows(&page_with(without), &[stops]);
     assert!(!page_with(|_| {}).shows(stops));
 }
@@ -289,7 +289,7 @@ fn the_browser_opens_the_rules_or_the_repo() {
     go_to(&mut ui, "Guide");
     assert_eq!(ui.keys("o"), [Effect::Browse(repo.into())]);
     go_to(&mut ui, "Protected main branch");
-    let rules = format!("{repo}/settings/rules");
+    let rules = format!("{repo}/rules");
     assert_eq!(ui.keys("o"), [Effect::Browse(rules)]);
 }
 

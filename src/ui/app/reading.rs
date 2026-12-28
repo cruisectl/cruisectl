@@ -96,15 +96,18 @@ impl App {
             return Vec::new();
         }
         let story = self.ask_for_story(now);
-        let look = match self.ask_for_form(now) {
-            None if !self.has_form() => self.ask_for_gaps(now).or_else(|| {
+        // The form for an agent lies in front of every other one.
+        let look = self.ask_for_gaps(now).or_else(|| {
+            let looks = self.looks_at_gaps();
+            if looks.is_some_and(|looks| looks.awaited().is_some()) {
                 // Another question would take the place of this one.
-                let looks = self.looks_at_gaps();
-                let is_free = looks.is_none_or(|looks| looks.awaited().is_none());
-                is_free.then(|| self.ask_for_look(now))?
-            }),
-            look => look,
-        };
+                return None;
+            }
+            match self.ask_for_form(now) {
+                None if !self.has_form() => self.ask_for_look(now),
+                look => look,
+            }
+        });
         story.into_iter().chain(look).collect()
     }
 
@@ -202,9 +205,6 @@ impl App {
         let stories = self.detail.iter_mut().chain(others);
         let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
-            looks.forget_question();
-        }
-        if let Some(looks) = self.looks_at_gaps().filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
         }
     }

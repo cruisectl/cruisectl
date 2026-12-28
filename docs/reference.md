@@ -406,12 +406,14 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 
 `:repos` checks each repo of your settings: whether the sandbox works, whether there is a guide for agents such as `AGENTS.md`, whether your settings name a `setup` and a `test`, whether the tests pass on the main branch before an agent has changed anything, and whether GitHub protects that branch and asks for checks. `Enter` opens a repo and says for each point why it matters and what to do. What cruisectl couldn't read is marked as "Not read", because it may be missing too.
 
+A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
+
 - `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
 - `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
-- `o` opens the repo on GitHub, or its rules if the cursor is on one of these points.
+- `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
 - `R` asks GitHub again. Otherwise an answer counts for five minutes.
 
-A gap never keeps an agent from starting. If the repo that you choose there has one, the form before the start says so. cruisectl changes nothing in a repo or on GitHub by itself.
+Without a working sandbox, no agent starts. No other gap keeps one from starting. If the repo that you choose there has a gap, or its tests didn't pass in the last run, the form before the start says so. cruisectl changes nothing in a repo or on GitHub by itself.
 
 ## What agents and tests can reach
 

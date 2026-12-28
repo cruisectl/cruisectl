@@ -317,7 +317,7 @@ async fn a_new_commit_makes_it_old() {
     lab.pushed("c2");
     lab.later();
 
-    assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Hint);
+    assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Old);
 }
 
 #[tokio::test]
@@ -334,7 +334,7 @@ async fn other_settings_make_it_old() {
     for change in changes {
         *lab.stage.settings.lock().expect("no panic") = of_repo(change);
         let state = lab.state(RepoNeed::MainRun).await;
-        assert_eq!(state, RepoPointState::Hint, "{change}");
+        assert_eq!(state, RepoPointState::Old, "{change}");
     }
     *lab.stage.settings.lock().expect("no panic") = of_repo(TESTS);
     assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Fine);
@@ -761,7 +761,8 @@ async fn in_the_demo_the_repos_are_made_up_and_no_tests_run() {
         let why = why_not(stage.engine.ask_of_repo(request).await);
         assert_eq!(why, NOT_IN_DEMO);
         let again = stage.engine.ask_of_repo(RepoRequest::LookAgain(name)).await;
-        assert!(matches!(again, ActionOutcome::Done(_)), "{again:?}");
+        // Nobody asks GitHub about them.
+        assert_eq!(again, ActionOutcome::Done(MADE_UP.into()));
     }
 }
 

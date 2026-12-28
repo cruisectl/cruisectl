@@ -2,10 +2,13 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::repo_check::{RepoPage, RepoPointState};
-use cruisectl::domain::{AgentAnswer, Content, Subject};
-use cruisectl::protocol::ToUi;
+use cruisectl::domain::work::TestsEnd;
+use cruisectl::domain::{AgentAnswer, Cleanliness, Content, MergeState, Subject};
+use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
+use cruisectl::ui::app::Effect;
 use jiff::SignedDuration;
 
+use super::repos_runs::{after, last_run};
 use super::starting::*;
 use super::support::*;
 
@@ -122,10 +125,73 @@ fn a_repo_without_a_gap_says_nothing() {
         for point in &mut page.points {
             point.state = RepoPointState::Hint;
         }
+        page.runs.last = None;
         // Some logins may never read the rules, and nobody can do something about it.
         page.points[0].state = RepoPointState::NotRead("Nobody knows.".into());
     });
     assert_eq!(ui.text(), before);
+}
+
+/// A commit on the main branch makes each result an old one, and repairs nothing by that.
+#[test]
+fn tests_that_failed_are_named_until_they_pass() {
+    const FAILED: &str = "The tests didn't pass in the last run. :repos says what to do.";
+    for (last, is_old, text) in [
+        (last_run(None, Some(TestsEnd::Code(1))), true, Some(FAILED)),
+        (last_run(Some(TestsEnd::TimeUp), None), true, Some(FAILED)),
+        (
+            last_run(None, Some(TestsEnd::Code(1))),
+            false,
+            Some("1 gap. :repos"),
+        ),
+        (last_run(None, Some(TestsEnd::Passed)), true, None),
+        // Nobody knows whether they pass.
+        (last_run(None, Some(TestsEnd::Signal)), true, None),
+        (last_run(None, Some(TestsEnd::Signal)), false, None),
+    ] {
+        let mut ui = form();
+        let before = ui.text();
+        tell(&mut ui, "shop/billing-api", |page| {
+            *page = after(last.clone(), is_old)
+        });
+        match text {
+            Some(text) => assert!(ui.shows(text), "{}", ui.text()),
+            None => assert_eq!(ui.text(), before),
+        }
+    }
+}
+
+/// A form that was sent can come back, behind what is open by then.
+#[test]
+fn a_form_that_comes_back_waits_until_the_gaps_are_known() {
+    let mut ui = Ui::showing(snapshot());
+    ui.command(":work");
+    ui.click(WITH_PULL_REQUEST);
+    ui.key(ENTER);
+    ui.command(":merge");
+    ui.read_changed(|content| {
+        if let Content::MergePlan(plan) = content {
+            plan.merge = MergeState::Ready;
+            plan.clean = Cleanliness::Clean(plan.head.clone());
+        }
+    });
+    let sent = ui.ctrl('s');
+    let [Effect::Send(ToEngine::Do { id, .. })] = sent[..] else {
+        panic!("{sent:?}");
+    };
+    // It goes on without the user.
+    ui.key(KeyCode::Esc);
+    let (at_first, _) = asked(&ui.keys("s"));
+    let offer = AgentAnswer::Offer(Box::new(offer(WITH_PULL_REQUEST)));
+    answer(&mut ui, at_first, offer);
+    let failed = ActionOutcome::Failed("GitHub is away.".into());
+    ui.app.on_message(outcome(id, failed));
+
+    tell(&mut ui, "shop/billing-api", |_| {});
+    assert!(ui.shows(SAYS_WHAT_TO_DO), "{}", ui.text());
+    let later = now() + SignedDuration::from_secs(21);
+    let (_, at) = ui.looks_for(later).expect("a question");
+    assert!(matches!(at, Subject::MergePlan(_)), "{at:?}");
 }
 
 /// The engine answers only the last question, and the screen behind asks again and again.

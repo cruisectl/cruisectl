@@ -9,7 +9,7 @@ use crate::domain::work::TestsEnd;
 use crate::ui::hits::Spot;
 use crate::ui::screens::list::Entry;
 use crate::ui::screens::looks::Looks;
-use crate::ui::screens::words::{LOADING, age, count};
+use crate::ui::screens::words::{LOADING, age, capital, count};
 use crate::ui::signs::{AT_WORK, DONE, FAILED, LOOK, UNSURE, WAITS};
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
@@ -96,10 +96,19 @@ impl Entry for Row {
     }
 }
 
-/// For whoever starts an agent there. `None` without a gap, which doesn't mean that all is fine.
+/// For whoever starts an agent there. `None` doesn't mean that all is fine.
 pub fn gaps(page: &RepoPage) -> Option<String> {
     let has_gap = page.points.iter().any(|x| x.state == RepoPointState::Gap);
-    has_gap.then(|| format!("{}. :repos says what to do.", summary(page).words))
+    let last = page.runs.last.as_ref();
+    let what = if has_gap {
+        summary(page).words
+    } else if last.is_some_and(|last| last.has_failed()) {
+        // Any commit makes that an old result, and few of them repair the tests.
+        "The tests didn't pass in the last run".into()
+    } else {
+        return None;
+    };
+    Some(format!("{what}. :repos says what to do."))
 }
 
 /// What nobody could read is never left out: it can hide another gap.
@@ -112,6 +121,7 @@ fn summary(page: &RepoPage) -> Standing {
     let unread = number(|state| matches!(state, RepoPointState::NotRead(_)));
     let hints = number(|state| *state == RepoPointState::Hint);
     let is_untried = number(|state| *state == RepoPointState::NotRun) > 0;
+    let is_old = number(|state| *state == RepoPointState::Old) > 0;
     let mut parts = Vec::new();
     if gaps > 0 {
         parts.push(count(gaps, "gap", "gaps"));
@@ -123,6 +133,7 @@ fn summary(page: &RepoPage) -> Standing {
     match () {
         () if gaps > 0 => Standing::new(LOOK, words, Tone::Ask),
         () if unread > 0 => Standing::new(UNSURE, words, Tone::Quiet),
+        () if is_old => Standing::new(WAITS, "Test again", Tone::Quiet),
         () if is_untried => Standing::new(WAITS, "Not tested", Tone::Quiet),
         () if hints > 0 => {
             let words = format!("Ready, {}", count(hints, "hint", "hints"));
@@ -135,42 +146,43 @@ fn summary(page: &RepoPage) -> Standing {
 /// How the tests stand on the main branch, and since when.
 fn tests_of(page: &RepoPage) -> (Standing, Option<Timestamp>) {
     let RepoRuns { now, last, problem } = &page.runs;
-    let now = now.as_ref();
-    if let Some(now) = now.filter(|now| now.repo.eq_ignore_ascii_case(&page.repo)) {
+    if let Some(now) = now.as_ref().filter(|_| page.is_tested_now()) {
         return (
             Standing::new(AT_WORK, "Tests run", Tone::Busy),
             Some(now.since),
         );
     }
-    let Some(last) = last else {
-        let words = match problem {
-            Some(_) => "No result",
-            None => "Never tested",
-        };
-        return (Standing::new(WAITS, words, Tone::Quiet), None);
+    let last = match (last, problem) {
+        (Some(last), None) => last,
+        // Whoever started that try would take the older result for its own.
+        (Some(_), Some(_)) => return (Standing::new(LOOK, "No new result", Tone::Ask), None),
+        (None, Some(_)) => return (Standing::new(WAITS, "No result", Tone::Quiet), None),
+        (None, None) => return (Standing::new(WAITS, "Never tested", Tone::Quiet), None),
     };
-    let words = match (&last.setup, &last.tests) {
-        (_, Some(tests)) => ended(
-            tests.seen.how,
-            ["Tests passed", "Tests failed", "Tests ended early"],
-        ),
-        (Some(setup), None) => ended(
-            setup.seen.how,
-            ["Tests didn't run", "Setup failed", "Setup ended early"],
-        ),
-        (None, None) => Standing::new(UNSURE, "Tests didn't run", Tone::Quiet),
+    let (what, how) = match (&last.setup, &last.tests) {
+        (_, Some(tests)) => ("tests", tests.seen.how),
+        (Some(setup), None) if setup.seen.how != TestsEnd::Passed => ("setup", setup.seen.how),
+        _ => ("tests", TestsEnd::NotRun),
     };
-    (words, Some(last.at))
-}
-
-fn ended(how: TestsEnd, [passed, failed, early]: [&str; 3]) -> Standing {
-    match how {
-        TestsEnd::Passed => Standing::new(DONE, passed, Tone::Good),
-        TestsEnd::Code(_) | TestsEnd::TimeUp | TestsEnd::NotRun => {
-            Standing::new(FAILED, failed, Tone::Bad)
+    let ended = match how {
+        TestsEnd::Passed => Standing::new(DONE, "passed", Tone::Good),
+        TestsEnd::Code(_) => Standing::new(FAILED, "failed", Tone::Bad),
+        TestsEnd::TimeUp => Standing::new(FAILED, "took too long", Tone::Bad),
+        TestsEnd::NotRun => Standing::new(FAILED, "didn't start", Tone::Bad),
+        TestsEnd::Signal => Standing::new(UNSURE, "ended early", Tone::Quiet),
+    };
+    let words = format!("{what} {}", ended.words);
+    let run = page.point(RepoNeed::MainRun).map(|point| &point.state);
+    let standing = match run {
+        Some(RepoPointState::Old) => {
+            Standing::new(ended.sign, format!("Old: {words}"), Tone::Quiet)
         }
-        TestsEnd::Signal => Standing::new(UNSURE, early, Tone::Quiet),
-    }
+        Some(RepoPointState::NotRead(_)) => {
+            Standing::new(ended.sign, format!("Maybe old: {words}"), Tone::Quiet)
+        }
+        _ => Standing::new(ended.sign, capital(&words), ended.tone),
+    };
+    (standing, Some(last.at))
 }
 
 /// One of the things that a repo should have.
@@ -226,17 +238,17 @@ pub fn name_of(what: RepoNeed) -> &'static str {
 }
 
 fn state_of(point: &RepoPoint, page: &RepoPage) -> Standing {
-    if point.what == RepoNeed::MainRun {
-        let (tests, _) = tests_of(page);
-        if tests.sign == AT_WORK {
-            return tests;
-        }
+    if point.what == RepoNeed::MainRun && page.is_tested_now() {
+        return tests_of(page).0;
     }
+    let has_run = page.runs.last.is_some() || page.runs.problem.is_some();
     match &point.state {
         RepoPointState::Fine => Standing::new(DONE, "Fine", Tone::Good),
         RepoPointState::Gap => Standing::new(LOOK, "Gap", Tone::Ask),
         RepoPointState::Hint => Standing::new(WAITS, "Hint", Tone::Quiet),
         RepoPointState::NotRead(_) => Standing::new(UNSURE, "Not read", Tone::Quiet),
+        RepoPointState::NotRun if has_run => Standing::new(WAITS, "No result", Tone::Quiet),
         RepoPointState::NotRun => Standing::new(WAITS, "Never tested", Tone::Quiet),
+        RepoPointState::Old => Standing::new(WAITS, "Old result", Tone::Quiet),
     }
 }

@@ -22,7 +22,7 @@ expression: ui.text()
  Last run  20h ago, on commit 4f06d3a: setup passed after 21s, tests failed
            with exit code 101 after 1m 34s.
            ! rates.example.com isn't on the list of allowed hosts
-
+ A larger window shows more.
  │  test result: FAILED. 213 passed; 1 failed
 
  Esc Back   y Copy the output   r Run the tests   Space Menu   ? Keys

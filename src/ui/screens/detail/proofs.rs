@@ -7,7 +7,7 @@ use ratatui::text::Span;
 
 use super::doc::Doc;
 use super::subject::Subject;
-use super::words::count;
+use super::words::{capital, count};
 use super::{Context, Detail, Tab};
 use crate::domain::proof::{
     CriterionId, ProofPage, ProofState, RunBy, Seen, SeenDispute, SeenProof, Target, Why,
@@ -225,12 +225,6 @@ fn name(target: &Target, line: Option<u32>) -> String {
         Target::Change { path, line } => format!("line {line} of {}", clean(path)),
         Target::Check { name } => format!("the check \"{}\"", clean(name)),
     }
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first.into_iter().chain(letters).collect()
 }
 
 impl Detail {

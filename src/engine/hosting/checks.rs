@@ -38,6 +38,7 @@ const FRESH_WITH_GAPS: Duration = Duration::from_secs(60);
 
 const NOT_HERE: &str = "Repos can't be checked here.";
 const NOT_IN_DEMO: &str = "In the demo, no tests run.";
+const MADE_UP: &str = "The repos of the demo are made up, so GitHub isn't asked.";
 const NO_COMMITS: &str = "This repo has no commits on GitHub yet.";
 const CLOSING: &str = "cruisectl is about to stop, so nothing ran.";
 
@@ -312,11 +313,11 @@ impl Engine {
     }
 
     fn look_at_repo_again(&self, repo: &str) -> Result<String, String> {
-        // What the demo makes up is always new.
-        if !self.has_made_up_repos() {
-            let host = self.host().ok_or(NOT_HERE)?;
-            host.checks.as_ref().ok_or(NOT_HERE)?.forget(repo);
+        if self.has_made_up_repos() {
+            return Ok(MADE_UP.into());
         }
+        let host = self.host().ok_or(NOT_HERE)?;
+        host.checks.as_ref().ok_or(NOT_HERE)?.forget(repo);
         Ok(format!(
             "cruisectl asks GitHub again about {}.",
             clean(repo)

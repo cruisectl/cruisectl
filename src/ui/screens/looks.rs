@@ -65,7 +65,7 @@ impl Look {
             _ => false,
         };
         let every = match (&self.at, content) {
-            (Subject::Repo(_), Some(Content::Repo(page))) if page.runs.now.is_some() => REFRESH_RUN,
+            (Subject::Repo(_), Some(Content::Repo(page))) if page.is_tested_now() => REFRESH_RUN,
             (Subject::Repo(_), Some(_)) => REFRESH_REPO,
             _ => REFRESH,
         };

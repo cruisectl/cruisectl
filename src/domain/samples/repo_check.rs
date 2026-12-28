@@ -23,7 +23,8 @@ const _: fn(RepoNeed, RepoPointState, RepoWay, RepoRequest) = |need, state, way,
         | RepoPointState::Gap
         | RepoPointState::Hint
         | RepoPointState::NotRead(_)
-        | RepoPointState::NotRun => {}
+        | RepoPointState::NotRun
+        | RepoPointState::Old => {}
     }
     match way {
         RepoWay::Setting(_) | RepoWay::NewFile(_) | RepoWay::RulesPage | RepoWay::RunTests => {}
@@ -91,6 +92,7 @@ pub fn repo_page() -> RepoPage {
                 RepoPointState::NotRun,
                 Some(RepoWay::RunTests),
             ),
+            point(RepoNeed::MainRun, RepoPointState::Old, None),
             point(RepoNeed::RequiredChecks, not_read, None),
             point(
                 RepoNeed::Protection,
