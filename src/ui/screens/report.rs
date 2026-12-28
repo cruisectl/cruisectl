@@ -404,6 +404,10 @@ impl Screen for ReportScreen {
         table.draw(frame, area, view, |row| row.cells(view.theme));
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn on_cmd(&mut self, cmd: Cmd, _: &Snapshot) -> Vec<Effect> {
         self.update();
         self.notice = None;

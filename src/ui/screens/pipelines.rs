@@ -182,6 +182,11 @@ impl Screen for Pipelines {
         self.list.name_of_back().filter(|_| has_list)
     }
 
+    fn ends_something(&self) -> bool {
+        let is_in_details = !self.is_wide.get() && self.shows_details;
+        self.name_of_back().is_some() || (is_in_details && self.list.current().is_some())
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let has_panes = !self.is_wide.get() && self.list.current().is_some();

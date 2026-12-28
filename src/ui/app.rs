@@ -206,8 +206,8 @@ pub struct App {
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
     names: Names,
-    /// The stories whose links led to the open one, oldest first.
-    way: Vec<Detail>,
+    /// Where `Esc` leads.
+    way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
     fell_back: Cell<bool>,
     snapshot: Option<Snapshot>,
@@ -323,7 +323,7 @@ impl App {
             detail: None,
             panes,
             names: Names::default(),
-            way: Vec::new(),
+            way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),

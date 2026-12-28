@@ -63,7 +63,11 @@ impl App {
         }
         self.follow_typing();
         let subject = self.subject();
-        let (optional, fixed) = self.hints_behind();
+        let (mut optional, fixed) = self.hints_behind();
+        if self.leads_to_screen() {
+            // The way back is for no item, and it would move the numbers of the others.
+            optional.retain(|hint| hint.target != Some(Target::Cmd(Cmd::Back)));
+        }
         let entry = |hint: Hint| {
             let label = format!("{} ({})", hint.what, hint.keys);
             let target = hint.target.filter(|target| subject.is_meant_by(target));

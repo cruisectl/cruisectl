@@ -165,6 +165,7 @@ impl App {
             cmds.extend(self.pane_commands().into_iter().flat_map(|(cmds, _)| cmds));
         }
         cmds.extend(self.name_of_undo().map(|_| Cmd::Undo));
+        cmds.extend(self.leads_to_screen().then_some(Cmd::Back));
         Offers {
             cmds,
             names,
