@@ -71,6 +71,7 @@ impl Request {
                 | AiRequest::CheckMany { .. }
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
+                | AiRequest::Replies { .. }
         )
     }
 }
@@ -592,6 +593,11 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             story,
             note,
+            agreed: Some(target),
+        },
+        AiRequest::Replies { id, pr, .. } => AiRequest::Replies {
+            id,
+            pr,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
