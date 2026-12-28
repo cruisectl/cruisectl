@@ -197,11 +197,10 @@ async fn ask_with_slow_disk(
     disk.store(at, Ordering::SeqCst);
     let engine = w.t.engine.clone();
     let asking = tokio::spawn(async move { engine.new_story(None, request).await });
-    while disk.load(Ordering::SeqCst) > 1 {
-        tokio::task::yield_now().await;
-    }
-    // Until the save has begun, there is no time limit to wait for.
-    for _ in 0..200 {
+    let store = w.t.engine.desk().expect("a desk").store.clone();
+    // Before the save waits, its time limit hasn't begun, and nothing would end it later.
+    while !store.is_waiting.load(Ordering::SeqCst) {
+        assert!(!asking.is_finished(), "an answer before the save");
         std::thread::sleep(Duration::from_millis(1));
         tokio::task::yield_now().await;
     }

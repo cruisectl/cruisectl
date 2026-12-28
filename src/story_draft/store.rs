@@ -58,6 +58,9 @@ pub struct DraftStore {
     /// it is the one after that.
     #[cfg(test)]
     pub(crate) held: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// On while a save waits because of that.
+    #[cfg(test)]
+    pub(crate) is_waiting: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Removals wait as long as a test has this on.
     #[cfg(test)]
     pub(crate) keeps_all: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -175,6 +178,8 @@ impl DraftStore {
             #[cfg(test)]
             held: std::sync::Arc::default(),
             #[cfg(test)]
+            is_waiting: std::sync::Arc::default(),
+            #[cfg(test)]
             keeps_all: std::sync::Arc::default(),
         }
     }
@@ -252,8 +257,10 @@ impl DraftStore {
             return;
         }
         while self.held.load(SeqCst) == 1 {
+            self.is_waiting.store(true, SeqCst);
             sleep(LOCK_PAUSE);
         }
+        self.is_waiting.store(false, SeqCst);
     }
 
     /// All drafts of this profile, also those of saves that crashed. Blocks.
