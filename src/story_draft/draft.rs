@@ -208,6 +208,7 @@ impl Draft {
     /// Whether the user may send this story. If [`Draft::marks`] has any, Jira
     /// must be searched for them first. Then save the draft as
     /// [`DraftStage::Sent`] and look at [`Saved::may_be_sent`].
+    #[cfg(test)]
     pub fn can_be_sent(&self) -> bool {
         self.stage != DraftStage::Sent
             && self.last_stage() != Some(&DraftStage::Sent)
