@@ -44,7 +44,16 @@ pub struct RepoFacts {
     pub lock_files: Result<Vec<String>, String>,
     pub rules: Result<BranchRules, String>,
     /// The last run of the tests on the main branch. `None` if there was none.
-    pub main_run: Result<Option<MainRun>, String>,
+    pub main_run: Result<Option<MainRun>, UnsureRun>,
+}
+
+/// Why the last run doesn't say how the main branch is, in a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnsureRun {
+    /// It can't be read any more.
+    Lost(String),
+    /// The main branch can have changed since. Another run doesn't tell that either.
+    MaybeOld(String),
 }
 
 /// Which commands the settings name for a repo.
@@ -59,7 +68,7 @@ pub struct RepoCommands {
 pub struct RepoGuides {
     /// The text of `AGENTS.md` and `CLAUDE.md`.
     pub texts: Vec<String>,
-    /// That of `GEMINI.md`, which only one agent reads.
+    /// That of `GEMINI.md`, which not every agent reads.
     pub for_gemini: Option<String>,
     /// Those that are there but can't be read.
     pub left_out: Vec<UnreadGuide>,
@@ -279,10 +288,13 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             Says::Nothing => {}
         }
     }
-    let has_other = |text: &String| says(text) != Says::Nothing;
-    let has_for_gemini = guides.for_gemini.as_ref().is_some_and(has_other);
-    if has_for_gemini && other.as_deref() == Some(FOR_GEMINI) {
-        return FINE;
+    let for_gemini = guides.for_gemini.as_deref().map_or(Says::Nothing, says);
+    if other.as_deref() == Some(FOR_GEMINI) {
+        match &for_gemini {
+            Says::Something => return FINE,
+            Says::LookAt(file) => other = Some(file.clone()),
+            Says::Nothing => {}
+        }
     }
     if !guides.left_out.is_empty() {
         let sentence = |file: &UnreadGuide| format!("{}, since {}", file.name, file.why);
@@ -303,10 +315,10 @@ fn guide_in(guides: &RepoGuides) -> Finding {
         );
         return (RepoPointState::NotRead(why), None, None);
     }
-    if has_for_gemini {
+    if for_gemini != Says::Nothing {
         return hint(
-            "This repo has only a `GEMINI.md`, and no agent but Gemini CLI reads it. If you use \
-                others too, write an `AGENTS.md` that says the same.",
+            "This repo has only a `GEMINI.md`, and not every agent reads that. Write an `AGENTS.md` \
+                that says the same.",
             Some(RepoWay::NewFile("AGENTS.md".into())),
         );
     }
@@ -407,10 +419,17 @@ fn main_run(facts: &RepoFacts) -> RepoPoint {
             not_run("Name a command for the tests first.", None)
         }
         (Err(why), _) => not_read(why),
-        // Another run needs no word of GitHub, and it answers the question.
-        (Ok(_), Err(why)) => {
+        (Ok(_), Err(UnsureRun::Lost(why))) => {
             let state = RepoPointState::NotRead(reason(why));
             another_run(state, "Run the tests again.", facts.sandbox.is_ok())
+        }
+        (Ok(_), Err(UnsureRun::MaybeOld(why))) => {
+            let help = "Look again once GitHub answers.";
+            (
+                RepoPointState::NotRead(reason(why)),
+                Some(help.into()),
+                None,
+            )
         }
         (Ok(_), Ok(None)) if facts.sandbox.is_err() => not_run(
             "Get the sandbox to work first. The tests can only run in it.",

@@ -20,7 +20,7 @@ use crate::clock::{Clock, Moment, since_start};
 use crate::config::{Config, RepoConfig};
 use crate::domain::repo_check::{
     BranchRules, LastRun, MainRun, RanPart, RepoCommands, RepoFacts, RepoGuides, RepoPage,
-    RepoRequest, RepoRuns, RunsNow, check,
+    RepoRequest, RepoRuns, RunsNow, UnsureRun, check,
 };
 use crate::domain::{RepoHead, Sha};
 use crate::engine::Engine;
@@ -521,8 +521,9 @@ fn main_run(
     last: &Result<Option<SavedMainRun>, String>,
     settings: Option<&str>,
     head: &Result<RepoHead, String>,
-) -> Result<Option<MainRun>, String> {
-    let Some(last) = last.as_ref().map_err(Clone::clone)? else {
+) -> Result<Option<MainRun>, UnsureRun> {
+    let lost = |why: &String| UnsureRun::Lost(why.clone());
+    let Some(last) = last.as_ref().map_err(lost)? else {
         return Ok(None);
     };
     let has_other_settings = settings.is_some_and(|now| now != last.settings);
@@ -530,9 +531,9 @@ fn main_run(
     match newest {
         _ if has_other_settings => Ok(Some(last.run.in_short(true))),
         Ok(newest) => Ok(Some(last.run.in_short(*newest != last.run.commit))),
-        Err(why) => Err(format!(
+        Err(why) => Err(UnsureRun::MaybeOld(format!(
             "The tests have run, but nobody knows whether the main branch is still the same. {why}"
-        )),
+        ))),
     }
 }
 

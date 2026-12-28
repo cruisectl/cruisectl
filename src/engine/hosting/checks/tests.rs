@@ -537,12 +537,21 @@ async fn a_saved_run_that_cannot_be_read_is_not_none() {
 
     let page = lab.page().await;
 
-    let state = point(&page, RepoNeed::MainRun).state;
-    assert!(matches!(state, RepoPointState::NotRead(_)), "{state:?}");
+    let run = point(&page, RepoNeed::MainRun);
+    assert!(matches!(run.state, RepoPointState::NotRead(_)), "{run:?}");
+    assert_eq!(run.way, Some(RepoWay::RunTests));
     assert_eq!(
         page.runs.problem.as_deref(),
         Some("The last run of these tests can't be read any more.")
     );
+    // Another one takes its place, but only in the sandbox.
+    *lab.tests.sandbox.lock().expect("no panic") = Err("no".into());
+    let run = point(&lab.page().await, RepoNeed::MainRun);
+    assert_eq!(run.way, None);
+    assert!(run.help.expect("help").contains("sandbox"));
+    *lab.tests.sandbox.lock().expect("no panic") = Ok(());
+    let page = lab.run_through().await;
+    assert_eq!(point(&page, RepoNeed::MainRun).state, RepoPointState::Fine);
 }
 
 /// Some answers never come. A page asks every few seconds, and the sync needs the same limits.
@@ -684,20 +693,16 @@ async fn why_a_run_has_no_result_is_safe_to_show() {
     );
 }
 
-/// It needs no word of GitHub, and answers what nobody knows.
+/// Another run doesn't tell whether the main branch is still the same, however often it runs.
 #[tokio::test]
-async fn a_run_that_nobody_can_compare_or_read_can_run_again() {
+async fn while_github_is_away_nobody_is_told_to_run_the_tests_again() {
     let lab = Lab::new().await;
-    lab.run_through().await;
     let away = PortError::Refused("GitHub is away.".into());
     lab.stage.fake.now().root = Some(Err(away));
-    lab.later();
-    let run = point(&lab.page().await, RepoNeed::MainRun);
-    assert!(matches!(run.state, RepoPointState::NotRead(_)), "{run:?}");
-    assert_eq!(run.way, Some(RepoWay::RunTests));
 
-    *lab.tests.sandbox.lock().expect("no panic") = Err("no".into());
-    let run = point(&lab.page().await, RepoNeed::MainRun);
+    let run = point(&lab.run_through().await, RepoNeed::MainRun);
+
+    assert!(matches!(run.state, RepoPointState::NotRead(_)), "{run:?}");
     assert_eq!(run.way, None);
-    assert!(run.help.expect("help").contains("sandbox"));
+    assert!(run.help.expect("help").contains("once GitHub answers"));
 }

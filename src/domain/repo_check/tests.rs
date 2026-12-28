@@ -200,7 +200,8 @@ fn unknown_settings_are_no_missing_command() {
 
 #[test]
 fn a_run_that_cannot_be_read_is_not_missing() {
-    let mut facts = with(|facts| facts.main_run = Err("It is of a newer version.".into()));
+    let mut facts =
+        with(|facts| facts.main_run = Err(UnsureRun::Lost("It is of a newer version.".into())));
     let unread = NotRead("It is of a newer version.".into());
     assert_eq!(state(&facts, RepoNeed::MainRun), unread);
     assert_eq!(state(&facts, RepoNeed::Setup), Fine);
@@ -213,7 +214,7 @@ fn a_run_that_cannot_be_read_is_not_missing() {
 fn after_a_run_that_cannot_be_read_a_setup_may_not_be_needed() {
     let facts = with(|facts| {
         facts.commands = NO_SETUP;
-        facts.main_run = Err("It is broken.".into());
+        facts.main_run = Err(UnsureRun::Lost("It is broken.".into()));
     });
     assert_eq!(state(&facts, RepoNeed::Setup), Hint);
     let help = help(&facts, RepoNeed::Setup);
@@ -347,6 +348,15 @@ fn a_guide_for_gemini_alone_is_a_hint() {
     }
     let facts = with_gemini(&["See @GEMINI.md"], "# GEMINI.md");
     assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
+    // Nobody has looked at that file.
+    for pointing in ["@docs/gone.md", "Read docs/gone.md first."] {
+        let facts = with_gemini(&["See @GEMINI.md"], pointing);
+        let state = state(&facts, RepoNeed::Guide);
+        assert!(
+            matches!(&state, NotRead(why) if why.contains("docs/gone.md")),
+            "{pointing}: {state:?}"
+        );
+    }
     let facts = with_gemini(&["See @docs/rules.md"], "Run `npm test`.");
     assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
 }
