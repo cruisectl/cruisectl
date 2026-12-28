@@ -18,7 +18,7 @@ use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::Config;
 use crate::domain::work::{Step, WorkId};
-use crate::domain::{JiraAccount, StoryDetails, Unread};
+use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
@@ -36,6 +36,8 @@ const KIND_LOOKS: u32 = 5 * 60;
 
 const NOT_ON_BOARD: &str =
     "The story isn't on this board now, so nobody knows its acceptance criteria.";
+
+const LOST_TASK: &str = "What this work is about can't be read any more. Drop it";
 
 pub(in crate::engine) struct Now {
     engine: WeakEngine,
@@ -104,6 +106,9 @@ impl Now {
 #[async_trait]
 impl Sources for Now {
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+        if let Some(task) = own_task(saved) {
+            return task;
+        }
         let mut pauses = (0..PAUSES).map(|time| FIRST_PAUSE * 2_u32.pow(time));
         loop {
             let unread = match self.ask(saved).await? {
@@ -123,6 +128,10 @@ impl Sources for Now {
     }
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        if let Some(task) = own_task(saved) {
+            let task = task.map_err(|failure| format!("{}.", failure.why))?;
+            return Ok(task.criteria);
+        }
         let id = saved.work.id;
         let updated = self.updated(saved)?;
         let turn = self.criteria.turn(id);
@@ -142,6 +151,9 @@ impl Sources for Now {
     }
 
     async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
+        if saved.work.story.own_task().is_some() {
+            return Ok(OwnTaskKind::WORK_TYPE.into());
+        }
         for _ in 0..KIND_LOOKS {
             if let Some(kind) = self.kind_now(saved)? {
                 return Ok(kind);
@@ -220,6 +232,16 @@ impl Sources for Now {
         })?;
         Ok(config.github.ai_reviewers)
     }
+}
+
+/// What the work is about, if that is no story: then there is nothing to ask a service for.
+/// `None` for a story.
+fn own_task(saved: &SavedWork) -> Option<Result<Box<StoryDetails>, Failure>> {
+    let key = &saved.work.story;
+    key.own_task()?;
+    let task = saved.beside.own_task.as_ref();
+    let task = task.map(|task| Box::new(task.details(key)));
+    Some(task.ok_or_else(|| question(LOST_TASK)))
 }
 
 /// The user is logged in to another site than the one of the story.

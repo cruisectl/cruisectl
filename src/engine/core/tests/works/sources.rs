@@ -8,8 +8,9 @@ use super::super::login::{Two, other_site};
 use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
+use crate::domain::own_task::tests::own_task;
 use crate::domain::work::{Need, Step, Work};
-use crate::domain::{BoardId, JiraAccount, samples};
+use crate::domain::{BoardId, JiraAccount, OwnTaskKind, samples};
 use crate::engine::hosting::Now;
 use crate::engine::works::{Failure, Means, PrMeans, Sources};
 use crate::store::{Beside, SavedWork};
@@ -621,4 +622,51 @@ async fn criteria_of_a_story_that_the_board_does_not_have_are_not_known() {
             "The story isn't on this board now, so nobody knows its acceptance criteria.";
         assert_eq!(why, Err(expected.into()));
     }
+}
+
+/// With nobody logged in to Jira, and a Jira that would refuse.
+#[tokio::test(start_paused = true)]
+async fn a_work_without_a_story_asks_no_service() {
+    let two = Two::new().await;
+    two.t.fake.on_story(failing(PortError::Offline));
+    let sources = now(&two.t.engine);
+    let mut saved = saved(None);
+    saved.work.story = OwnTaskKind::TidyUp.key(Uuid::nil());
+    let task = own_task();
+    saved.beside.own_task = Some(Box::new(task.clone()));
+    let start = Instant::now();
+
+    let story = sources.story(&saved).await.expect("a task");
+    assert_eq!(*story, task.details(&saved.work.story));
+    assert_eq!(sources.criteria(&saved).await, Ok(story.criteria));
+    assert_eq!(sources.kind(&saved).await, Ok("Chore".into()));
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// The user hears that, and not that they should log in to Jira.
+#[tokio::test(start_paused = true)]
+async fn a_task_that_is_lost_is_a_question_at_once() {
+    let two = Two::new().await;
+    let sources = now(&two.t.engine);
+    let mut saved = saved(Some(samples::account()));
+    saved.work.story = OwnTaskKind::Rule.key(Uuid::nil());
+    let start = Instant::now();
+
+    let why = "What this work is about can't be read any more. Drop it";
+    assert_eq!(sources.story(&saved).await, failure(why, false));
+    assert_eq!(sources.criteria(&saved).await, Err(format!("{why}.")));
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// A story stays one, whatever is saved beside it.
+#[tokio::test(start_paused = true)]
+async fn the_key_tells_whether_there_is_a_story() {
+    let two = Two::new().await;
+    let mut saved = saved(Some(samples::account()));
+    saved.beside.own_task = Some(Box::new(own_task()));
+
+    let story = now(&two.t.engine).story(&saved).await.expect("a story");
+
+    assert_eq!(story.key, key(STORY));
+    assert_ne!(story.title, own_task().title());
 }

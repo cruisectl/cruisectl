@@ -19,7 +19,9 @@ use crate::domain::work::{
     CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
     WorkPlace, Yield,
 };
-use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
+use crate::domain::{
+    Fingerprint, JiraAccount, LogEntry, OwnTask, PrId, ReadyRecord, Sha, StoryKey,
+};
 
 mod beside;
 mod notes;
@@ -95,6 +97,9 @@ pub struct Beside {
     /// The last check whether the story is ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<StoryCheck>,
+    /// What it is about, if that is no story. The key of the work says whether there has to be one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_task: Option<Box<OwnTask>>,
 }
 
 /// What was checked before the plan, and what the user said to that.

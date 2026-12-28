@@ -3,7 +3,7 @@ use std::process::Command;
 
 use super::world::World;
 use crate::config::DEFAULT_BRANCH;
-use crate::domain::StoryKey;
+use crate::domain::{OwnTaskKind, StoryKey};
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
 use crate::github::mentions;
 
@@ -200,6 +200,22 @@ fn the_branch_of_an_issue_names_no_story_of_jira() {
     for key in ["shop/pay#12", "shop/web#12", "my-shop/my-pay#12", "a1/b2#3"] {
         for title in ["", "Tax", "2 rates"] {
             let branch = of(key, DEFAULT_BRANCH, title);
+            assert_eq!(mentions(&branch, "", ""), [], "{branch}");
+        }
+    }
+}
+
+/// Also with a title that begins with a number, which could look like the number of a story.
+#[test]
+fn the_branch_of_an_own_task_names_no_story_of_jira() {
+    let ids = [0, 0x3f2a_9c01 << 96, 0x1234_5678 << 96, u128::MAX];
+    for id in ids.map(uuid::Uuid::from_u128) {
+        let key = OwnTaskKind::TidyUp.key(id);
+        for (title, end) in [("", ""), ("One sum", "-one-sum"), ("2 sums", "-2-sums")] {
+            let name = branch_name(REPO, DEFAULT_BRANCH, &key, title, OwnTaskKind::WORK_TYPE);
+            let branch = name.expect("a name");
+            let expected = format!("chore/{}{end}", key.0.replace(':', "-"));
+            assert_eq!(branch, expected);
             assert_eq!(mentions(&branch, "", ""), [], "{branch}");
         }
     }

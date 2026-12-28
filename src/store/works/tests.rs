@@ -3,13 +3,15 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::noticed::StepNoticed;
+use crate::domain::own_task::tests::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::*;
 use crate::domain::{
-    AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
+    AskedInJira, Fingerprint as StoryPrint, OwnTaskKind, Readiness, ReadyAnswer, Sha, StoryDetails,
+    StoryKey,
 };
 use crate::store::Copies;
 use crate::store::tests::{entry, temp_store};
@@ -130,6 +132,7 @@ fn beside() -> Beside {
         told: None,
         weakened: None,
         check: None,
+        own_task: None,
     }
 }
 
@@ -239,6 +242,21 @@ fn from_the_form() -> SavedWork {
             kind: Some("Bug".into()),
             words: Some(own_words()),
             ..beside()
+        },
+    }
+}
+
+fn without_story() -> SavedWork {
+    let story = OwnTaskKind::TidyUp.key(Uuid::nil());
+    SavedWork {
+        work: Work {
+            story,
+            ..queued(500)
+        },
+        beside: Beside {
+            account: None,
+            own_task: Some(Box::new(own_task())),
+            ..Beside::default()
         },
     }
 }
@@ -474,6 +492,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_price(),
         failed_elsewhere(),
         work_with_rounds(),
+        without_story(),
     ];
     works.chain(last).collect()
 }
@@ -747,7 +766,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
     "me",
     "earlier",
     "account",
@@ -761,6 +780,7 @@ const PARTS: [&str; 13] = [
     "kind",
     "words",
     "only_here",
+    "own_task",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -777,6 +797,7 @@ fn lose(beside: &mut Beside, part: &str) {
         "weakened" => beside.weakened = none.weakened,
         "check" => beside.check = none.check,
         "kind" => beside.kind = none.kind,
+        "own_task" => beside.own_task = none.own_task,
         "words" => {
             beside.words = none.words;
             beside.are_words_lost = true;
@@ -798,6 +819,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.kind = Some("Bug".into());
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
+    saved.beside.own_task = Some(Box::new(own_task()));
     for part in PARTS {
         let mut expected = saved.beside.clone();
         lose(&mut expected, part);
