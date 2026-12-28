@@ -18640,7 +18640,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -18670,7 +18671,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
@@ -18758,7 +18760,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -18788,7 +18791,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",

@@ -15,6 +15,7 @@ mod prepare;
 mod put_aside;
 mod quiet;
 mod review;
+mod since_main;
 mod temp;
 mod template;
 mod tests_at;
@@ -32,7 +33,9 @@ pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
+pub(super) use self::live::{
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
+};
 use self::prepare::{ended, place, variables};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;

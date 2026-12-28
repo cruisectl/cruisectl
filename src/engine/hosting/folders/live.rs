@@ -46,6 +46,19 @@ pub struct Opening {
     pub notes: Vec<String>,
 }
 
+/// Who begins in the work folder of a branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LiveStart {
+    /// It finds the newest main there if nobody has done anything on the branch yet.
+    New {
+        /// Why the user wants a fresh Git folder for it. The one before is put aside then, with
+        /// all that is in it.
+        fresh: Option<String>,
+    },
+    /// The one that was here goes on, and knows the files as they are.
+    GoesOn,
+}
+
 /// Why no agent can begin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotOpen {
@@ -113,10 +126,13 @@ pub trait LiveFolders: Send + Sync {
     /// The branch of the work folder at this path, if it is one of the repo.
     async fn branch_at(&self, repo: &str, path: &Path) -> Result<Option<String>, Failure>;
 
+    /// What the user should know before a new agent begins on this branch, if it is one from
+    /// earlier and the main branch has moved on since. It asks the remote, but not for long.
+    async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure>;
+
     /// Goes on in the work folder of the branch, or makes one. Nobody but the user may be
-    /// at work in there. If the agent needs a fresh Git folder for the reason in `fresh`, it
-    /// gets one, and the one before is put aside with all that is in it.
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen>;
+    /// at work in there.
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen>;
 
     /// Copies what the settings name into the folder and runs their setup there, see
     /// [`Folders::prepare`]. If the user has agreed to something else, nothing of that happens.
@@ -158,9 +174,13 @@ impl LiveFolders for GitFolders {
         Ok(found.map(|folder| folder.branch().into()))
     }
 
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
+    async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure> {
+        self.look_since_main(repo, branch).await
+    }
+
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
         let mut aside = None;
-        let opened = self.open_for_agent(work, fresh, &mut aside).await;
+        let opened = self.open_for_agent(work, start, &mut aside).await;
         opened.map_err(|refused| match (refused, aside) {
             // The next start finds nothing any more that it could tell.
             (NotOpen::Failed(failure), Some(old)) => {
@@ -287,18 +307,27 @@ impl GitFolders {
     async fn open_for_agent(
         &self,
         work: &WorkPlace,
-        fresh: Option<&str>,
+        start: &LiveStart,
         aside: &mut Option<PathBuf>,
     ) -> Result<Opening, NotOpen> {
+        let fresh = match start {
+            LiveStart::New { fresh } => fresh.as_deref(),
+            LiveStart::GoesOn => None,
+        };
         // Before anything is made for it.
         let (_, repo) = self.linked.settings_of(work).await?;
         let tools = tools_of(&repo).await?;
         let folders = self.linked.folders(&work.repo).await?;
         let found = folders.find(&work.branch).await.map_err(failed)?;
-        let (folders, folder, news) = if let Some(folder) = found {
-            (folders, folder, None)
-        } else {
-            self.make_or_adopt(work, fresh, aside).await?
+        let found = match (found, start) {
+            (Some(folder), LiveStart::New { .. }) => {
+                self.for_new_agent(&folders, folder, work).await?
+            }
+            (found, _) => found.map(|folder| (folder, None)),
+        };
+        let (folders, folder, news) = match found {
+            Some((folder, news)) => (folders, folder, news),
+            None => self.make_or_adopt(work, fresh, aside).await?,
         };
         if !is_folder_quiet(&folder).await? {
             return Err(Failure {
@@ -547,10 +576,17 @@ impl LiveFolders for Beside<GitFolders> {
             .map_err(without_work)
     }
 
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
-        let (work, fresh) = (work.clone(), fresh.map(String::from));
+    async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure> {
+        let (repo, branch) = (repo.to_string(), branch.to_string());
+        self.run(|inner| async move { inner.since_main(&repo, &branch).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
+        let (work, start) = (work.clone(), start.clone());
         let open = |inner: Arc<GitFolders>| async move {
-            Ok(LiveFolders::open(&*inner, &work, fresh.as_deref()).await)
+            Ok(LiveFolders::open(&*inner, &work, &start).await)
         };
         match self.run(open).await.map_err(without_work)? {
             Err(NotOpen::Failed(failure)) => Err(without_work(failure).into()),

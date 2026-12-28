@@ -69,6 +69,7 @@ impl Engine {
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             let offered = offer_of_repo(&config, repo, name, branch.await);
             repos.push(AgentRepo {
+                since_main: since_main(live, name, &offered.branch).await,
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
@@ -215,6 +216,22 @@ fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a Repo
         .collect()
 }
 
+/// What the user should know about a branch from earlier, see [`LiveFolders::since_main`].
+///
+/// [`LiveFolders::since_main`]: crate::engine::hosting::folders::LiveFolders::since_main
+async fn since_main(live: &Live, repo: &str, branch: &Result<String, String>) -> Option<String> {
+    let branch = branch.as_ref().ok()?;
+    live.folders
+        .since_main(repo, branch)
+        .await
+        .unwrap_or_else(|failure| {
+            let why = failure.why;
+            Some(format!(
+                "Nobody could find out whether the branch lacks newer commits: {why}."
+            ))
+        })
+}
+
 /// Nobody can say what is set there, so nothing can start.
 fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
     let why = format!("{}.", is_missing(missing_for(config, name, story)?));
@@ -227,6 +244,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
     Some(AgentRepo {
         name: name.into(),
         branch: Err(why),
+        since_main: None,
         agents,
         passed_over: None,
         has_tests: true,
@@ -251,6 +269,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     AgentRepo {
         name: name.into(),
         branch: branch.name,
+        since_main: None,
         passed_over,
         agents,
         has_tests: repo.test.is_some(),

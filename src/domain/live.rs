@@ -80,6 +80,9 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// What becomes of a branch from earlier if the main branch has moved on since, or that
+    /// nobody can tell whether it has.
+    pub since_main: Option<String>,
     /// Those that the settings allow there, and the form begins with the first one. It can be
     /// none.
     pub agents: Vec<AgentKind>,

@@ -56,6 +56,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
                 agents: vec![claude],
+                since_main: None,
                 passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
@@ -65,6 +66,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
                 agents: vec![with_model, copilot],
+                since_main: None,
                 passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
@@ -172,6 +174,31 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     ui.click("in a terminal, with you");
     assert!(ui.text().contains("by itself, and"), "{}", ui.text());
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+}
+
+#[test]
+fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
+    let mut offer = offer(STORY);
+    let told = "The branch lacks 2 newer commits of main.";
+    offer.repos[0].since_main = Some(format!("{told} To get them, merge main\u{202e} first."));
+    offer.by_itself = Some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    let whole = format!("{told} To get them, merge main first.");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.text().contains(told), "{}", ui.text());
+    ui.size = (160, 45);
+    // One that works by itself never goes on with it.
+    ui.click("in a terminal, with you");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, and");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.click("shop/billing-api");
+    assert!(!ui.text().contains(told), "{}", ui.text());
 }
 
 #[test]
