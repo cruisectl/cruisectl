@@ -159,8 +159,8 @@ pub enum SavedFile {
     Done,
     /// The file is there, but not as the user wants it.
     WithGaps(SavedGaps),
-    /// Nothing can make a presentation here.
-    NeedsPandoc,
+    /// Nothing can make a presentation here, for this reason.
+    NeedsPandoc(String),
     /// There is another one, which stays as it is.
     /// If its name is a link, this is the file that it leads to.
     IsThere(Option<PathBuf>),
@@ -205,7 +205,9 @@ pub fn save(file: &NewFile, pandoc: &Pandoc) -> Result<SavedFile, String> {
             }
             SlidesFormat::PowerPoint => match slides.presentation(pandoc) {
                 Ok((bytes, gaps)) => (bytes.into(), gaps),
-                Err(PandocError::NotInstalled) => return Ok(SavedFile::NeedsPandoc),
+                Err(error) if error.is_about_program() => {
+                    return Ok(SavedFile::NeedsPandoc(error.to_string()));
+                }
                 Err(error) => return Err(error.to_string()),
             },
         },
@@ -250,7 +252,7 @@ mod tests {
     use crate::domain::StoryKey;
     use crate::domain::report::StoryLine;
     use crate::domain::slides::Slide;
-    use crate::pandoc::tests::{Fake, MADE};
+    use crate::pandoc::tests::{Fake, MADE, one_slide};
 
     /// Where Pandoc isn't installed.
     fn nothing() -> Pandoc {
@@ -398,7 +400,9 @@ mod tests {
         };
 
         assert_eq!(saved("a.md", &[None, Some(&here)]), Ok(SavedFile::Done));
-        let near = Path::new("near.png");
+        // It is there for these tests, but not for who shows the slides.
+        let near = Path::new("Cargo.toml");
+        assert!(near.is_file());
         let gaps = SavedGaps {
             missing: vec![gone.clone(), near.into()],
             ..SavedGaps::default()
@@ -444,7 +448,7 @@ mod tests {
             layouts: Vec::new(),
         };
         assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::WithGaps(gaps)));
-        assert_eq!(fs::read(&new.path).expect("read"), b"PK\x03\x04slides");
+        assert_eq!(fs::read(&new.path).expect("read"), one_slide());
         let markdown = pandoc.read("slides");
         assert_eq!(markdown.matches("# Refunds").count(), all.len());
         let pictures: Vec<_> = markdown.lines().filter(|x| x.starts_with("![")).collect();
@@ -483,7 +487,11 @@ mod tests {
         let pandoc = Fake::new("echo 'pandoc: no' >&2; exit 1");
         let why = "Pandoc could not make the file: no";
         assert_eq!(save(&new, &pandoc.pandoc()), Err(why.into()));
-        assert_eq!(save(&new, &nothing()), Ok(SavedFile::NeedsPandoc));
+        let needs = "PowerPoint needs Pandoc, and it isn't installed";
+        assert_eq!(
+            save(&new, &nothing()),
+            Ok(SavedFile::NeedsPandoc(needs.into()))
+        );
         assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine");
         assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 1);
     }
@@ -499,11 +507,22 @@ mod tests {
         assert!(!pandoc.path("ran").exists());
     }
 
+    /// Pandoc can take a while, and by then somebody else can have made one.
+    #[test]
+    fn a_file_that_comes_while_pandoc_runs_is_asked_about() {
+        let folder = TempDir::new().expect("a folder");
+        let new = slides(&folder, "demo.pptx", &[None]);
+        let theirs = format!("echo mine > '{}'\n{MADE}", new.path.display());
+        let pandoc = Fake::new(&theirs);
+        assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::IsThere(None)));
+        assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine\n");
+    }
+
     #[test]
     fn the_template_of_the_user_is_used_and_what_it_lacks_is_named() {
         let folder = TempDir::new().expect("a folder");
         let template = folder.path().join("look.pptx");
-        fs::write(&template, b"PK\x03\x04").expect("write");
+        fs::write(&template, one_slide()).expect("write");
         let warning = "echo 'no layout named \"Two Content\" there' >&2";
         let pandoc = Fake::new(&format!(
             "echo \"$@\" > \"$HOME/arguments\"\n{warning}\n{MADE}"

@@ -333,16 +333,18 @@ impl App {
 
     pub(super) fn write(&mut self, file: NewFile) -> Vec<Effect> {
         self.reports.saving += 1;
+        self.tell_making(&file);
         vec![Effect::Save(Box::new(file))]
     }
 
     /// What became of [`Effect::Save`].
     pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
         self.reports.saving = self.reports.saving.saturating_sub(1);
+        self.end_making(&file);
         match saved {
             Ok(SavedFile::Done) => self.tell_saved(&file, &SavedGaps::default()),
             Ok(SavedFile::WithGaps(gaps)) => self.tell_saved(&file, &gaps),
-            Ok(SavedFile::NeedsPandoc) => self.offer_markdown(&file),
+            Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
                 self.dialogs.push_back(question.into());

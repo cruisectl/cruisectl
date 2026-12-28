@@ -15,6 +15,7 @@ use super::{Part, Sources, Started, Words};
 use crate::agent::{agent_programs, has_login};
 use crate::ai::{Environment, Program, Version, version_question};
 use crate::cli::Service;
+use crate::pandoc::PandocVersion;
 use crate::pty::{find_bwrap, watch_exit};
 use crate::secrets::{from_env, variable};
 
@@ -26,7 +27,8 @@ const LAST_WAIT: Duration = Duration::from_secs(1);
 /// A program that writes without an end stops at this.
 const MOST_OUTPUT: u64 = 64 * 1024;
 /// What every user of cruisectl may need, beside the AI programs.
-const TOOLS: [&str; 3] = ["git", "gh", "bwrap"];
+const TOOLS: [&str; 4] = ["git", "gh", "bwrap", PANDOC];
+const PANDOC: &str = "pandoc";
 
 pub(super) fn part(sources: &Sources) -> Part {
     part_within(PATIENCE, sources)
@@ -43,7 +45,7 @@ fn part_within(patience: Duration, sources: &Sources) -> Part {
             "bwrap" => find_bwrap(),
             name => find(&path, name),
         };
-        program.map(|program| question(&program, name, &environment))
+        program.map(|program| (name, question(&program, name, &environment)))
     });
     let commands = commands.collect();
     match Builder::new_current_thread().enable_all().build() {
@@ -89,12 +91,16 @@ fn find(path: &str, name: &str) -> Option<PathBuf> {
     })
 }
 
-async fn ask_all(end: Instant, started: &Started, commands: Vec<Option<Command>>) -> Vec<Words> {
+async fn ask_all(
+    end: Instant,
+    started: &Started,
+    commands: Vec<Option<(&'static str, Command)>>,
+) -> Vec<Words> {
     let asked = commands.into_iter().map(|command| {
         let started = started.clone();
         tokio::spawn(async move {
             match command {
-                Some(command) => ask(end, &started, command).await,
+                Some((name, command)) => ask(end, &started, name, command).await,
                 None => "not found".into(),
             }
         })
@@ -126,7 +132,7 @@ fn question(program: &Path, name: &str, environment: &Environment) -> Command {
     command
 }
 
-async fn ask(end: Instant, started: &Started, mut command: Command) -> Words {
+async fn ask(end: Instant, started: &Started, name: &str, mut command: Command) -> Words {
     command.current_dir("/").kill_on_drop(true);
     command.stdin(Stdio::null()).stderr(Stdio::null());
     command.stdout(Stdio::piped());
@@ -150,8 +156,15 @@ async fn ask(end: Instant, started: &Started, mut command: Command) -> Words {
     let _ = timeout_at(end, exited).await;
     started.end(group);
     let _ = timeout(LAST_WAIT, child.wait()).await;
-    match Version::find_exact(&String::from_utf8_lossy(&text)) {
-        Some(version) => Words::of(&[&version]),
+    let text = String::from_utf8_lossy(&text);
+    let version = if name == PANDOC {
+        // It has two to four numbers.
+        PandocVersion::read(&text).map(|version| Words::of(&[&version]))
+    } else {
+        Version::find_exact(&text).map(|version| Words::of(&[&version]))
+    };
+    match version {
+        Some(version) => version,
         None if is_late => "there, but it didn't answer in time".into(),
         None => "there, but it didn't tell its version".into(),
     }
@@ -183,6 +196,7 @@ mod tests {
     fn programs_are_shown_with_their_versions() {
         let folder = TempDir::new().expect("temp dir");
         program(&folder, "git", "echo git secret version 2.43.0 secret");
+        program(&folder, "pandoc", "echo pandoc 2.17.1.1; echo secret");
         program(&folder, "claude", "echo secret");
         program(&folder, "copilot", "echo $1 1.0.0 $PWD >&2");
         program(&folder, "opencode", "[ \"$PWD\" = / ] && echo 1.2.3");
@@ -196,8 +210,9 @@ mod tests {
         );
         assert!(lines[2].starts_with("bwrap: "), "{lines:?}");
         assert_eq!(
-            lines[3..8],
+            lines[3..9],
             [
+                "pandoc: 2.17.1.1".to_string(),
                 "claude: there, but it didn't tell its version".to_string(),
                 "copilot: there, but it didn't tell its version".to_string(),
                 "opencode: 1.2.3".to_string(),
@@ -223,7 +238,7 @@ mod tests {
 
         assert_eq!(lines[0], "git: 2.4.1");
         assert_eq!(lines[1], "gh: 2.4.2");
-        assert_eq!(lines[3], "claude: there, but it didn't tell its version");
+        assert_eq!(lines[4], "claude: there, but it didn't tell its version");
     }
 
     /// As everywhere else, so that none looks for an update or writes a log.

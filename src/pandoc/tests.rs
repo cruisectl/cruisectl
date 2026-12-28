@@ -2,6 +2,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
+use super::archive::tests::{archive, presentation};
 use super::*;
 
 /// A made-up Pandoc, which does what this script says.
@@ -11,6 +12,13 @@ pub(crate) struct Fake {
 
 impl Fake {
     pub fn new(script: &str) -> Self {
+        Self::of_version("echo pandoc 3.1.3", script)
+    }
+
+    /// `version` is what it does if it is asked for that. It has a presentation with one
+    /// slide in its folder.
+    pub fn of_version(version: &str, script: &str) -> Self {
+        let script = format!("[ \"$1\" = --version ] && {{ {version}; exit; }}\n{script}");
         let folder = TempDir::new().expect("a folder");
         // Written by another program: a test beside this one can start a program while we
         // write, and as long as that has our file open, nobody can run it.
@@ -24,7 +32,9 @@ impl Fake {
             .arg(folder.path().join("pandoc"))
             .status();
         assert!(written.expect("a shell").success());
-        Self { folder }
+        let fake = Self { folder };
+        fs::write(fake.path("made"), one_slide()).expect("write");
+        fake
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -53,8 +63,13 @@ impl Fake {
     }
 }
 
-/// How the archive begins, as `printf` writes it.
-pub(crate) const MADE: &str = r"printf 'PK\003\004slides'";
+/// What gives the presentation of a [`Fake`].
+pub(crate) const MADE: &str = "cat \"$HOME/made\"";
+
+/// The presentation of a [`Fake`].
+pub(crate) fn one_slide() -> Vec<u8> {
+    presentation(1, 1)
+}
 
 #[track_caller]
 fn why(result: Result<PandocFile, PandocError>) -> String {
@@ -67,7 +82,7 @@ fn it_gets_the_slides_and_gives_the_file() {
         "cat > \"$HOME/slides\"\necho \"$@\" > \"$HOME/arguments\"\n{MADE}"
     ));
     let made = fake.make().expect("a file");
-    assert_eq!(made.bytes, b"PK\x03\x04slides");
+    assert_eq!(made.bytes, one_slide());
     assert_eq!(made.missing_layouts, [""; 0]);
     assert_eq!(fake.read("slides"), "# Sprint 42\n");
     let expected = "--from=markdown-raw_html-raw_attribute --to=pptx --output=-\n";
@@ -121,6 +136,12 @@ fn a_file_that_nobody_can_run_does_not_count() {
     let folder = fake.folder.path();
     let pandoc = Pandoc::of_system(|name| (name == "PATH").then(|| folder.into()));
     assert_eq!(pandoc.program(), Some(fake.path(COMMAND)));
+    // A folder with this name can stand before it.
+    let before = TempDir::new().expect("a folder");
+    fs::create_dir(before.path().join(COMMAND)).expect("a folder");
+    let both = std::env::join_paths([before.path(), folder]).expect("a path");
+    let behind = Pandoc::of_system(|name| (name == "PATH").then(|| both.clone()));
+    assert_eq!(behind.program(), Some(fake.path(COMMAND)));
     fs::set_permissions(fake.path(COMMAND), fs::Permissions::from_mode(0o644)).expect("closed");
     assert_eq!(pandoc.program(), None);
 }
@@ -132,6 +153,8 @@ fn a_failed_run_says_its_first_reason() {
         why(fake.make()),
         "Pandoc could not make the file: the disk is full"
     );
+    let late = Fake::new("printf '\\n\\npandoc: no\\n' >&2; exit 1");
+    assert_eq!(why(late.make()), "Pandoc could not make the file: no");
     let silent = Fake::new("exit 3");
     assert_eq!(
         why(silent.make()),
@@ -171,23 +194,29 @@ fn a_silent_pandoc_is_ended() {
     for script in scripts {
         let fake = Fake::new(script);
         let pandoc = Pandoc {
-            patience: Duration::from_secs(1),
+            patience: Duration::from_secs(2),
             ..fake.pandoc()
         };
         let start = Instant::now();
         let made = pandoc.powerpoint("# A\n".into(), None);
         assert_eq!(why(made), "Pandoc took too long, so cruisectl stopped it.");
         assert!(start.elapsed() < Duration::from_secs(20));
-        let id = fake.read("id");
-        let status = format!("/proc/{}/stat", id.trim());
-        let is_gone = || {
-            let text = fs::read_to_string(&status).unwrap_or_default();
-            text.is_empty() || text.contains(") Z ")
-        };
-        while !is_gone() {
-            assert!(start.elapsed() < Duration::from_secs(20), "{script}");
-            thread::sleep(NEXT_LOOK);
-        }
+        assert_gone(&fake, start);
+    }
+}
+
+/// The program whose number is in `id` ends soon.
+#[track_caller]
+fn assert_gone(fake: &Fake, start: Instant) {
+    let id = fake.read("id");
+    let status = format!("/proc/{}/stat", id.trim());
+    let is_gone = || {
+        let text = fs::read_to_string(&status).unwrap_or_default();
+        text.is_empty() || text.contains(") Z ")
+    };
+    while !is_gone() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        thread::sleep(NEXT_LOOK);
     }
 }
 
@@ -195,11 +224,22 @@ fn a_silent_pandoc_is_ended() {
 #[test]
 fn long_slides_and_long_warnings_hold_up_nobody() {
     let fake = Fake::new(&format!(
-        "head -c 300000 /dev/zero | tr '\\0' 'w' >&2\n{MADE}\nhead -c 300000 /dev/zero\ncat > /dev/null"
+        "head -c 300000 /dev/zero | tr '\\0' 'w' >&2\n{MADE}\ncat > /dev/null"
     ));
+    let picture = vec![7; 300_000];
+    let parts: [(&str, &[u8]); 3] = [
+        (
+            "ppt/presentation.xml",
+            b"<p:sldId id=\"256\" r:id=\"rId2\"/>",
+        ),
+        ("ppt/slides/slide1.xml", b"<p:sld/>"),
+        ("ppt/media/image1.png", &picture),
+    ];
+    let whole = archive(&parts, false);
+    fs::write(fake.path("made"), &whole).expect("write");
     let slides = "- a line\n".repeat(50_000);
     let made = fake.pandoc().powerpoint(slides, None).expect("a file");
-    assert_eq!(made.bytes.len(), 300_010);
+    assert!(made.bytes == whole);
 }
 
 #[test]
@@ -213,7 +253,7 @@ fn only_the_start_of_long_warnings_is_kept() {
 fn a_file_that_is_there_waits_for_nobody() {
     let fake = Fake::new(&format!("sleep 30 > /dev/null &\n{MADE}"));
     let start = Instant::now();
-    assert_eq!(fake.make().expect("a file").bytes, b"PK\x03\x04slides");
+    assert_eq!(fake.make().expect("a file").bytes, one_slide());
     assert!(start.elapsed() < Duration::from_secs(20));
 }
 
@@ -222,14 +262,14 @@ fn a_file_that_is_there_waits_for_nobody() {
 fn whoever_reads_nothing_still_gives_a_file() {
     let slides = "- a line\n".repeat(50_000);
     let made = Fake::new(MADE).pandoc().powerpoint(slides, None);
-    assert_eq!(made.expect("a file").bytes, b"PK\x03\x04slides");
+    assert_eq!(made.expect("a file").bytes, one_slide());
 }
 
 #[test]
 fn a_template_gives_the_look() {
     let fake = Fake::new(&format!("echo \"$@\" > \"$HOME/arguments\"\n{MADE}"));
     let template = fake.path("our look.potx");
-    fs::write(&template, "PK\u{3}\u{4}...").expect("write");
+    fs::write(&template, one_slide()).expect("write");
     let made = fake.pandoc().powerpoint("# A\n".into(), Some(&template));
     made.expect("a file");
     let arguments = fake.read("arguments");
@@ -256,12 +296,21 @@ fn a_template_that_isnt_there_is_named() {
 
     fs::write(fake.path("text.pptx"), "hello").expect("write");
     let other = format!(
-        "Your template {} is no PowerPoint file. Correct \"demo_template\" in your settings and start again.",
+        "Your template {} has to be a .pptx or .potx file without a password. Correct \"demo_template\" in your settings and start again.",
         shown("text.pptx")
     );
     assert_eq!(make("text.pptx"), other);
     fs::create_dir(fake.path("folder")).expect("a folder");
-    assert!(make("folder").contains("is no PowerPoint file"));
+    let word = archive(&[("word/document.xml", b"<w:document/>")], true);
+    fs::write(fake.path("letter.docx"), word).expect("write");
+    // How an old one begins, and one with a password.
+    fs::write(fake.path("old.ppt"), b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1").expect("write");
+    for name in ["folder", "letter.docx", "old.ppt"] {
+        assert!(
+            make(name).contains("has to be a .pptx or .potx file"),
+            "{name}"
+        );
+    }
     assert!(!fake.path("ran").exists());
 }
 
@@ -270,7 +319,7 @@ fn a_template_that_isnt_there_is_named() {
 fn a_failed_run_names_the_template() {
     let fake = Fake::new("echo 'pandoc: runGet at position 0' >&2; exit 1");
     let template = fake.path("look.pptx");
-    fs::write(&template, ARCHIVE).expect("write");
+    fs::write(&template, archive::START).expect("write");
     let made = fake.pandoc().powerpoint("# A\n".into(), Some(&template));
     let expected = format!(
         "Pandoc could not make the file with your template {}: runGet at position 0",
@@ -293,4 +342,98 @@ fn layouts_that_the_template_lacks_are_named() {
     let fake = Fake::new(&format!("{warnings}{MADE}"));
     let made = fake.make().expect("a file");
     assert_eq!(made.missing_layouts, ["Two Content"]);
+}
+
+/// Whoever opens such a file sees nothing, and the one from before would be gone.
+#[test]
+fn an_empty_presentation_is_never_given() {
+    let make = |version: &str, template: bool| {
+        let fake = Fake::of_version(&format!("echo pandoc {version}"), MADE);
+        fs::write(fake.path("made"), presentation(3, 0)).expect("write");
+        let path = fake.path("look.pptx");
+        fs::write(&path, presentation(0, 0)).expect("write");
+        let made = fake
+            .pandoc()
+            .powerpoint("# A\n".into(), template.then_some(&*path));
+        why(made).replace(&path.display().to_string(), "look.pptx")
+    };
+    assert_eq!(
+        make("3.8.2.1", true),
+        "Pandoc made an empty presentation, so it wasn't saved. Add a slide to your template look.pptx, or install Pandoc 3.8.3 or newer."
+    );
+    // Pandoc also takes this file by itself.
+    assert_eq!(
+        make("2.17.1.1", false),
+        "Pandoc made an empty presentation, so it wasn't saved. Add a slide to reference.pptx in Pandoc's folder for your files, or install Pandoc 3.8.3 or newer."
+    );
+    // There, neither of the two would help.
+    for version in ["3.8.3", "3.10"] {
+        let expected = "Pandoc ended without a presentation.";
+        assert_eq!(make(version, true), expected, "{version}");
+    }
+}
+
+#[test]
+fn a_pandoc_that_is_too_old_is_named_and_never_started_for_slides() {
+    let make = |version: &str| {
+        let fake = Fake::of_version(version, &format!("touch \"$HOME/ran\"\n{MADE}"));
+        let made = fake.make();
+        assert_eq!(fake.path("ran").exists(), made.is_ok(), "{version}");
+        made
+    };
+    for version in ["1.19.2.4", "2.9.2.1", "2.16.2"] {
+        let error = make(&format!("echo pandoc {version}")).expect_err("too old");
+        assert!(error.is_about_program());
+        let expected = format!("PowerPoint needs Pandoc 2.17 or newer, and yours is {version}");
+        assert_eq!(error.to_string(), expected);
+    }
+    for version in [
+        "2.17",
+        "2.17.1.1",
+        "3.1.3",
+        "3.9",
+        "10.0",
+        "3.6-nightly-2024-12-01",
+    ] {
+        assert!(make(&format!("echo pandoc {version}")).is_ok(), "{version}");
+    }
+    for version in [
+        "true",
+        "echo hello 3.9",
+        "echo pandoc new",
+        "echo pandoc 3.x; exit 1",
+    ] {
+        let error = make(version).expect_err("no version");
+        assert!(error.is_about_program());
+        let expected = "PowerPoint needs Pandoc 2.17 or newer, and yours doesn't tell its version";
+        assert_eq!(error.to_string(), expected, "{version}");
+    }
+}
+
+/// It leads a group of its own, so the end of the terminal doesn't reach it.
+#[test]
+fn a_pandoc_that_still_runs_ends_with_cruisectl() {
+    for part in ["version", "slides"] {
+        let hang = "sleep 100 & echo $! > \"$HOME/id.new\"; mv \"$HOME/id.new\" \"$HOME/id\"; wait";
+        let fake = match part {
+            "version" => Fake::of_version(hang, MADE),
+            _ => Fake::new(hang),
+        };
+        let pandoc = fake.pandoc();
+        let copy = pandoc.clone();
+        let run = thread::spawn(move || copy.powerpoint("# A\n".into(), None));
+        let start = Instant::now();
+        while !fake.path("id").exists() {
+            assert!(start.elapsed() < Duration::from_secs(20), "{part}");
+            thread::sleep(NEXT_LOOK);
+        }
+        pandoc.end();
+        run.join().expect("no crash").expect_err("no file");
+        assert!(start.elapsed() < Duration::from_secs(30), "{part}");
+        assert_gone(&fake, start);
+
+        fs::remove_file(fake.path("id")).expect("remove");
+        pandoc.powerpoint("# A\n".into(), None).expect_err("over");
+        assert!(!fake.path("id").exists(), "{part}");
+    }
 }

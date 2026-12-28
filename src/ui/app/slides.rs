@@ -19,7 +19,8 @@ const LONGEST_NAME: usize = 40;
 const NOT_OPEN: &str = "Open the slides first, with :demo.";
 const OTHER_ENDING: &str =
     "The name has to end with .md or .pptx, for example \":demo save demo.pptx\".";
-const NEEDS_PANDOC: &str = "PowerPoint needs Pandoc, and it isn't installed";
+/// It can take a moment.
+const MAKING: &str = "Making the presentation...";
 const LAST_DAYS: &str = "The last 14 days";
 const WITH_AGENTS: &str = "Say where agents worked";
 const WITHOUT_AGENTS: &str = "Without agents";
@@ -274,8 +275,22 @@ impl App {
         self.list_choices(&format!("Save as {}", end_of(path)), entries);
     }
 
+    /// Pandoc only runs once nothing has to be asked any more, and this is the last step
+    /// before it.
+    pub(super) fn tell_making(&mut self, file: &NewFile) {
+        if is_presentation(file) {
+            self.messages.inform(MAKING);
+        }
+    }
+
+    pub(super) fn end_making(&mut self, file: &NewFile) {
+        if is_presentation(file) {
+            self.messages.take_back(MAKING);
+        }
+    }
+
     /// Nothing here can make the presentation that the user wanted.
-    pub(super) fn offer_markdown(&mut self, file: &NewFile) {
+    pub(super) fn offer_markdown(&mut self, file: &NewFile, why: &str) {
         let FileAbout::Slides(slides) = &file.about else {
             return;
         };
@@ -284,7 +299,7 @@ impl App {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let label = labeled(&format!("Save {name} instead"), format);
         let target = Target::SaveSlides(path, Some(slides.agents));
-        self.list_choices(NEEDS_PANDOC, vec![(label, target)]);
+        self.list_choices(why, vec![(label, target)]);
     }
 
     fn save_slides_as(&mut self, name: &str) -> Vec<Effect> {
@@ -317,10 +332,7 @@ impl App {
         let agents = agents.unwrap_or(AgentsOnSlides::Named);
         let text = match format {
             SlidesFormat::Markdown => deck.markdown(agents),
-            SlidesFormat::PowerPoint => {
-                self.messages.inform("Making the presentation...");
-                String::new()
-            }
+            SlidesFormat::PowerPoint => String::new(),
         };
         let template = self.reports.demo_template.clone();
         self.write(NewFile {
@@ -379,6 +391,13 @@ impl App {
             said = format!("{said} {}", lacks.join(". "));
         }
         self.messages.inform(&said);
+    }
+}
+
+fn is_presentation(file: &NewFile) -> bool {
+    match &file.about {
+        FileAbout::Slides(slides) => slides.format == SlidesFormat::PowerPoint,
+        FileAbout::Report { .. } => false,
     }
 }
 

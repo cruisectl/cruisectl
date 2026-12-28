@@ -102,7 +102,7 @@ If cruisectl never learned how one of its actions ended, the report names it onl
 
 You can end the sprint before the demo. As long as the window stays open, `:demo` then asks which slides you mean, those of the sprint that has ended or those of the next one. Press `R` once after the end, so that everything counts that was finished by then. A new window can't open the slides of a sprint that has ended.
 
-`:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 3.1 or newer. If it isn't there, cruisectl offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
+`:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 2.17 or newer. If it isn't there or is too old, cruisectl says so and offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
 
 A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
 
@@ -113,6 +113,8 @@ demo_template = "~/team/slides.pptx" # or a .potx file
 ```
 
 The slides use the layouts "Title and Content" and "Two Content" of the template. If it has none with exactly these names, for example because it was made in another language, cruisectl says so, and those slides get the look of Pandoc. Rename the layouts in PowerPoint to change that.
+
+With Pandoc before 3.8.3, the template needs at least one slide. It doesn't get into your presentation. Without one, nothing is saved, and cruisectl tells you.
 
 A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Not counted as finished", with the reason at the top of the list:
 

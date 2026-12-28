@@ -159,6 +159,7 @@ impl Link {
 
     /// Lets the last orders reach the engine, which keeps running.
     pub fn close(self) {
+        self.pandoc.end();
         drop(self.orders);
         let _ = self.ended.recv_timeout(PATIENCE);
     }

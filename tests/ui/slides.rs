@@ -641,8 +641,60 @@ fn names_of_files_are_made_safe() {
     assert_shows(&ui, &["can be read: /home/alex/ab.svg"]);
 
     file.path = "/home/alex/x\ny.pptx".into();
-    ui.app.on_saved(file, Ok(SavedFile::NeedsPandoc));
+    ui.app.on_saved(file, Ok(needs_pandoc()));
     assert_shows(&ui, &["1  Save x y.md instead (text)"]);
+}
+
+fn needs_pandoc() -> SavedFile {
+    SavedFile::NeedsPandoc("PowerPoint needs Pandoc, and it isn't installed".into())
+}
+
+const MAKING: &str = "Making the presentation...";
+
+fn making() -> (Ui, NewFile) {
+    let mut ui = showing(material());
+    ui.command(":demo save demo.pptx");
+    let file = written(&ui.click("Without agents"));
+    assert_shows(&ui, &[MAKING]);
+    (ui, file)
+}
+
+#[test]
+fn nothing_is_made_while_a_question_is_open() {
+    let (mut ui, file) = making();
+    ui.app.on_saved(file, Ok(SavedFile::IsThere(None)));
+    assert_shows(&ui, &["Replace it?"]);
+    assert!(!ui.shows(MAKING), "{}", ui.text());
+    // Only now does Pandoc run.
+    let wanted = written(&ui.keys("y"));
+    assert!(wanted.replaces);
+    assert_shows(&ui, &[MAKING]);
+    ui.app.on_saved(wanted, Ok(SavedFile::Done));
+    assert_shows(&ui, &["Saved /home/alex/work/demo.pptx"]);
+
+    let (mut ui, file) = making();
+    ui.app.on_saved(file, Ok(needs_pandoc()));
+    assert_shows(&ui, &["PowerPoint needs Pandoc"]);
+    assert!(!ui.shows(MAKING), "{}", ui.text());
+}
+
+#[test]
+fn nothing_is_made_after_a_failure() {
+    let (mut ui, file) = making();
+    ui.app.on_saved(file, Err("Pandoc took too long.".into()));
+    assert_shows(&ui, &["Pandoc took too long."]);
+    ui.key(KeyCode::Down);
+    assert!(!ui.shows("Pandoc took too long."), "{}", ui.text());
+    assert!(!ui.shows(MAKING), "{}", ui.text());
+}
+
+/// A text is there at once.
+#[test]
+fn only_a_presentation_is_made() {
+    let mut ui = showing(material());
+    ui.command(":demo save demo.md");
+    written(&ui.click("Without agents"));
+    assert!(!ui.shows(MAKING), "{}", ui.text());
 }
 
 /// Whoever has chosen about agents isn't asked again.
@@ -651,7 +703,7 @@ fn without_pandoc_markdown_is_offered() {
     let mut ui = showing(material());
     ui.command(":demo save ~/demo.v2.pptx");
     let file = written(&ui.click("Without agents"));
-    ui.app.on_saved(file.clone(), Ok(SavedFile::NeedsPandoc));
+    ui.app.on_saved(file.clone(), Ok(needs_pandoc()));
     assert_shows(
         &ui,
         &[
@@ -667,7 +719,7 @@ fn without_pandoc_markdown_is_offered() {
     // Nothing was written, so the text is still at risk.
     ui.command(":demo save demo.pptx");
     let file = written(&ui.click("Without agents"));
-    ui.app.on_saved(file, Ok(SavedFile::NeedsPandoc));
+    ui.app.on_saved(file, Ok(needs_pandoc()));
     assert_eq!(ui.key(KeyCode::Esc), []);
     assert!(!ui.shows("Pandoc"), "{}", ui.text());
 }
