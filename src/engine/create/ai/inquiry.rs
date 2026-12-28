@@ -46,6 +46,16 @@ pub(super) trait Inquiry: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
+    /// What says which program may do it, from this computer alone. The user is asked for a yes
+    /// with it before anybody else gets a request. `None` if only [`Self::read`] knows it.
+    fn glance(
+        &self,
+        _: &Engine,
+        _: &Logins,
+    ) -> impl Future<Output = Result<Option<Self::Beside>, String>> + Send {
+        async { Ok(None) }
+    }
+
     /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
     /// for something that isn't there.
     fn read(
@@ -194,6 +204,12 @@ impl Engine {
             ai.choose(account, (wish.repo(), I::PURPOSE), &rules, agreed, &none)
                 .await
         };
+        // It can be about more than the question in the end, so a no says nothing yet.
+        if let Some(beside) = unless_stopped(cancel, wish.glance(self, &logins)).await?
+            && let Ok(Chosen::Ask(first)) = unless_stopped(cancel, choose(&beside)).await
+        {
+            return Ok(needs_yes(first));
+        }
         let question = match unless_stopped(cancel, read()).await? {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,

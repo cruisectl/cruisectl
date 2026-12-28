@@ -1,6 +1,8 @@
 //! Rules from the comments of reviews: only the words of people who may change the repo count,
 //! only a program that may see the code gets them, and what the user declined stays away.
 
+mod promises;
+
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 
@@ -19,7 +21,7 @@ use crate::domain::rule::{
     CommentHand, CommentHands, CommentSource, CommentSourceId, KeptComment, RepoRules,
     RuleSuggestion, RulesPage, WhyRuleDropped,
 };
-use crate::domain::{Content, FilePlace, Person, PrId, RemarkId, Subject, samples};
+use crate::domain::{Content, FilePlace, Person, PrId, RemarkId, StoryKey, Subject, samples};
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::hosting::{AgentLogins, Host, RepoGuides};
 use crate::engine::works::tests::stage::outside;
@@ -145,7 +147,13 @@ fn wish() -> AiRequest {
 
 /// Claude may see the repo, and knows an answer. Anna may change it.
 async fn reviewed_with(settings: &str, comments: &[KeptComment]) -> Reviewed {
-    let a = author_with(settings).await;
+    let reviewed = hosted(author_with(settings).await);
+    reviewed.keep(comments);
+    reviewed
+}
+
+/// With an engine that has just started.
+fn hosted(a: Author) -> Reviewed {
     a.agree_to("Rules");
     a.ai.say(Ok(answer(&[rule(WORDS)])));
     a.w.t.fake.may_write("anna", Ok(true));
@@ -158,9 +166,7 @@ async fn reviewed_with(settings: &str, comments: &[KeptComment]) -> Reviewed {
     let read = |_| Ok(Config::default());
     let host = Host::new(outside, Arc::new(NoLogins), Arc::new(read));
     a.w.t.engine.set_host(host.with_guides(guides.clone()));
-    let reviewed = Reviewed { a, guides };
-    reviewed.keep(comments);
-    reviewed
+    Reviewed { a, guides }
 }
 
 async fn reviewed(comments: &[KeptComment]) -> Reviewed {
@@ -168,6 +174,10 @@ async fn reviewed(comments: &[KeptComment]) -> Reviewed {
 }
 
 impl Reviewed {
+    async fn restarted(self) -> Self {
+        hosted(self.a.restarted().await)
+    }
+
     fn me(&self) -> String {
         let state = self.a.w.t.engine.lock();
         state.github_id().expect("me").to_owned()
@@ -181,10 +191,18 @@ impl Reviewed {
                 pr: comment.from.pr.clone(),
                 comments: vec![comment.clone()],
                 is_whole: false,
+                named: Some(self.named_by(&comment.from.pr)),
                 read_at: Timestamp::now(),
             };
             store.keep_comments(&read).expect("keep");
         }
+    }
+
+    /// As the engine would keep it. Most of these pull requests aren't in the list, and name
+    /// nothing.
+    fn named_by(&self, pr: &PrId) -> Vec<StoryKey> {
+        let state = self.a.w.t.engine.lock();
+        state.keys_in_pr(pr).unwrap_or_default()
     }
 
     async fn asks(&self) -> StoryAnswer {
@@ -234,6 +252,7 @@ fn nothing() -> RulesPage {
     RulesPage {
         rules: RepoRules::default(),
         comments: Vec::new(),
+        problems: Vec::new(),
     }
 }
 
@@ -680,6 +699,7 @@ async fn the_same_words_in_new_comments_are_another_question() {
         pr: three()[0].from.pr.clone(),
         comments: Vec::new(),
         is_whole: true,
+        named: None,
         read_at: Timestamp::now(),
     };
     store.keep_comments(&gone).expect("delete");
@@ -952,4 +972,136 @@ async fn the_log_names_only_the_repo() {
     );
     assert!(log.contains(REPO));
     assert!(!log.contains("clock") && !log.contains(WORDS), "{log}");
+}
+
+/// The same rule in other words, while the AI is still at work.
+#[tokio::test(start_paused = true)]
+async fn a_no_during_a_question_counts_for_its_answer() {
+    let r = reviewed(&three()).await;
+    r.asks().await;
+    let unwanted = good(&r.page().await.rules)[0].clone();
+    let more = [9, 10, 11].map(|pr| comment(pr, "In seconds?", known(person("anna"))));
+    r.keep(&more);
+    r.a.ai.take(60);
+    let again = rule("Nobody asks the system for the hour outside of the engine");
+    let mut new = rule("Name the unit");
+    new["comments"] = json!([4, 5, 6]);
+    r.a.ai.say(Ok(answer(&[again, new])));
+    let task = r.a.start(wish()).await;
+
+    assert_eq!(r.decline(&unwanted).await, done(""));
+
+    assert_eq!(task.await.expect("no panic"), done(LOOKED));
+    let rules = r.page().await.rules;
+    let open: Vec<_> = rules.open().cloned().collect();
+    assert_eq!(words_of(&open), ["Name the unit"]);
+    let dropped = &rules.answer.expect("an answer").said.dropped;
+    assert_eq!(*dropped, [(WhyRuleDropped::Declined, 1)].into());
+}
+
+/// What the user declined is in it, so nothing may take its place.
+#[tokio::test(start_paused = true)]
+async fn nobody_loses_a_damaged_list_without_a_word() {
+    let r = reviewed(&three()).await;
+    r.asks().await;
+    let unwanted = good(&r.page().await.rules)[0].clone();
+    r.decline(&unwanted).await;
+    r.a.w.t.engine.saved().await;
+    let path = database(&r.a.w.t.dir);
+    let damage = || {
+        let disk = rusqlite::Connection::open(&path).expect("open");
+        let sql = "UPDATE repo_rules SET json = '{}'";
+        assert_eq!(disk.execute(sql, []).expect("damage"), 1);
+    };
+    damage();
+    let r = r.restarted().await;
+    let says = "What an AI suggested for shop/billing-api";
+
+    let page = r.page().await;
+    assert_eq!(page.rules, RepoRules::default());
+    assert!(page.problems[0].starts_with(says), "{:?}", page.problems);
+    for answer in [r.asks().await, r.decline(&unwanted).await] {
+        let why = failed(answer);
+        assert!(why.starts_with(says), "{why}");
+    }
+    assert_eq!(r.a.sent().len(), 1, "only the first one");
+    r.a.w.t.engine.saved().await;
+    let disk = rusqlite::Connection::open(&path).expect("open");
+    let sql = "SELECT json FROM repo_rules";
+    let json: String = disk.query_row(sql, [], |row| row.get(0)).expect("a row");
+    assert_eq!(json, "{}");
+}
+
+/// The disk can still have what the user declined.
+#[tokio::test(start_paused = true)]
+async fn no_ai_is_asked_if_the_lists_could_not_be_loaded() {
+    let r = reviewed(&three()).await;
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = "ALTER TABLE repo_rules RENAME TO gone";
+    disk.execute(sql, []).expect("damage");
+    let r = r.restarted().await;
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("couldn't be read when the engine"), "{why}");
+    assert!(r.a.sent().is_empty());
+    assert_eq!(r.page().await.problems, [why]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_an_answer_there_is_nothing_to_decline() {
+    let other = reviewed(&three()).await;
+    other.asks().await;
+    let rule = good(&other.page().await.rules)[0].clone();
+    let r = reviewed(&three()).await;
+
+    let why = failed(r.decline(&rule).await);
+
+    assert!(why.starts_with("Nobody has asked an AI"), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_tells_which_comments_can_not_be_read() {
+    let r = reviewed(&three()).await;
+    r.asks().await;
+    let nothing: [&str; 0] = [];
+    assert_eq!(r.page().await.problems, nothing);
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = "UPDATE review_comments SET json = '{}' WHERE number = 1";
+    assert_eq!(disk.execute(sql, []).expect("damage"), 1);
+
+    let page = r.page().await;
+
+    assert_eq!(page.comments.len(), 2);
+    assert_eq!(page.problems.len(), 1, "{:?}", page.problems);
+    assert!(page.problems[0].contains("comment of a review"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_has_only_the_comments_behind_a_suggestion() {
+    let mut comments = three();
+    comments.push(comment(4, "Name it better.", known(person("anna"))));
+    let r = reviewed(&comments).await;
+    r.asks().await;
+
+    let page = r.page().await;
+
+    let numbers = page.comments.iter().map(|comment| comment.from.pr.number);
+    assert_eq!(numbers.collect::<Vec<_>>(), [1, 2, 3]);
+}
+
+/// Up to 50 people, and all that is new in the repo.
+#[tokio::test(start_paused = true)]
+async fn nobody_else_is_asked_before_the_user_says_yes() {
+    let r = reviewed(&three()).await;
+    let consents = r.a.w.t.dir.path().join("consents.json");
+    std::fs::remove_file(consents).expect("no yes");
+
+    consent(r.asks().await);
+
+    let nobody: [&str; 0] = [];
+    assert_eq!(r.a.w.t.fake.asked_about(), nobody);
+    assert_eq!(r.guides.asked.load(Ordering::Relaxed), 0);
+    r.a.agree_to("Rules");
+    assert_eq!(r.asks().await, done(LOOKED));
 }

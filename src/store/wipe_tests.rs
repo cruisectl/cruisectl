@@ -791,6 +791,8 @@ fn comments_of(whose: &str) -> CommentsOfPr {
 fn known_comments(store: &Store, whose: &str) -> usize {
     let repo = pr_id().repo;
     let kept = store.kept_comments(whose, &repo).expect("load");
+    let prs = store.commented_prs(whose, &repo).expect("load");
+    assert_eq!(prs.items.is_empty(), kept.items.is_empty(), "both go");
     kept.items.len()
 }
 

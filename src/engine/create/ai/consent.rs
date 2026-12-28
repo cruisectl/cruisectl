@@ -113,8 +113,9 @@ impl Purpose {
                 format!(
                     "May {name} look for rules in the review comments of {project}? It gets up \
                      to {MOST_COMMENTS} of those that cruisectl keeps on this computer, the names \
-                     of the files that they are about, the texts of CLAUDE.md, GEMINI.md and \
-                     AGENTS.md in this repo, and the suggestions that you didn't want. cruisectl \
+                     of the files that they are about, the numbers of their pull requests, the \
+                     texts of CLAUDE.md, GEMINI.md and AGENTS.md in this repo, and the \
+                     suggestions that you didn't want. cruisectl \
                      leaves out who wrote them, tokens, and what looks like a key or a login, but \
                      it doesn't recognize every password, and names can stay in the texts. A yes \
                      counts for all repos that let {name} see their code.{cost}"

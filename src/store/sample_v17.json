@@ -15918,6 +15918,7 @@
             ],
             "older": 2,
             "unknown": 1,
+            "unnamed": 1,
             "unread": [
               "1 comment of a review couldn't be read."
             ]
@@ -16098,6 +16099,21 @@
         ]
       },
       "whose": "a1"
+    }
+  ],
+  "commented_pr": [
+    {
+      "named": [
+        "PAY-1",
+        "UTF-8"
+      ],
+      "pr": {
+        "number": 12,
+        "repo": "shop/pay"
+      },
+      "stays_here": [
+        "PAY-1"
+      ]
     }
   ]
 }

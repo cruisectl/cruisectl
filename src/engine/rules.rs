@@ -18,6 +18,7 @@ use crate::secrets::Hidden;
 use crate::store::{CommentsOfPr, Store};
 
 pub use known::RulesOfRepos;
+pub(in crate::engine) use known::cannot_read;
 
 #[derive(Default)]
 pub struct ReviewComments {
@@ -41,13 +42,20 @@ impl ReviewComments {
 
     /// Whole ones take the place of what was read before. While the disk fails, an open page
     /// would add the same again and again.
-    fn add(&mut self, read: CommentsOfPr) {
+    fn add(&mut self, mut read: CommentsOfPr) {
+        self.last = Some(read.clone());
         self.unsaved.retain(|old| {
             let is_same = !old.is_whole && old.comments == read.comments;
             let is_replaced = read.is_whole || is_same;
-            old.pr != read.pr || old.whose != read.whose || !is_replaced
+            let goes = old.pr == read.pr && old.whose == read.whose && is_replaced;
+            if goes && let Some(named) = &old.named {
+                // The pull request can have left the list since.
+                let now = read.named.get_or_insert_default();
+                let new = named.iter().filter(|key| !now.contains(key));
+                now.extend(new.cloned().collect::<Vec<_>>());
+            }
+            !goes
         });
-        self.last = Some(read.clone());
         self.unsaved.push(read);
     }
 
@@ -58,10 +66,11 @@ impl ReviewComments {
                 pr,
                 comments,
                 is_whole,
+                named,
                 read_at: _,
             } = last;
             let now = (&read.whose, &read.pr, &read.comments, &read.is_whole);
-            (whose, pr, comments, is_whole) == now
+            (whose, pr, comments, is_whole) == now && *named == read.named
         })
     }
 }
@@ -107,6 +116,7 @@ impl State {
             comments: comments_to_keep(pr, author, &talk, hide),
             pr: pr.clone(),
             is_whole: !talk.is_cut && !talk.is_refused,
+            named: self.keys_in_pr(pr),
             read_at: Timestamp::now(),
         };
         let has_failed = self.trouble.is_in(Source::SavedComments);

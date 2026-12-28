@@ -4,6 +4,7 @@
 //! removed from texts before they get here.
 
 mod cache;
+mod commented_prs;
 mod deeds;
 mod drafts;
 mod go_back;
@@ -51,7 +52,7 @@ pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
-pub use repo_rules::SavedRules;
+pub use repo_rules::{SavedRules, UnreadRules};
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
@@ -267,13 +268,21 @@ const MIGRATIONS: &[&str] = &[
     );
 ",
     // What an AI suggested as rules for a repo, and what the user didn't want. It costs usage
-    // to get it again.
+    // to get it again. And what the pull requests of the comments say about their stories.
     "
     CREATE TABLE repo_rules (
         whose TEXT NOT NULL,
         repo TEXT NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (whose, repo)
+    );
+    CREATE TABLE commented_prs (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        whose TEXT NOT NULL,
+        read INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
     );
 ",
 ];

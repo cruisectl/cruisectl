@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::cache::parse;
 use super::{Loaded, Store, StoreError};
 use crate::domain::rule::RepoRules;
 
@@ -17,6 +18,13 @@ pub struct SavedRules {
     /// Stands for all that the AI got for its answer, so that nobody pays twice for the same.
     pub asked: Option<String>,
     pub rules: RepoRules,
+}
+
+/// A list that nobody can read. The user can have declined something there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadRules {
+    pub whose: String,
+    pub repo: String,
 }
 
 impl SavedRules {
@@ -45,6 +53,22 @@ impl Store {
         let sql = "SELECT json FROM repo_rules ORDER BY whose, repo";
         let mut query = self.conn.prepare(sql)?;
         Loaded::from_rows(query.query([])?, NAMES)
+    }
+
+    /// Of whom and of which repos the lists are that can't be read.
+    pub fn unread_rules(&self) -> Result<Vec<UnreadRules>, StoreError> {
+        let mut query = self
+            .conn
+            .prepare("SELECT json, whose, repo FROM repo_rules")?;
+        let mut rows = query.query([])?;
+        let mut unread = Vec::new();
+        while let Some(row) = rows.next()? {
+            if parse::<SavedRules>(row.get_ref(0)?).is_none() {
+                let (whose, repo) = (row.get(1)?, row.get(2)?);
+                unread.push(UnreadRules { whose, repo });
+            }
+        }
+        Ok(unread)
     }
 }
 
@@ -82,6 +106,15 @@ mod tests {
             all.items,
             [newer, saved("a1", "shop/web"), saved("b2", "shop/pay")]
         );
+
+        assert_eq!(store.unread_rules().expect("load"), []);
+        let damage = "UPDATE repo_rules SET json = '{}' WHERE whose = 'b2'";
+        store.conn.execute(damage, []).expect("damage");
+        let unread = UnreadRules {
+            whose: "b2".into(),
+            repo: "shop/pay".into(),
+        };
+        assert_eq!(store.unread_rules().expect("load"), [unread]);
 
         store.forget_all_rules().expect("forget");
         assert_eq!(store.rules().expect("load").items, []);

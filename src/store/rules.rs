@@ -6,9 +6,9 @@ use jiff::{SignedDuration, Timestamp};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::cache::{parse, problems};
-use super::{Loaded, Store, StoreError};
-use crate::domain::PrId;
+use super::{Loaded, Store, StoreError, commented_prs};
 use crate::domain::rule::{CommentSourceId, KeptComment};
+use crate::domain::{PrId, StoryKey};
 
 /// The code of older ones has mostly changed since. Counted from when they were written.
 const KEPT: SignedDuration = SignedDuration::from_hours(365 * 24);
@@ -27,6 +27,9 @@ pub struct CommentsOfPr {
     /// Whether these are all that people and bots have written there. Then the others were
     /// deleted on GitHub, and go here too.
     pub is_whole: bool,
+    /// All that looks like the key of a story in the pull request. `None` if nobody knows, such
+    /// as for one that has left the list of GitHub.
+    pub named: Option<Vec<StoryKey>>,
     pub read_at: Timestamp,
 }
 
@@ -35,6 +38,7 @@ impl Store {
         let tx = self.conn.transaction()?;
         let oldest = (read.read_at - KEPT).as_second();
         let repo = read.pr.repo.to_lowercase();
+        commented_prs::note(&tx, read)?;
         let recent = read.comments.iter();
         let recent = recent.filter(|comment| comment.at.as_second() >= oldest);
         if read.is_whole {
@@ -87,7 +91,7 @@ impl Store {
         let oldest = (now - KEPT).as_second();
         let sql = "DELETE FROM review_comments WHERE at < ?1";
         self.conn.execute(sql, [oldest])?;
-        Ok(())
+        commented_prs::forget_old(&self.conn, oldest)
     }
 
     /// Those of this repo that this person has read, the oldest first, each with when it was
@@ -213,6 +217,7 @@ pub(super) mod tests {
             pr: pr_id(),
             comments: comments.to_vec(),
             is_whole: true,
+            named: Some(Vec::new()),
             read_at: at(50),
         }
     }

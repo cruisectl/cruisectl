@@ -183,6 +183,7 @@ async fn the_comments_of_the_pull_request_stay_too() {
         pr: pr_id(),
         comments: vec![of_github],
         is_whole: true,
+        named: None,
         read_at: long_ago(),
     };
     let known = |_: &mut SavedWork, _: &mut Vec<Note>, store: &mut Store| {

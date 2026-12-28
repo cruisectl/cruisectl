@@ -104,6 +104,7 @@ pub fn repo_rules() -> RepoRules {
                 files: vec!["CLAUDE.md".into()],
                 older: 2,
                 unknown: 1,
+                unnamed: 1,
                 unread: vec!["1 comment of a review couldn't be read.".into()],
             },
         }),
@@ -136,5 +137,6 @@ pub fn rules_page() -> RulesPage {
     RulesPage {
         rules: repo_rules(),
         comments: comments.collect(),
+        problems: vec!["1 comment of a review couldn't be read.".into()],
     }
 }

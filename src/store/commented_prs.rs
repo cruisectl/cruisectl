@@ -1,0 +1,258 @@
+//! What a pull request says about its stories. Its comments stay after it has left the list of
+//! GitHub, and after cruisectl has forgotten the work on it.
+
+use jiff::Timestamp;
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::cache::parse;
+use super::rules::CommentsOfPr;
+use super::{Loaded, Store, StoreError};
+use crate::domain::rule::CommentedPr;
+use crate::domain::{PrId, StoryKey};
+
+/// It has words of GitHub, so it goes with it.
+pub(super) const COMMENTED_PRS: &str = "commented_prs";
+const NAMES: [&str; 2] = ["pull request with comments", "pull requests with comments"];
+
+impl Store {
+    /// Those of this repo that this person has read.
+    pub fn commented_prs(
+        &self,
+        whose: &str,
+        repo: &str,
+    ) -> Result<Loaded<CommentedPr>, StoreError> {
+        let sql = "SELECT json FROM commented_prs WHERE whose = ?1 AND repo = ?2 ORDER BY number";
+        let mut query = self.conn.prepare(sql)?;
+        Loaded::from_rows(query.query([whose, &repo.to_lowercase()])?, NAMES)
+    }
+
+    /// The user was told that the code of this story goes to no AI service, and its work is
+    /// about to be forgotten. `own` is the pull request of the work. If nobody has read it yet,
+    /// it is only noted for `whose`.
+    pub fn keep_promise(
+        &mut self,
+        story: &StoryKey,
+        own: Option<&PrId>,
+        whose: Option<&str>,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        let sql = "SELECT json, whose FROM commented_prs";
+        let mut known: Vec<(CommentedPr, String)> = Vec::new();
+        {
+            let mut query = tx.prepare(sql)?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                // One that can't be read never counts again.
+                known.extend(parse(row.get_ref(0)?).zip(row.get(1)?));
+            }
+        }
+        known.retain(|(known, _)| own.is_some_and(|pr| known.is_of(pr)) || known.names(story));
+        for (known, whose) in known {
+            save(&tx, &whose, &known.promised(story), now)?;
+        }
+        if let Some((pr, whose)) = own.zip(whose)
+            && saved(&tx, pr)?.is_none()
+        {
+            let new = CommentedPr::new(pr.clone(), None);
+            save(&tx, whose, &new.promised(story), now)?;
+        }
+        Ok(tx.commit()?)
+    }
+}
+
+/// Adds what it names by now. What it named before still counts.
+pub(super) fn note(conn: &Connection, read: &CommentsOfPr) -> Result<(), StoreError> {
+    let Some(named) = &read.named else {
+        return Ok(());
+    };
+    let new = CommentedPr::new(read.pr.clone(), Some(named.clone()));
+    let now = match saved(conn, &read.pr)? {
+        None => new,
+        Some(Some((known, whose))) => {
+            let now = known.clone().with(new);
+            if now == known && whose == read.whose {
+                return Ok(());
+            }
+            now
+        }
+        // A promise can be in it.
+        Some(None) => return Ok(()),
+    };
+    save(conn, &read.whose, &now, read.read_at)
+}
+
+/// Deletes those without a comment that nobody has read since then.
+pub(super) fn forget_old(conn: &Connection, oldest: i64) -> Result<(), StoreError> {
+    let sql = "DELETE FROM commented_prs WHERE read < ?1 AND NOT EXISTS (
+        SELECT 1 FROM review_comments AS it
+        WHERE it.repo = commented_prs.repo AND it.number = commented_prs.number)";
+    conn.execute(sql, [oldest])?;
+    Ok(())
+}
+
+type Saved = Option<(CommentedPr, String)>;
+
+/// `Some(None)` if it can't be read.
+fn saved(conn: &Connection, pr: &PrId) -> Result<Option<Saved>, StoreError> {
+    let sql = "SELECT json, whose FROM commented_prs WHERE repo = ?1 AND number = ?2";
+    let saved = conn.query_row(sql, params![pr.repo.to_lowercase(), pr.number], |row| {
+        let whose = row.get(1)?;
+        Ok(parse(row.get_ref(0)?).map(|known| (known, whose)))
+    });
+    Ok(saved.optional()?)
+}
+
+fn save(
+    conn: &Connection,
+    whose: &str,
+    known: &CommentedPr,
+    read: Timestamp,
+) -> Result<(), StoreError> {
+    let sql = "INSERT INTO commented_prs (repo, number, whose, read, json)
+        VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (repo, number)
+        DO UPDATE SET whose = excluded.whose, read = excluded.read, json = excluded.json";
+    let repo = known.pr.repo.to_lowercase();
+    let json = serde_json::to_string(known)?;
+    let row = params![repo, known.pr.number, whose, read.as_second(), json];
+    conn.execute(sql, row)?;
+    Ok(())
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::domain::samples::{at, pr_id};
+    use crate::store::rules::tests::{kept_comments, read};
+    use crate::store::tests::temp_store;
+
+    const ME: &str = "a1";
+
+    fn key(key: &str) -> StoryKey {
+        StoryKey(key.into())
+    }
+
+    fn naming(keys: &[&str]) -> CommentsOfPr {
+        CommentsOfPr {
+            named: Some(keys.iter().copied().map(key).collect()),
+            ..read(&[])
+        }
+    }
+
+    pub fn commented_pr() -> CommentedPr {
+        CommentedPr::new(pr_id(), Some(vec![key("PAY-1"), key("UTF-8")])).promised(&key("PAY-1"))
+    }
+
+    fn known(store: &Store) -> Vec<CommentedPr> {
+        let known = store.commented_prs(ME, &pr_id().repo).expect("load");
+        assert_eq!(known.problems, [""; 0]);
+        known.items
+    }
+
+    #[test]
+    fn all_that_a_pull_request_ever_named_stays() {
+        let (_dir, mut store) = temp_store();
+        let unlisted = CommentsOfPr {
+            named: None,
+            ..read(&[])
+        };
+        store.keep_comments(&unlisted).expect("save");
+        assert_eq!(known(&store), [], "nobody knows what it names");
+        store.keep_comments(&naming(&["PAY-1"])).expect("save");
+        store.keep_comments(&naming(&["PAY-2"])).expect("save");
+        store.keep_comments(&unlisted).expect("save");
+
+        let both = vec![key("PAY-1"), key("PAY-2")];
+        assert_eq!(known(&store), [CommentedPr::new(pr_id(), Some(both))]);
+        let other = store.commented_prs("b2", &pr_id().repo).expect("load");
+        assert_eq!(other.items, []);
+        let other = store.commented_prs(ME, "shop/other").expect("load");
+        assert_eq!(other.items, []);
+    }
+
+    #[test]
+    fn a_promise_stays_with_each_pull_request_of_its_story() {
+        let (_dir, mut store) = temp_store();
+        let of = |number, keys: &[&str]| CommentsOfPr {
+            pr: PrId { number, ..pr_id() },
+            ..naming(keys)
+        };
+        for read in [of(1, &["pay-1"]), of(2, &["PAY-2"]), of(3, &[])] {
+            store.keep_comments(&read).expect("save");
+        }
+        let [own, unread] = [3, 4].map(|number| PrId { number, ..pr_id() });
+        let story = key("PAY-1");
+        let nobody = PrId {
+            number: 5,
+            ..pr_id()
+        };
+        for (own, whose) in [
+            (None, Some(ME)),
+            (Some(&own), None),
+            (Some(&unread), Some(ME)),
+            (Some(&nobody), None),
+        ] {
+            store
+                .keep_promise(&story, own, whose, at(60))
+                .expect("keep");
+        }
+        // They can be read again later.
+        store.keep_comments(&of(4, &[])).expect("save");
+        store.keep_comments(&of(1, &["PAY-5"])).expect("save");
+
+        let promised: Vec<_> = known(&store)
+            .into_iter()
+            .map(|known| {
+                (
+                    known.pr.number,
+                    known.stays_here.len(),
+                    known.named.is_some(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            promised,
+            [(1, 1, true), (2, 0, true), (3, 1, true), (4, 1, true)]
+        );
+    }
+
+    /// A promise can be in it.
+    #[test]
+    fn nothing_takes_the_place_of_a_damaged_one() {
+        let (_dir, mut store) = temp_store();
+        store.keep_comments(&naming(&["PAY-1"])).expect("save");
+        let damage = "UPDATE commented_prs SET json = 'x'";
+        store.conn.execute(damage, []).expect("damage");
+
+        store.keep_comments(&naming(&["PAY-2"])).expect("save");
+        let own = pr_id();
+        store
+            .keep_promise(&key("PAY-1"), Some(&own), Some(ME), at(60))
+            .expect("keep");
+
+        let known = store.commented_prs(ME, &pr_id().repo).expect("load");
+        assert_eq!((known.items.len(), known.problems.len()), (0, 1));
+    }
+
+    #[test]
+    fn one_without_comments_goes_after_a_year() {
+        let (_dir, mut store) = temp_store();
+        let year = jiff::SignedDuration::from_hours(365 * 24);
+        store.keep_comments(&naming(&["PAY-1"])).expect("save");
+        store
+            .forget_old_comments(at(50) + year)
+            .expect("not old yet");
+        assert_eq!(known(&store).len(), 1);
+        let mut comments = kept_comments();
+        for comment in &mut comments {
+            comment.at = at(80);
+        }
+        store.keep_comments(&read(&comments)).expect("save");
+        store.forget_old_comments(at(60) + year).expect("forget");
+        assert_eq!(known(&store).len(), 1, "it still has comments");
+
+        store.forget_old_comments(at(90) + year).expect("forget");
+
+        assert_eq!(known(&store), []);
+    }
+}

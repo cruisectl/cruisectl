@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::commented_prs::tests::commented_pr;
 use super::noticed::tests::{noticed, noticed_gaps};
 use super::numbers::tests::work_records;
 use super::rules::tests::kept_comments;
@@ -103,6 +104,7 @@ fn current() -> Value {
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
         "repo_rules": [saved_rules()],
+        "commented_pr": [commented_pr()],
     })
 }
 
@@ -335,6 +337,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)";
                     store.conn.execute(sql, [json])
                 }
+                "commented_pr" => {
+                    let sql = "INSERT INTO commented_prs VALUES ('shop/pay', 12, 'a1', 0, ?1)";
+                    store.conn.execute(sql, [json])
+                }
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
                     store.conn.execute(sql, [json])
@@ -454,6 +460,8 @@ fn rows_of_every_version_can_be_read() {
         });
         assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
         assert_keeps(&store.rules(), sample.known(&[saved_rules()], "repo_rules"));
+        let prs = store.commented_prs("a1", &pr_id().repo);
+        assert_keeps(&prs, sample.known(&[commented_pr()], "commented_pr"));
     }
 }
 

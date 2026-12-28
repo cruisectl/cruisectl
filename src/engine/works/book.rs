@@ -13,7 +13,7 @@ use super::entries::ACCEPTED;
 use super::findings::Findings;
 use super::outside::{Book, Page};
 use crate::domain::numbers::WorkRecord;
-use crate::domain::rule::{KeptComment, finding_to_keep};
+use crate::domain::rule::{CommentedPr, KeptComment, finding_to_keep};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
 use crate::domain::{LogEntry, Person, ReadyBy, ReadyRecord, StoryKey};
@@ -158,6 +158,17 @@ impl StoreBook {
         .await
     }
 
+    /// What is known about the pull requests of these comments.
+    pub async fn commented_prs(
+        &self,
+        whose: &str,
+        repo: &str,
+    ) -> Result<Loaded<CommentedPr>, StoreError> {
+        let (whose, repo) = (whose.to_string(), repo.to_string());
+        self.call(move |store| store.commented_prs(&whose, &repo))
+            .await
+    }
+
     /// Uses the store for this, away from the thread of the engine.
     pub(in crate::engine) async fn call<T: Send + 'static>(
         &self,
@@ -264,7 +275,10 @@ impl Book for StoreBook {
     async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
         let hidden = self.hidden.clone();
         self.call(move |store| {
-            keep_findings(store, work, &hidden)?;
+            let mut works = store.works()?.items.into_iter();
+            if let Some(saved) = works.find(|saved| saved.work.id == work) {
+                keep_for_rules(store, &saved, &hidden)?;
+            }
             store.forget_work(work, &lines)
         })
         .await
@@ -275,21 +289,22 @@ impl Book for StoreBook {
     }
 }
 
-/// They can become rules of the repo later, and without the work nobody else has them.
-fn keep_findings(store: &mut Store, work: WorkId, hidden: &Hidden) -> Result<(), StoreError> {
-    let mut works = store.works()?.items.into_iter();
-    let Some(saved) = works.find(|saved| saved.work.id == work) else {
-        return Ok(());
-    };
-    let (Some(pr), Some(whose)) = (saved.work.pr.clone(), saved.beside.me.clone()) else {
-        return Ok(());
-    };
-    // After a logout, nothing that can quote GitHub may come back.
+/// What was found for this work, and what the user was told about its story. Without the work,
+/// nobody else has it, and rules of the repo can come from it later.
+fn keep_for_rules(store: &mut Store, saved: &SavedWork, hidden: &Hidden) -> Result<(), StoreError> {
+    // After a logout, nothing of GitHub may come back.
     let me = store.load::<Person>()?.items;
-    if me.iter().all(|me| me.id != whose) {
-        return Ok(());
+    let whose = saved.beside.me.clone();
+    let whose = whose.filter(|whose| me.iter().any(|me| me.id == *whose));
+    let own = saved.work.pr.as_ref();
+    if saved.beside.only_here {
+        let now = Timestamp::now();
+        store.keep_promise(&saved.work.story, own, whose.as_deref(), now)?;
     }
-    let Some(comments) = findings_of(store, &saved, hidden)? else {
+    let Some((pr, whose)) = own.cloned().zip(whose) else {
+        return Ok(());
+    };
+    let Some(comments) = findings_of(store, saved, hidden)? else {
         return Ok(());
     };
     store.keep_comments(&CommentsOfPr {
@@ -297,6 +312,7 @@ fn keep_findings(store: &mut Store, work: WorkId, hidden: &Hidden) -> Result<(),
         comments,
         pr,
         is_whole: false,
+        named: None,
         read_at: Timestamp::now(),
     })
 }

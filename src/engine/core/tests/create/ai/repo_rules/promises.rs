@@ -1,0 +1,180 @@
+//! What the settings and the user's promises say about the stories behind the comments counts
+//! as long as the comments do.
+
+use super::*;
+use crate::engine::works::Book as _;
+
+/// The first of them is of a pull request that names PAY-142.
+fn with_named() -> Vec<KeptComment> {
+    let mut comments = three();
+    comments[0].from.pr.number = 88;
+    comments
+}
+
+/// GitHub's list has only open ones, and the whole list can be missing.
+fn leaves_the_list(r: &Reviewed) {
+    let engine = &r.a.w.t.engine;
+    engine.change(|state| state.github.data.prs.retain(|pr| pr.id.number != 88));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_still_counts_once_the_pull_request_is_merged() {
+    let r = reviewed(&with_named()).await;
+    r.a.hands_over("PAY-142", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    leaves_the_list(&r);
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("When you handed over PAY-142"), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// PAY belongs to another repo, whose settings say more than those of this one.
+#[tokio::test(start_paused = true)]
+async fn the_settings_for_a_story_that_a_pull_request_names_count() {
+    for agents in [r#""opencode: ollama/qwen3:8b""#, r#""codex""#] {
+        for is_merged in [false, true] {
+            let settings = format!(
+                "[ai]\nprograms = [\"claude\", \"opencode: ollama/qwen3:8b\"]\n{}[[repos]]\n\
+                 path = \"/other\"\ngithub = \"shop/web\"\njira_projects = [\"PAY\"]\n\
+                 agents = [{agents}]\n",
+                repo("/nowhere", "\"claude\"")
+            );
+            let r = reviewed_with(&settings, &with_named()).await;
+            if is_merged {
+                leaves_the_list(&r);
+            }
+
+            let why = failed(r.asks().await);
+
+            let says = "stories of PAY, which pull requests of these comments name";
+            assert!(why.contains(says), "{agents}: {why}");
+            assert!(r.a.sent().is_empty(), "{agents}");
+        }
+    }
+}
+
+/// The list of works loses them after 30 days, and the comments stay for a year.
+#[tokio::test(start_paused = true)]
+async fn a_promise_stays_with_the_comments_after_its_work_is_forgotten() {
+    type Change = fn(&mut crate::store::SavedWork);
+    let cases: [(&str, u32, Change); 2] = [
+        ("its own pull request", 1, |saved| {
+            let pr = saved.work.pr.as_mut().expect("a pull request");
+            (pr.repo, pr.number) = (REPO.into(), 1);
+        }),
+        ("one that names the story", 88, |saved| {
+            saved.work.repo = "shop/other".into();
+            saved.work.pr = None;
+        }),
+    ];
+    for (which, number, change) in cases {
+        let mut comments = three();
+        comments[0].from.pr.number = number;
+        let r = reviewed(&comments).await;
+        r.a.hands_over("PAY-142", |saved| {
+            change(saved);
+            saved.beside.only_here = true;
+        });
+        let store = open_store(&r.a.w.t.dir);
+        let id = store.works().expect("works").items[0].work.id;
+        let book = r.a.w.t.engine.book();
+        book.forget(id, Vec::new()).await.expect("forget");
+
+        let why = failed(r.asks().await);
+
+        assert!(
+            why.contains("When you handed over PAY-142"),
+            "{which}: {why}"
+        );
+        assert!(r.a.sent().is_empty(), "{which}");
+    }
+}
+
+/// Only what it was about stays here, or a repo could never get rules again.
+#[tokio::test(start_paused = true)]
+async fn other_comments_of_the_repo_are_free_once_the_work_is_forgotten() {
+    for only_here in [true, false] {
+        let r = reviewed(&three()).await;
+        r.a.hands_over("PAY-142", |saved| {
+            let pr = saved.work.pr.as_mut().expect("a pull request");
+            (pr.repo, pr.number) = (REPO.into(), if only_here { 9 } else { 1 });
+            saved.beside.only_here = only_here;
+        });
+        let store = open_store(&r.a.w.t.dir);
+        let id = store.works().expect("works").items[0].work.id;
+        let book = r.a.w.t.engine.book();
+        book.forget(id, Vec::new()).await.expect("forget");
+
+        assert_eq!(r.asks().await, done(LOOKED));
+    }
+}
+
+/// Such as those that an older version has kept.
+#[tokio::test(start_paused = true)]
+async fn comments_do_not_count_if_nobody_knows_what_their_pull_request_names() {
+    let r = reviewed(&three()).await;
+    let keep = |number, words, is_rejected| {
+        let comment = KeptComment {
+            is_rejected,
+            ..comment(number, words, known(person("anna")))
+        };
+        let read = CommentsOfPr {
+            whose: r.me(),
+            pr: comment.from.pr.clone(),
+            comments: vec![comment],
+            is_whole: false,
+            named: None,
+            read_at: Timestamp::now(),
+        };
+        let mut store = open_store(&r.a.w.t.dir);
+        store.keep_comments(&read).expect("keep");
+    };
+    keep(7, "Nobody knows its story.", false);
+    keep(8, "This one is wrong.", true);
+    keep(88, "It is in the list.", false);
+
+    assert_eq!(r.asks().await, done(LOOKED));
+
+    let sent = r.a.sent()[0].to_string();
+    assert!(!sent.contains("Nobody knows its story"), "{sent}");
+    assert_eq!(r.sent_comments().len(), 4);
+    let gaps = r.page().await.rules.answer.expect("an answer").gaps;
+    assert_eq!((gaps.unnamed, gaps.unknown), (1, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_why_such_comments_are_too_few() {
+    let r = reviewed(&three()).await;
+    let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+    let sql = "UPDATE commented_prs SET json = '{}'";
+    assert_eq!(disk.execute(sql, []).expect("damage"), 3);
+
+    let why = failed(r.asks().await);
+
+    let says = "3 comments don't count, because cruisectl doesn't know which issues";
+    assert!(why.contains(says), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// Only the pull requests of what the AI would get count.
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_does_not_go_along_promises_nothing() {
+    let mut comments = three();
+    comments.push(comment(88, "Hm.", known(person("eve"))));
+    let r = reviewed(&comments).await;
+    r.a.w.t.fake.may_write("eve", Ok(false));
+    r.a.hands_over("PAY-142", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+
+    assert_eq!(r.asks().await, done(LOOKED));
+
+    assert_eq!(r.sent_comments().len(), 3);
+}

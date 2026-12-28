@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
+use super::commented_prs::COMMENTED_PRS;
 use super::go_back::names_of_copies;
 use super::repo_rules::REPO_RULES;
 use super::rules::COMMENTS;
@@ -93,7 +94,7 @@ type Kinds = [&'static str; 4];
 const BOARD: Kinds = [Sprint::KIND, Story::KIND, META_KIND, ACCOUNT_KIND];
 const GITHUB: Kinds = [Person::KIND, Repo::KIND, Pr::KIND, Run::KIND];
 /// What also goes with GitHub. Each row tells whose it is.
-const WORDS_OF_GITHUB: [&str; 2] = [COMMENTS, REPO_RULES];
+const WORDS_OF_GITHUB: [&str; 3] = [COMMENTS, COMMENTED_PRS, REPO_RULES];
 
 impl Store {
     /// Deletes the whole board, such as after a logout. If another program

@@ -39,6 +39,9 @@ pub struct RuleGaps {
     /// How many comments are left out because nobody could find out whether these people may
     /// change the repo.
     pub unknown: usize,
+    /// How many are left out because nobody knows which stories their pull requests name. The
+    /// settings for one of them can forbid it.
+    pub unnamed: usize,
     /// What cruisectl knew and can't read any more, for the user.
     pub unread: Vec<String>,
 }
@@ -50,6 +53,8 @@ pub struct RulesPage {
     pub rules: RepoRules,
     /// Those that the suggestions come from, as far as cruisectl still has them.
     pub comments: Vec<KeptComment>,
+    /// What of all this can't be read any more, for the user.
+    pub problems: Vec<String>,
 }
 
 impl RepoRules {

@@ -10,9 +10,14 @@ use crate::domain::rule::{KeptComment, RepoRules, RuleSuggestion, RulesPage};
 use crate::engine::Engine;
 use crate::engine::state::State;
 use crate::engine::trouble::Source;
-use crate::store::{Loaded, SavedRules, Store};
+use crate::store::{Loaded, SavedRules, Store, StoreError, UnreadRules};
 
 const NO_PERSON: &str = "GitHub hasn't said yet who you are. Sync, then look again.";
+const NOT_LOADED: &str = "What an AI suggested as rules before couldn't be read when the engine \
+                          started, so no AI looks for rules now. End the engine with `cruisectl \
+                          stop`, then start cruisectl again.";
+const NO_ANSWER: &str = "Nobody has asked an AI for rules for this repo yet, so nothing was \
+                         changed. Ask one first.";
 const NOT_NEWEST: &str = "There are newer suggestions for this repo, so nothing was changed. Look \
                           at them first.";
 
@@ -20,6 +25,11 @@ const NOT_NEWEST: &str = "There are newer suggestions for this repo, so nothing 
 #[derive(Default)]
 pub struct RulesOfRepos {
     known: Vec<SavedRules>,
+    /// On the disk, but nobody can read them. No answer may take their place, or what the user
+    /// has declined would come back without a word.
+    unread: Vec<UnreadRules>,
+    /// The disk didn't even say which ones there are.
+    are_unknown: bool,
     /// What the disk may lack.
     unsaved: Vec<SavedRules>,
     /// All that the disk had before has to go first.
@@ -49,13 +59,16 @@ impl Engine {
             let rules = state.rules_of(repo).map(|known| known.rules.clone());
             (me, rules.unwrap_or_default())
         };
-        let known = self.review_comments(&me, repo).await?.items.into_iter();
+        let unread = self.has_readable_rules(repo).err();
+        let known = self.review_comments(&me, repo).await?;
+        let problems = unread.into_iter().chain(known.problems);
         let sources: HashSet<_> = rules.sources().cloned().collect();
-        let known = known.map(|(comment, _)| comment);
+        let known = known.items.into_iter().map(|(comment, _)| comment);
         let comments = known.filter(|comment| sources.contains(&comment.from));
         Ok(RulesPage {
             comments: comments.collect(),
             rules,
+            problems: problems.collect(),
         })
     }
 
@@ -66,7 +79,23 @@ impl Engine {
         repo: &str,
     ) -> Result<Loaded<(KeptComment, Timestamp)>, String> {
         let read = self.book().review_comments(whose, repo).await;
-        read.map_err(|error| format!("The comments of reviews in {repo} couldn't be read: {error}"))
+        read.map_err(|error| cannot_read(repo, &error))
+    }
+
+    /// Fails if what is known about the rules for this repo can't be read.
+    pub(in crate::engine) fn has_readable_rules(&self, repo: &str) -> Result<(), String> {
+        let state = self.lock();
+        if state.rules.are_unknown {
+            return Err(NOT_LOADED.into());
+        }
+        let mut unread = state.rules.unread.iter();
+        let is_it = |it: &UnreadRules| {
+            state.github_id() == Some(&it.whose) && it.repo.eq_ignore_ascii_case(repo)
+        };
+        if unread.any(is_it) {
+            return Err(unreadable(repo));
+        }
+        Ok(())
     }
 
     /// The user doesn't want to see this again, or takes that back.
@@ -76,9 +105,10 @@ impl Engine {
         about: &RuleSuggestion,
         is_unwanted: bool,
     ) -> Result<(), String> {
+        self.has_readable_rules(repo)?;
         let mut state = self.lock();
         let Some(mut known) = state.rules_of(repo).cloned() else {
-            return Err(NOT_NEWEST.into());
+            return Err(NO_ANSWER.into());
         };
         if !is_unwanted {
             known.rules.take_back(about);
@@ -90,6 +120,19 @@ impl Engine {
         self.save(&state.store);
         Ok(())
     }
+}
+
+pub(in crate::engine) fn cannot_read(repo: &str, error: &StoreError) -> String {
+    format!("The comments of reviews in {repo} couldn't be read: {error}")
+}
+
+fn unreadable(repo: &str) -> String {
+    format!(
+        "What an AI suggested for {repo}, and what you declined there, can't be read any more, so \
+         no AI looks for rules for it. If you have used a newer cruisectl before, update. To begin \
+         anew, log out of GitHub with `cruisectl logout github`, which also deletes the saved \
+         review comments."
+    )
 }
 
 impl State {
@@ -119,7 +162,10 @@ impl State {
     pub fn load_rules(&mut self) {
         // The disk still has those of somebody else.
         if !self.rules.is_emptied {
-            self.rules.known = self.loaded(Source::SavedRules, self.store.rules());
+            let (known, unread) = (self.store.rules(), self.store.unread_rules());
+            self.rules.are_unknown = known.is_err() || unread.is_err();
+            self.rules.known = self.loaded(Source::SavedRules, known);
+            self.rules.unread = unread.unwrap_or_default();
         }
     }
 
@@ -138,7 +184,11 @@ impl State {
     pub fn keep_only_rules_of(&mut self, me: &Person) {
         let mut known = mem::take(&mut self.rules.known);
         known.retain(|saved| saved.whose == me.id);
+        let mut unread = mem::take(&mut self.rules.unread);
+        unread.retain(|of| of.whose == me.id);
         self.rules = RulesOfRepos {
+            unread,
+            are_unknown: false,
             unsaved: known.clone(),
             known,
             is_emptied: true,
@@ -158,5 +208,35 @@ impl State {
         };
         let what = "what an AI suggested as rules";
         self.store.save(Source::SavedRules, what, save);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::samples::repo_rules;
+
+    fn of(whose: &str, repo: &str, asked: &str) -> SavedRules {
+        SavedRules {
+            whose: whose.into(),
+            repo: repo.into(),
+            asked: Some(asked.into()),
+            rules: repo_rules(),
+        }
+    }
+
+    #[test]
+    fn a_new_answer_takes_only_the_place_of_the_same_login_and_repo() {
+        let mut rules = RulesOfRepos::default();
+        let [other_login, other_repo] = [of("b2", "shop/pay", "1"), of("a1", "shop/web", "1")];
+        for saved in [&other_login, &other_repo, &of("a1", "shop/pay", "1")] {
+            rules.keep(saved);
+        }
+        let new = of("a1", "Shop/Pay", "2");
+
+        rules.keep(&new);
+
+        let left = [other_login, other_repo, new];
+        assert_eq!((rules.known, rules.unsaved), (left.to_vec(), left.to_vec()));
     }
 }

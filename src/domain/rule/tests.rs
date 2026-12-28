@@ -948,3 +948,48 @@ mod forms {
         }
     }
 }
+
+#[test]
+fn what_was_declined_meanwhile_is_dropped_from_the_answer() {
+    let known = sentence(
+        "Read the time only in the engine",
+        &[(1, "a"), (2, "b"), (3, "c")],
+    );
+    let new = sentence(
+        "Name the unit of each number",
+        &[(4, "d"), (5, "e"), (6, "f")],
+    );
+    let entry = |first: usize, text: &str| {
+        RuleSuggestion::Removal(GuideRemoval {
+            file: "AGENTS.md".into(),
+            entry: GuideEntry {
+                first,
+                lines: vec![text.into()],
+            },
+            same_as: None,
+            why: said(WHY),
+        })
+    };
+    let mut answer = RuleSuggestions {
+        good: vec![
+            known,
+            entry(3, "- Be nice"),
+            new.clone(),
+            entry(9, "- Be fast"),
+        ],
+        dropped: [(WhyRuleDropped::Declined, 1), (WhyRuleDropped::Twice, 1)].into(),
+    };
+
+    let again = sentence(
+        "Nobody else reads the clock",
+        &[(1, "a"), (2, "b"), (3, "c")],
+    );
+    answer.drop_declined(&[again, entry(5, "- Be nice")]);
+
+    assert_eq!(answer.good, [new, entry(9, "- Be fast")]);
+    let dropped = [(WhyRuleDropped::Declined, 3), (WhyRuleDropped::Twice, 1)];
+    assert_eq!(answer.dropped, dropped.into());
+    let before = answer.clone();
+    answer.drop_declined(&[]);
+    assert_eq!(answer, before);
+}
