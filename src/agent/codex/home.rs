@@ -16,9 +16,10 @@ use super::meter::Meter;
 use super::settings::{Questions, settings};
 use super::thread::Thread;
 use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
-use crate::agent::plain::{self, is_file_with_text};
+use crate::agent::leak::{self, LoginValues};
+use crate::agent::plain;
 use crate::agent::steps;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -119,7 +120,7 @@ pub(super) fn open(
     folder: &str,
     how: Use,
     company: &Path,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::Codex)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
@@ -132,6 +133,7 @@ pub(super) fn open(
     let (questions, own, thread) = match how {
         Use::Terminal => (Questions::User, None, None),
         Use::Step(work, conversation) => {
+            had::note(&folders, &work, &values)?;
             let own = folders.own(&work, conversation.id);
             let thread = begin_or_go_on(&own, conversation)?;
             (Questions::Never, Some(own), thread)
@@ -239,13 +241,28 @@ fn with_questions(demands: &Path) -> io::Result<String> {
 
 /// Moves a new login of the user to its place. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    let new = folders.sign_in.join(KEY);
-    // Codex may still be writing it.
-    let is_there = is_file_with_text(&new);
-    if is_there && plain::read(&new).is_ok_and(|login| key::is_complete(&login)) {
+    if let Some((new, _)) = new_login(folders) {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
+}
+
+/// The file of a login that waits for the next agent, and what is in it.
+fn new_login(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
+    let new = folders.sign_in.join(KEY);
+    let login = plain::read(&new).ok()?;
+    // Codex may still be writing it.
+    key::is_complete(&login).then_some((new, login))
+}
+
+/// Whether the next agent would get a key. Nobody has tried whether it works.
+pub(super) fn finds_key(folders: &Folders) -> bool {
+    let login = match new_login(folders) {
+        Some((_, login)) => Ok(login),
+        None => plain::read(&folders.login.join(LOGIN)),
+    };
+    let key = login.ok().and_then(|login| key::find(&login));
+    key.is_some_and(|key| leak::one(&key).is_some())
 }
 
 #[cfg(test)]

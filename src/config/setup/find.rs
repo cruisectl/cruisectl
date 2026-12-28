@@ -19,12 +19,25 @@ pub struct FoundRepo {
 
 /// Searches `root` and up to `depth` folders below it, without following links.
 pub fn find_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
+    find_repos_while(root, depth, &|| true)
+}
+
+/// The same, but ends early once nobody wants it any more.
+pub(super) fn find_repos_while(
+    root: &Path,
+    depth: usize,
+    is_wanted: &dyn Fn() -> bool,
+) -> Vec<FoundRepo> {
     let mut found = Vec::new();
     let _ = walk(root, depth, GITHUB, &mut |seen| {
         if let Seen::Repo(repo) = seen {
             found.push(repo);
         }
-        ControlFlow::<()>::Continue(())
+        if is_wanted() {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
     });
     found
 }

@@ -322,7 +322,7 @@ pub fn account_on_github() -> JiraAccount {
     JiraAccount {
         site: "github.com".into(),
         email: "alex".into(),
-        board: BoardId::of_issues(&["shop/pay".into()], Some("shop/7")),
+        board: BoardId::of_issues(Some("shop/7")),
     }
 }
 

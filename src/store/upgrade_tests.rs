@@ -5,6 +5,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use super::noticed::tests::{noticed, noticed_gaps, of_step};
+use super::numbers::tests::work_records;
 use super::sample_tests::{saved_hints, saved_replies};
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
@@ -80,7 +82,10 @@ fn links_drafts_and_works_survive_the_migration() {
     let (id, lines) = (work.work.id, step_lines());
     let finding = (NoteKind::Finding, notes().remove(0));
     let notes = [finding.clone()];
-    store.save_work_with(&work, &lines, &notes).expect("work");
+    let record = work_records().remove(0);
+    store
+        .save_work_with(&work, &lines, &notes, Some(&record), &of_step())
+        .expect("work");
     let ready = saved_ready().remove(0);
     store.save_ready(&ready).expect("ready");
     store.save_queue(&[id]).expect("queue");
@@ -115,6 +120,10 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(findings.items, [finding.1]);
     assert_eq!(store.ready_records().expect("ready").items, [ready]);
     assert_eq!(store.queue().expect("queue").items, [id]);
+    assert_eq!(store.work_records().expect("records").items, [record]);
+    assert_eq!(store.noticed().expect("noticed").items, noticed());
+    let gaps = store.noticed_gaps().expect("gaps").items;
+    assert_eq!(gaps, noticed_gaps()[..1]);
 }
 
 #[test]

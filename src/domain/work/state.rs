@@ -78,6 +78,10 @@ pub struct Work {
     pub described: Option<Sha>,
     /// The criteria that the story had then, if somebody knew them.
     pub described_criteria: Option<Vec<CriterionId>>,
+    /// An agent has written other words for the description because of a review, and GitHub
+    /// doesn't have them yet. Only once it has them, another review can find something else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_new_words: bool,
     /// What it waits for, if that passes without the user.
     pub wait: Option<Waiting>,
     /// How long it has waited for this commit, once per kind of wait.
@@ -159,6 +163,10 @@ fn all_reruns() -> u8 {
 
 /// A count that a saved work lacks counts as used up, so the user is asked the
 /// next time that it matters.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own, and any of them go together"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default = "Counts::used_up")]
 pub struct Counts {
@@ -183,6 +191,19 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
+    /// All rounds so far whose fix has begun. Nothing sets it back, unlike [`Work::round`].
+    /// The loop decides nothing with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rounds: u32,
+    /// Whether a round is planned that isn't in `rounds` yet. Before an agent is free, the
+    /// user can plan it anew as often as they like.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_round_due: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Counts {
@@ -199,6 +220,8 @@ impl Counts {
             is_merged: true,
             is_retitled: true,
             more: 0,
+            rounds: 0,
+            is_round_due: false,
         }
     }
 }
@@ -238,6 +261,7 @@ impl Work {
             files: Files::default(),
             described: None,
             described_criteria: None,
+            has_new_words: false,
             wait: None,
             waited: Vec::new(),
             counts: Counts::default(),

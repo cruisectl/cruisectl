@@ -1,6 +1,7 @@
 //! Whole works in a made-up world, with a clock that only moves when all wait.
 
 mod agents;
+mod agree_tests;
 mod agreed_tests;
 mod answer_tests;
 mod bot_tests;
@@ -20,6 +21,7 @@ mod left_tests;
 mod login_tests;
 mod look_tests;
 mod noted_tests;
+mod noticed_tests;
 mod old_tests;
 mod page_tests;
 mod people_tests;
@@ -28,8 +30,11 @@ mod private_tests;
 mod proof_ci_tests;
 mod proof_tests;
 mod readiness_tests;
+mod reason_tests;
+mod record_tests;
 mod review_tests;
 mod reviewed_tests;
+mod reword_tests;
 mod saving_tests;
 mod settle_tests;
 pub(in crate::engine) mod stage;
@@ -65,7 +70,9 @@ use crate::agent::{
 };
 use crate::ai;
 use crate::domain::fixtures;
-use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash};
+use crate::domain::noticed::{Noticed, NoticedGap};
+use crate::domain::numbers::{Corrected, End, Ending, Model, Stop, StopKind, WorkRecord};
+use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash, replace_part};
 use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;

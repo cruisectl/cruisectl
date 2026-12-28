@@ -109,7 +109,7 @@ fn a_small_window_can_still_be_quit() {
     ui.size = (40, 10);
 
     ui.keys("j:q");
-    assert!(ui.bottom().contains(":q"), "{}", ui.text());
+    assert!(ui.hints().contains(":q"), "{}", ui.text());
     assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }
 
@@ -159,12 +159,12 @@ fn ctrl_c_says_how_to_quit_in_a_small_window_too() {
     let mut ui = Ui::probes();
     ui.size = (40, 10);
     ui.ctrl('c');
-    assert_eq!(ui.bottom(), "Type :q to quit.");
+    assert_eq!(ui.hints(), "Type :q to quit.");
 
     ui.keys(":");
     assert!(!ui.shows("Type :q"));
     ui.ctrl('c');
-    assert!(ui.bottom().contains("Type :q to quit."), "{}", ui.bottom());
+    assert!(ui.hints().contains("Type :q to quit."), "{}", ui.hints());
     ui.keys("q");
     assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }

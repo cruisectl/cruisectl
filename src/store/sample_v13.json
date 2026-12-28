@@ -1378,14 +1378,14 @@
     },
     {
       "account": {
-        "site": "github.com",
-        "email": "alex",
         "board": {
+          "project": "shop/7",
           "repos": [
             "shop/pay"
-          ],
-          "project": "shop/7"
-        }
+          ]
+        },
+        "email": "alex",
+        "site": "github.com"
       },
       "conversation": "a1",
       "folder": "/home/alex/pay",
@@ -1790,6 +1790,7 @@
             "name": "Alex"
           },
           "edited": null,
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -2108,6 +2109,7 @@
             "name": "Alex"
           },
           "edited": null,
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -2434,6 +2436,7 @@
             "name": "Alex"
           },
           "edited": null,
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -3310,6 +3313,7 @@
             "name": "Alex"
           },
           "edited": null,
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -3724,6 +3728,7 @@
             "name": "Alex"
           },
           "edited": null,
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -4200,6 +4205,7 @@
             "name": "Alex"
           },
           "edited": "1970-01-01T00:00:02Z",
+          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -4427,261 +4433,6 @@
         "repo": "shop/pay"
       },
       "story": null
-    }
-  ],
-  "prepared_replies": [
-    {
-      "asked": "5ca1ab1e",
-      "told": {
-        "at": "1970-01-01T00:00:05Z",
-        "by": "Claude Code",
-        "head": "a1b2c3",
-        "pr": {
-          "number": 12,
-          "repo": "shop/pay"
-        },
-        "said": {
-          "gaps": [
-            "Title",
-            "Text",
-            "MoreComments",
-            {
-              "Thread": [
-                "PRRT_1",
-                "NewestUnread"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "NoRoom"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "WaitingRemarks"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "OlderRemarks"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "OtherComments"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "LongRemark"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "Lines"
-              ]
-            },
-            {
-              "Thread": [
-                "PRRT_1",
-                "PrivateLines"
-              ]
-            }
-          ],
-          "made_up": 1,
-          "proposals": [
-            {
-              "asked": {
-                "id": "PRRT_1",
-                "is_resolved": true,
-                "remarks": [
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  }
-                ]
-              },
-              "what": {
-                "Reply": "One call can fail."
-              }
-            },
-            {
-              "asked": {
-                "id": "PRRT_1",
-                "is_resolved": true,
-                "remarks": [
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  }
-                ]
-              },
-              "what": {
-                "Change": "Call it once."
-              }
-            },
-            {
-              "asked": {
-                "id": "PRRT_1",
-                "is_resolved": true,
-                "remarks": [
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  }
-                ]
-              },
-              "what": {
-                "Decide": "Only you know the plan."
-              }
-            },
-            {
-              "asked": {
-                "id": "PRRT_1",
-                "is_resolved": true,
-                "remarks": [
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  },
-                  {
-                    "seen": {
-                      "edited": "1970-01-01T00:00:02Z",
-                      "id": "IC_1"
-                    },
-                    "waits": false
-                  }
-                ]
-              },
-              "what": "Nothing"
-            }
-          ]
-        }
-      },
-      "whose": "a1"
     }
   ],
   "queue": [
@@ -5085,11 +4836,7 @@
         "at": "1970-01-01T00:00:05Z",
         "by": "Claude Code",
         "head": "a1b2c3",
-        "pr": {
-          "number": 12,
-          "repo": "shop/pay"
-        },
-        "said": {
+        "hints": {
           "criteria": [
             {
               "criterion": "Visa works",
@@ -5204,6 +4951,10 @@
             }
           ],
           "summary": "Shops can take cards."
+        },
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
         }
       },
       "whose": "a1"
@@ -5805,14 +5556,14 @@
     },
     {
       "account": {
-        "site": "github.com",
-        "email": "alex",
         "board": {
+          "project": "shop/7",
           "repos": [
             "shop/pay"
-          ],
-          "project": "shop/7"
-        }
+          ]
+        },
+        "email": "alex",
+        "site": "github.com"
       },
       "agent": "claude",
       "can_resume": true,
@@ -6219,6 +5970,18 @@
       "id": "10001",
       "key": "shop/pay#12",
       "kind": "Story",
+      "on_github": {
+        "also_assigned": [
+          {
+            "id": "a1",
+            "name": "Alex"
+          }
+        ],
+        "labels": [
+          "good first issue"
+        ],
+        "milestone": "Spring"
+      },
       "points": 1.5,
       "rank": 1,
       "readiness": "Unknown",
@@ -6227,19 +5990,7 @@
         "id": "to-do",
         "name": "To Do"
       },
-      "title": "Pay by card",
-      "on_github": {
-        "labels": [
-          "good first issue"
-        ],
-        "milestone": "Spring",
-        "also_assigned": [
-          {
-            "id": "a1",
-            "name": "Alex"
-          }
-        ]
-      }
+      "title": "Pay by card"
     }
   ],
   "work": [
@@ -6326,6 +6077,7 @@
           "steps": 9
         },
         "described": "a1b2c3",
+        "described_criteria": null,
         "files": {
           "committed": "t0",
           "folder": {
@@ -6531,6 +6283,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6617,6 +6370,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6697,6 +6451,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6777,6 +6532,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6857,6 +6613,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6937,6 +6694,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7017,6 +6775,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7097,6 +6856,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7177,6 +6937,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7257,6 +7018,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7337,6 +7099,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7421,6 +7184,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7508,6 +7272,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7592,6 +7357,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7679,6 +7445,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7761,6 +7528,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7845,6 +7613,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7929,6 +7698,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8013,6 +7783,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8095,6 +7866,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8177,6 +7949,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8261,6 +8034,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8379,6 +8153,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8500,6 +8275,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8586,6 +8362,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8668,6 +8445,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8750,6 +8528,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8917,6 +8696,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8999,6 +8779,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9086,6 +8867,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9168,6 +8950,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9252,6 +9035,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9340,6 +9124,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9458,6 +9243,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9542,6 +9328,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9686,6 +9473,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9807,6 +9595,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9887,6 +9676,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10005,6 +9795,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10089,6 +9880,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10174,6 +9966,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10263,6 +10056,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10356,6 +10150,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10462,6 +10257,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10549,6 +10345,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10640,6 +10437,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10722,6 +10520,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10841,6 +10640,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10921,6 +10721,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -11016,6 +10817,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -11084,6 +10886,17 @@
         "branch": "feat/pay-115",
         "carried_out": [],
         "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
         "counts": {
           "failed": 0,
           "is_merged": false,
@@ -11095,6 +10908,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -11163,6 +10977,17 @@
         "branch": "feat/pay-116",
         "carried_out": [],
         "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
         "counts": {
           "failed": 0,
           "is_merged": false,
@@ -11174,6 +10999,7 @@
           "steps": 0
         },
         "described": null,
+        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -11240,6 +11066,268 @@
         "wait": null,
         "waited": []
       }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-402",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "rounds": 4,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": null,
+        "id": "00000000-0000-0000-0000-000000000192",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-120",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": {
+            "ChecksOpen": {
+              "gone": [],
+              "points": [
+                {
+                  "criterion": "Visa works",
+                  "state": "Open"
+                }
+              ]
+            }
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000078",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": {
+          "Doing": "Agree"
+        },
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-121",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": "ChecksUnread"
+        },
+        "id": "00000000-0000-0000-0000-000000000079",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": {
+          "Doing": "Agree"
+        },
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
     }
   ],
   "work_note": [
@@ -11257,6 +11345,108 @@
         "a later version"
       ],
       "version": 7
+    }
+  ],
+  "work_record": [
+    {
+      "began": "1970-01-01T00:00:01Z",
+      "corrected": {
+        "Known": {
+          "commits": 1,
+          "conversations": 2,
+          "is_all": true
+        }
+      },
+      "end": {
+        "at": "1970-01-01T00:00:09Z",
+        "how": "Merged"
+      },
+      "has_all_stops": true,
+      "ran": {
+        "agent": "claude",
+        "model": {
+          "Named": "opus"
+        }
+      },
+      "repo": "shop/pay",
+      "rounds": 2,
+      "site": "example.atlassian.net",
+      "spent": {
+        "is_price_complete": false,
+        "micro_dollars": 5,
+        "seconds": 60,
+        "tokens": 4,
+        "turns": 3
+      },
+      "stops": [
+        {
+          "at": "1970-01-01T00:00:03Z",
+          "kind": "Paused"
+        },
+        {
+          "at": "1970-01-01T00:00:03Z",
+          "kind": "TestsRed"
+        }
+      ],
+      "story": "PAY-1",
+      "work": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "began": null,
+      "corrected": "NeverClean",
+      "end": {
+        "at": null,
+        "how": "Dropped"
+      },
+      "has_all_stops": false,
+      "ran": {
+        "agent": "opencode",
+        "model": "ByProgram"
+      },
+      "repo": "shop/pay",
+      "rounds": null,
+      "site": null,
+      "spent": null,
+      "stops": [],
+      "story": "PAY-1",
+      "work": "00000000-0000-0000-0000-000000000002"
+    },
+    {
+      "began": null,
+      "corrected": "Unknown",
+      "end": {
+        "at": null,
+        "how": "ClosedWithTeam"
+      },
+      "has_all_stops": false,
+      "ran": {
+        "agent": "opencode",
+        "model": "Several"
+      },
+      "repo": "shop/pay",
+      "rounds": null,
+      "site": null,
+      "spent": null,
+      "stops": [],
+      "story": "PAY-1",
+      "work": "00000000-0000-0000-0000-000000000003"
+    },
+    {
+      "began": null,
+      "corrected": "Unknown",
+      "end": null,
+      "has_all_stops": false,
+      "ran": {
+        "agent": null,
+        "model": "Unknown"
+      },
+      "repo": "shop/pay",
+      "rounds": null,
+      "site": null,
+      "spent": null,
+      "stops": [],
+      "story": "PAY-1",
+      "work": "00000000-0000-0000-0000-000000000004"
     }
   ],
   "work_step": [
@@ -14086,6 +14276,559 @@
         }
       },
       "step": "00000000-0000-0000-0000-000000000024"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000025",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Plan",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000025"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "PlanWithChecks": "First the form"
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000025"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000026",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Agree",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000026"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": "Reply"
+              }
+            }
+          },
+          "spent": {
+            "is_price_complete": false,
+            "micro_dollars": 4,
+            "seconds": 9,
+            "tokens": 3,
+            "turns": 2
+          }
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000026"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000027",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Agree",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000027"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": "Plan"
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000027"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000028",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Agree",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000028"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": "Nothing"
+              }
+            }
+          },
+          "spent": {
+            "is_price_complete": false,
+            "micro_dollars": 4,
+            "seconds": 9,
+            "tokens": 3,
+            "turns": 2
+          }
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000028"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000029",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Agree",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000029"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": "Unread"
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000029"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-00000000002a",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Reply",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002a"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": "Reading"
+              }
+            }
+          },
+          "spent": {
+            "is_price_complete": false,
+            "micro_dollars": 4,
+            "seconds": 9,
+            "tokens": 3,
+            "turns": 2
+          }
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002a"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-00000000002b",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Reply",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002b"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": {
+                "Checks": {
+                  "Decision": {
+                    "gone": [],
+                    "points": [
+                      {
+                        "criterion": "Visa works",
+                        "state": "Open"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-00000000002b"
     }
   ]
 }

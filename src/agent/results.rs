@@ -1,0 +1,211 @@
+//! Keeps the logins of agents out of what they make. An agent can read the one that it
+//! has, so whoever tricks it could have it put into a file or an answer.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde_json::Value;
+use tokio::task::spawn_blocking;
+
+use super::had::{self, file_of};
+use super::home::Folders;
+use super::leak::{self, LoginValues, Seen};
+use super::{AgentEnd, Runner};
+use crate::ai::Program;
+use crate::domain::work::{StepEnd, WorkId};
+
+const IN_ANSWER: &str = "The agent's answer had your login for agents in it, so cruisectl threw \
+     it away";
+
+impl Runner {
+    /// The values that nothing of this work may hold. **Ask before anything that an agent made
+    /// is shown, committed or sent**, and treat an error like a yes: then nobody knows them.
+    /// It is for the user, without a full stop. Never tell where a value was found together
+    /// with the text there.
+    ///
+    /// They are those of the logins that agents of this work began with and made of them, also
+    /// with an earlier engine, and those of now. So it helps nobody to log in anew or to
+    /// replace the login. What an agent put there and nobody confirmed counts only for its own
+    /// work.
+    ///
+    /// This is a net and no wall. It doesn't find a value that was split or encoded, nor one
+    /// that came and went within moments, nor a login that the agent got from the service by
+    /// itself and never had in its home. It reads files, so it may not be called where others
+    /// wait.
+    pub fn logins_of(&self, work: &WorkId) -> Result<LoginValues, String> {
+        logins_of(&self.data_dir, &self.seen, work)
+    }
+
+    /// Takes away what the agent says if its login is in there, or if nobody can tell.
+    pub(super) async fn without_login(&self, work: &WorkId, end: AgentEnd) -> AgentEnd {
+        let (data_dir, seen, work) = (self.data_dir.clone(), Arc::clone(&self.seen), *work);
+        let reading = spawn_blocking(move || logins_of(&data_dir, &seen, &work));
+        let logins = reading.await.unwrap_or_else(|error| Err(error.to_string()));
+        checked(end, logins)
+    }
+}
+
+fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<LoginValues, String> {
+    let mut all = LoginValues::default();
+    // Also those that can't be agents: they may have been, and nobody can forget a new one.
+    for program in Program::ALL {
+        let folders = Folders::new(data_dir, program);
+        let had = had::of_work(&folders, work).map_err(|error| {
+            format!(
+                "Nobody can tell whether a login is in the work, since cruisectl can't read which \
+                 logins the agents of this work had ({}). It is in the file {}. If you can't put \
+                 that right, drop this work, and hand the story over again",
+                error.kind(),
+                file_of(&folders, work).display()
+            )
+        })?;
+        // As far as we know, no agent of this work had these, unless they are noted too. So it
+        // does no harm if they can't be read.
+        let now = leak::in_use(&folders).unwrap_or_default();
+        let next = leak::waiting(&folders).unwrap_or_default();
+        all = all.and(had).and(now).and(next);
+    }
+    // Last, since a step can begin or renew its login meanwhile.
+    let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(all.and(seen.of(work)))
+}
+
+fn checked(end: AgentEnd, logins: Result<LoginValues, String>) -> AgentEnd {
+    let why = match logins {
+        Ok(logins) if !are_in(&logins, &end) => return end,
+        Ok(_) => IN_ANSWER.into(),
+        Err(why) => why,
+    };
+    // What we did to it still counts, and so does what the service said.
+    let (words, step) = match end.end {
+        StepEnd::Done(_) | StepEnd::Failed { .. } | StepEnd::GaveUp(_) => {
+            let again = false;
+            (String::new(), StepEnd::Failed { why, again })
+        }
+        other => (format!("{why}."), other),
+    };
+    AgentEnd {
+        end: step,
+        answer: None,
+        words,
+        refused: Vec::new(),
+        blocked: Vec::new(),
+        ..end
+    }
+}
+
+/// Whether one of the texts that can come from the agent has one of them.
+fn are_in(logins: &LoginValues, end: &AgentEnd) -> bool {
+    let own = match &end.end {
+        StepEnd::Failed { why, .. } => Some(why),
+        StepEnd::GaveUp(words) => Some(words),
+        _ => None,
+    };
+    let texts = own.into_iter().chain([&end.words]);
+    let mut texts = texts.chain(&end.refused).chain(&end.blocked);
+    let answer = end.answer.as_ref();
+    texts.any(|text| logins.are_in_words(text))
+        || answer.is_some_and(|answer| are_in_value(logins, answer))
+}
+
+fn are_in_value(logins: &LoginValues, value: &Value) -> bool {
+    match value {
+        Value::String(text) => logins.are_in_words(text),
+        Value::Array(parts) => parts.iter().any(|part| are_in_value(logins, part)),
+        Value::Object(parts) => parts
+            .iter()
+            .any(|(name, part)| logins.are_in_words(name) || are_in_value(logins, part)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::agent::Act;
+    use crate::domain::work::LimitKind;
+
+    const VALUE: &str = "made-up-value-0123456789";
+
+    fn logins() -> LoginValues {
+        LoginValues::of(VALUE)
+    }
+
+    fn with(change: impl FnOnce(&mut AgentEnd)) -> AgentEnd {
+        let mut end = AgentEnd {
+            words: "All is done.".into(),
+            ..Act::done().end
+        };
+        change(&mut end);
+        end
+    }
+
+    #[test]
+    fn no_text_of_an_agent_shows_the_login() {
+        let text = || format!("It is {VALUE}!");
+        let ends = [
+            with(|end| end.words = text()),
+            with(|end| end.answer = Some(json!([text().replace("up", "u\u{200b}p")]))),
+            with(|end| end.answer = Some(json!({"points": [{"why": text()}]}))),
+            with(|end| end.answer = Some(json!({VALUE: 1}))),
+            with(|end| end.refused = vec!["Edit".into(), text()]),
+            with(|end| end.blocked = vec![text()]),
+            with(|end| end.end = StepEnd::GaveUp(text())),
+            with(|end| {
+                end.end = StepEnd::Failed {
+                    why: text(),
+                    again: true,
+                }
+            }),
+        ];
+        for (at, end) in ends.into_iter().enumerate() {
+            let end = checked(end, Ok(logins()));
+            let failed = StepEnd::Failed {
+                why: IN_ANSWER.into(),
+                again: false,
+            };
+            assert_eq!(end.end, failed, "{at}");
+            assert!(!are_in(&logins(), &end) && end.answer.is_none(), "{at}");
+            assert_eq!(end.words, "", "{at}");
+        }
+    }
+
+    #[test]
+    fn harmless_texts_stay() {
+        let end = || with(|end| end.answer = Some(json!({"plan": "Add it."})));
+        assert_eq!(checked(end(), Ok(logins())), end());
+        assert_eq!(checked(end(), Ok(LoginValues::default())), end());
+    }
+
+    /// Nobody may take silence for a no.
+    #[test]
+    fn nothing_is_shown_if_nobody_knows_the_login() {
+        let end = checked(with(|_| {}), Err("Log in".into()));
+        let failed = StepEnd::Failed {
+            why: "Log in".into(),
+            again: false,
+        };
+        assert_eq!((end.end, &*end.words), (failed, ""));
+    }
+
+    /// Or the work would stop for the wrong reason.
+    #[test]
+    fn a_step_that_was_ended_stays_so() {
+        for how in [
+            StepEnd::Stopped,
+            StepEnd::Stalled,
+            StepEnd::Limit(LimitKind::Time),
+            StepEnd::UsageLimit { until: None },
+        ] {
+            let end = with(|end| {
+                end.end = how.clone();
+                end.words = VALUE.into();
+            });
+            let end = checked(end, Ok(logins()));
+            assert_eq!(end.end, how);
+            assert_eq!(end.words, format!("{IN_ANSWER}."));
+        }
+    }
+}

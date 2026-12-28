@@ -20,6 +20,10 @@ pub struct Talk {
     pub is_cut: bool,
     /// Whether that is because GitHub refused it, not because it is too much.
     pub is_refused: bool,
+    /// Why an agent has rejected these remarks, as others may read it. Without an entry, the
+    /// reason stays with the user.
+    #[serde(default)]
+    pub for_others: Vec<(RemarkId, String)>,
 }
 
 impl Talk {

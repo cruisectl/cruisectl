@@ -358,7 +358,10 @@ async fn a_deleted_comment_is_named_when_it_is_answered() {
     assert!(open.is_gone);
     let edit = PostKind::Edit("502".into());
     let open = reader.jira.open_post(&key(1), &edit).await;
-    assert_eq!(open, refused("This comment was deleted in Jira."));
+    assert_eq!(
+        open,
+        refused("This comment was deleted in Jira. Write a new one instead.")
+    );
 }
 
 #[tokio::test(start_paused = true)]

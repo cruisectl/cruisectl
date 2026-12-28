@@ -2,9 +2,7 @@
 source: src/ui/screens/board/tests/looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            5 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- L Card right   / Filter   Enter Open   H Card left   w New story   e Edit   B Sprints   c Comment   T Log time   …   : Type a command   ? All keys
+ My work 5 [Board] Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                                                                                 1 more column →
   Inbox 0                 │ [Ready 3]                │  In Progress 3           │  In Review 3            │  Testing 0               │  Waiting for release 0
@@ -46,3 +44,6 @@ expression: ui.text()
                           │                          │                          │                         │                          │
                           │                          │                          │                         │                          │
                           │                          │                          │                         │                          │
+                          │                          │                          │                         │                          │
+
+ L Card right   / Filter   Enter Open   H Card left   w New story   e Edit   B Sprints   c Comment   T Log time   s Start an agent   Space Menu   ? Keys

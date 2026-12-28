@@ -177,12 +177,12 @@ pub fn show(ui: &mut Ui, snapshot: Snapshot) {
 /// The lines between the header and the message line.
 pub fn body(ui: &Ui) -> Vec<String> {
     let lines = ui.lines();
-    lines[4..lines.len() - 1].to_vec()
+    lines[2..lines.len() - 2].to_vec()
 }
 
 /// The keys listed at the top.
 pub fn hints(ui: &Ui) -> String {
-    ui.lines().swap_remove(2)
+    ui.hints()
 }
 
 /// The line with the cursor.
@@ -194,7 +194,7 @@ pub fn cursor(ui: &Ui) -> String {
 /// The texts drawn reversed in the line with the names of the tabs.
 pub fn open_tab(ui: &Ui) -> String {
     let buffer = ui.buffer();
-    let y = 5;
+    let y = 3;
     let cells = (0..buffer.area.width).map(|x| &buffer[(x, y)]);
     let reversed = cells.filter(|cell| {
         let modifier = cell.modifier;

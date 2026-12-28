@@ -98,6 +98,10 @@ impl Screen for Log {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         let settle = self.doubt(snapshot).map(|_| Cmd::Approve);
         settle.into_iter().chain(self.list.hints()).collect()
@@ -195,7 +199,7 @@ fn days<'a>(view: &View<'a>) -> Vec<Group<Row<'a>>> {
     days.into_iter().map(|(_, group)| group).collect()
 }
 
-fn day_name(day: Date, today: Date) -> String {
+pub(super) fn day_name(day: Date, today: Date) -> String {
     if day == today {
         "Today".into()
     } else if today.yesterday().is_ok_and(|yesterday| day == yesterday) {

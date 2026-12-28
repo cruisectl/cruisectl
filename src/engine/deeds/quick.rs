@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use tokio::task::spawn_blocking;
 
+use crate::blocking::within;
 use crate::domain::{Deed, Snapshot};
 use crate::engine::Engine;
-use crate::engine::blocking::within;
 
 /// How long the settings may take. After that, the name has to be typed.
 const LIMIT: Duration = Duration::from_secs(3);

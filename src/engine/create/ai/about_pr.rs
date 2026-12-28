@@ -22,15 +22,15 @@ use crate::engine::text::Label;
 use crate::store::{SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. \
-                             Ask again.";
+const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
+                             you are logged in, ask again.";
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
                          again.";
 
 /// The list also keeps those that were closed in the last days.
 pub(super) fn not_open(pr: &PrId) -> String {
-    format!("{pr} isn't among the open pull requests. Sync, then look for it again.")
+    format!("{pr} isn't among the open pull requests. Look at it on GitHub.")
 }
 
 /// Something to ask about a pull request.

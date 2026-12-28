@@ -1,0 +1,28 @@
+---
+source: tests/ui/guide.rs
+expression: frame
+---
+ cruisectl  First start                                             step 3 of 4
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ✓ Jira     connected as Alex
+   ✓ Board    PAY, Payments
+   ? Repos    you choose now
+   ○ GitHub   later
+
+ Which repos do you want to add?
+ cruisectl reads their pull requests and builds.
+
+   [x] ~/work/billing-api   shop/billing-api
+ ▌ [x] ~/work/web-shop      shop/web-shop
+   [ ] ~/code/notes         alex/notes
+       Another folder
+
+       Go on with 2 repos                                                 Enter
+       Skip this step                                                       Esc
+
+ What you have set up so far is saved.
+
+
+
+ Space Tick   Enter Go on   Esc Skip   Ctrl+c Stop, and go on later
