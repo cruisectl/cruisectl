@@ -12,6 +12,7 @@ use crate::github::issues::project::tests::{
 };
 use crate::github::issues::tests::{closed, issue, with};
 use crate::github::tests::start;
+use crate::http::fake::Seen;
 use crate::ports::{
     Jira, JiraData, Moving, Place, PortError, RankMove, Refusal, SprintMove, Unplanned,
 };
@@ -939,7 +940,7 @@ async fn each_part_of_a_long_change_is_compared_again() {
 
     // Only those of the next change are asked for.
     let seen = crate::github::issues::tests::questions(&world.fake);
-    let looks = seen.iter().map(|seen| seen.json());
+    let looks = seen.iter().map(Seen::json);
     let looks = looks.filter_map(|body| Some(body["variables"]["items"].as_array()?.len()));
     assert_eq!(looks.collect::<Vec<_>>(), [5, 2]);
 }
