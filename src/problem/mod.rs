@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
+use crate::blocking::{NoAnswer, begin};
 use crate::cli::VERSION;
-use crate::engine::blocking::{NoAnswer, begin};
 use crate::paths::{PathError, Paths, Profile};
 pub use crash::Crash;
 use place::Place;

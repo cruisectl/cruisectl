@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::screens::detail::Link;
-use crate::domain::{Action, ItemRef, Snapshot, StoryKey};
+use crate::domain::{Action, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
 
 /// What a click does.
@@ -30,6 +30,8 @@ pub enum Target {
     Change(Cmd, Box<Plan>),
     /// The same as typing this command.
     Typed(&'static str),
+    /// Writes this command into the command line, for whoever mistyped it.
+    Suggested(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
     /// Restarts a stopped engine, whatever its key is.
@@ -63,9 +65,9 @@ pub enum Target {
     Post(Uuid),
     /// Does this with a sprint.
     Sprint(SprintStep),
-    /// Moves stories to the sprint with this name or to the backlog, if that would
-    /// still do the same.
-    ToSprint(String, Box<Plan>),
+    /// Moves stories to the sprint or column with this name, or to the backlog, if the
+    /// command would still offer the same.
+    Way(Cmd, String, Box<Plan>),
     /// A part that the wheel can scroll.
     Pane(Pane),
     /// Chooses the pane, or moves it.
@@ -100,6 +102,8 @@ pub struct Plan {
     /// The sprints of its stories. "Last" is a place in each of them, which the
     /// action itself does not name.
     sprints: Vec<Option<u64>>,
+    /// The status of a card that goes to another column.
+    from: Option<StatusId>,
 }
 
 impl Plan {
@@ -110,8 +114,15 @@ impl Plan {
             Action::Undo { .. } | Action::SkipUndo => false,
         };
         let stories = s.stories.iter().filter(|story| is_moved(&story.key));
+        let is_card = matches!(action, Action::MoveStory { .. });
+        let card = stories.clone().next().filter(|_| is_card);
+        let from = card.map(|card| card.status.id.clone());
         let sprints = stories.map(|story| story.sprint).collect();
-        Self { action, sprints }
+        Self {
+            action,
+            sprints,
+            from,
+        }
     }
 }
 

@@ -270,6 +270,19 @@ impl Spent {
     }
 }
 
+/// What is known about the price of a conversation before a run, in millionths
+/// of a dollar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PriceBefore {
+    /// The run began the conversation.
+    New,
+    /// The next run surely counts on from this total.
+    Known(u64),
+    /// Also after the user went on with the conversation by hand: what that
+    /// cost doesn't belong to the work, but the next total has it.
+    Unknown,
+}
+
 /// A step that has begun, saved before anything happens.
 #[expect(
     clippy::struct_excessive_bools,

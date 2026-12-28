@@ -31,7 +31,7 @@ use crate::domain::review::{
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
-use crate::engine::log::Hidden;
+use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
 /// In bytes, of the changes of one file and of all together, as the agent gets them. An agent hardly keeps more in

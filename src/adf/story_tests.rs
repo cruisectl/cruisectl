@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::criteria_cases::found;
 use super::criteria_unread_cases::said;
 use super::{node, para};
-use crate::jira::adf::from_markdown;
+use crate::adf::from_markdown;
 
 /// Double brackets stand around the text of a panel.
 fn story(markdown: &str) -> Vec<Value> {

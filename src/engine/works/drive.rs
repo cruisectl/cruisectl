@@ -22,14 +22,13 @@ use super::look_up::look_up;
 use super::outside::Page;
 use super::record::Change;
 use super::shelf::Hub;
-use crate::agent::PriceBefore;
 use crate::domain::Fingerprint;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Wish, Work,
-    WorkId, after_restart, inspect_anew, next,
+    Event, FACTS_EVERY, Hold, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step, StepRecord,
+    Wish, Work, WorkId, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,

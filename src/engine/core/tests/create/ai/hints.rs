@@ -732,7 +732,7 @@ async fn hints_go_with_the_closed_pull_request() {
         a.turns(|pr| pr.state = state).await;
 
         assert_eq!(a.known().await, None);
-        let why = "shop/billing-api#91 isn't among the open pull requests.";
+        let why = "shop/billing-api#91 isn't among the open pull requests. Look at it on GitHub.";
         assert_eq!(failed(a.ask(request).await), why);
         assert_eq!(a.sent().len(), 1);
         a.w.t.engine.saved().await;
@@ -807,6 +807,9 @@ async fn hints_go_with_the_login() {
     }
 }
 
+const SAID_FOR_ANOTHER: &str = "The login changed meanwhile, so what the AI said is gone. Once \
+                                you are logged in, ask again.";
+
 #[tokio::test(start_paused = true)]
 async fn what_an_ai_says_after_a_logout_is_gone() {
     for service in [Service::Jira, Service::Github] {
@@ -818,7 +821,7 @@ async fn what_an_ai_says_after_a_logout_is_gone() {
         a.w.t.engine.logged_out(service);
 
         let why = failed(task.await.expect("no panic"));
-        assert!(why.starts_with("The login changed meanwhile"), "{why}");
+        assert_eq!(why, SAID_FOR_ANOTHER);
         assert_eq!(a.known().await, None);
     }
 }
@@ -833,7 +836,7 @@ async fn what_an_ai_says_about_the_story_of_another_account_is_gone() {
     let engine = &a.w.t.engine;
     engine.change(|state| state.change_account(Some(another_account()), false));
     let why = failed(task.await.expect("no panic"));
-    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert_eq!(why, SAID_FOR_ANOTHER);
     assert_eq!(a.known().await, None);
 }
 
@@ -851,7 +854,7 @@ async fn what_an_ai_says_is_not_shown_to_another_person_on_github() {
 
     let why = failed(task.await.expect("no panic"));
 
-    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert_eq!(why, SAID_FOR_ANOTHER);
     assert_eq!(a.known().await, None);
     a.w.t.engine.saved().await;
     assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);

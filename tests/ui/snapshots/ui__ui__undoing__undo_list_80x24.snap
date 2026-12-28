@@ -15,14 +15,14 @@ expression: ui.text()
    ○ PAY-1│  8  Log time (T)                                         │    2 pts
           │  9  Start an agent (s)                                   │
           │     Undo: PAY-158 to In Progress (u)                     │
+          │     Move to a column (m)                                 │
           │     Open a pull request (:pr)                            │
           │     Menu (Space)                                         │
           │     Keys (?)                                             │
           │     Let an AI improve it (:improve)                      │
           │     Check if it's ready (:ready)                         │
           │     Call it ready (:ready yes)                           │
-          │     Check the whole sprint (:ready sprint)               │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
-          └──────────────────────────────────────────────────────────┘
+          └────────────────────────────────────────────── 1-17 of 18 ┘
 
                                                                 synced just now

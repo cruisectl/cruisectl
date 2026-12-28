@@ -7,8 +7,8 @@ use super::criteria_group_cases::at_level;
 use super::criteria_remark_cases::remarks;
 use super::criteria_scope_cases::{SCENARIO, code, table};
 use super::{doc, node, para};
+use crate::adf::{criteria, read};
 use crate::domain::{Readiness, StoryDetails, samples};
-use crate::jira::adf::{criteria, read};
 use crate::ready::rules;
 
 /// What the rules say about a story with this description, or nothing if an AI

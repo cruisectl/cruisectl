@@ -30,8 +30,8 @@ use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
-use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
+use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
