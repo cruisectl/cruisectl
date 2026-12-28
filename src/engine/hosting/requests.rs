@@ -392,24 +392,29 @@ pub(super) fn agent_of(
     wanted: Option<&str>,
 ) -> Result<String, String> {
     let name = repo.github.as_deref().unwrap_or_default();
-    let repos = repos_of(config, name);
-    let named: Vec<&str> = repos.filter_map(|x| x.agent.as_deref()).collect();
-    let folders = folders_of(config, name);
-
-    let github = clean(name);
-    let agent = match (wanted, &named[..]) {
-        (Some(agent), _) => agent,
-        (None, []) => only_agent(&github, &folders)?,
-        (None, [first, rest @ ..]) if rest.iter().all(|other| other == first) => first,
-        (None, _) => {
-            return Err(format!(
-                "Your settings name several agents for {github}. Name the same \"agent\" in all \
-                 folders of it."
-            ));
-        }
+    let named = match wanted {
+        Some(agent) => Some(agent),
+        None => named_agent(config, name)?,
+    };
+    let agent = match named {
+        Some(agent) => agent,
+        None => only_agent(&clean(name), &folders_of(config, name))?,
     };
     may_work(config, repo, agent)?;
     program_of(agent).map(|program| program.command().into())
+}
+
+/// The one that the settings name for the work in this repo. It can be one that can't start.
+pub(super) fn named_agent<'a>(config: &'a Config, name: &str) -> Result<Option<&'a str>, String> {
+    let mut named = repos_of(config, name).filter_map(|repo| repo.agent.as_deref());
+    let first = named.next();
+    if named.all(|other| Some(other) == first) {
+        return Ok(first);
+    }
+    Err(format!(
+        "Your settings name several agents for {}. Name the same \"agent\" in all folders of it.",
+        clean(name)
+    ))
 }
 
 /// Whether every folder of the repo allows this agent, also one that only works in a terminal.

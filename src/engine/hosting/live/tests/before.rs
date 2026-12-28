@@ -12,8 +12,8 @@ use crate::config::Config;
 use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentNote, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount,
-    LocalNote, Price, Reviewer,
+    AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
+    JiraAccount, LocalNote, Price, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
@@ -78,6 +78,78 @@ agents = [\"claude\", \"opencode\"]
     assert!(offer.task.contains(&offer.title), "{}", offer.task);
     assert!(!offer.instructions.is_empty());
     assert_eq!(stage.fake.did(), [""; 0], "only the settings and Jira");
+}
+
+/// The repo of the story as the form gets it, with these settings for it.
+async fn offered(settings: &str) -> AgentRepo {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") =
+        format!("[[repos]]\npath = \"~/billing\"\ngithub = \"shop/billing-api\"\n{settings}\n");
+    stage.look().await.repos.remove(0)
+}
+
+fn ids(repo: &AgentRepo) -> Vec<&str> {
+    repo.agents.iter().map(|agent| &*agent.id).collect()
+}
+
+const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
+
+#[tokio::test]
+async fn the_form_begins_with_the_agent_that_the_settings_name() {
+    let repo = offered(TWO).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"], "they name none");
+    assert_eq!(repo.passed_over, None);
+
+    let repo = offered(&format!("{TWO}agent = \"claude\"")).await;
+    assert_eq!(ids(&repo), ["claude", "opencode"]);
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_the_named_agent_can_not_start_the_form_says_why_another_one_is_first() {
+    let copilot = "agents = [\"copilot\", \"claude\"]\nagent = \"copilot\"";
+    let repo = offered(copilot).await;
+    assert_eq!(ids(&repo), ["claude", "copilot"]);
+    let why = repo.agents[1].why_not.as_deref().expect("a reason");
+    let expected = format!(
+        "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start there. \
+         {why}"
+    );
+    assert_eq!(repo.passed_over, Some(expected));
+
+    // Then the reason why nothing can start is enough.
+    let nothing = offered(&format!(
+        "{copilot}\npublic_story = true\nbranch = \"{{key}}..x\""
+    ))
+    .await;
+    assert!(nothing.branch.is_err(), "{nothing:?}");
+    assert_eq!(nothing.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_no_agent_can_start_the_form_says_why_the_named_one_can_not() {
+    let repo = offered("agents = [\"opencode\", \"copilot\"]\nagent = \"copilot\"").await;
+    assert_eq!(ids(&repo), ["copilot", "opencode"]);
+    assert_eq!(repo.why_not(), repo.agents[0].why_not.as_deref());
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn folders_of_a_repo_that_name_different_agents_change_nothing_and_the_form_says_so() {
+    let more = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n";
+    let both = format!("{TWO}agent = \"claude\"\n\n{more}{TWO}agent = \"opencode\"");
+    let repo = offered(&both).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"]);
+    let why = "Your settings name several agents for shop/billing-api. Name the same \"agent\" in \
+               all folders of it.";
+    assert_eq!(repo.passed_over.as_deref(), Some(why));
+
+    let nobody = both
+        .replace("\"claude\"", "\"copilot\"")
+        .replace(": anthropic/claude-x", "");
+    let repo = offered(&nobody).await;
+    assert!(repo.why_not().is_some(), "{repo:?}");
+    assert_eq!(repo.passed_over, None);
 }
 
 #[tokio::test]
