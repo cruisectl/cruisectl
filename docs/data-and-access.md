@@ -9,6 +9,8 @@ Agents that work by themselves aren't available yet. This page is about what wor
 - **Agents** that you start in a terminal. They work on your code.
 - **Programs that write and check issues.** `:ai` writes issues or suggests new ones, `:improve` rewrites one, and `:ready` checks whether one is ready to start. They use Claude Code, GitHub Copilot CLI or OpenCode, and Codex only if you name it.
 
+An AI that looks at a pull request before your review is almost ready: the engine can already ask one, but no key or command starts it. What it gets is on this page too.
+
 ## What is stored, and where
 
 | What | Where |
@@ -22,7 +24,7 @@ Agents that work by themselves aren't available yet. This page is about what wor
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, what an AI said about your issues and pull requests, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them has changed or their repo isn't in your settings any more.
@@ -53,10 +55,10 @@ Agents ask before they change files or run commands, with [some exceptions](guid
 
 cruisectl doesn't push the commits of these agents, and the agents don't get your logins for Git. You push them yourself.
 
-The programs that write and check issues don't run in the sandbox, so cruisectl can't limit what else they contact. They start in an empty folder and don't get your code. All but Codex start without tools.
+The programs that write and check issues don't run in the sandbox, so cruisectl can't limit what else they contact. They start in an empty folder and don't get your code. All but Codex start without tools. The same programs look at pull requests, and only then they get code: the changed lines with those around them, and the names of the files.
 
 - **Their login** is the one that you already have for them. Copilot gets a folder of its own to log in, but it can also use the login of `gh`.
-- **Codex** always keeps a few tools. None of them can change a file, run a program or reach the internet, and cruisectl hides your files from them. A text in an issue could still trick Codex into looking at files of the system, such as those in `/usr`. If your company or a newer Codex has switched on a tool that cruisectl switches off, nothing is sent. Codex also reads the instructions in your `~/.codex/AGENTS.md` and sends them to its service.
+- **Codex** always keeps a few tools. None of them can change a file, run a program or reach the internet, and cruisectl hides your files from them. A text in an issue or a pull request could still trick Codex into looking at files of the system, such as those in `/usr`. If your company or a newer Codex has switched on a tool that cruisectl switches off, nothing is sent. Codex also reads the instructions in your `~/.codex/AGENTS.md` and sends them to its service.
 
 A shell that you open with `:shell` is your normal shell. It can do what you can do.
 
@@ -68,7 +70,7 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 | `api.github.com`, or the API of your company's `ghe.com` address | The token of `gh` or your own, what cruisectl asks for, and your changes | The same, if a repo is on GitHub |
 | The file server to which GitHub sends cruisectl for the log of a run | The request for the log, without a login | When a log is read |
 | The remote of your repo | What Git needs to fetch, or to ask which branch is the main one, with the login that your Git has | It fetches when you start an agent for an issue that has no work folder yet. It asks once after each start of the engine, as soon as it needs the repo for an agent |
-| The service of the AI, through its own program | For `:ai` with a note, the note and your template. For `:ai` without one, titles of the issues on your board, the text of the epic you are in, if there is one, the texts of two issues, and suggestions that you didn't want. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments, the names of its attachments, and the titles of its subtasks and linked issues. For an agent, whatever it reads. With a [model on your computer](#only-models-on-your-computer), this stays there | When you use them |
+| The service of the AI, through its own program | For `:ai` with a note, the note and your template. For `:ai` without one, titles of the issues on your board, the text of the epic you are in, if there is one, the texts of two issues, and suggestions that you didn't want. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments, the names of its attachments, and the titles of its subtasks and linked issues. For a look at a pull request, its title, its text, its changed lines with those around them, the names of its files, and the title, description and criteria of its issue. For an agent, whatever it reads. With a [model on your computer](#only-models-on-your-computer), this stays there | When you use them |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
 | `github.com`, through your browser | A report about a problem | When you choose in `cruisectl bug-report` to open the form for a new issue |
 | Your desktop, on the same computer | A notification such as "PAY-1: claude asks you" or "PAY-1: a colleague commented", or with the name of the repo if there is no issue, such as "pay#88". Without names of people or any text of an issue. Your desktop can show it on the lock screen or keep it | When an agent or a colleague needs you or a pipeline fails, unless you turn that off |
@@ -102,10 +104,17 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code and Codex also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also to where their tests run. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
-- `programs = []` under `[ai]` turns off the programs that write and check issues.
+- `programs = []` under `[ai]` turns off the programs that write and check issues and look at pull requests.
 - `notifications = false` at the top turns off notifications.
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If Ollama doesn't say where a model runs, cruisectl asks each time. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+
+Before an AI program looks at a pull request, cruisectl asks you as well:
+
+- Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names.
+- Your yes counts for all repos that let this program see their code. As for issues, cruisectl asks each time if Ollama doesn't say where a model runs, and before it uses another program than your first one.
+- cruisectl leaves out files that look like a key or a login and hides what looks like a token, but it doesn't recognize every password.
+- The answer stays on this computer until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100.
 
 ### Only models on your computer
 
@@ -113,7 +122,7 @@ Before an AI program gets texts from your Jira account for `:ai`, `:improve` or 
 
 ```toml
 [ai]
-programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve and :ready
+programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve, :ready and looks at pull requests
 
 [[repos]]
 path = "~/work/web"
@@ -123,6 +132,7 @@ agents = ["opencode: ollama/qwen3:8b"] # who may see the code
 
 - **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. Before the start, the form says: "As far as Ollama says, cruisectl sends your code to no AI service." If this sentence is missing, Ollama hasn't confirmed it, or the agent uses a service. The servers under `package_servers` can still receive data, so leave that empty. If you change these settings, agents that are already running go on with the AI they started with.
 - **`:ai`, `:improve` and `:ready`:** cruisectl asks Ollama here too, before it asks you and again before each text. The question says where the model runs, or that nobody knows it. If a repo allows only models of Ollama in `agents` and names its Jira projects in `jira_projects`, as above, cruisectl sends the issues of these projects only to a model on this computer. A model with a name like `gpt-oss:120b-cloud` in `agents` lifts this limit. cruisectl has to rely on what Ollama says. To turn off the models on the internet in Ollama itself, set `OLLAMA_NO_CLOUD=1` for it and start it again, as [its documentation](https://docs.ollama.com/faq) says. Without this setting, Ollama also connects to ollama.com by itself, for example for a list of models. With it, we saw no such connection when we tried it. If your settings of OpenCode or `OLLAMA_BASE_URL` name an address for Ollama, the question before the first use shows it.
+- **Looks at pull requests:** the same check, before the question and before each look. With only models of Ollama in `agents` of one of the repo's folders, or of a repo of the issue's project, the code goes to no model elsewhere. The same is true if you handed the issue over to an agent and cruisectl said then that your code goes to no AI service. This promise ends when the issue goes from the list of the agents' work: when you take it off, or 30 days after it's done.
 
 cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, GitHub's AI service gets that code, whatever you set here.
 
@@ -138,14 +148,14 @@ cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review
 
 The login of `gh` stays, and so does a login that Copilot has put into your keyring. cruisectl doesn't touch either.
 
-A logout alone deletes less:
+A logout alone deletes less. Each of the two also deletes what an AI said about pull requests:
 
 - `cruisectl logout jira` deletes the Jira token, the saved board and the older copies of the database.
 - `cruisectl logout github` deletes the GitHub token, the saved pull requests and runs, also in older copies of the database, and the read-only copies of files for your editor.
 
 Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
-What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready` in its own folder, usually `~/.local/share/opencode`.
+What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready`, and the code from looks at pull requests, in its own folder, usually `~/.local/share/opencode`. No logout deletes them.
 
 ## Known limits
 
@@ -153,7 +163,7 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Every server that an agent can reach can receive data. Somebody who tricks an agent, for example with a text in an issue, could make it send your code or its own login to their own account at that service. cruisectl limits the servers, but can't see what is sent to them.
 - If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
-- `:ai`, `:improve` and `:ready` have no sandbox. Hooks that your company sets for these programs can still run and see the texts. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
+- `:ai`, `:improve`, `:ready` and looks at pull requests have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet. With a real Ollama, they have only been tried with small models and small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
