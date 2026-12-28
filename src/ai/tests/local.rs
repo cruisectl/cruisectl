@@ -611,8 +611,7 @@ async fn a_small_model_is_known_to_need_help() {
         let warning = model
             .warning()
             .map(|warning| (warning.what, warning.advice));
-        let small = "qwen3:8b is small, so agents with it often need your help, even in a small \
-                     story.";
+        let small = "qwen3:8b is small, so it often needs your help.";
         let expected = is_small.then(|| (small.to_string(), None));
         assert_eq!(warning, expected, "{parameters}");
     }

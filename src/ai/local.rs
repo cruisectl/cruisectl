@@ -134,10 +134,8 @@ impl LocalModel {
             }
             Weakness::Unknown => format!("Ollama can't say how much {name} keeps in mind."),
             Weakness::Small => {
-                let what = format!(
-                    "{name} is small, so agents with it often need your help, even in a small \
-                     story."
-                );
+                // In one row, since the agent and its reviewer can both be small.
+                let what = format!("{name} is small, so it often needs your help.");
                 return Some(what.into());
             }
         };
