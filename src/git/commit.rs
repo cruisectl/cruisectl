@@ -115,11 +115,12 @@ impl WorkFolders {
     }
 
     /// Fails for all that [`WorkFolders::commit_all`] would refuse the commits that are
-    /// there for, such as a branch that lacks `since`.
-    pub async fn check_since(&self, folder: &WorkFolder, since: &Commit) -> Result<(), GitError> {
+    /// there for, such as a branch that lacks `since`. Returns the files of the newest commit.
+    pub async fn check_since(&self, folder: &WorkFolder, since: &Commit) -> Result<Tree, GitError> {
         let _lock = self.enter(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        self.begin(&own, folder, since).await.map(drop)
+        let tip = self.begin(&own, folder, since).await?;
+        tree_of(&own, &tip).await
     }
 
     /// Takes over the commits of the agent, and returns the newest one of the

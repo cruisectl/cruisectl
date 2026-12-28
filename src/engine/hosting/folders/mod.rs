@@ -44,7 +44,7 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{AgreedLoss, LostInMerge, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
@@ -266,7 +266,7 @@ impl Folders for GitFolders {
         self.read_logins(work).await
     }
 
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
         if look_at_programs(folder.path(), quiet::has_visitor).await? {
@@ -275,9 +275,10 @@ impl Folders for GitFolders {
             )));
         }
         // The commit would refuse a rewritten branch too, but only after the tests.
-        let checked = folders.check_since(&folder, &commit_of(since)?).await;
-        checked.map_err(failed)?;
-        self.tree_without_login(work, (&folders, &folder)).await
+        let commit = folders.check_since(&folder, &commit_of(since)?).await;
+        let commit = tree_of(&commit.map_err(failed)?);
+        let files = self.tree_without_login(work, (&folders, &folder)).await?;
+        Ok(GivenBack { files, commit })
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {

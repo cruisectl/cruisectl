@@ -11,7 +11,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Merged, Open, OrderId, Phase, Standstill, Step, StepRecord, Tree, Work, Yield};
+use super::{
+    GivenBack, Merged, Open, OrderId, Phase, Standstill, Step, StepRecord, Tree, Work, Yield,
+};
 
 /// So many different files of one folder are remembered.
 pub(super) const LONGEST_HISTORY: usize = 200;
@@ -297,10 +299,17 @@ fn see(work: Work, tree: &Tree, seen: Seen) -> (Work, Seen) {
     )
 }
 
-/// The work after the user has given back the folder with these files. If they
-/// are older ones and a step was cut short right before, that may have brought
-/// them back, and the user has to hear of it.
-pub(super) fn see_theirs(work: Work, tree: &Tree) -> (Work, Option<Standstill>) {
+/// The work after the user has given back the folder. If its files are older ones and a step
+/// was cut short right before, that may have brought them back, and the user has to hear of
+/// it.
+pub(super) fn see_theirs(work: Work, back: &GivenBack) -> (Work, Option<Standstill>) {
+    let (work, doubt) = see_their_files(work, &back.files);
+    // An agent that goes back to a commit of the user takes away what they changed since.
+    let files = work.files.with_earlier(&back.commit);
+    (Work { files, ..work }, doubt)
+}
+
+fn see_their_files(work: Work, tree: &Tree) -> (Work, Option<Standstill>) {
     if work.is_before_agents() {
         let files = work.files.with(tree);
         return (Work { files, ..work }, None);
