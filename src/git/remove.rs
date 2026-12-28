@@ -11,6 +11,7 @@ use super::create::START;
 use super::error::{Busy, GitError};
 use super::files::on_disk;
 use super::given_area::Area;
+use super::leads::check_leads;
 use super::lost::{LostCommit, lost_commits};
 use super::nested::repos_in;
 use super::program::failure;
@@ -227,15 +228,17 @@ impl WorkFolders {
         Ok(StandIn::of_agent(&self.store, git).await?)
     }
 
-    /// Fails if any branch, tag or stash is only here. Returns all that is not
-    /// only here.
+    /// Fails if any branch, tag or stash is only here, or if Git can't tell because it can't
+    /// read one. Returns all that is not only here.
     async fn check_commits(&self, stand_in: &StandIn<'_>, known: &str) -> Result<String, Kept> {
+        let put_away = check_leads(stand_in).await?;
         let known = known.to_string() + &self.start_of(stand_in).await?;
         if has_more(stand_in, &OWN, &known).await? {
             return Err(Kept::Unpushed);
         }
         let known = known + &self.cloned_ones(stand_in).await?;
-        let all = ["--exclude=refs/agent/*", "--all"];
+        let mut all = vec!["--exclude=refs/agent/*", "--all"];
+        all.extend(put_away.iter().map(Commit::as_str));
         if has_more(stand_in, &all, &known).await? {
             return Err(Kept::Unpushed);
         }
