@@ -252,8 +252,7 @@ impl MergeForm {
             .is_some_and(|way| [way.title, way.body].iter().any(|text| has_address(text)))
         {
             about.push(format!(
-                "The text has an email address, which stays in the history of {}. \
-                 Delete it if it shouldn't.",
+                "The text has an email address. It stays in the history of {}.",
                 in_quotes(&plan.base)
             ));
         }
@@ -296,7 +295,7 @@ fn is_private_address(word: &str) -> bool {
     let has_end = end.is_some_and(|end| end.starts_with(char::is_alphabetic));
     let is_nobody = ["noreply", "no-reply"].contains(&&*name.to_lowercase())
         || host.split('.').any(|part| part == "noreply");
-    !name.is_empty() && is_host && has_end && !is_nobody
+    is_host && has_end && !is_nobody
 }
 
 fn name_of(method: MergeMethod) -> &'static str {

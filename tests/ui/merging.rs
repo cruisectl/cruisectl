@@ -186,7 +186,7 @@ fn every_way_keeps_its_own_texts() {
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
 }
 
-const ADDRESS: &str = "The text has an email address, which stays in the history of \"main\".";
+const ADDRESS: &str = "The text has an email address. It stays in the history of \"main\".";
 
 /// GitHub proposes the addresses of the commits, and the text can be longer than its field.
 #[test]
@@ -199,7 +199,7 @@ fn an_address_in_the_text_is_told_while_it_is_there() {
             }
         }
     });
-    shows(&ui, &[ADDRESS, "Delete it if it shouldn't."]);
+    shows(&ui, &[ADDRESS]);
     let deed = merge(Some(MergeMethod::Squash), TITLE, body);
     assert_eq!(sent(&ui.ctrl('s')).1, deed, "it only tells");
 
@@ -222,6 +222,7 @@ fn only_the_address_of_somebody_is_told() {
         ("Co-authored-by: Alex <alex@example.com>", true),
         ("Ask alex.b+pay@mail.example.com.", true),
         ("mailto:ALEX@EXAMPLE.COM", true),
+        ("Ask \"alex@example.com\"'s team", true),
         (
             "<1+alex@users.noreply.github.com> and alex@example.com",
             true,
