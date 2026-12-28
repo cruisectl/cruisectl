@@ -1168,6 +1168,30 @@
     },
     [
       {
+        "DeleteAside": {
+          "agreed": null,
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "DeleteAside": {
+          "agreed": "5f70bf18",
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      }
+    ],
+    [
+      {
         "Do": {
           "consent": "None",
           "errand": {
@@ -16776,6 +16800,114 @@
       },
       {
         "PutBack": {
+          "answer": {
+            "Err": "It isn't there."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
+        "DeleteAside": {
+          "answer": {
+            "Ok": {
+              "Deleted": {
+                "rest": null
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "DeleteAside": {
+          "answer": {
+            "Ok": {
+              "Deleted": {
+                "rest": "/home/me/.local/share/cruisectl/git/scratch/1/2"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "DeleteAside": {
+          "answer": {
+            "Ok": {
+              "Asks": {
+                "mark": "5f70bf18",
+                "only": {
+                  "agent": {
+                    "first": [
+                      {
+                        "date": null,
+                        "id": "a1b2c3",
+                        "is_amended": false,
+                        "title": "Add card form"
+                      }
+                    ],
+                    "total": 201
+                  },
+                  "files": {
+                    "changed": {
+                      "first": [
+                        "changed.rs"
+                      ],
+                      "total": 1
+                    },
+                    "ignored": {
+                      "first": [
+                        "build"
+                      ],
+                      "total": 1
+                    },
+                    "new": {
+                      "first": [
+                        "new.rs"
+                      ],
+                      "total": 1
+                    }
+                  },
+                  "own": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_amended": true,
+                        "title": "Add card form"
+                      }
+                    ],
+                    "total": 201
+                  },
+                  "repos": {
+                    "first": [
+                      "vendor/other"
+                    ],
+                    "total": 1
+                  },
+                  "staged": {
+                    "first": [
+                      "staged.rs"
+                    ],
+                    "total": 1
+                  },
+                  "too_deep": {
+                    "first": [
+                      "a/b/c"
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "DeleteAside": {
           "answer": {
             "Err": "It isn't there."
           },
