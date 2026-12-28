@@ -140,6 +140,7 @@ pub fn to_team() -> ToTeam {
             unproven: vec![Unproven {
                 criterion: "Visa works".into(),
                 state: ProofState::Missing(Why::NotSeen),
+                open: None,
             }],
             unread: vec!["what became of the comments".into()],
             notes: vec!["Some of what the review has said can't be read any more.".into()],

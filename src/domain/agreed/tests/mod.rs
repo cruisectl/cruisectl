@@ -1,6 +1,7 @@
 //! A story with three criteria.
 
 mod answer_tests;
+mod beside_tests;
 mod list_tests;
 mod saved_tests;
 mod way_tests;
@@ -8,6 +9,7 @@ mod way_tests;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::domain::proof::SeenWay;
 
 const VISA: &str = "Visa works";
 const LOG: &str = "No card number gets into a log";
