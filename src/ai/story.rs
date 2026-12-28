@@ -32,8 +32,9 @@ addresses, other stories or decisions. If the note says nothing for a whole part
 write there in one short sentence what is still open. No part may stay empty.
 `gaps`: each beginning of a sentence in the template that the note doesn't tell you how to finish. \
 `question`: ask the team for it, in one sentence and in the language of the story. `words`: what \
-stands in `text` only because of this, copied exactly from there, from the beginning of the \
-sentence to its end, or empty if you left it out. An empty list if there is none.
+stands in `text` only because of this, copied exactly from there: from this beginning up to the \
+next one or to the end of the sentence, never with anything that the note says. Empty if you left \
+it out. An empty list if there is none.
 `questions`: what only the team can decide and what would change the story, at most 5, the most \
 important first, each in one sentence and in the language of the story. Those of `gaps` and \
 these are put below the text, so don't repeat any of them. An empty list if nothing is open.
@@ -172,7 +173,7 @@ pub fn read_story(answer: &Value, note: &str) -> Result<WrittenStory, BadStory> 
     for gap in std::mem::take(&mut said.gaps) {
         // Nothing goes without a word about it.
         let left = Some(&gap.question).filter(|question| has_words(&tidy_line(question)));
-        match left.and_then(|_| without(&text, &clean_draft(&gap.words))) {
+        match left.and_then(|_| without(&text, &clean_draft(&gap.words), note)) {
             Some(left) => text = left,
             None => is_unclear = true,
         }

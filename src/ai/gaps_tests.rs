@@ -1,7 +1,9 @@
 use super::*;
 
+const NOTE: &str = "Pay by invoice";
+
 fn left(text: &str, words: &str) -> String {
-    without(text, words).unwrap_or_else(|| "unclear".into())
+    without(text, words, NOTE).unwrap_or_else(|| "unclear".into())
 }
 
 #[test]
@@ -73,7 +75,31 @@ fn other_words_stay() {
             "",
             "I want to pay.\n\n## Notes\n\nAs a result of the law, it has a number.",
         ),
-        ("I want to pay.", "As a user who is open", "I want to pay."),
+        (
+            "As a shop I want to pay so that it is open. The invoice has a number.",
+            "so that it is open.",
+            "As a shop I want to pay. The invoice has a number.",
+        ),
+        (
+            "I want to pay\nso that it is open. The invoice has a number.",
+            "so that it is open.",
+            "I want to pay.\nThe invoice has a number.",
+        ),
+        (
+            "I want to pay so that it is open.\nThe invoice has a number.",
+            "so that it is open.",
+            "I want to pay.\nThe invoice has a number.",
+        ),
+        (
+            "I want to pay, so that ???\n- item",
+            "so that ???",
+            "I want to pay.\n- item",
+        ),
+        (
+            "As a shop, I want to ???, so that I save.",
+            "I want to ???",
+            "As a shop, so that I save.",
+        ),
         // The only sentence below a heading can say it.
         (
             "## Notes\n\nWho pays is open.",
@@ -96,9 +122,35 @@ fn nothing_goes_if_it_is_not_clear_what() {
         ),
         ("## Story\n\nIt is open.", "## Story\n\nIt is open."),
         ("I want to repay it.", "pay it."),
+        ("I want to pay.", "As a user who is open"),
+        ("I pay so that it's open why.", "so that it is open why."),
+        (
+            "Als Kunde zahle ich, damit der Nutzen noch unklar ist.",
+            "damit der Nutzen unklar ist.",
+        ),
+        // The wish of the note would go too.
+        (
+            "As a user who is open, I want to pay by invoice.\n\nShops ask.",
+            "As a user who is open, I want to pay by invoice.",
+        ),
+        (
+            "As a ???\nI want to pay with invoices\nso that ???\n\nShops ask.",
+            "As a ???\nI want to pay with invoices\nso that ???",
+        ),
     ] {
-        assert_eq!(without(text, words), None, "{text}");
+        assert_eq!(without(text, words, NOTE), None, "{text}");
     }
+}
+
+#[test]
+fn a_note_of_short_words_keeps_them_too() {
+    let text = "As a ???, I want to pay by card.\n\nShops ask.";
+    assert_eq!(
+        without(text, "As a ???, I want to pay by card.", "Pay by card"),
+        None
+    );
+    let left = without(text, "As a ???", "Pay by card").expect("clear");
+    assert_eq!(left, "I want to pay by card.\n\nShops ask.");
 }
 
 #[test]
@@ -115,6 +167,9 @@ fn a_sentence_that_stops_is_found() {
         "Als Der Nutzer ist noch unklar.\nmöchte ich zahlen",
         "Ich zahle, damit Die Firma es weiss.",
         "As a ...\nI want to pay",
+        "I want to …",
+        "Ich zahle,\ndamit",
+        "As a",
     ] {
         assert!(is_broken(text), "{text}");
     }
@@ -132,6 +187,8 @@ fn a_good_sentence_is_not_broken() {
         "Als Kunde möchte ich Rechnungen sehen, damit Firmen zahlen.",
         "We chose plan A. This is it.\n\nWe chose plan A\nThis is it.",
         "- This is what I agree to\n- The user pays",
+        "- The button should do that\n- Same as option a\n- Anna kennt sich nicht aus damit",
+        "Go to This Week. Change the title to …",
         "```\nas a The user\n```\n\n## What this belongs to\n\nThe shop.",
         "",
     ] {
@@ -153,6 +210,7 @@ fn a_verb_behind_want_to_is_small() {
             "I want to SMS it. Want to Pay",
         ),
         ("Relates to Anna", "Relates to Anna"),
+        ("## What we want to\n\nPay", "## What we want to\n\nPay"),
         ("I want to ", "I want to "),
     ] {
         assert_eq!(going_on(text, note), after);

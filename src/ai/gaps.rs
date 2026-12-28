@@ -2,6 +2,8 @@
 //! an AI then likes to write behind them that this is still open. Nobody can read that, so it
 //! comes out again, but only word for word as the AI has named it.
 
+use std::collections::HashSet;
+
 use serde::Deserialize;
 
 const ENDS: [char; 3] = ['.', '!', '?'];
@@ -9,12 +11,10 @@ const BETWEEN: [char; 2] = [',', ';'];
 
 /// Words after which a sentence goes on, in English and German.
 const GOES_ON: [&str; 9] = ["a", "an", "to", "that", "als", "damit", "dass", "ich", "um"];
-/// Those with which no text ends.
-const NEEDS_MORE: [&str; 5] = ["a", "an", "that", "als", "damit"];
-/// With a capital letter, they only begin a sentence.
-const BEGINS: [&str; 10] = [
-    "It", "This", "There", "Nobody", "Der", "Die", "Das", "Es", "Dies", "Niemand",
-];
+/// With a capital letter, they only begin a sentence, or a name such as `The Hague`.
+const BEGINS: [&str; 5] = ["The", "It", "This", "There", "Nobody"];
+/// The same in German, where the next word doesn't tell a name.
+const BEGINS_GERMAN: [&str; 6] = ["Der", "Die", "Das", "Es", "Dies", "Niemand"];
 
 /// Something that the template asks for and the note doesn't say.
 #[derive(Debug, Deserialize)]
@@ -25,19 +25,15 @@ pub(super) struct Gap {
     pub question: String,
 }
 
-/// The text without these words, or `None` if it isn't clear what belongs to them.
-pub(super) fn without(text: &str, words: &str) -> Option<String> {
+/// The text without these words, or `None` if it isn't clear what belongs to them, or if
+/// something of the note would go too.
+pub(super) fn without(text: &str, words: &str, note: &str) -> Option<String> {
     let words = words.trim();
-    if !has_words(words) && !is_open(words) {
+    if words.is_empty() {
         return Some(text.into());
     }
     let mut places = text.match_indices(words);
-    let Some((start, _)) = places.next() else {
-        // The AI can have left them out. If they are only written in another way, they stay.
-        let mut lines = text.lines().map(bare);
-        let begins = first_two(bare(words));
-        return (!lines.any(|line| first_two(line) == begins)).then(|| text.into());
-    };
+    let (start, _) = places.next()?;
     let is_one_part = !words.contains("\n\n") && !words.lines().any(is_heading);
     if places.next().is_some() || !is_one_part {
         return None;
@@ -52,42 +48,66 @@ pub(super) fn without(text: &str, words: &str) -> Option<String> {
     if !(is_whole && (is_first || line.ends_with(' '))) {
         return None;
     }
+    let had_end = after.starts_with(ENDS) || words.ends_with(ENDS) && !words.ends_with("??");
     let after = after.trim_start_matches(|sign| stops(sign) || sign == ' ');
+    // What stands before it loses the rest of its sentence, unless that goes on below.
+    let next = after.trim_start_matches(' ');
+    let next = next.strip_prefix('\n').unwrap_or(next);
+    let is_last = !next.lines().next().is_some_and(goes_on)
+        || had_end && bare(next).starts_with(char::is_uppercase);
     let left = if is_first {
         let above = &before[..before.len() - line.len()];
-        let begins = is_item(line) || above.lines().next_back().is_none_or(|line| !is_prose(line));
+        let begins = is_item(line) || !above.lines().next_back().is_some_and(is_prose);
         let (marks, after) = match after.strip_prefix('\n') {
             Some(below) => ("", below),
             None if after.is_empty() => ("", after),
             None => (line, after),
         };
-        let after = if begins {
-            with_capital(after)
-        } else {
-            after.into()
-        };
-        let ends = after.lines().next().is_none_or(|line| !is_prose(line));
-        let above = if ends && !begins {
-            with_end(above, "\n")
-        } else {
-            above.into()
-        };
-        format!("{above}{marks}{after}")
-    } else if after.is_empty() || after.starts_with('\n') {
-        let goes_on = after
-            .strip_prefix('\n')
-            .and_then(|below| below.lines().next());
-        if goes_on.is_some_and(is_prose) {
-            format!("{}{after}", before.trim_end())
-        } else {
-            format!("{}{after}", with_end(before, ""))
+        match () {
+            () if begins => format!("{above}{marks}{}", with_capital(after)),
+            () if is_last => format!("{}{marks}{after}", with_end(above, "\n")),
+            () => format!("{above}{marks}{after}"),
         }
     } else {
-        format!("{before}{after}")
+        let between = if is_end { "" } else { " " };
+        if is_last {
+            format!("{}{after}", with_end(before, between))
+        } else {
+            format!("{}{between}{after}", before.trim_end())
+        }
     };
+    if loses_words(note, words, &left) {
+        return None;
+    }
     // Below a heading with nothing else, a whole sentence about it can stay.
     let is_kept = !keeps_all_parts(text, &left);
     Some(if is_kept { text.into() } else { left })
+}
+
+/// Whether something that the user has written is gone. An AI can name a whole sentence
+/// although only a part of it is open.
+fn loses_words(note: &str, gone: &str, left: &str) -> bool {
+    /// Words with other endings count as the same.
+    const START: usize = 5;
+    let starts = |text: &str, least: usize| -> HashSet<String> {
+        let words = text.split(|sign: char| !sign.is_alphanumeric());
+        let words = words.filter(|word| word.chars().count() >= least);
+        let words = words.map(str::to_lowercase);
+        let words = words.filter(|word| !GOES_ON.contains(&word.as_str()));
+        words
+            .map(|word| word.chars().take(START).collect())
+            .collect()
+    };
+    // The short words only count if the note has no others: each sentence has some of them.
+    let least = if starts(note, START).is_empty() {
+        3
+    } else {
+        START
+    };
+    let (gone, left) = (starts(gone, least), starts(left, least));
+    starts(note, least)
+        .iter()
+        .any(|word| gone.contains(word) && !left.contains(word))
 }
 
 /// Some begin a new sentence behind `I want to`. The words of the user show what is a name.
@@ -106,7 +126,8 @@ pub(super) fn going_on(text: &str, note: &str) -> String {
         let is_capital = signs.next().is_some_and(char::is_uppercase);
         let small = signs.as_str();
         let is_word = is_capital && !small.is_empty() && small.chars().all(char::is_lowercase);
-        if between > 0 && is_word && !is_name(word, note) {
+        let is_same_part = between > 0 && !after[..between].contains("\n\n");
+        if is_same_part && is_word && !is_name(word, note) {
             out.push_str(&after[..between]);
             out.push_str(&word.to_lowercase());
             rest = &after[between + word.len()..];
@@ -149,20 +170,26 @@ fn is_name(word: &str, note: &str) -> bool {
 }
 
 fn is_broken_paragraph(words: &[&str]) -> bool {
-    // `A` alone is a name, such as in `plan A`.
-    let is_one_of =
-        |list: &[&str], word: &str| word != "A" && list.contains(&word.to_lowercase().as_str());
-    let last = words
-        .last()
-        .is_some_and(|word| is_one_of(&NEEDS_MORE, word));
-    let pairs = words.iter().zip(&words[words.len().min(1)..]).enumerate();
-    let mut breaks = pairs.filter(|(at, (one, next))| {
-        let small = |word: &&&str| word.starts_with(char::is_lowercase);
-        // Such as `The user`, but not a name such as `The Hague`.
-        let is_the = **next == "The" && words.get(at + 2).as_ref().is_some_and(small);
-        is_one_of(&GOES_ON, one) && (BEGINS.contains(next) || is_the || is_open(next))
-    });
-    last || breaks.next().is_some()
+    let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    // Other words can stand at the end of a line without a full stop.
+    let stops = match small[..] {
+        [.., "so", "that"] | [.., "as", "a" | "an"] | [.., "als"] | ["damit"] => true,
+        [.., before, "damit"] => before.ends_with(','),
+        _ => false,
+    };
+    let mut at = 1..words.len();
+    stops
+        || at.any(|at| {
+            let (one, next) = (small[at - 1], words[at]);
+            let is_small = |word: &&str| word.starts_with(char::is_lowercase);
+            let begins = BEGINS_GERMAN.contains(&next)
+                || BEGINS.contains(&next) && words.get(at + 1).is_some_and(is_small);
+            // Such as `change the title to …`.
+            let is_wish = one != "to" || at > 1 && small[at - 2] == "want";
+            // `A` alone is a name, such as in `plan A`.
+            words[at - 1] != "A" && GOES_ON.contains(&one) && (begins || is_open(next) && is_wish)
+        })
 }
 
 /// Such as `???` or `…`.
@@ -209,14 +236,14 @@ fn is_prose(line: &str) -> bool {
     !line.trim().is_empty() && !is_heading(line)
 }
 
+/// Whether a sentence can go on in this line.
+fn goes_on(line: &str) -> bool {
+    is_prose(line) && !is_item(line)
+}
+
 /// Without the marks of lists and bold words.
 fn bare(line: &str) -> &str {
     line.trim_start_matches(|sign: char| !sign.is_alphanumeric())
-}
-
-fn first_two(line: &str) -> Vec<String> {
-    let words = line.split_whitespace().take(2);
-    words.map(str::to_lowercase).collect()
 }
 
 fn with_capital(text: &str) -> String {
