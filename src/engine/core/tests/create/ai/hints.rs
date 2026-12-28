@@ -7,6 +7,7 @@ use super::consent::consent;
 use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
+use crate::domain::samples::account_on_github;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
     PrIssues, PrState, Sha, StoryKey, Subject,
@@ -15,9 +16,9 @@ use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
-use crate::ports::PrTexts;
+use crate::ports::{AccountNow, PrTexts};
 use crate::store::wipe_tests::open_next;
-use crate::store::{SavedHints, SavedWork, saved_works};
+use crate::store::{PrLink, SavedHints, SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);
 const REPO: &str = "shop/billing-api";
@@ -1219,6 +1220,62 @@ async fn the_issues_of_a_pull_request_are_among_what_it_names() {
         assert_eq!(named(&[("shop/pay#2024", guess)]).await, expected);
     }
     assert_eq!(named(&[]).await, (StoryOfPr::None, Vec::new()));
+}
+
+/// It's from the time in which the stories came from there, and may count again one day.
+#[tokio::test(start_paused = true)]
+async fn on_a_board_of_issues_a_link_to_a_story_of_jira_does_not_count() {
+    let a = reviewer().await;
+    let (by_hand, closed) = (issue(STORY), issue("shop/pay#1"));
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues = PrIssues {
+            named: vec![(closed.clone(), Link::Closes)],
+            knows_closed: true,
+        };
+    })
+    .await;
+    let mut state = a.w.t.engine.lock();
+    state.board.stories[0].key = closed.clone();
+    state.links.load([PrLink {
+        pr: pr(),
+        story: Some(by_hand.clone()),
+    }]);
+    let shown = |state: &State| {
+        let named = state.named_by_pr(&pr()).expect("it is open");
+        let stories = state.shown_stories();
+        let mut prs = state.linked_prs(&stories).into_iter();
+        let shown = prs.find(|shown| shown.id == pr()).expect("it is shown");
+        (named.story, named.keys, shown.link, shown.story)
+    };
+
+    let expected = (
+        StoryOfPr::Known(by_hand.clone()),
+        vec![closed.clone(), by_hand.clone()],
+        Link::Manual,
+        Some(by_hand),
+    );
+    assert_eq!(shown(&state), expected);
+
+    state.note_service(&AccountNow::Known(account_on_github()));
+    let expected = (
+        StoryOfPr::Known(closed.clone()),
+        vec![closed.clone()],
+        Link::Closes,
+        Some(closed.clone()),
+    );
+    assert_eq!(shown(&state), expected);
+
+    // The closed one has left the board since.
+    state.board.stories[0].key = issue("shop/pay#2");
+    let expected = (
+        StoryOfPr::Elsewhere(closed.clone()),
+        vec![closed],
+        Link::None,
+        None,
+    );
+    assert_eq!(shown(&state), expected);
 }
 
 /// The order in the database is another one.

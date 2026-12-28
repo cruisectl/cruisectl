@@ -302,7 +302,7 @@ impl Parts {
         let stories = board.stories.iter().chain(&in_jira.stories);
         let stories = stories.map(|story| story.key.clone());
         let of_works = works.traces.iter().filter_map(|x| x.story.clone());
-        let stories: LinkStories = stories.chain(of_works).collect();
+        let stories = LinkStories::of(board.service, stories.chain(of_works));
         let prs = KnownPrs::new(&on_github.prs, &works.traces, &stories, links);
         unread.extend(prs.unread());
         for item in &mut on_github.facts.items {
