@@ -200,10 +200,16 @@ impl Messages {
         }
     }
 
+    /// Whether the next `Esc` is for a failure.
+    pub fn has_failed(&self) -> bool {
+        !self.failures.is_empty()
+    }
+
     /// Forgets what was drawn: after a key press, or to make room for something
-    /// more important.
-    pub fn drop_seen(&mut self) {
-        if self.failure_seen.take() {
+    /// more important. Says whether a failure went.
+    pub fn drop_seen(&mut self) -> bool {
+        let has_failed = self.failure_seen.take();
+        if has_failed {
             self.failures.pop_front();
         }
         if self.news_seen.take() {
@@ -212,6 +218,7 @@ impl Messages {
         if self.programs.seen.take() {
             self.programs.shown = None;
         }
+        has_failed
     }
 
     /// Failures first, and programs last. Call this only to draw it, because it counts as seen.

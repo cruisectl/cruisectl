@@ -11,7 +11,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use super::setup::{quoted, render_jira, render_repo, render_repo_in_list, shorten};
-use super::{AgentEntry, Config, JiraConfig, expand_home};
+use super::{AgentEntry, Config, JiraConfig, TokenFrom, expand_home};
 use crate::files;
 use crate::paths::create_private_dir;
 
@@ -105,6 +105,40 @@ pub fn add_repo(
         file: file.to_path_buf(),
         why,
         instead: add_lines(&table),
+    })
+}
+
+/// Says which login cruisectl uses for GitHub.
+pub fn set_login(file: &Path, home: Option<&Path>, login: TokenFrom) -> Result<(), EditError> {
+    change_login(file, home, login, |old| old != login)
+}
+
+/// Keeps cruisectl from the login of gh until the user says yes to it. Settings that name a
+/// login stay as they are.
+pub fn close_login(file: &Path, home: Option<&Path>) -> Result<(), EditError> {
+    change_login(file, home, TokenFrom::Own, |old| old == TokenFrom::Any)
+}
+
+fn change_login(
+    file: &Path,
+    home: Option<&Path>,
+    login: TokenFrom,
+    is_wanted: impl Fn(TokenFrom) -> bool,
+) -> Result<(), EditError> {
+    let setting = format!("login = {}", quoted(login.name()));
+    let try_it = || {
+        let old = Old::read(file, home)?;
+        if !is_wanted(old.config.github.token) {
+            return Ok(());
+        }
+        let mut wanted = old.config.clone();
+        wanted.github.token = login;
+        old.change(with_login(&old.text, &setting), &wanted, home)
+    };
+    try_it().map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead: format!("Set {setting} below [github]."),
     })
 }
 
@@ -423,6 +457,38 @@ fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
             inserted(text, path.end, &format!(", {setting}")),
         ],
         None => Vec::new(),
+    }
+}
+
+/// The text with this login for GitHub, in place of the one that is there.
+fn with_login(text: &str, setting: &str) -> Vec<String> {
+    let find = || {
+        let document = DeTable::parse(text).ok()?;
+        let github = document.get_ref().get("github")?;
+        let table = github.get_ref().as_table()?;
+        let login = table.get("login").map(Spanned::span);
+        let other = table
+            .values()
+            .map(Spanned::span)
+            .max_by_key(|span| span.end);
+        Some((github.span(), login, other))
+    };
+    match find() {
+        None => vec![appended(text, &format!("[github]\n{setting}\n"))],
+        Some((_, Some(login), _)) => {
+            let value = setting.trim_start_matches("login = ");
+            vec![[&text[..login.start], value, &text[login.end..]].concat()]
+        }
+        Some((_, None, Some(other))) => vec![
+            with_line(text, &other, setting),
+            with_line(text, &other, &format!("github.{setting}")),
+            inserted(text, other.end, &format!(", {setting}")),
+        ],
+        // An empty table. Its place is its header or its braces.
+        Some((table, None, None)) => vec![
+            with_line(text, &table, setting),
+            inserted(text, table.end.saturating_sub(1), setting),
+        ],
     }
 }
 

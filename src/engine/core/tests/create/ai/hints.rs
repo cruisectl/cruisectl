@@ -10,14 +10,14 @@ use crate::cli::Service;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrState, Sha, StoryKey, Subject,
+    PrState, ReviewHints, Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::state::State;
 use crate::ports::PrTexts;
 use crate::store::wipe_tests::open_next;
-use crate::store::{SavedHints, SavedWork, saved_works};
+use crate::store::{Said, SavedSaid, SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);
 const REPO: &str = "shop/billing-api";
@@ -28,7 +28,7 @@ const FILE: &str = "src/auth/token.rs";
 const TEXT: &str = "Saves the new token, so a restart keeps it.";
 const SUMMARY: &str = "A new token is saved after each refresh.";
 
-fn repo(folder: &str, agents: &str) -> String {
+pub(super) fn repo(folder: &str, agents: &str) -> String {
     format!("[[repos]]\npath = \"{folder}\"\ngithub = \"{REPO}\"\nagents = [{agents}]\n")
 }
 
@@ -47,11 +47,11 @@ fn said(places: &Value) -> Answer {
     Answer::Checked(json!({"summary": SUMMARY, "criteria": [], "places": places}))
 }
 
-fn done(text: &str) -> StoryAnswer {
+pub(super) fn done(text: &str) -> StoryAnswer {
     StoryAnswer::Done(text.into())
 }
 
-fn failed(answer: StoryAnswer) -> String {
+pub(super) fn failed(answer: StoryAnswer) -> String {
     match answer {
         StoryAnswer::Failed(text) => text,
         other => panic!("a failure, not {other:?}"),
@@ -63,7 +63,7 @@ type Change = fn(&mut SavedWork);
 const LOOKED: &str = "Claude Code has looked at shop/billing-api#91.";
 const KNOWN: &str = "Nothing has changed since Claude Code looked at shop/billing-api#91.";
 
-async fn reviewer_with(settings: &str) -> Author {
+pub(super) async fn reviewer_with(settings: &str) -> Author {
     let a = author_with(settings).await;
     a.has_text(TEXT);
     a
@@ -77,7 +77,7 @@ async fn reviewer() -> Author {
 }
 
 impl Author {
-    fn agree_to(&self, purpose: &str) {
+    pub(super) fn agree_to(&self, purpose: &str) {
         let consents = json!([
             {"account": null, "target": target(Program::Claude), "purpose": purpose}
         ]);
@@ -85,7 +85,7 @@ impl Author {
         std::fs::write(file, consents.to_string()).expect("write");
     }
 
-    fn has_text(&self, body: &str) {
+    pub(super) fn has_text(&self, body: &str) {
         self.w.t.fake.tell_pr_texts(Ok(PrTexts {
             title: "Token refresh".into(),
             body: body.into(),
@@ -139,7 +139,7 @@ impl Author {
     }
 
     /// An agent works on this story.
-    fn hands_over(&self, story: &str, change: impl FnOnce(&mut SavedWork)) {
+    pub(super) fn hands_over(&self, story: &str, change: impl FnOnce(&mut SavedWork)) {
         let mut saved = saved_works().remove(0);
         saved.work.story = StoryKey(story.into());
         saved.beside.account = None;
@@ -151,7 +151,7 @@ impl Author {
             .expect("save");
     }
 
-    fn sent(&self) -> Vec<Value> {
+    pub(super) fn sent(&self) -> Vec<Value> {
         self.ai.runs().into_iter().map(|(_, data)| data).collect()
     }
 }
@@ -166,11 +166,8 @@ async fn a_reviewer_gets_hints_about_the_commit_that_they_see() {
 
     let known = a.known().await.expect("hints");
     assert_eq!((&known.pr, &known.head), (&pr(), &a.head()));
-    assert_eq!(
-        (&*known.by, &*known.hints.summary),
-        ("Claude Code", SUMMARY)
-    );
-    let [place] = &known.hints.places[..] else {
+    assert_eq!((&*known.by, &*known.said.summary), ("Claude Code", SUMMARY));
+    let [place] = &known.said.places[..] else {
         panic!("one place")
     };
     assert!(matches!(&place.at, HintPlace::Line(path, _) if path == FILE));
@@ -184,10 +181,10 @@ async fn a_reviewer_gets_hints_about_the_commit_that_they_see() {
     let story = a.w.t.engine.details(StoryKey(STORY.into()), None).await;
     let story = story.expect("the story");
     assert!(sent.contains(&story.title), "{sent}");
-    assert_eq!(known.hints.criteria.len(), story.criteria.len());
+    assert_eq!(known.said.criteria.len(), story.criteria.len());
     // Its story is known, so nothing else can be it.
     let is_perhaps = |gap: &HintGap| matches!(gap, HintGap::PerhapsStories(_));
-    assert!(!known.hints.gaps.iter().any(is_perhaps));
+    assert!(!known.said.gaps.iter().any(is_perhaps));
 }
 
 #[tokio::test(start_paused = true)]
@@ -327,7 +324,7 @@ async fn a_key_that_nobody_knows_is_told_beside_the_answer() {
 
     let known = a.known().await.expect("hints");
     let gap = HintGap::PerhapsStories(vec![StoryKey(STORY.into())]);
-    assert!(known.hints.gaps.contains(&gap), "{:?}", known.hints.gaps);
+    assert!(known.said.gaps.contains(&gap), "{:?}", known.said.gaps);
     let sent = &a.sent()[0];
     assert_eq!(sent["story"], Value::Null);
     let left_out = sent["left_out"].to_string();
@@ -364,6 +361,11 @@ async fn nothing_is_sent_as_long_as_nobody_knows_the_board() {
     assert_eq!(a.asks().await, done(LOOKED));
 }
 
+const NOT_IN_BOTH: &str = "No AI program is both under \"agents\" of each folder of \
+                           shop/billing-api and in \"programs\" under [ai], so nothing was sent. \
+                           Name one in both, with the same model. Without \"programs\", only \
+                           claude, copilot and opencode count, without a model.";
+
 /// What to do is something else in each case.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_names_what_stops_it() {
@@ -389,10 +391,15 @@ async fn a_refusal_names_what_stops_it() {
              repos of PAY.",
         ),
         (
-            repo("/nowhere", "\"codex\""),
+            claude.clone() + &repo("/elsewhere", ""),
             "Your settings let no AI program see the code of shop/billing-api, so nothing was \
-             sent. Name one under \"agents\" of each folder of this repo. If you name its model \
-             there, or have \"programs\" under [ai], add it to those too, with the same model.",
+             sent. Name one under \"agents\" of each folder of this repo.",
+        ),
+        (repo("/nowhere", "\"codex\""), NOT_IN_BOTH),
+        (repo("/nowhere", "\"claude: opus\""), NOT_IN_BOTH),
+        (
+            claude.clone() + &repo("/elsewhere", "\"codex\""),
+            NOT_IN_BOTH,
         ),
     ] {
         let a = reviewer_with(&settings).await;
@@ -481,7 +488,7 @@ async fn the_same_commit_is_paid_for_once() {
     a.ai.say(Ok(said(&json!([]))));
     assert_eq!(a.asks().await, done(LOOKED));
     assert_eq!(a.sent().len(), 2);
-    assert_eq!(a.known().await.expect("hints").hints.places, []);
+    assert_eq!(a.known().await.expect("hints").said.places, []);
 }
 
 /// Two windows can ask at the same time.
@@ -660,7 +667,7 @@ async fn the_user_says_that_there_is_no_story() {
     assert_eq!(a.sent()[0]["story"], Value::Null);
     let known = a.known().await.expect("hints");
     let is_perhaps = |gap: &HintGap| matches!(gap, HintGap::PerhapsStories(_));
-    assert!(!known.hints.gaps.iter().any(is_perhaps));
+    assert!(!known.said.gaps.iter().any(is_perhaps));
 }
 
 /// Then nobody has to know the board.
@@ -712,7 +719,8 @@ async fn nobody_pays_for_changes_without_a_line() {
         ..a.changes().await
     };
     a.w.t.fake.tell_changes(changes);
-    let why = "This pull request has no changed line that an AI may see, so nothing was sent.";
+    let why = "This pull request has no changed line that an AI may see, so nothing was sent. \
+               Look at it yourself.";
     assert_eq!(failed(a.asks().await), why);
     assert!(a.sent().is_empty());
 }
@@ -736,7 +744,13 @@ async fn hints_go_with_the_closed_pull_request() {
         assert_eq!(failed(a.ask(request).await), why);
         assert_eq!(a.sent().len(), 1);
         a.w.t.engine.saved().await;
-        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+        assert_eq!(
+            open_store(&a.w.t.dir)
+                .said::<ReviewHints>()
+                .expect("hints")
+                .items,
+            []
+        );
     }
 }
 
@@ -803,7 +817,13 @@ async fn hints_go_with_the_login() {
 
         assert_eq!(a.known().await, None);
         a.w.t.engine.saved().await;
-        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+        assert_eq!(
+            open_store(&a.w.t.dir)
+                .said::<ReviewHints>()
+                .expect("hints")
+                .items,
+            []
+        );
     }
 }
 
@@ -857,7 +877,13 @@ async fn what_an_ai_says_is_not_shown_to_another_person_on_github() {
     assert_eq!(why, SAID_FOR_ANOTHER);
     assert_eq!(a.known().await, None);
     a.w.t.engine.saved().await;
-    assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+    assert_eq!(
+        open_store(&a.w.t.dir)
+            .said::<ReviewHints>()
+            .expect("hints")
+            .items,
+        []
+    );
 }
 
 /// While it waited for another question, so nobody has paid yet.
@@ -934,7 +960,7 @@ async fn only_the_newest_hints_are_kept() {
         a.w.t
             .engine
             .lock()
-            .hints_about(&pr())
+            .said_about::<ReviewHints>(&pr())
             .cloned()
             .expect("hints");
     let of = |number| PrId { number, ..pr() };
@@ -942,11 +968,14 @@ async fn only_the_newest_hints_are_kept() {
         let mut hints = first.clone();
         hints.told.pr = of(number);
         hints.told.at = jiff::Timestamp::now();
-        a.w.t.engine.change(|state| state.keep_hints(hints));
+        a.w.t.engine.change(|state| state.keep_said(hints));
         assert_eq!(a.known().await.is_some(), number < 1_099);
     }
     a.w.t.engine.saved().await;
-    let saved = open_store(&a.w.t.dir).hints().expect("hints").items;
+    let saved = open_store(&a.w.t.dir)
+        .said::<ReviewHints>()
+        .expect("hints")
+        .items;
     assert_eq!(saved.len(), 100);
     assert!(saved.iter().all(|hints| hints.told.pr != pr()));
 }
@@ -957,7 +986,7 @@ async fn an_unsure_ai_is_shown_as_unsure() {
     a.ai.say(Ok(answer()));
     a.asks().await;
     let known = a.known().await.expect("hints");
-    let criteria = &known.hints.criteria;
+    let criteria = &known.said.criteria;
     assert!(criteria.iter().all(|one| one.is_there == IsThere::Unsure));
 }
 
@@ -980,7 +1009,7 @@ async fn hints_go_with_a_pull_request_that_is_gone() {
             for repo in &mut data.repos {
                 repo.knows_prs = knows_prs;
             }
-            state.drop_old_hints();
+            state.drop_old_said();
         });
         assert_eq!(a.known().await.is_some(), is_kept);
     }
@@ -997,16 +1026,30 @@ async fn another_person_on_github_gets_no_hints_of_the_first() {
     a.w.t.engine.sync().await;
     assert_eq!(a.known().await, None);
     a.w.t.engine.saved().await;
-    assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+    assert_eq!(
+        open_store(&a.w.t.dir)
+            .said::<ReviewHints>()
+            .expect("hints")
+            .items,
+        []
+    );
 }
 
-fn on_disk(upgraded: &Author) -> Vec<SavedHints> {
+pub(super) fn on_disk<T: Said>(upgraded: &Author) -> Vec<SavedSaid<T>> {
     let store = open_next(&database(&upgraded.w.t.dir));
-    store.hints().expect("hints").items
+    store.said().expect("what an AI said").items
+}
+
+/// Which an upgrade has made of the database.
+pub(super) fn delete_copy(upgraded: &Author) {
+    let files = std::fs::read_dir(upgraded.w.t.dir.path()).expect("files");
+    let mut files = files.map(|file| file.expect("a file").path());
+    let copy = files.find(|path| path.to_string_lossy().contains(".before-v"));
+    std::fs::remove_file(copy.expect("a copy")).expect("remove");
 }
 
 /// The next version forgets what GitHub told, also who was logged in.
-fn after_an_upgrade(a: Author) -> Author {
+pub(super) fn after_an_upgrade(a: Author) -> Author {
     a.w.t.engine.give_up_running();
     let store = open_next(&database(&a.w.t.dir));
     let engine = Engine::new(a.w.t.fake.ports(), store, true);
@@ -1032,7 +1075,7 @@ async fn an_upgrade_keeps_the_hints_for_the_same_person() {
     a.w.t.engine.sync().await;
     assert_eq!(a.known().await, before);
     a.w.t.engine.saved().await;
-    assert_eq!(on_disk(&a).len(), 1);
+    assert_eq!(on_disk::<ReviewHints>(&a).len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1050,7 +1093,7 @@ async fn after_an_upgrade_another_person_gets_no_hints_of_the_first() {
 
     assert_eq!(a.known().await, None);
     a.w.t.engine.saved().await;
-    assert_eq!(on_disk(&a), []);
+    assert_eq!(on_disk::<ReviewHints>(&a), []);
 }
 
 /// Then nothing but the hints themselves tells whose they are.
@@ -1065,14 +1108,11 @@ async fn hints_of_another_person_go_from_the_disk_also_without_a_copy() {
     tell(&a.w.t, data);
 
     let a = after_an_upgrade(a);
-    let files = std::fs::read_dir(a.w.t.dir.path()).expect("files");
-    let mut files = files.map(|file| file.expect("a file").path());
-    let copy = files.find(|path| path.to_string_lossy().contains(".before-v"));
-    std::fs::remove_file(copy.expect("a copy")).expect("remove");
+    delete_copy(&a);
     a.w.t.engine.sync().await;
 
     a.w.t.engine.saved().await;
-    assert_eq!(on_disk(&a), []);
+    assert_eq!(on_disk::<ReviewHints>(&a), []);
 }
 
 /// Then all that GitHub told goes from the disk, and the hints are among it.
@@ -1083,9 +1123,9 @@ async fn hints_stay_on_the_disk_when_a_copy_of_somebody_else_goes() {
     a.asks().await;
     a.w.t.engine.saved().await;
     let mut store = open_store(&a.w.t.dir);
-    let mut hints = store.hints().expect("hints").items.remove(0);
+    let mut hints = store.said::<ReviewHints>().expect("hints").items.remove(0);
     hints.whose = Some("another".into());
-    store.save_hints(&hints).expect("save");
+    store.save_said(&hints).expect("save");
     drop(store);
     let mut data = of_demo(&a.w.t).await;
     data.me.as_mut().expect("a person").id = "another".into();
@@ -1096,7 +1136,7 @@ async fn hints_stay_on_the_disk_when_a_copy_of_somebody_else_goes() {
     a.w.t.engine.saved().await;
 
     assert!(a.known().await.is_some());
-    assert_eq!(on_disk(&a), [hints]);
+    assert_eq!(on_disk::<ReviewHints>(&a), [hints]);
 }
 
 /// The engine ended before the old rows were gone, so the disk still has them.
@@ -1108,7 +1148,7 @@ async fn a_logout_that_was_cut_off_loads_no_hints() {
         a.asks().await;
         a.w.t.engine.saved().await;
         let store = open_store(&a.w.t.dir);
-        assert_eq!(store.hints().expect("hints").items.len(), 1);
+        assert_eq!(store.said::<ReviewHints>().expect("hints").items.len(), 1);
         mark(store.path()).expect("mark");
         drop(store);
 
@@ -1116,7 +1156,13 @@ async fn a_logout_that_was_cut_off_loads_no_hints() {
 
         assert_eq!(a.known().await, None);
         a.w.t.engine.saved().await;
-        assert_eq!(open_store(&a.w.t.dir).hints().expect("hints").items, []);
+        assert_eq!(
+            open_store(&a.w.t.dir)
+                .said::<ReviewHints>()
+                .expect("hints")
+                .items,
+            []
+        );
     }
 }
 
@@ -1188,14 +1234,14 @@ async fn after_a_restart_the_oldest_hints_still_go_first() {
         a.w.t
             .engine
             .lock()
-            .hints_about(&pr())
+            .said_about::<ReviewHints>(&pr())
             .cloned()
             .expect("hints");
     let keep = |engine: &Engine, number: u32| {
         let mut hints = first.clone();
         hints.told.pr.number = number;
         hints.told.at = first.told.at + Duration::from_secs(number.into());
-        engine.change(|state| state.keep_hints(hints));
+        engine.change(|state| state.keep_said(hints));
     };
     for number in (1..=100).filter(|number| *number != NUMBER) {
         keep(&a.w.t.engine, number);
@@ -1203,7 +1249,7 @@ async fn after_a_restart_the_oldest_hints_still_go_first() {
     a.w.t.engine.saved().await;
     // No sync, since GitHub doesn't know most of them.
     let engine = Engine::new(a.w.t.fake.ports(), open_store(&a.w.t.dir), true);
-    let is_there = || engine.lock().hints_about(&pr()).is_some();
+    let is_there = || engine.lock().said_about::<ReviewHints>(&pr()).is_some();
     assert!(is_there());
 
     keep(&engine, 101);
@@ -1218,14 +1264,14 @@ async fn what_is_saved_is_not_written_again() {
     a.asks().await;
     a.w.t.engine.saved().await;
     let mut store = open_store(&a.w.t.dir);
-    let mut other = store.hints().expect("hints").items.remove(0);
-    store.forget_all_hints().expect("forget");
+    let mut other = store.said::<ReviewHints>().expect("hints").items.remove(0);
+    store.forget_all_said::<ReviewHints>().expect("forget");
     other.told.pr.number = 1;
 
-    a.w.t.engine.change(|state| state.keep_hints(other.clone()));
+    a.w.t.engine.change(|state| state.keep_said(other.clone()));
 
     a.w.t.engine.saved().await;
-    assert_eq!(store.hints().expect("hints").items, [other]);
+    assert_eq!(store.said::<ReviewHints>().expect("hints").items, [other]);
 }
 
 /// Another way to reach the same story, so the settings alone say nothing against it.
@@ -1429,7 +1475,7 @@ async fn a_lost_work_counts_as_promised() {
     }
 }
 
-fn runs_at(a: &Author, place: Place) {
+pub(super) fn runs_at(a: &Author, place: Place) {
     a.ai.statuses.lock().expect("lock").clear();
     a.ai.is(crate::ai::Status {
         place: Some(place),
@@ -1437,13 +1483,13 @@ fn runs_at(a: &Author, place: Place) {
     });
 }
 
-fn here() -> Place {
+pub(super) fn here() -> Place {
     Place::Here {
         model: "qwen3:8b".into(),
     }
 }
 
-fn elsewhere() -> Place {
+pub(super) fn elsewhere() -> Place {
     Place::Elsewhere {
         model: "qwen3:8b".into(),
         host: "https://ollama.com:443".into(),

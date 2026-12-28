@@ -1,5 +1,7 @@
 //! Connects GitHub, with the login of gh or with a token of the user.
 
+mod ask;
+
 use std::fs;
 use std::path::Path;
 
@@ -8,15 +10,16 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{Reached, begin, load, nothing_saved, saved_so_far, token};
+use super::{Reached, begin, count_of, current, end, load, nothing_saved, saved_so_far, token};
 use crate::cli::Service;
-use crate::config::setup::{SetupError, SetupStep, Wait, wait_for};
+use crate::config::setup::{SetupError, SetupStep, StepEnd, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
 use crate::github::{Connected, Failed, Reader, Source, Wanted};
 use crate::ports::PortError;
 use crate::secrets::github::entry;
 use crate::secrets::{Hidden, Reading, Secret};
+use ask::{LoginEnd, LoginTries};
 
 /// Saves a token, but only one that works and belongs to the right person.
 pub(super) fn login(context: &mut Context, from_pipe: bool) -> Result<(), String> {
@@ -76,26 +79,44 @@ fn has_table(settings: &Path) -> bool {
 /// Shows as whom GitHub is used and which repos can't be read. Jira works without
 /// it, so nothing here is a failure.
 pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), String> {
-    if !reached.has_settings && is_missing(&context.paths.config_file) {
-        return Ok(());
-    }
-    let config = load(context)?;
+    let config = if reached.has_settings {
+        load(context)?
+    } else {
+        current(context)?
+    };
     let repos = repos_on_github(&config);
     if repos.is_empty() {
+        end(context, SetupStep::GitHub, StepEnd::needs("a repo"));
         return Ok(());
     }
     begin(context, SetupStep::GitHub);
     let runtime = runtime()?;
-    let connected = match connect(context, &runtime, &config.github) {
-        Err(SetupError::Skipped) => return say_unchecked(context, "GitHub"),
+    let mut tries = LoginTries::new(&config.github);
+    let login = log_in_for_setup(context, &runtime, &mut tries);
+    if tries.is_answered {
+        // Whoever stopped may have answered too.
+        tell_of_login(context, Service::Github)?;
+    }
+    let (connected, is_saved) = match login {
+        Err(SetupError::Skipped) => {
+            let unchecked = StepEnd::LeftOut("not checked".into());
+            end(context, SetupStep::GitHub, unchecked);
+            return say_unchecked(context, "GitHub");
+        }
         Err(error) => return Err(stopped(context, &error, reached)),
-        Ok(Ok(connected)) => connected,
-        Ok(Err(error)) => {
-            let why = match error.in_profile(&context.flags) {
-                PortError::NotConnected { next, .. } => next,
-                other => other.to_string(),
-            };
-            return say(context, &format!("GitHub is not connected yet. {why}"));
+        Ok(LoginEnd::Connected {
+            connected,
+            is_saved,
+        }) => (connected, is_saved),
+        Ok(LoginEnd::LeftOut(why)) => {
+            end(context, SetupStep::GitHub, why);
+            // Without a login in the settings, the engine goes on as before.
+            if !context.has_guide() || tries.github.token == TokenFrom::Any {
+                return Ok(());
+            }
+            let next = format!("run: cruisectl setup{}", context.flags);
+            let text = format!("GitHub isn't connected. To connect it, {next}");
+            return say(context, &text);
         }
     };
     let how = match connected.source {
@@ -107,19 +128,64 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         context,
         &format!("GitHub is connected as {name}, with {how}."),
     )?;
+    let who = format!("connected as {name}");
     warn(context, &connected)?;
     let reader = Reader::new(connected.client);
+    let mut unread = 0;
     for repo in repos {
         let reading = try_to_read(&reader, &repo);
         let read = context.talk(|talk| wait_for(talk, &runtime, Wait::GitHubRepo, reading));
         match read {
             Ok(Ok(())) => {}
             Err(SetupError::Skipped) => say_unchecked(context, &repo)?,
-            Ok(Err(error)) => say(context, &format!("{repo} can't be read: {error}"))?,
+            Ok(Err(error)) => {
+                unread += 1;
+                say(context, &format!("{repo} can't be read: {error}"))?;
+            }
             Err(error) => return Err(stopped(context, &error, reached)),
         }
     }
+    let reached = if !is_saved {
+        StepEnd::Partly(format!("{who}, but the token isn't saved"))
+    } else if unread > 0 {
+        let repos = count_of(unread, "repo");
+        StepEnd::Partly(format!("{who}, but {repos} can't be read"))
+    } else {
+        StepEnd::Done(who)
+    };
+    end(context, SetupStep::GitHub, reached);
     Ok(())
+}
+
+/// Asks how to log in where there is room for it. Lines of text take what the settings say,
+/// as the engine does.
+fn log_in_for_setup(
+    context: &mut Context,
+    runtime: &Runtime,
+    tries: &mut LoginTries,
+) -> Result<LoginEnd, SetupError> {
+    if context.has_guide() {
+        return tries.connect(context, runtime);
+    }
+    Ok(match connect(context, runtime, &tries.github)? {
+        Ok(connected) => LoginEnd::Connected {
+            connected,
+            is_saved: true,
+        },
+        Err(error) => {
+            let why = not_connected(error, &context.flags);
+            context.talk(|talk| talk.say(&why))?;
+            LoginEnd::LeftOut(StepEnd::LeftOut("not connected".into()))
+        }
+    })
+}
+
+fn not_connected(error: PortError, flags: &str) -> String {
+    let why = match error.in_profile(flags) {
+        PortError::NotConnected { next, .. } => next,
+        other => other.to_string(),
+    };
+    format!("GitHub is not connected yet. {why}")
 }
 
 fn say_unchecked(context: &mut Context, what: &str) -> Result<(), String> {
@@ -174,13 +240,16 @@ fn log_in(
     from: TokenFrom,
     own: Option<Secret>,
 ) -> Result<Connected, Failed> {
-    let wanted = Wanted {
+    runtime.block_on((context.github)(wanted(github, from, own)))
+}
+
+fn wanted(github: &GitHubConfig, from: TokenFrom, own: Option<Secret>) -> Wanted {
+    Wanted {
         host: github.host.clone(),
         user: github.user.clone(),
         from,
         own,
         hidden: Hidden::default(),
         old: None,
-    };
-    runtime.block_on((context.github)(wanted))
+    }
 }
