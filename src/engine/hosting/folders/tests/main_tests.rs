@@ -86,6 +86,12 @@ async fn nothing_of_it_stays() {
     assert!(ran.tests.as_ref().expect("a run").0.has_passed());
     assert_eq!(refs(), before);
     assert_eq!(folders.list().await, Ok(works));
+    let stores = fs::read_dir(site.world.path("works/git/stores")).expect("stores");
+    assert_eq!(
+        stores.count(),
+        1,
+        "it is the same repo, however it is written"
+    );
     assert_eq!(site.folders.tree(&place()).await, tree);
     assert_eq!(site.temps(), 0, "nothing is left");
 }

@@ -60,6 +60,8 @@ impl MainTests for GitFolders {
             return Err(question(NO_COMMAND));
         }
         tools_of(&of).await?;
+        // As the settings write it, like a work, or it would get a second store.
+        let repo = of.github.as_deref().unwrap_or(repo);
         let temps = self.temps.several().await?;
         let ran = async {
             let folders = self.linked.newest(repo).await?;
