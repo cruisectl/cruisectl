@@ -1,0 +1,28 @@
+---
+source: tests/ui/hint_notes.rs
+expression: ui.text()
+---
+[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Note on "src/webhook/retry.rs", line 45
+ self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
+ An AI wrote this. Change it until it says what you mean.
+ It stays on this computer until you send your review.
+
+ Nobody hears when the alert fails.
+
+
+
+▌
+
+
+
+
+
+
+
+
+
+ Ctrl+s Save   Ctrl+e Editor   Esc Cancel
+
+                                                                                    synced just now

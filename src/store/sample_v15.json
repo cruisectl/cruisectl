@@ -5044,6 +5044,137 @@
         }
       },
       "whose": "a1"
+    },
+    {
+      "asked": "5ca1ab1e",
+      "told": {
+        "at": "1970-01-01T00:00:05Z",
+        "by": "Claude Code",
+        "head": "a1b2c3",
+        "hints": {
+          "criteria": [
+            {
+              "criterion": "Visa works",
+              "is_there": "Yes",
+              "path": "src/card.rs",
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "No",
+              "path": null,
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "Unsure",
+              "path": null,
+              "words": null
+            }
+          ],
+          "gaps": [
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Private"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "TooLarge"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Binary"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Unread"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "NoRoom"
+              }
+            },
+            {
+              "PartOfFile": {
+                "path": "src/card.rs"
+              }
+            },
+            "MoreFiles",
+            "TitleOfPr",
+            "TextOfPr",
+            {
+              "Story": "Description"
+            },
+            "Comments",
+            "Attachments",
+            {
+              "PerhapsStories": [
+                "OPS-12"
+              ]
+            }
+          ],
+          "made_up": 1,
+          "places": [
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "New"
+                  }
+                ]
+              },
+              "is_away": false,
+              "line": {
+                "body": "",
+                "code": "pay(card);",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000000",
+                "line": 7,
+                "near": {
+                  "after": null,
+                  "before": "fn pay() {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "Old"
+                  }
+                ]
+              },
+              "is_away": true,
+              "line": null,
+              "words": "A second click pays twice."
+            }
+          ],
+          "summary": "Shops can take cards."
+        },
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
+        }
+      },
+      "whose": "a1"
     }
   ],
   "run": [

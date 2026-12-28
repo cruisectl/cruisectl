@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use super::{App, Effect};
-use crate::domain::{AiRequest, Pr, PrId, Sha, Subject};
+use crate::domain::{AiRequest, Pr, PrId, PutAway, Sha, Subject};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Detail;
@@ -62,6 +62,32 @@ impl App {
         };
         let account = self.account();
         self.send_to_ai(account, request)
+    }
+
+    /// Puts the hint under the cursor away, or brings it back. `None` if there is none.
+    pub(super) fn turn_hint(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let wish = self.hint_to_turn(cmd)?;
+        Some(self.ask_about_hint(wish))
+    }
+
+    /// Whether the command is about the hint under the cursor.
+    pub(super) fn hint_to_turn(&self, cmd: Cmd) -> Option<PutAway> {
+        if cmd != Cmd::Stop || self.shows_no_item() {
+            return None;
+        }
+        self.detail.as_ref()?.hint_to_turn(self.snapshot.as_ref()?)
+    }
+
+    /// For the menus. On a hint, the key doesn't ask for changes.
+    pub(super) fn hint_entry(&self, cmd: Cmd) -> Option<(String, Target)> {
+        let what = if self.hint_to_turn(cmd)?.is_away {
+            "Put the hint away"
+        } else {
+            "Bring the hint back"
+        };
+        let keys = self.keys_for(cmd);
+        let label = keys.map_or_else(|| what.into(), |keys| format!("{what} ({keys})"));
+        Some((label, Target::Cmd(cmd)))
     }
 
     /// Why there is nothing to look at, for the menu with all actions.

@@ -124,7 +124,19 @@ fn is_at(at: HintPlace) -> RiskyPlace {
     RiskyPlace {
         at,
         words: "The card isn't checked any more.".into(),
+        line: None,
+        is_away: false,
     }
+}
+
+/// Without the lines, which have tests of their own.
+fn without_lines(places: &[RiskyPlace]) -> Vec<RiskyPlace> {
+    let places = places.iter().cloned();
+    let without = |place| RiskyPlace {
+        line: None,
+        ..place
+    };
+    places.map(without).collect()
 }
 
 fn read(files: Vec<FileChange>, places: &[Value]) -> ReviewHints {
@@ -343,7 +355,12 @@ fn hides_a_token(token: &str) {
         side: Side::New,
         number: 1,
     };
-    assert_eq!(hints.places, [is_at(HintPlace::Line(path, line))]);
+    assert_eq!(
+        without_lines(&hints.places),
+        [is_at(HintPlace::Line(path, line))]
+    );
+    // It would be saved with the hint.
+    assert_eq!(hints.places[0].line, None);
 }
 
 #[test]
@@ -431,11 +448,42 @@ fn a_hint_is_at_the_line_that_it_names() {
     ] {
         let hints = read(vec![card()], &[place(" src/card.rs ", named)]);
         assert_eq!(
-            (hints.places, hints.made_up),
+            (without_lines(&hints.places), hints.made_up),
             (vec![is_at(at)], 0),
             "{named}"
         );
     }
+}
+
+/// Only so can it be found again after new commits.
+#[test]
+fn a_hint_has_its_line_as_the_ai_got_it() {
+    let line = |named| {
+        let hints = read(vec![card()], &[place("src/card.rs", named)]);
+        hints.places[0].line.clone().map(|line| *line)
+    };
+    let seen = line("-10").expect("a line");
+    assert_eq!((seen.path.as_str(), seen.line), ("src/card.rs", 10));
+    assert_eq!((seen.side, seen.body.as_str()), (Side::Old, ""));
+    assert_eq!(seen.code, "\tcheck(card);");
+    assert_eq!(seen.now_in(&changes(vec![card()])), Some(seen));
+    assert_eq!(line("10").expect("a line").code, "\tsend(card);");
+    for named in ["", "11"] {
+        assert_eq!(line(named), None, "{named}");
+    }
+}
+
+/// The lines beside it are saved too.
+#[test]
+fn no_secret_beside_a_line_is_saved() {
+    let mut file = card();
+    let ChangeBody::Rows(hunks) = &mut file.body else {
+        panic!("no lines");
+    };
+    hunks[0].lines[0].text = format!("let key = \"{}\";", token());
+    let hints = read(vec![file], &[place("src/card.rs", "10")]);
+    assert!(matches!(hints.places[0].at, HintPlace::Line(..)));
+    assert_eq!(hints.places[0].line, None);
 }
 
 /// A text that wants to mislead a reviewer can stand there.

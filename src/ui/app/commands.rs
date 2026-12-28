@@ -227,7 +227,8 @@ impl App {
             self.dialogs.push_front(Question::seen(doubt).into());
             return Vec::new();
         }
-        if let Some(effects) = self.run_on_github(cmd) {
+        let effects = self.turn_hint(cmd);
+        if let Some(effects) = effects.or_else(|| self.run_on_github(cmd)) {
             return effects;
         }
         if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {

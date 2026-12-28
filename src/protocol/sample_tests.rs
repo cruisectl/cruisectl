@@ -128,6 +128,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Suggest { .. }
+        | AiRequest::PutAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -283,7 +284,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 14] {
+fn ai_requests() -> [AiRequest; 15] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -336,6 +337,12 @@ fn ai_requests() -> [AiRequest; 14] {
             pr: pr_id(),
             agreed: Some(target()),
         },
+        AiRequest::PutAway(Box::new(PutAway {
+            pr: pr_id(),
+            head: Sha("c0ffee".into()),
+            place: hints_with_lines().said.places.remove(0),
+            is_away: true,
+        })),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },

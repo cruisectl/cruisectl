@@ -8,9 +8,10 @@ use super::changes::ago;
 use super::doc::{About, Doc};
 use super::shorten::Long;
 use crate::domain::{
-    ChangeBody, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere, KnownHints,
-    NoLines, PrId, RiskyPlace, Row, RowKind, Side, Subject,
+    ChangeBody, Changes, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere,
+    KnownHints, LineRemark, NoLines, PrId, RiskyPlace, Row, Sha, Side, Subject,
 };
+use crate::ui::forms::review::SeenHint;
 use crate::ui::screens::looks::Looks;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, pad};
@@ -30,6 +31,9 @@ const LIMITS: &str =
 const OLDER: &str = "These hints are about an older commit. :hints asks again.";
 const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is none.";
 const ONE_MADE_UP: &str = "1 more hint was about a file that it didn't get, so it isn't here.";
+/// In front of the place of one that the user has put away.
+const AWAY: &str = "Put away: ";
+const LINE_IS_GONE: &str = "This line isn't in the changes any more. Type :hints to ask again.";
 const NOT_SEEN: &str = "It didn't get these, so look at them yourself:";
 
 /// The hints for the pull request in front.
@@ -90,21 +94,30 @@ impl<'a> Hints<'a> {
 
     /// What it said about this line. In changes that are only the new ones, removed lines have
     /// the numbers of another version.
-    fn below(self, path: &str, row: &Row, is_new: bool) -> impl Iterator<Item = &'a RiskyPlace> {
-        let places = self.known.said.places.iter();
-        let places = places.filter(move |_| self.is_current);
-        places.filter(move |place| match &place.at {
+    fn below(
+        self,
+        path: &str,
+        row: &Row,
+        is_new: bool,
+    ) -> impl Iterator<Item = (usize, &'a RiskyPlace)> {
+        let places = self.known.said.places.iter().enumerate();
+        let places = places.filter(move |(_, place)| self.is_current && !place.is_away);
+        places.filter(move |(_, place)| match &place.at {
             HintPlace::Line(of, line) => {
-                of == path && is_at(row, *line) && !(is_new && line.side == Side::Old)
+                of == path && line.is_at(row) && !(is_new && line.side == Side::Old)
             }
             _ => false,
         })
     }
 
     pub fn draw_below(self, doc: &mut Doc, path: &str, row: &Row, is_new: bool) {
-        for place in self.below(path, row, is_new) {
+        for (index, place) in self.below(path, row, is_new) {
+            let first = doc.rows.len();
             let lead = Span::styled(MARK, doc.theme.warning());
             doc.quoted_behind(lead, &one_line(&place.words));
+            for row in &mut doc.rows[first..] {
+                row.hint = Some(index);
+            }
         }
     }
 
@@ -135,6 +148,39 @@ impl<'a> Hints<'a> {
             None => return,
         };
         doc.wrapped(Span::raw(" ".repeat(DEEPER)), text, doc.theme.dim());
+    }
+
+    /// The place with its commit.
+    pub fn risky(self, index: usize) -> Option<(&'a Sha, &'a RiskyPlace)> {
+        Some((&self.known.head, self.known.said.places.get(index)?))
+    }
+
+    /// What a note from this hint is about in these changes, or why there can be none.
+    pub fn seen(
+        self,
+        index: usize,
+        changes: &Changes,
+    ) -> Option<(Result<LineRemark, &'static str>, SeenHint)> {
+        let place = self.known.said.places.get(index)?;
+        let words = one_line(&place.words);
+        let (path, line) = match &place.at {
+            HintPlace::Texts => (None, None),
+            HintPlace::File(path) | HintPlace::UnknownLine(path) => (Some(path), None),
+            HintPlace::Line(path, line) => (None, Some((path, *line))),
+        };
+        let now = line.and_then(|(path, line)| {
+            if !self.is_current {
+                return place.line.as_ref()?.now_in(changes);
+            }
+            let mut files = changes.files.iter();
+            line.remark(files.find(|file| file.path == *path)?)
+        });
+        let hint = SeenHint {
+            words: path.map_or_else(|| words.clone(), |path| format!("{}: {words}", clean(path))),
+            is_for_text: line.is_none(),
+            is_older: !self.is_current,
+        };
+        Some((now.ok_or(LINE_IS_GONE), hint))
     }
 
     /// The file of a place, and the line if it can be found.
@@ -177,28 +223,6 @@ pub fn draw_problem(doc: &mut Doc, looks: &Looks, pr: &PrId, context: &Context) 
     }
 }
 
-/// Where the line stands in the file, as the part and its place in there.
-pub fn find_line(file: &FileChange, line: HintLine) -> Option<(usize, usize)> {
-    let ChangeBody::Rows(hunks) = &file.body else {
-        return None;
-    };
-    let mut hunks = hunks.iter().enumerate();
-    hunks.find_map(|(at, hunk)| {
-        let found = hunk.lines.iter().position(|row| is_at(row, line))?;
-        Some((at, found))
-    })
-}
-
-/// A line that didn't change has the name of its new number.
-fn is_at(row: &Row, line: HintLine) -> bool {
-    let number = match (line.side, row.kind) {
-        (Side::Old, RowKind::Removed) => row.old,
-        (Side::New, RowKind::Added | RowKind::Same) => row.new,
-        _ => None,
-    };
-    number == Some(line.number)
-}
-
 /// No sign and no color: nobody has checked it.
 fn draw_criterion(doc: &mut Doc, hint: &CriterionHint) {
     let says = match hint.is_there {
@@ -229,9 +253,15 @@ fn draw_place(doc: &mut Doc, index: usize, place: &RiskyPlace) {
             },
         ),
     };
-    let long = Long::path(Span::raw(clean(path)));
-    doc.line_with(vec![Span::raw(INDENT)], long, vec![Span::raw(after)]);
-    doc.quoted(DEEPER, &place.words);
+    if place.is_away {
+        // It can come back, so it still has a row.
+        let (lead, after) = (doc.dim(format!("{INDENT}{AWAY}")), doc.dim(after));
+        doc.line_with(vec![lead], Long::path(doc.dim(clean(path))), vec![after]);
+    } else {
+        let long = Long::path(Span::raw(clean(path)));
+        doc.line_with(vec![Span::raw(INDENT)], long, vec![Span::raw(after)]);
+        doc.quoted(DEEPER, &place.words);
+    }
     for row in &mut doc.rows[first..] {
         row.about = Some(About::Hint(index));
     }

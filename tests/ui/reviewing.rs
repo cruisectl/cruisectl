@@ -77,7 +77,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// What the form asks the engine about the notes.
-fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
+pub fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
     let mut asked = effects.iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Draft { ask, request }) => Some((*ask, request.clone())),
         _ => None,
@@ -87,7 +87,7 @@ fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
 }
 
 /// Answers it. Returns what the app does next.
-fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect> {
+pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect> {
     let answer = Ok(draft.map(Box::new));
     ui.app.on_message(ToUi::Draft { ask, answer });
     ui.buffer();

@@ -9,7 +9,8 @@ use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadHints, ToReviewWithHints, hints_job, read_hints};
 use crate::domain::{
-    Changes, Content, PrId, ReviewHints, Sha, StoryDetails, StoryKey, StoryService, Subject,
+    AboutPr, Changes, Content, PrId, PutAway, ReviewHints, Sha, StoryAnswer, StoryDetails,
+    StoryKey, StoryService, Subject,
 };
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::text::REPORT;
@@ -17,6 +18,8 @@ use crate::ports::PrTexts;
 
 const NOTHING_TO_SEE: &str = "This pull request has no changed line that an AI may see, so \
                               nothing was sent. Look at it yourself.";
+
+const OTHER_HINTS: &str = "These hints have changed meanwhile. Look at them again.";
 
 pub(super) struct ForReviewer {
     pub pr: PrId,
@@ -110,6 +113,23 @@ impl Wish for ForReviewer {
 }
 
 impl Engine {
+    pub(super) fn put_away(&self, wish: &PutAway) -> Result<StoryAnswer, String> {
+        let change = |hints: &mut AboutPr<ReviewHints>| {
+            let mut places = hints.said.places.iter_mut();
+            let place = places.find(|place| place.is_same(&wish.place));
+            let place = place.filter(|_| hints.head == wish.head);
+            place.is_some_and(|place| {
+                place.is_away = wish.is_away;
+                true
+            })
+        };
+        if self.lock().edit_said(&wish.pr, change) {
+            Ok(StoryAnswer::Done(String::new()))
+        } else {
+            Err(OTHER_HINTS.into())
+        }
+    }
+
     pub(super) async fn texts_of_pr(&self, logins: &Logins, pr: &PrId) -> Result<PrTexts, String> {
         let (github, pr) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&pr).await };

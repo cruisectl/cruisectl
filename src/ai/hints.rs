@@ -12,8 +12,10 @@ use self::material::{Material, Shown};
 use super::tidy::tidy_line;
 use super::{Field, Job, Shape};
 use crate::clean::cut_to;
+use crate::domain::pr_text::code_without_secrets;
 use crate::domain::{
-    Changes, CriterionHint, HintPlace, IsThere, ReviewHints, RiskyPlace, StoryDetails, StoryKey,
+    Changes, CriterionHint, HintPlace, IsThere, LineRemark, ReviewHints, RiskyPlace, StoryDetails,
+    StoryKey,
 };
 
 /// All that we say to the AI, with [`WHAT_IS_WHAT`] in between. Nothing from the user, Jira or
@@ -202,20 +204,38 @@ pub fn read_hints(answer: &Value, about: &ToReviewWithHints) -> Result<ReviewHin
 /// `None` if the AI didn't get this file.
 fn place(files: &[Shown], said: &SaidPlace, words: String) -> Option<RiskyPlace> {
     if said.path.trim().is_empty() {
-        let at = HintPlace::Texts;
-        return Some(RiskyPlace { at, words });
+        return Some(RiskyPlace {
+            at: HintPlace::Texts,
+            words,
+            line: None,
+            is_away: false,
+        });
     }
     let (shown, is_sure) = file(files, &said.path)?;
     let path = shown.file.path.clone();
-    let at = if said.line.trim().is_empty() {
-        HintPlace::File(path)
-    } else {
-        match shown.line(&said.line).filter(|_| is_sure) {
-            Some(line) => HintPlace::Line(path, line),
-            None => HintPlace::UnknownLine(path),
-        }
+    let line = shown.line(&said.line).filter(|_| is_sure);
+    let at = match line {
+        _ if said.line.trim().is_empty() => HintPlace::File(path),
+        Some(line) => HintPlace::Line(path, line),
+        None => HintPlace::UnknownLine(path),
     };
-    Some(RiskyPlace { at, words })
+    // It is saved, and the AI didn't get a secret in it either.
+    let line = line
+        .and_then(|line| line.remark(shown.file))
+        .filter(|seen| !shows_secret(seen));
+    Some(RiskyPlace {
+        at,
+        words,
+        line: line.map(Box::new),
+        is_away: false,
+    })
+}
+
+fn shows_secret(seen: &LineRemark) -> bool {
+    let near = seen.near.iter();
+    let near = near.flat_map(|near| near.before.iter().chain(&near.after));
+    let mut lines = near.chain([&seen.code]);
+    lines.any(|line| code_without_secrets(line) != *line)
 }
 
 pub(super) fn path_of(said: &str) -> &str {

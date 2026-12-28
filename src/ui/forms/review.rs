@@ -38,6 +38,10 @@ const NOT_PLACED: &str = "Wait until the changes are here, to see where your not
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
 const LOST: &str = "Some notes have no line any more. Put them into the text first.";
 const CHANGED: &str = "Your notes have changed meanwhile. Look at them again.";
+const NO_VERDICT: &str = "Not chosen yet";
+const CHOOSE: &str = "Choose your verdict first.";
+const FROM_AI: &str = "An AI wrote this. Change it until it says what you mean.";
+const OLDER_HINT: &str = "Its hint was about an older commit. Check that it still fits.";
 const YOUR_OWN: &str = "This is yours, so GitHub lets you only comment on it.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +59,63 @@ pub struct Seen {
     pub head: Sha,
     /// The selected lines, still without a text, or why there can be no note there.
     pub lines: Result<LineRemark, &'static str>,
+    /// The hint of an AI under the cursor. The lines are its own then.
+    pub hint: Option<SeenHint>,
+}
+
+/// A hint that can become a part of the review.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeenHint {
+    /// Also the file, if the hint has no line.
+    pub words: String,
+    /// It is about no line, so it can't be a note on one.
+    pub is_for_text: bool,
+    pub is_older: bool,
+}
+
+/// What a form has from a hint. The user has written none of it.
+#[derive(Debug)]
+struct FromHint {
+    is_older: bool,
+    /// The text as the form filled it in.
+    given: String,
+    /// Whether it stands behind what the user has written before, if there is something.
+    is_behind: bool,
+}
+
+impl FromHint {
+    fn new(hint: &SeenHint) -> Self {
+        Self {
+            is_older: hint.is_older,
+            given: hint.words.clone(),
+            is_behind: false,
+        }
+    }
+
+    /// The text with the user's own before it, which must not get lost. `None` if it is
+    /// there already.
+    fn behind(&mut self, own: &str, text: &str) -> Option<String> {
+        if std::mem::replace(&mut self.is_behind, true) {
+            return None;
+        }
+        let own = own.trim();
+        let both = if own.is_empty() {
+            text.to_string()
+        } else if own.contains(text) {
+            own.to_string()
+        } else {
+            format!("{own}\n\n{text}")
+        };
+        if self.given == text {
+            self.given.clone_from(&both);
+        }
+        Some(both)
+    }
+
+    fn about(&self) -> impl Iterator<Item = String> + use<> {
+        let older = self.is_older.then_some(OLDER_HINT);
+        [Some(FROM_AI), older].into_iter().flatten().map(Into::into)
+    }
 }
 
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {
@@ -64,17 +125,22 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
         return Err(format!("This is {state} already."));
     }
     let head = seen.map_or(&pr.head, |seen| &seen.head);
+    let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
     let verdict = match wish {
         Wish::SendToTeam => return Ok(team::open(pr, head, s)),
         Wish::Note => {
+            let hint = seen.and_then(|seen| seen.hint.as_ref());
+            if let Some(hint) = hint.filter(|hint| hint.is_for_text) {
+                let form = ReviewForm::new(pr, head, None, is_mine).with_hint(hint);
+                return Ok(Opened::Form(Box::new(form)));
+            }
             let lines = seen.map_or(Err(note::NO_CODE), |seen| seen.lines.clone())?;
-            return Ok(note::open(pr, head, lines));
+            return Ok(note::open(pr, head, lines, hint));
         }
         Wish::Approve => ReviewKind::Approve,
         Wish::RequestChanges => ReviewKind::RequestChanges,
     };
-    let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
-    let form = ReviewForm::new(pr, head, verdict, is_mine);
+    let form = ReviewForm::new(pr, head, Some(verdict), is_mine);
     Ok(Opened::Form(Box::new(form)))
 }
 
@@ -140,7 +206,7 @@ struct ReviewForm {
     head: Sha,
     is_mine: bool,
     /// What GitHub lets the user say, as the options of the first field.
-    kinds: Vec<ReviewKind>,
+    kinds: Vec<Option<ReviewKind>>,
     fields: Fields,
     notes: Notes,
     /// Those without a line whose words are in the text now. The engine still has them,
@@ -150,15 +216,19 @@ struct ReviewForm {
     is_old: bool,
     /// Whether the review goes out once the engine has the moved notes.
     is_sending: bool,
+    hint: Option<FromHint>,
     problem: Option<&'static str>,
 }
 
 impl ReviewForm {
-    fn new(pr: &Pr, head: &Sha, verdict: ReviewKind, is_mine: bool) -> Self {
+    /// Without a verdict, the user has to choose one before anything goes out.
+    fn new(pr: &Pr, head: &Sha, verdict: Option<ReviewKind>, is_mine: bool) -> Self {
         let kinds = NAMES
             .into_iter()
-            .filter(|(kind, _)| !is_mine || *kind == ReviewKind::Comment);
-        let kinds: Vec<_> = kinds.collect();
+            .filter(|(kind, _)| !is_mine || *kind == ReviewKind::Comment)
+            .map(|(kind, name)| (Some(kind), name));
+        let none = (verdict.is_none() && !is_mine).then_some((None, NO_VERDICT));
+        let kinds: Vec<_> = none.into_iter().chain(kinds).collect();
         let names = kinds.iter().map(|(_, name)| *name).collect();
         let place = kinds.iter().position(|(kind, _)| *kind == verdict);
         let fields = Fields::default().choice(VERDICT, names, place.unwrap_or(0));
@@ -173,16 +243,27 @@ impl ReviewForm {
             in_text: Vec::new(),
             is_old: false,
             is_sending: false,
+            hint: None,
             problem: None,
         }
     }
 
-    fn verdict(&self) -> ReviewKind {
-        let chosen = self.fields.chosen(VERDICT).unwrap_or(0);
-        self.kinds
-            .get(chosen)
-            .copied()
-            .unwrap_or(ReviewKind::Comment)
+    /// For a hint about no line.
+    fn with_hint(mut self, hint: &SeenHint) -> Self {
+        self.fields.set(TEXT, &hint.words);
+        self.hint = Some(FromHint::new(hint));
+        self
+    }
+
+    /// `None` as long as the user has to choose.
+    fn verdict(&self) -> Option<ReviewKind> {
+        *self.kinds.get(self.fields.chosen(VERDICT)?)?
+    }
+
+    fn show_kept(&mut self, own: &str) {
+        let text = self.fields.text(TEXT).trim().to_string();
+        let both = self.hint.as_mut().and_then(|hint| hint.behind(own, &text));
+        self.fields.set(TEXT, both.as_deref().unwrap_or(own));
     }
 
     fn lost(&self) -> Vec<&LineRemark> {
@@ -200,7 +281,8 @@ impl ReviewForm {
         Deed::Review {
             pr: self.pr.clone(),
             head: self.head.clone(),
-            verdict: self.verdict(),
+            // Without one, it is only kept.
+            verdict: self.verdict().unwrap_or(ReviewKind::Comment),
             body: self.fields.text(TEXT).trim().into(),
             lines: self.lines().to_vec(),
         }
@@ -218,7 +300,9 @@ impl ReviewForm {
             NOT_PLACED
         } else if !self.lost().is_empty() {
             LOST
-        } else if !has_text && self.verdict() != ReviewKind::Approve {
+        } else if self.verdict().is_none() {
+            CHOOSE
+        } else if !has_text && self.verdict() != Some(ReviewKind::Approve) {
             NO_WORDS
         } else if let Some(step) = self.notes.to_move() {
             self.is_sending = true;
@@ -250,7 +334,8 @@ impl ReviewForm {
     fn about(&self) -> Vec<String> {
         let commit = format!("Commit {}.", self.head.short());
         let own = self.is_mine.then(|| YOUR_OWN.into());
-        [commit].into_iter().chain(own).collect()
+        let hint = self.hint.iter().flat_map(FromHint::about);
+        [commit].into_iter().chain(own).chain(hint).collect()
     }
 
     fn hints(&self) -> Vec<Hint> {
@@ -411,8 +496,9 @@ impl Form for ReviewForm {
 
     /// The notes stay anyway, so only the text could be lost.
     fn holds(&self) -> Option<Deed> {
-        let has_text = !self.fields.text(TEXT).trim().is_empty();
-        has_text.then(|| self.deed())
+        let text = self.fields.text(TEXT).trim();
+        let is_given = self.hint.as_ref().is_some_and(|hint| hint.given == text);
+        (!text.is_empty() && !is_given).then(|| self.deed())
     }
 
     fn notes_in_text(&self) -> &[LineRemark] {
@@ -436,14 +522,17 @@ impl Form for ReviewForm {
             && body.is_empty()
             && (pr, true) == (&self.pr, *head != self.head)
         {
-            self.fields.set(TEXT, &in_words(note));
+            self.show_kept(&in_words(note));
             return true;
         }
         // One without a text and a verdict is a single note, which has its own form.
         let is_whole = *verdict == ReviewKind::Approve || !body.is_empty();
-        let is_ours = *pr == self.pr && *verdict == self.verdict() && is_whole;
+        // The verdict stays as it is here. A text that was kept without one is a comment.
+        let is_same =
+            self.verdict().is_none_or(|ours| ours == *verdict) || *verdict == ReviewKind::Comment;
+        let is_ours = *pr == self.pr && is_same && is_whole;
         if is_ours {
-            self.fields.set(TEXT, body);
+            self.show_kept(body);
         }
         is_ours
     }
