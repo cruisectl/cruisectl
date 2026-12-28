@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde_json::json;
 use tokio::task::JoinHandle;
 
+use super::protections::ask_with_slow_disk;
 use super::*;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedId, NoticedPutAway, Origin, StepNoticed,
@@ -520,6 +521,24 @@ async fn a_story_is_linked_once_jira_answers_again() {
     }
 }
 
+/// Somebody takes the new story out of its sprint.
+async fn take_out(w: &Writer) {
+    let stories = w.t.fake.stories().await;
+    let story = stories.into_iter().find(|one| one.key == key("PAY-201"));
+    let story = story.expect("made");
+    assert_eq!(story.sprint, Some(43));
+    let out = SprintMove {
+        stories: vec![Moving {
+            id: story.id,
+            key: story.key,
+            expected: Some(43),
+        }],
+        to: None,
+    };
+    let moved = w.t.fake.world.jira.set_sprint(&out).await;
+    assert_eq!(moved.expect("moved"), []);
+}
+
 /// All but the link was done and told, perhaps hours ago.
 #[tokio::test(start_paused = true)]
 async fn what_somebody_changed_while_the_link_waited_stays() {
@@ -532,21 +551,9 @@ async fn what_somebody_changed_while_the_link_waited_stays() {
             .on_estimate(failing(PortError::Refused("No.".into())));
         w.t.fake.on_relate(failing(PortError::Offline));
         w.send(&page).await;
-        let stories = w.t.fake.stories().await;
-        let story = stories.into_iter().find(|one| one.key == key("PAY-201"));
-        let story = story.expect("made");
-        assert_eq!((story.sprint, w.count("estimate")), (Some(43), 1));
+        assert_eq!(w.count("estimate"), 1);
 
-        let out = SprintMove {
-            stories: vec![Moving {
-                id: story.id,
-                key: story.key,
-                expected: Some(43),
-            }],
-            to: None,
-        };
-        let moved = w.t.fake.world.jira.set_sprint(&out).await;
-        assert_eq!(moved.expect("moved"), []);
+        take_out(&w).await;
         w.t.fake.on_relate(fake::after(0));
         let w = if is_restarted { w.restarted().await } else { w };
         w.t.sync_by_hand().await;
@@ -556,6 +563,24 @@ async fn what_somebody_changed_while_the_link_waited_stays() {
         assert_eq!((w.count("sprint"), w.count("estimate")), (1, 1));
         assert_eq!(w.t.story("PAY-201").sprint, None);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_somebody_changed_stays_with_a_slow_disk_too() {
+    let w = noticing().await;
+    let mut page = w.story_from(&[1]).await;
+    page.input.sprint = Some(43);
+    w.t.fake.on_relate(failing(PortError::Offline));
+
+    let answer = ask_with_slow_disk(&w, 3, send(&page)).await;
+
+    assert_eq!(answer, StoryAnswer::Failed(LATER.into()));
+    take_out(&w).await;
+    w.t.fake.on_relate(fake::after(0));
+    w.t.sync_by_hand().await;
+    wait_ms(3_000).await;
+    assert_eq!((w.count("relate"), w.on_disk()), (2, vec![]));
+    assert_eq!(w.t.story("PAY-201").sprint, None);
 }
 
 /// Somebody deleted the first one while its link waited.
