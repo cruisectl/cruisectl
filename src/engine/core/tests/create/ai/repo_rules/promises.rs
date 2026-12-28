@@ -254,10 +254,20 @@ async fn a_comment_that_does_not_go_along_promises_nothing() {
 async fn a_comment_that_does_not_go_along_takes_no_program_away() {
     let settings = "[ai]\nprograms = [\"claude\", \"opencode: ollama/qwen3:8b\"]\n".to_string()
         + &repo("/nowhere", "\"claude\", \"opencode: ollama/qwen3:8b\"");
-    for author in ["eve", "anna"] {
+    let cases = [
+        ("eve", true),
+        ("eve", false),
+        ("anna", true),
+        ("anna", false),
+    ];
+    for (author, has_agreed) in cases {
         let mut comments = three();
         comments.push(comment(88, "Hm.", known(person(author))));
         let r = reviewed_with(&settings, &comments).await;
+        if !has_agreed {
+            let path = r.a.w.t.dir.path().join("consents.json");
+            std::fs::remove_file(path).expect("no yes");
+        }
         r.a.w.t.fake.may_write("eve", Ok(false));
         r.a.hands_over("PAY-142", |saved| {
             saved.work.repo = "shop/other".into();
@@ -269,11 +279,20 @@ async fn a_comment_that_does_not_go_along_takes_no_program_away() {
 
         let answer = r.asks().await;
 
-        if author == "eve" {
-            assert_eq!(answer, done(LOOKED), "the user said yes to it before");
-        } else {
-            let (question, _) = consent(answer);
-            assert!(question.contains("handed over PAY-142"), "{question}");
+        if author == "eve" && has_agreed {
+            assert_eq!(answer, done(LOOKED));
+            continue;
         }
+        let (question, target) = consent(answer);
+        let is_promised = question.contains("handed over PAY-142");
+        let expected = match author {
+            "eve" => ("claude", false),
+            _ => ("opencode", true),
+        };
+        assert_eq!(
+            (target.program.as_str(), is_promised),
+            expected,
+            "{question}"
+        );
     }
 }
