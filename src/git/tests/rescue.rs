@@ -87,6 +87,34 @@ async fn commits_are_not_kept_in_a_work_folder_that_is_there() {
     }
 }
 
+/// Nobody has put its Git folder aside.
+#[tokio::test]
+async fn commits_that_an_agent_has_just_left_can_be_kept() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let commits = abandoned(&world).await;
+    let left = TrashList::left_by_agents(&world.path("data"), &world.repo.name).entries;
+    let base = world.commit_of("remote", "main");
+    let only = world.folders.only_there(&left[0]).await.expect("a look");
+
+    let rescued = world.folders.rescue(&left[0], &base).await.expect("rescue");
+
+    assert_eq!(
+        (only.agent.commits, only.agent.staged.len()),
+        (rescued.commits, 1)
+    );
+    for commit in commits {
+        let name = format!("refs/agent/kept/{commit}");
+        let folder = rescued.created.folder.path();
+        assert_eq!(world.commit_of(folder, &name), commit);
+    }
+    assert!(!left[0].path.exists());
+    let old = world.folders.old_agents().await.expect("list").entries;
+    assert_eq!(old.len(), 1, "what was only staged is still there");
+}
+
 /// Else the next agent would go on with it in the new work folder.
 #[tokio::test]
 async fn the_folder_of_a_later_agent_joins_the_old_ones() {

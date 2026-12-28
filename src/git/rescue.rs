@@ -36,13 +36,16 @@ pub struct Rescued {
 
 impl WorkFolders {
     /// For a story whose work folder is gone, although an agent had commits in one of
-    /// [`WorkFolders::old_agents`]. The new work folder starts at the branch of the remote, or
-    /// else at `base`. The commits are kept in it, but not on the branch. The old folder stays,
-    /// and the one of a later agent joins it.
+    /// [`WorkFolders::old_agents`] or [`TrashList::left_by_agents`]. The new work folder starts
+    /// at the branch of the remote, or else at `base`. The commits are kept in it, but not on
+    /// the branch. The Git folder of the agent is an old one then, and so is the one of a later
+    /// agent.
     pub async fn rescue(&self, old: &Trashed, base: &Commit) -> Result<Rescued, GitError> {
         self.check_name(&old.branch)?;
         let _lock = self.lock(&old.branch).await?;
-        self.check_old(old)?;
+        if old.path != self.agent_of(&old.branch) || !old.path.exists() {
+            self.check_old(old)?;
+        }
         let folder = self.folder_of(&old.branch);
         if self.is_there(&folder).await? {
             return Err(Taken::WorkFolder(folder).into());

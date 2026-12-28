@@ -25,7 +25,11 @@ use crate::git::{
 
 /// Of each kind of thing in an entry. Nobody reads more, and a folder can have thousands.
 const MOST: usize = 200;
-const KINDS: [AsideKind; 2] = [AsideKind::WorkFolder, AsideKind::AgentGit];
+const KINDS: [AsideKind; 3] = [
+    AsideKind::WorkFolder,
+    AsideKind::AgentGit,
+    AsideKind::LeftByAgent,
+];
 pub(super) const GONE: &str = "It isn't there any more, so look at the list again";
 /// The next work or session in a repo loads our Git data of it again.
 pub(super) const NO_STORE: &str = "cruisectl has no Git data of its repo any more. Start on a \
@@ -86,7 +90,9 @@ impl AsideFolders for GitFolders {
             let folder = folders.restore(&found).await.map_err(is_taken)?;
             return Ok(PutBack::WorkFolder(shown(folder.path())));
         }
-        if let Some(folder) = folders.find(&found.branch).await.map_err(failed)? {
+        let folder = folders.find(&found.branch).await.map_err(failed)?;
+        // What an agent has left had no work folder. One that is there now belongs to later work.
+        if let Some(folder) = folder.filter(|_| id.kind == AsideKind::AgentGit) {
             folders.restore_agent(&found).await.map_err(failed)?;
             return Ok(PutBack::AgentGit(shown(folder.path())));
         }
@@ -161,6 +167,7 @@ fn trash_of(data: &Path, repo: &RepoName, kind: AsideKind) -> TrashList {
     match kind {
         AsideKind::WorkFolder => TrashList::of_work_folders(data, repo),
         AsideKind::AgentGit => TrashList::of_old_agents(data, repo),
+        AsideKind::LeftByAgent => TrashList::left_by_agents(data, repo),
     }
 }
 
@@ -206,6 +213,7 @@ impl AsidePlaces {
             let top = data.join(match kind {
                 AsideKind::WorkFolder => "trash",
                 AsideKind::AgentGit => "git/old",
+                AsideKind::LeftByAgent => "agents",
             });
             for owner in places.folders_in(&top) {
                 for path in places.folders_in(&owner) {
@@ -277,7 +285,10 @@ fn entry(repo: &str, kind: AsideKind, one: &Trashed) -> AsideEntry {
         branch: clean(&one.branch),
         story: None,
         since: one.since,
-        stays_until: one.stays_until(),
+        stays_until: match kind {
+            AsideKind::WorkFolder | AsideKind::AgentGit => Some(one.stays_until()),
+            AsideKind::LeftByAgent => None,
+        },
         path: shown(&one.path),
     }
 }

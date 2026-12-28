@@ -1100,6 +1100,18 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "OnlyAside": {
+              "folder": "1767225600000~feat~card",
+              "kind": "LeftByAgent",
+              "repo": "shop/pay"
+            }
+          }
+        }
       }
     ],
     {
@@ -16070,6 +16082,18 @@
                     "path": "/data/trash/shop/pay/1767225600000~feat~card",
                     "since": "1970-01-01T00:00:00Z",
                     "stays_until": "1970-01-01T00:00:01Z",
+                    "story": null
+                  },
+                  {
+                    "branch": "feat/card",
+                    "id": {
+                      "folder": "1767225600000~feat~card",
+                      "kind": "LeftByAgent",
+                      "repo": "shop/pay"
+                    },
+                    "path": "/data/trash/shop/pay/1767225600000~feat~card",
+                    "since": "1970-01-01T00:00:00Z",
+                    "stays_until": null,
                     "story": null
                   }
                 ],

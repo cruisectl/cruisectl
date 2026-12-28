@@ -2,7 +2,7 @@
 //! them is packed or cleaned up in that time.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -88,15 +88,27 @@ impl TrashList {
         Self::of(data_dir, "git/old", repo)
     }
 
+    /// The Git folders of agents whose work folder was moved or deleted by hand. Nobody has put
+    /// them aside, so the time is the one of the last change there, and nothing deletes them.
+    pub fn left_by_agents(data_dir: &Path, repo: &RepoName) -> Self {
+        let [agents, works, names] =
+            ["agents", "work", "git/names"].map(|kind| place_in(data_dir, kind, repo));
+        Self::read_each(&agents, |path| left_at(path, &works, &names))
+    }
+
     fn of(data_dir: &Path, kind: &str, repo: &RepoName) -> Self {
-        // The store has the same path for it, without links.
-        let data = data_dir.canonicalize();
-        let data = data.unwrap_or_else(|_| data_dir.to_path_buf());
-        let place = |kind: &str| data.join(kind).join(repo.as_str());
-        Self::read(&place(kind), &place("git/names"))
+        let [folder, names] = [kind, "git/names"].map(|kind| place_in(data_dir, kind, repo));
+        Self::read(&folder, &names)
     }
 
     fn read(folder: &Path, names: &Path) -> Self {
+        Self::read_each(folder, |path| Trashed::at(path, names).map(Some))
+    }
+
+    fn read_each(
+        folder: &Path,
+        read: impl Fn(PathBuf) -> Result<Option<Trashed>, GitError>,
+    ) -> Self {
         let mut list = Self::default();
         let entries = match fs::read_dir(folder) {
             Ok(entries) => entries,
@@ -111,8 +123,8 @@ impl TrashList {
         };
         for entry in entries {
             match entry {
-                Ok(entry) => match Trashed::at(entry.path(), names) {
-                    Ok(trashed) => list.entries.push(trashed),
+                Ok(entry) => match read(entry.path()) {
+                    Ok(trashed) => list.entries.extend(trashed),
                     Err(why) => list.miss(&entry.path(), why),
                 },
                 Err(error) => list.miss(folder, GitError::file(folder, &error)),
@@ -127,6 +139,39 @@ impl TrashList {
         let path = path.to_path_buf();
         self.unread.push(UnreadTrash { path, why });
     }
+}
+
+/// The store has the same path for it, without links.
+fn place_in(data_dir: &Path, kind: &str, repo: &RepoName) -> PathBuf {
+    let data = data_dir.canonicalize();
+    let data = data.unwrap_or_else(|_| data_dir.to_path_buf());
+    data.join(kind).join(repo.as_str())
+}
+
+/// `None` if the work folder is there.
+fn left_at(path: PathBuf, works: &Path, names: &Path) -> Result<Option<Trashed>, GitError> {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return Err(GitError::UnknownName(path));
+    };
+    let folder = works.join(name);
+    let Some(branch) = read_branch(names, name)? else {
+        return Err(GitError::UnknownName(path));
+    };
+    match folder.metadata() {
+        Ok(data) if data.is_dir() => return Ok(None),
+        // Something else has taken its place.
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound && was_never_there(&folder) => {}
+        Err(error) => return Err(GitError::file(&folder, &error)),
+    }
+    let changed = path.metadata().and_then(|data| data.modified());
+    let since = changed.and_then(|time| Timestamp::try_from(time).map_err(io::Error::other));
+    let since = since.map_err(|error| GitError::file(&path, &error))?;
+    Ok(Some(Trashed {
+        branch,
+        since,
+        path,
+    }))
 }
 
 impl WorkFolders {
