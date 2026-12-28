@@ -403,6 +403,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         About::NotDescribed => {
             Some("The change is said to do something that the pull request doesn't tell.")
         }
+        About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
     };
     texts.extend(about.map(ours));
     if let Some(place) = &finding.place {

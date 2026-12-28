@@ -33,6 +33,7 @@ struct Case {
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
+    is_all_told: bool,
     criteria: Vec<String>,
     lost: LostInMerge,
 }
@@ -47,6 +48,7 @@ impl Case {
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
+            is_all_told: true,
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
             lost: LostInMerge::default(),
         }
@@ -108,6 +110,7 @@ impl Case {
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
             wanted: &self.wanted,
+            is_all_told: self.is_all_told,
             criteria: &self.criteria,
             lost: &self.lost,
             hide: &|text| text.replace(TOKEN, "***"),
@@ -449,6 +452,7 @@ fn with_everywhere(text: &str) -> Case {
         ..lost.places[0].clone()
     };
     Case {
+        is_all_told: true,
         told: vec![
             check,
             remark_point("r"),

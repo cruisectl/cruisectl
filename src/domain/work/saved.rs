@@ -137,6 +137,8 @@ impl Reader {
             counts: self.or("counts", Counts::used_up()),
             copilot: self.copilot(),
             has_lost: self.or("has_lost", false),
+            // An older version didn't save it, and what the user built must not pass for an agent's.
+            was_taken: self.or("was_taken", true),
         };
         let work = with_order_count(with_files(work));
         let unreadable = self.unreadable.into_inner();

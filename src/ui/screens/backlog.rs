@@ -354,7 +354,7 @@ impl Backlog {
             Cmd::ToSprint => return Some(NO_SPRINTS.into()),
             _ => return notice(cmd, self.list.is_filtered()),
         };
-        self.refused(cmd, s).or_else(|| Some(text.into()))
+        self.refused(cmd, s).or_else(|| Some(s.service.says(text)))
     }
 }
 

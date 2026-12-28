@@ -3,8 +3,8 @@
 /// Something that cruisectl can't do with an issue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IssueGap {
-    /// Into another column or sprint, or to another place in a list.
-    Move,
+    /// Into another sprint, or to another place in a list.
+    Plan,
     Edit,
     Create,
     /// To create, start and complete them.
@@ -19,7 +19,9 @@ impl IssueGap {
     /// For the user, with what to do instead.
     pub fn why(self) -> &'static str {
         match self {
-            Self::Move => "cruisectl can't move issues yet. Move this one on GitHub.",
+            Self::Plan => {
+                "cruisectl can't change the order or the sprint of issues yet. Change it on GitHub."
+            }
             Self::Edit => "cruisectl can't edit issues yet. Edit this one on GitHub.",
             Self::Create => "cruisectl can't create issues yet. Create it on GitHub.",
             Self::Sprints => "cruisectl can't change sprints of GitHub. Change them on GitHub.",
@@ -31,7 +33,7 @@ impl IssueGap {
     /// The same in a few words, beside the name of the command.
     pub fn in_short(self) -> &'static str {
         match self {
-            Self::Move | Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
+            Self::Plan | Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
             Self::LoggedTime => "GitHub has no logged time",
             Self::Agents => "not for issues yet",
         }

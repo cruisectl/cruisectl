@@ -83,6 +83,7 @@ pub fn to_settle() -> Vec<Unsettled> {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
     };
@@ -108,7 +109,12 @@ fn asked_points() -> Vec<AskedPoint> {
         rejected(Reply::Agrees),
         FindingState::Gone { fixed: Some(sha()) },
     ];
-    let abouts = [About::Code, About::NotDone, About::NotDescribed];
+    let abouts = [
+        About::Code,
+        About::NotDone,
+        About::NotDescribed,
+        About::NotNeeded,
+    ];
     let places = [
         PlaceFound::Yes,
         PlaceFound::NoFile,
@@ -126,7 +132,7 @@ fn asked_points() -> Vec<AskedPoint> {
             point: Open::Finding(id.clone()),
             finding: Some(AiFinding {
                 id,
-                about: abouts[number % 3],
+                about: abouts[number % 4],
                 criterion: Some(CriterionId::of("Yen are fine")),
                 place: Some(FindingPlace {
                     path: "src/pay.rs".into(),
