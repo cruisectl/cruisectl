@@ -301,6 +301,7 @@ fn the_story_goes_along_and_the_form_says_where() {
 fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
     let to = stays(trip(&snapshot(), DRAFT));
     let mut ui = form_of(snapshot(), DRAFT, stays);
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
     insta::assert_snapshot!(ui.text());
 
     let errand = sent(&ui.ctrl('s')).1;
@@ -319,6 +320,7 @@ fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
 fn a_story_that_is_there_already_needs_no_word_in_the_question() {
     let mut ui = form(DRAFT);
     assert!(ui.shows("is in \"In Review\" already."), "{}", ui.text());
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
     assert_eq!(sent(&ui.ctrl('s')).1.story, None);
 }
 
@@ -340,6 +342,38 @@ fn the_user_can_leave_the_story_with_the_mouse_and_the_keys() {
     ui.click("Move to review");
     assert!(!ui.shows(&left), "{}", ui.text());
     assert!(sent(&ui.ctrl('s')).1.story.is_some());
+}
+
+/// Jira can give another answer while the form is open.
+#[test]
+fn a_choice_that_comes_back_is_still_what_the_user_chose() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.click("Leave it");
+    let trip = trip(&snapshot(), DRAFT);
+    let later = |seconds| now() + SignedDuration::from_secs(seconds);
+
+    tell(&mut ui, later(21), stays(trip.clone()));
+    assert!(!ui.shows("Leave it"), "{}", ui.text());
+    tell_team(&mut ui, later(21), ToTeam::default());
+    tell(&mut ui, later(42), goes(trip));
+
+    assert!(ui.shows("[Leave it]"), "{}", ui.text());
+    tell_team(&mut ui, later(42), ToTeam::default());
+    assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+}
+
+/// Copilot costs money, so a key for the choice that went away must not reach it.
+#[test]
+fn a_key_for_a_choice_that_went_away_chooses_nothing_else() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    let trip = trip(&snapshot(), DRAFT);
+    tell(&mut ui, now() + SignedDuration::from_secs(21), stays(trip));
+
+    ui.key(KeyCode::Right);
+
+    assert!(ui.shows("[No]"), "{}", ui.text());
 }
 
 /// Otherwise the pull request would go alone, and nobody would hear of it.
