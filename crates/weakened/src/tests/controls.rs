@@ -327,6 +327,30 @@ fn the_end_of_a_long_line_is_shown() {
     assert!(texts(other)[1].1.contains('2'), "{:?}", texts(other));
 }
 
+/// Otherwise it looks as if the file had it twice.
+#[test]
+fn a_new_line_is_not_repeated_above_what_belongs_to_it() {
+    let was = "class A:\n    def add():\n        a\n";
+    let shown = |was: &str, now: &str| -> Vec<(Option<String>, String)> {
+        let question = question(&[pair("ci/a.py", was, now)]);
+        let text = |parts: &[LinePart]| parts[0].text.clone();
+        let lines = question.files[0].lines.iter();
+        lines
+            .map(|line| (line.below.as_deref().map(text), text(&line.parts)))
+            .collect()
+    };
+    let none = |text: &str| (None, text.to_string());
+    let below = |above: &str, text: &str| (Some(above.to_string()), text.to_string());
+    let more = format!("{was}\n\ndef halve(n):\n    if n:\n        b\n");
+    let whole = ["", "", "def halve(n):", "    if n:", "        b"].map(none);
+    assert_eq!(shown(was, &more), whole);
+    assert_eq!(shown(&more, was), whole);
+    // What didn't change is still named.
+    let inside = format!("{was}    def halve(n):\n        b\n");
+    let lines = [below("class A:", "    def halve(n):"), none("        b")];
+    assert_eq!(shown(was, &inside), lines);
+}
+
 #[test]
 fn a_line_says_what_it_belongs_to() {
     for (path, was, now, below) in [

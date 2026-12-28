@@ -101,11 +101,14 @@ impl Found<'_> {
             let same = line.chars().zip(other.chars());
             let difference = same.take_while(|(one, other)| one == other).count();
             let above = self.above(&all[..start + at], line);
+            // One that changed too is shown already.
+            let is_shown = above.is_some_and(|(above, _)| above >= start);
+            let above = above.map(|(_, text)| text);
             self.lines.push(ChangedLine {
                 is_new,
                 number: u32::try_from(start + at + 1).unwrap_or(u32::MAX),
                 below: above
-                    .filter(|above| last != Some(*above))
+                    .filter(|above| !is_shown && last != Some(*above))
                     .map(|above| shortened(above, 0, &mut 0)),
                 parts: shortened(line, difference, self.room),
             });
@@ -113,22 +116,22 @@ impl Found<'_> {
         }
     }
 
-    /// The line that says what this one belongs to.
-    fn above<'t>(&self, before: &[&'t str], line: &str) -> Option<&'t str> {
+    /// The line that says what this one belongs to, and its place.
+    fn above<'t>(&self, before: &[&'t str], line: &str) -> Option<(usize, &'t str)> {
         if self.has_sections && line.starts_with('[') {
             return None;
         }
         let indent = |line: &str| line.len() - line.trim_start().len();
         let own = indent(line);
-        let is_above = |above: &&&str| {
+        let is_above = |(_, above): &(usize, &'t str)| {
             if self.has_sections {
                 above.starts_with('[')
             } else {
                 !above.trim().is_empty() && indent(above) < own
             }
         };
-        let mut before = before.iter().rev().take(MAX_ABOVE);
-        before.find(is_above).copied()
+        let mut before = before.iter().copied().enumerate().rev().take(MAX_ABOVE);
+        before.find(is_above)
     }
 }
 

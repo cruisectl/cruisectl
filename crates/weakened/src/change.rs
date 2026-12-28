@@ -290,7 +290,7 @@ pub struct ChangedLine {
     /// Its number in the new file, or in the old one if it is gone.
     pub number: u32,
     /// The line above that this one belongs to, such as a key of YAML. Only there
-    /// if it is another one than for the line before.
+    /// if it is another one than for the line before, and didn't change itself.
     pub below: Option<Vec<LinePart>>,
     pub parts: Vec<LinePart>,
 }
