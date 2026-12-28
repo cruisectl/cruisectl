@@ -22,6 +22,7 @@ mod examples;
 mod files_at;
 mod finish;
 mod forget;
+mod give_up;
 mod given;
 mod hidden;
 mod import;

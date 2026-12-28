@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use super::world::{BRANCH, World, has_sandbox};
-use crate::git::{Commit, GitError, Imported, Kept, Taken, TrashList, Trashed};
+use crate::git::{Commit, GitError, Imported, Taken, TrashList, Trashed};
 
 /// The commits that the agent has made on the branch and on another one.
 async fn abandoned(world: &World) -> [Commit; 2] {
@@ -186,31 +186,20 @@ async fn an_old_folder_of_an_agent_goes_with_a_word_of_the_user() {
     if !has_sandbox(&world.git) {
         return;
     }
-    let commits = abandoned(&world).await;
-    world.folders.put_agent_aside(BRANCH).await.expect("aside");
-    let old = world
-        .folders
-        .old_agents()
-        .await
-        .expect("list")
-        .entries
-        .remove(0);
-    let delete = async |agreed: &[Commit]| world.folders.delete_old_agent(&old, agreed).await;
-    let modules = old.path.join("modules");
-    let repos = Kept::Repos(vec![modules.join("lib")]);
-    assert_eq!(delete(&commits).await, Err(repos));
-    fs::remove_dir_all(modules).expect("delete");
+    abandoned(&world).await;
+    let old = put_aside(&world).await;
 
-    let Err(Kept::Forgotten(forgotten)) = delete(&commits).await else {
-        panic!("one more is only staged");
-    };
+    let loss = world.folders.give_up(&old, None).await.expect("a look");
 
-    let ids: Vec<Commit> = forgotten.ids().cloned().collect();
-    assert_eq!((ids.len(), forgotten.agent.staged.len()), (3, 1));
+    let loss = loss.expect("nobody has agreed");
+    let agent = &loss.only.agent;
+    assert_eq!((agent.commits.len(), agent.staged.len()), (2, 1));
+    assert_eq!(loss.only.repos, [Path::new("modules/lib")]);
     assert!(old.path.exists());
-    assert_eq!(delete(&ids).await, Ok(()));
+    assert_eq!(
+        world.folders.give_up(&old, Some(&loss.mark)).await,
+        Ok(None)
+    );
     assert!(!old.path.exists());
     assert_eq!(world.leftovers(), 0);
-    let missing = GitError::Missing(old.path.clone());
-    assert_eq!(delete(&ids).await, Err(Kept::Unknown(missing)));
 }

@@ -6,8 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 use crate::domain::put_aside::{
-    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    PutBack, RescuedWork,
+    AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
+    FirstOf, OnlyAside, PutBack, RescuedWork,
 };
 use crate::engine::hosting::AsideFolders;
 use crate::engine::hosting::folders::beside::Beside;
@@ -544,6 +544,82 @@ async fn nothing_is_put_back_over_a_work_folder_or_a_file() {
     assert_eq!(site.list().await, before);
 }
 
+impl Site {
+    /// Without a yes, or with one that isn't for what is there now.
+    async fn asked(&self, id: &AsideId, agreed: Option<&AsideMark>) -> (OnlyAside, AsideMark) {
+        let answer = self.folders.delete_aside(id, agreed).await;
+        let Ok(AsideDeletion::Asks { only, mark }) = answer else {
+            panic!("should ask: {answer:?}");
+        };
+        (only, mark)
+    }
+}
+
+#[tokio::test]
+async fn something_goes_for_good_only_after_a_yes_to_what_it_has() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    fs::write(trashed.path.join("late.rs"), "late").expect("write");
+    let id = site.list().await.entries[0].id.clone();
+
+    let (only, mark) = site.asked(&id, None).await;
+    let files = only.files.expect("files");
+    assert_eq!(files.new, one("late.rs".into()));
+    fs::write(trashed.path.join("later.rs"), "later").expect("write");
+    let (more, now) = site.asked(&id, Some(&mark)).await;
+    assert_eq!(more.files.expect("files").new.total, 2);
+    let gone = Beside::new(site.next()).delete_aside(&id, Some(&now)).await;
+
+    assert_eq!(gone, Ok(AsideDeletion::Deleted));
+    assert!(!trashed.path.exists());
+    assert_eq!(site.list().await, AsideList::default());
+    let again = site.folders.delete_aside(&id, Some(&now)).await;
+    assert_eq!(again, Err(question(GONE)));
+}
+
+/// Since the last look at GitHub, somebody can have deleted the branch there.
+#[tokio::test]
+async fn before_something_is_deleted_the_remote_is_asked_again() {
+    let site = Site::new().await;
+    site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let (nothing, mark) = site.asked(&id, None).await;
+    assert_eq!(nothing.own.total, 0);
+    site.world.git_in("shop/pay", &["branch", "-D", BRANCH]);
+    assert_eq!(site.only(&id).await.expect("a look").own.total, 0);
+
+    let (only, _) = site.asked(&id, Some(&mark)).await;
+
+    assert_eq!(only.own.total, 1);
+}
+
+#[tokio::test]
+async fn nothing_is_deleted_while_a_terminal_is_open_in_it() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let (_, mark) = site.asked(&id, None).await;
+    let mut shell = std::process::Command::new("sleep");
+    let mut shell = shell
+        .arg("60")
+        .current_dir(&trashed.path)
+        .spawn()
+        .expect("a program");
+
+    let answer = site.folders.delete_aside(&id, Some(&mark)).await;
+
+    shell.kill().expect("kill");
+    shell.wait().expect("wait");
+    let why = question(format!(
+        "A terminal or another program is still open in {}. Close it, then try again",
+        trashed.path.display()
+    ));
+    assert_eq!(answer, Err(why));
+    assert!(trashed.path.exists());
+    let gone = site.folders.delete_aside(&id, Some(&mark)).await;
+    assert_eq!(gone, Ok(AsideDeletion::Deleted));
+}
+
 /// The user has deleted the work folder by hand, and nobody has put anything aside.
 #[tokio::test]
 async fn what_an_agent_has_left_is_in_the_list_until_there_is_a_work_folder() {
@@ -602,7 +678,7 @@ async fn an_agent_gets_its_git_folder_back_and_the_later_one_joins_the_list() {
 }
 
 #[tokio::test]
-async fn nothing_is_put_back_while_a_program_still_runs_there() {
+async fn nothing_is_put_back_or_deleted_while_a_program_still_runs_there() {
     let site = Site::new().await;
     if !has_sandbox(&site.world.git) {
         return;
@@ -614,8 +690,10 @@ async fn nothing_is_put_back_while_a_program_still_runs_there() {
     let program = in_sandbox(&folder);
 
     let failure = site.folders.put_back(&id).await.expect_err("it runs");
+    let deleted = site.folders.delete_aside(&id, None).await;
 
     drop(program);
+    assert_eq!(deleted, Err(failure.clone()));
     let why = "A program from earlier still runs in the work folder";
     assert!(failure.why.starts_with(why) && failure.again, "{failure:?}");
     assert!(old.exists());

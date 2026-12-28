@@ -8,7 +8,7 @@ use super::error::{GitError, Taken};
 use super::files::rename;
 use super::leads::check_leads;
 use super::lost::{LostCommit, everything, heads, lines, lost_commits};
-use super::remove::{Forgotten, Kept, repos_of_agent};
+use super::remove::repos_of_agent;
 use super::repo::Commit;
 use super::sizes::{Limits, check_sizes};
 use super::staged::{LeftBehind, StagedFile};
@@ -127,7 +127,7 @@ impl WorkFolders {
 
     /// The Git folders of agents that were taken away, the newest first. One
     /// with commits or staged files that the remote lacks stays until those are
-    /// there, or until [`WorkFolders::delete_old_agent`].
+    /// there, or until [`WorkFolders::give_up`].
     pub async fn old_agents(&self) -> Result<TrashList, GitError> {
         self.all_in("git/old").await
     }
@@ -144,23 +144,6 @@ impl WorkFolders {
             mark_unattended(&data, false).await?;
         }
         rename(&old.path, &self.agent_of(&old.branch)).await
-    }
-
-    /// Deletes such a folder at once. If it has anything that the remote lacks,
-    /// it is [`Kept::Forgotten`], and the user has to agree to all IDs in there.
-    pub async fn delete_old_agent(&self, old: &Trashed, agreed: &[Commit]) -> Result<(), Kept> {
-        let _lock = self.lock(&old.branch).await?;
-        self.check_old(old)?;
-        let repos = repos_of_agent(&old.path).await?;
-        if !repos.is_empty() {
-            return Err(Kept::Repos(repos));
-        }
-        let agent = self.only_in_agent(&old.path, None).await?;
-        if agent.ids().any(|id| !agreed.contains(id)) {
-            let own = Vec::new();
-            return Err(Kept::Forgotten(Forgotten { own, agent }));
-        }
-        Ok(self.delete_soon(&old.path).await?)
     }
 }
 

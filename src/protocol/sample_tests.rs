@@ -795,6 +795,11 @@ fn a_changed_format_needs_a_new_sample() {
     let back: Vec<_> = back
         .map(|answer| ToUi::PutBack { ask: 1, answer })
         .collect();
+    let deletions = aside_deletions().map(|deletion| Ok(Box::new(deletion)));
+    let deletions = deletions.into_iter().chain([Err("It isn't there.".into())]);
+    let deletions: Vec<_> = deletions
+        .map(|answer| ToUi::DeleteAside { ask: 1, answer })
+        .collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -813,6 +818,11 @@ fn a_changed_format_needs_a_new_sample() {
                 ask: 1,
                 id: aside_id(AsideKind::WorkFolder),
             }),
+            json!([None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
+                ask: 1,
+                id: aside_id(AsideKind::WorkFolder),
+                agreed,
+            })),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -843,6 +853,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(answers),
             json!(seen),
             json!(back),
+            json!(deletions),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

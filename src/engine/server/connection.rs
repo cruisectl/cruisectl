@@ -16,7 +16,7 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
-use crate::domain::put_aside::AsideId;
+use crate::domain::put_aside::{AsideId, AsideMark};
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
@@ -225,6 +225,10 @@ impl Server {
                 Some(ToEngine::PutBack { ask, id }) => {
                     self.put_back(ask, id, place_in(&outcomes)?).await;
                 }
+                Some(ToEngine::DeleteAside { ask, id, agreed }) => {
+                    let place = place_in(&outcomes)?;
+                    self.delete_aside(ask, id, agreed, place).await;
+                }
                 Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
                 Some(ToEngine::Sync) => {
@@ -280,6 +284,22 @@ impl Server {
         self.begin(async move {
             let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
             place.send(ToUi::PutBack { ask, answer });
+        })
+        .await;
+    }
+
+    async fn delete_aside(
+        &self,
+        ask: u64,
+        id: AsideId,
+        agreed: Option<AsideMark>,
+        place: mpsc::OwnedPermit<ToUi>,
+    ) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = Box::pin(engine.delete_aside(&id, agreed.as_ref())).await;
+            let answer = answer.map(Box::new);
+            place.send(ToUi::DeleteAside { ask, answer });
         })
         .await;
     }

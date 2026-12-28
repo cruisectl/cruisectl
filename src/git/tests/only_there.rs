@@ -335,7 +335,7 @@ async fn an_old_folder_of_an_agent_stays_if_it_can_not_be_read() {
             matches!(found, Err(GitError::Damaged { .. })),
             "{file}: {found:?}"
         );
-        let deleted = world.folders.delete_old_agent(&old, &[]).await;
+        let deleted = world.folders.give_up(&old, None).await;
         assert!(deleted.is_err(), "{file}");
         let count = world.folders.clean_up(old.since + DAY * 15).await;
         assert_eq!(count, Ok(0));

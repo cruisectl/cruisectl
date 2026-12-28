@@ -476,7 +476,7 @@ async fn no_story_can_be_handed_over_yet() {
 }
 
 #[tokio::test]
-async fn something_that_is_not_there_any_more_is_not_put_back() {
+async fn something_that_is_not_there_any_more_is_neither_put_back_nor_deleted() {
     let world = World::new(&Profile::default());
     let mut client = world.connect().await;
     let id = AsideId {
@@ -485,7 +485,10 @@ async fn something_that_is_not_there_any_more_is_not_put_back() {
         folder: "1767225600000~feat~PAY-1".into(),
     };
     client
-        .send(ToEngine::PutBack { ask: 7, id })
+        .send(ToEngine::PutBack {
+            ask: 7,
+            id: id.clone(),
+        })
         .expect("should send");
 
     let answer = find(&mut client, |message| match message {
@@ -493,5 +496,14 @@ async fn something_that_is_not_there_any_more_is_not_put_back() {
         _ => None,
     });
     let why = "It isn't there any more, so look at the list again.";
+    assert_eq!(answer.await, Err(why.into()));
+    let agreed = None;
+    client
+        .send(ToEngine::DeleteAside { ask: 8, id, agreed })
+        .expect("should send");
+    let answer = find(&mut client, |message| match message {
+        ToUi::DeleteAside { ask: 8, answer } => Some(answer),
+        _ => None,
+    });
     assert_eq!(answer.await, Err(why.into()));
 }

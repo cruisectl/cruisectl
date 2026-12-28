@@ -8,11 +8,11 @@ use async_trait::async_trait;
 
 use super::beside::Beside;
 use super::failure::without_work;
-use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha};
+use super::{GitFolders, failed, is_folder_quiet, look_at_programs, main_of, question, quiet, sha};
 use crate::clean::clean;
 use crate::domain::put_aside::{
-    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
-    PutBack, RescuedWork, UnreadAside,
+    AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
+    FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::engine::create::on_disk;
 use crate::engine::text::sentence;
@@ -55,6 +55,15 @@ pub trait AsideFolders: Send + Sync {
     /// Puts one of them back, but never over anything else. Nobody else may work on its branch
     /// meanwhile.
     async fn put_back(&self, id: &AsideId) -> Result<PutBack, Failure>;
+
+    /// Deletes one of them for good, but only with the mark of all that it has now. Asks the
+    /// remote first, since commits that were there before can be missing by now. Nobody else
+    /// may work on its branch meanwhile.
+    async fn delete_aside(
+        &self,
+        id: &AsideId,
+        agreed: Option<&AsideMark>,
+    ) -> Result<AsideDeletion, Failure>;
 }
 
 #[async_trait]
@@ -77,14 +86,7 @@ impl AsideFolders for GitFolders {
 
     async fn put_back(&self, id: &AsideId) -> Result<PutBack, Failure> {
         let (found, folders) = self.open_aside(id).await?;
-        let folder = folders.folder_of(&found.branch);
-        if !is_folder_quiet(&folder).await? {
-            let path = shown(folder.path());
-            return Err(Failure {
-                why: format!("A program from earlier still runs in the work folder {path}"),
-                again: true,
-            });
-        }
+        check_quiet(&folders, &found).await?;
         let is_taken = |error| in_its_place(error, &found);
         if id.kind == AsideKind::WorkFolder {
             let folder = folders.restore(&found).await.map_err(is_taken)?;
@@ -102,6 +104,43 @@ impl AsideFolders for GitFolders {
         let rescued = folders.rescue(&found, &main).await.map_err(is_taken)?;
         Ok(PutBack::NewFolder(rescued_work(&rescued)))
     }
+
+    async fn delete_aside(
+        &self,
+        id: &AsideId,
+        agreed: Option<&AsideMark>,
+    ) -> Result<AsideDeletion, Failure> {
+        let (found, folders) = self.open_aside(id).await?;
+        check_quiet(&folders, &found).await?;
+        if look_at_programs(&found.path, quiet::has_visitor).await? {
+            return Err(question(format!(
+                "A terminal or another program is still open in {}. Close it, then try again",
+                shown(&found.path)
+            )));
+        }
+        let folders = self.linked.newest(&id.repo).await?;
+        let agreed = agreed.map(|mark| &*mark.0);
+        let loss = folders.give_up(&found, agreed).await.map_err(failed)?;
+        Ok(
+            loss.map_or(AsideDeletion::Deleted, |loss| AsideDeletion::Asks {
+                only: only_aside(&loss.only),
+                mark: AsideMark(loss.mark),
+            }),
+        )
+    }
+}
+
+/// Fails if one of our programs still runs where the work of an entry was.
+async fn check_quiet(folders: &WorkFolders, found: &Trashed) -> Result<(), Failure> {
+    let folder = folders.folder_of(&found.branch);
+    if is_folder_quiet(&folder).await? {
+        return Ok(());
+    }
+    let path = shown(folder.path());
+    Err(Failure {
+        why: format!("A program from earlier still runs in the work folder {path}"),
+        again: true,
+    })
 }
 
 /// Runs on the thread of the work folders.
@@ -130,6 +169,17 @@ impl AsideFolders for Beside<GitFolders> {
     async fn put_back(&self, id: &AsideId) -> Result<PutBack, Failure> {
         let id = id.clone();
         self.run(|inner| async move { inner.put_back(&id).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn delete_aside(
+        &self,
+        id: &AsideId,
+        agreed: Option<&AsideMark>,
+    ) -> Result<AsideDeletion, Failure> {
+        let (id, agreed) = (id.clone(), agreed.cloned());
+        self.run(|inner| async move { inner.delete_aside(&id, agreed.as_ref()).await })
             .await
             .map_err(without_work)
     }
