@@ -583,12 +583,14 @@ fn rows() -> Vec<Row> {
         old: Some(2),
         new: Some(3),
         text: "let card = 1;".into(),
+        named: (kind == RowKind::Added).then(|| "let card<U+200B> = 1;".into()),
     };
     kinds.map(row).into()
 }
 
 fn changes() -> Changes {
     let hunk = Hunk {
+        named: None,
         header: "@@ -2,3 +3,3 @@".into(),
         lines: rows(),
     };
@@ -603,6 +605,7 @@ fn changes() -> Changes {
     let file = |(kind, body)| FileChange {
         path: "src/card.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: Some("src/form.rs".into()),
         kind,
         added: 1,

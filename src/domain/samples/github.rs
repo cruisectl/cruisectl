@@ -31,6 +31,7 @@ pub fn repo() -> Repo {
         synced_at: Some(at(5)),
         // As in rows that do not say so yet.
         knows_prs: false,
+        has_older_runs: false,
         quick_environments: vec!["staging".into()],
     }
 }
@@ -240,6 +241,7 @@ pub fn pr() -> Pr {
         updated: at(3),
         resolved: Vec::new(),
         repeats: Vec::new(),
+        had_conflict: false,
     }
 }
 

@@ -117,7 +117,7 @@ fn after_a_takeover_the_setup_still_comes_before_any_agent() {
 
     for taken in [cut, failed] {
         for files_now in ["start", "changed by the user"] {
-            let back = super::support::wish(&taken, Wish::HandBack(tree(files_now)));
+            let back = super::support::wish(&taken, super::support::gives_back(tree(files_now)));
             let next = match &back.order {
                 Some(Order::LookUp(_)) => send(&back.work, &finds(&back.work, Found::NotDone)),
                 _ => back,

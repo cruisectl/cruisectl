@@ -35,9 +35,8 @@ impl Typed<'_> {
     /// The draft with this text.
     pub fn in_draft(self, draft: &Draft) -> Draft {
         let mut typed = with_input(draft, self.input);
-        let is_known = self.typing.seen.contains(&draft.version);
         // Without a difference, the other window goes on with it.
-        if is_known || !typed.has_content_of(draft) {
+        if !typed.has_content_of(draft) {
             typed.version = self.typing.now;
         }
         typed
@@ -135,6 +134,10 @@ impl State {
         }
         let mut draft = Draft::new("", "", &Template::default());
         draft.account.clone_from(account);
+        // Once there is a story, its notes are gone.
+        if self.new_stories.finished.iter().all(|one| one.id != id) {
+            draft.noticed.clone_from(&typed.typing.noticed);
+        }
         self.make_copy(&draft, id, typed, UNKNOWN)
     }
 

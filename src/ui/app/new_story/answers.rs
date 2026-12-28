@@ -42,18 +42,16 @@ impl App {
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
             (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Hint(_)) => {}
-            (StoryAnswer::Kept { id, remarks, moved }, _) => {
-                self.on_kept(&asked, id, remarks, moved);
-            }
+            (kept @ StoryAnswer::Kept { .. }, _) => self.on_kept(&asked, kept),
             (StoryAnswer::NeedsAgreement(problems), _) if is_awaited => {
                 let text = format!("{}\nCreate the story anyway?", problems.join("\n"));
-                self.ask_yes(&text, Yes::Agree);
+                self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_yes(&text, Yes::Confirm);
+                self.ask_about_form(Question::story(&text, Yes::Confirm));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
-                self.ask_yes(&text, Yes::CreateAnyway(id));
+                self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
             }
             (
                 StoryAnswer::WouldLose { question, yes }
@@ -61,11 +59,11 @@ impl App {
                 _,
             ) => {
                 self.messages.forget_news();
-                self.ask_yes(&question, Yes::Send(yes));
+                self.ask_later(Question::story(&question, Yes::Send(yes)));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Back(id)) => {
                 self.messages.forget_news();
-                self.ask_yes(&text, Yes::TakeBack(id));
+                self.ask_later(Question::story(&text, Yes::TakeBack(id)));
             }
             (
                 answer @ (StoryAnswer::NeedsAiConsent { .. }
@@ -135,13 +133,15 @@ impl App {
             Some(form) => form.problem = Some(why),
             None => {
                 self.close_writing();
+                // The note that it was to be made of can be gone.
+                self.read_noticed_again();
                 self.messages.fail(&why);
             }
         }
     }
 
-    fn ask_yes(&mut self, text: &str, yes: Yes) {
-        self.dialogs.push_front(Question::story(text, yes).into());
+    pub(super) fn ask_about_form(&mut self, question: Question) {
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Story(_)));
     }
 
     /// Jira has some of a change, or something of others was replaced.
@@ -160,7 +160,7 @@ impl App {
                 let text = format!("{}\nGo on with what isn't saved yet?", notice.text);
                 let question =
                     Question::story(&text, Yes::GoOn).with_notice(ToShow::Replaced(notice.id));
-                self.dialogs.push_front(question.into());
+                self.ask_about_form(question);
             }
             return;
         }
@@ -190,6 +190,10 @@ impl App {
         if *what == What::Send && is_awaited {
             self.close_writing();
         }
+        // The story can be made of a note, which is off the list then.
+        if matches!(what, What::Send | What::Anyway(_)) {
+            self.read_noticed_again();
+        }
     }
 
     pub(super) fn show_page(&mut self, mut page: StoryPage) {
@@ -202,6 +206,8 @@ impl App {
                 writing.edits = Some(edit.key.clone());
             }
             writing.is_typed |= page.edit.as_ref().is_some_and(|edit| edit.is_changed);
+            writing.is_typed |= page.is_kept;
+            writing.noticed.clone_from(&page.noticed);
             writing.form = Some(match writing.form.take() {
                 Some(form) => {
                     // The engine has it only in memory so far.
@@ -220,7 +226,17 @@ impl App {
         }
     }
 
-    fn on_kept(&mut self, asked: &Asked, id: Uuid, remarks: Vec<String>, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept(&mut self, asked: &Asked, answer: StoryAnswer) {
+        let StoryAnswer::Kept {
+            id,
+            version,
+            remarks,
+            moved,
+        } = answer
+        else {
+            return;
+        };
         let is_foreign = self.is_foreign(asked);
         let writing = self.writing();
         let kept = writing.and_then(|writing| {
@@ -239,7 +255,7 @@ impl App {
             self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
             return;
         };
-        writing.note_kept(kept);
+        writing.note_kept(kept, version);
         writing.is_agreed = writing.is_agreed && moved.is_none();
         if let Some(form) = &mut writing.form {
             form.id = id;

@@ -9,6 +9,7 @@ use ratatui::style::Style;
 use super::words::{LOADING, age};
 use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
 use crate::domain::report::Report;
 use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
@@ -341,6 +342,20 @@ impl Looks {
     pub fn noticed(&self) -> Option<&NoticedPage> {
         match self.content(&Subject::Noticed)? {
             Content::Noticed(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn put_aside(&self) -> Option<&AsideList> {
+        match self.content(&Subject::PutAside)? {
+            Content::PutAside(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    pub fn only_aside(&self, id: &AsideId) -> Option<&OnlyAside> {
+        match self.content(&Subject::OnlyAside(id.clone()))? {
+            Content::OnlyAside(only) => Some(only),
             _ => None,
         }
     }

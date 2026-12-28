@@ -152,6 +152,26 @@
           },
           "ask": 1,
           "request": {
+            "FromNoticed": {
+              "noticed": [
+                {
+                  "nth": 1,
+                  "step": "00000000-0000-0000-0000-000000000001"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {
@@ -176,6 +196,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -247,6 +278,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -290,6 +332,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -2389,6 +2442,15 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
+              "setup": {
+                "Use": {
+                  "instead_of": "npm install",
+                  "setup": {
+                    "command": "npm ci",
+                    "file": "package-lock.json"
+                  }
+                }
+              },
               "story": "PAY-2",
               "words": "Only Visa for now.\nNo new form."
             }
@@ -2418,6 +2480,7 @@
                 "model": null,
                 "name": "OpenCode"
               },
+              "setup": null,
               "story": "PAY-2",
               "words": null
             }
@@ -3417,6 +3480,7 @@
                   }
                 ],
                 "edits": null,
+                "noticed": null,
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -3460,6 +3524,7 @@
                     }
                   ],
                   "edits": null,
+                  "noticed": null,
                   "now": "00000000-0000-0000-0000-000000000003",
                   "seen": [
                     "00000000-0000-0000-0000-000000000002"
@@ -3555,6 +3620,7 @@
                 "setup": "npm ci"
               },
               "repo": "shop/pay",
+              "setup": "Never",
               "story": "PAY-1",
               "task": "# Rules"
             }
@@ -4192,6 +4258,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 12,
@@ -4597,6 +4664,7 @@
               "Clean": "a1b2c3"
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 13,
@@ -4920,6 +4988,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 14,
@@ -5317,6 +5386,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 15,
@@ -5715,6 +5785,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 16,
@@ -6130,6 +6201,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 17,
@@ -6607,6 +6679,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 18,
@@ -6828,6 +6901,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 20,
@@ -6873,6 +6947,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 21,
@@ -6905,6 +6980,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 22,
@@ -7140,6 +7216,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 19,
@@ -7341,6 +7418,7 @@
         "repos": [
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7351,6 +7429,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7361,6 +7440,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7371,6 +7451,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7381,6 +7462,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7391,6 +7473,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7401,6 +7484,7 @@
           },
           {
             "default_branch": null,
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -10884,6 +10968,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "Conflicts"
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002f",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -11604,6 +11731,7 @@
                             },
                             {
                               "kind": "Added",
+                              "named": "let card<U+200B> = 1;",
                               "new": 3,
                               "old": 2,
                               "text": "let card = 1;"
@@ -11630,6 +11758,7 @@
                         }
                       ]
                     },
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
@@ -11639,6 +11768,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
@@ -11648,6 +11778,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
@@ -11657,6 +11788,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
@@ -11666,6 +11798,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
@@ -11675,6 +11808,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
@@ -11718,6 +11852,7 @@
                               },
                               {
                                 "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
                                 "new": 3,
                                 "old": 2,
                                 "text": "let card = 1;"
@@ -11744,6 +11879,7 @@
                           }
                         ]
                       },
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Modified",
                       "old_path": "src/form.rs",
@@ -11753,6 +11889,7 @@
                     {
                       "added": 1,
                       "body": "OnlyRenamed",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Renamed",
                       "old_path": "src/form.rs",
@@ -11762,6 +11899,7 @@
                     {
                       "added": 1,
                       "body": "TooLarge",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Added",
                       "old_path": "src/form.rs",
@@ -11771,6 +11909,7 @@
                     {
                       "added": 1,
                       "body": "Binary",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Removed",
                       "old_path": "src/form.rs",
@@ -11780,6 +11919,7 @@
                     {
                       "added": 1,
                       "body": "NoPatch",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Copied",
                       "old_path": "src/form.rs",
@@ -11789,6 +11929,7 @@
                     {
                       "added": 1,
                       "body": "Unreadable",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Other",
                       "old_path": "src/form.rs",
@@ -11881,6 +12022,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12047,6 +12189,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12213,6 +12356,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -16776,6 +16920,14 @@
                       "minutes": 90,
                       "source": "Typed",
                       "story": "PAY-1"
+                    },
+                    {
+                      "day": {
+                        "On": "1970-01-03"
+                      },
+                      "minutes": 90,
+                      "source": "Unclear",
+                      "story": "PAY-1"
                     }
                   ],
                   "items": [
@@ -18160,9 +18312,21 @@
                   "text": "## Why",
                   "title": "Pay by card"
                 },
+                "is_kept": true,
                 "notes": [
                   "A note."
                 ],
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "version": "00000000-0000-0000-0000-000000000002"
               },
               "replaced": {
@@ -18299,9 +18463,21 @@
                   "text": "## Why",
                   "title": "Pay by card"
                 },
+                "is_kept": true,
                 "notes": [
                   "A note."
                 ],
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "version": "00000000-0000-0000-0000-000000000002"
               },
               "question": "Save this in Jira?"
@@ -18434,9 +18610,21 @@
                 "text": "## Why",
                 "title": "Pay by card"
               },
+              "is_kept": true,
               "notes": [
                 "A note."
               ],
+              "noticed": {
+                "notes": [
+                  {
+                    "nth": 0,
+                    "step": "00000000-0000-0000-0000-000000000005"
+                  }
+                ],
+                "stories": [
+                  "PAY-1"
+                ]
+              },
               "version": "00000000-0000-0000-0000-000000000002"
             }
           },
@@ -18451,7 +18639,8 @@
               "moved": "Why.",
               "remarks": [
                 "Still empty: Why."
-              ]
+              ],
+              "version": "00000000-0000-0000-0000-000000000002"
             }
           },
           "ask": 1
@@ -18701,7 +18890,8 @@
           "answer": {
             "Kept": {
               "id": "00000000-0000-0000-0000-000000000001",
-              "moved": "Moved."
+              "moved": "Moved.",
+              "version": "00000000-0000-0000-0000-000000000002"
             }
           },
           "ask": 1
@@ -19002,7 +19192,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19032,7 +19229,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19120,7 +19348,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19150,7 +19385,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {

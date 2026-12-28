@@ -6,6 +6,7 @@ use super::{
     App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
 };
 use crate::domain::{PostAnswer, PostNotice, PostPage};
+use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -31,11 +32,14 @@ impl App {
             // Also after a failure: Jira can have it.
             self.read_changed(Some(key));
         }
+        self.follow_hours(&asked, Some(&answer));
         match answer {
             PostAnswer::Page(page) if is_awaited => self.show_post(*page),
             // The user has closed the form meanwhile.
             PostAnswer::Page(_) => {}
-            PostAnswer::Kept { id, moved } => self.on_kept_post(&asked, id, moved),
+            PostAnswer::Kept { id, version, moved } => {
+                self.on_kept_post(&asked, (id, version), moved);
+            }
             PostAnswer::Ask {
                 question,
                 agree,
@@ -48,12 +52,12 @@ impl App {
                 }
                 let question = self.with_whole_text(question);
                 let question = Question::post(&question, PostYes::Send(agree));
-                self.dialogs.push_front(question.into());
+                self.ask_about_post(question);
             }
             PostAnswer::WouldLose { .. } if is_foreign => self.messages.fail(NOT_DROPPED),
             PostAnswer::WouldLose { question, yes } => {
                 let question = Question::post(&question, PostYes::Drop(yes));
-                self.dialogs.push_front(question.into());
+                self.ask_later(question);
             }
             PostAnswer::Ask { .. } => self.messages.inform(KEPT),
             PostAnswer::NotSent { id, why } => self.on_unsent(&asked, id, &why, is_awaited),
@@ -86,33 +90,46 @@ impl App {
         }
     }
 
+    pub(super) fn ask_about_post(&mut self, question: Question) {
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
+    }
+
     /// Asks, so that nothing hides it. The engine keeps it until the user answers.
     fn tell_who_sees(&mut self, notice: PostNotice) {
         let text = format!("{}\nOpen the story in your browser?", notice.text);
         let to_show = ToShow::Readers(notice.id);
         let question = Question::post(&text, PostYes::Look(Box::new(notice)));
         let question = question.with_notice(to_show);
-        self.dialogs.push_front(question.into());
+        self.ask_later(question);
     }
 
     fn show_post(&mut self, mut page: PostPage) {
         let found = page.found.take();
+        let hours = self.hours_of_page(&mut page);
         if let Some(posting) = self.posting() {
             posting.saves.begin(page.version);
             posting.is_typed = page.is_kept;
             posting.prefill(&mut page);
-            posting.sheet = Some(PostSheet::new(page));
+            let mut sheet = PostSheet::new(page);
+            sheet.has_report = hours.as_ref().is_some_and(|hours| hours.can_stay_here);
+            posting.hours = hours;
+            posting.sheet = Some(sheet);
         }
         if let Some(found) = found {
             self.offer_left(found);
         }
     }
 
-    fn on_kept_post(&mut self, asked: &Asked, id: Uuid, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept_post(&mut self, asked: &Asked, (id, version): (Uuid, Uuid), moved: Option<String>) {
         let is_foreign = asked.account != self.account();
         let posting = self.posting();
-        let posting =
-            posting.and_then(|posting| posting.saves.note_kept(asked.ask).then_some(posting));
+        let posting = posting.and_then(|posting| {
+            posting
+                .saves
+                .note_kept(asked.ask, version)
+                .then_some(posting)
+        });
         match posting.and_then(|posting| posting.sheet.as_mut()) {
             Some(sheet) => {
                 sheet.id = id;
@@ -173,7 +190,9 @@ impl App {
         let mut asked = self.posts.asked.iter();
         let is_unknown = asked.any(|asked| matches!(asked.what, What::Send(_)));
         let is_unsaved = self.posts.is_saving();
-        self.posts.asked.clear();
+        for asked in std::mem::take(&mut self.posts.asked) {
+            self.follow_hours(&asked, None);
+        }
         if is_unsaved {
             self.say_unknown_save();
         }

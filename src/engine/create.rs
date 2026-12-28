@@ -12,6 +12,7 @@ mod finish;
 mod found;
 mod keep;
 mod known;
+mod noticed;
 mod send;
 mod settle;
 
@@ -33,7 +34,7 @@ use super::sync::{Feed, fetch};
 use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
-    FoundText, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
+    JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
     StoryService,
 };
 use crate::ports::{Jira, PortError};
@@ -131,6 +132,9 @@ impl Engine {
         let is_step = is_step(&request);
         let result = match request {
             StoryRequest::Start { sprint } => self.start_story(&account, sprint).await,
+            StoryRequest::FromNoticed { noticed } => {
+                self.start_from_noticed(&account, &noticed).await
+            }
             StoryRequest::Kind {
                 id,
                 typing,
@@ -202,10 +206,10 @@ impl Engine {
         draft.sprint = sprint;
         draft.account.clone_from(account);
         let draft = naming_fields(&draft, &form);
-        let page = page(&draft, form, notes);
+        let page = page(&draft, form, notes, false);
         let entry = Entry::new(draft, Some(template.text));
         self.lock().new_stories.open.push(entry);
-        Ok(page)
+        Ok(StoryAnswer::Page(Box::new(page)))
     }
 
     /// Takes the template of the new work type, but never over a text that the
@@ -244,21 +248,30 @@ impl Engine {
             draft.kind.clone_from(&form.kind);
         }
         let text = &typed.input.text;
-        if entry.template.as_ref() == Some(text) || text.trim().is_empty() {
-            draft.text.clone_from(&template.text);
+        let old = entry.template.as_ref();
+        // What an agent noticed stands above the template, and stays.
+        let own = old.and_then(|old| text.strip_suffix(old.as_str()));
+        let own = own.filter(|own| own.is_empty() || draft.noticed.is_some());
+        if own.is_some() || text.trim().is_empty() {
+            draft.text = format!("{}{}", own.unwrap_or_default(), template.text);
             draft.sections.clone_from(&template.sections);
             entry.template = Some(template.text);
         }
         if draft.title.trim().is_empty() {
             draft.title = template.title_prefix;
         }
+        // Another window that knows the version of before hasn't seen this.
+        if !draft.has_content_of(&entry.draft) {
+            draft.version = typed.typing.now;
+        }
         entry.draft = draft.clone();
         let notes = claim.moved.into_iter().chain(notes);
-        Ok(page(&draft, form, notes.collect()))
+        let page = page(&draft, form, notes.collect(), entry.is_kept);
+        Ok(StoryAnswer::Page(Box::new(page)))
     }
 
     async fn open_story(&self, account: &Account, id: Uuid) -> Result<StoryAnswer, String> {
-        let draft = {
+        let (draft, is_kept) = {
             let mut state = self.lock();
             let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
             if entry.is_sending || entry.draft.stage == DraftStage::Sent {
@@ -267,7 +280,7 @@ impl Engine {
             if entry.ai.is_some() {
                 return Err(ai::STILL_WRITES.into());
             }
-            entry.draft.clone()
+            (entry.draft.clone(), entry.is_kept)
         };
         let place = (!draft.is_unplaced()).then_some((&*draft.project, &*draft.kind));
         let (project, kind) = place.unzip();
@@ -291,8 +304,8 @@ impl Engine {
         let found = self.found_text(&draft).await;
         let ai = ai::notes(&draft);
         let notes = refused.into_iter().chain(doubt).chain(ai).chain(notes);
-        let notes = notes.collect();
-        Ok(page_with(&draft, form, notes, found))
+        let page = page(&draft, form, notes.collect(), is_kept);
+        Ok(StoryAnswer::Page(Box::new(StoryPage { found, ..page })))
     }
 
     /// The draft now that it is open. A note that nobody could place gets its
@@ -506,25 +519,18 @@ fn naming_fields(draft: &Draft, form: &StoryForm) -> Draft {
     draft
 }
 
-fn page(draft: &Draft, form: StoryForm, notes: Vec<String>) -> StoryAnswer {
-    page_with(draft, form, notes, None)
-}
-
-fn page_with(
-    draft: &Draft,
-    form: StoryForm,
-    notes: Vec<String>,
-    found: Option<FoundText>,
-) -> StoryAnswer {
-    StoryAnswer::Page(Box::new(StoryPage {
+fn page(draft: &Draft, form: StoryForm, notes: Vec<String>, is_kept: bool) -> StoryPage {
+    StoryPage {
         id: draft.id,
         version: draft.version,
         form,
         input: input(draft),
-        notes,
-        found,
+        notes: notes.into_iter().chain(noticed::notice(draft)).collect(),
+        found: None,
         edit: None,
-    }))
+        is_kept,
+        noticed: draft.noticed.clone(),
+    }
 }
 
 /// Enough to go on writing.

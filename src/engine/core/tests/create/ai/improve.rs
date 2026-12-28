@@ -537,6 +537,7 @@ async fn a_text_that_was_left_in_an_editor_is_the_users() {
         account: None,
         edits: page.edit.as_ref().map(|edit| edit.key.clone()),
         field: None,
+        noticed: None,
         input: page.input.clone(),
     };
     let store = drafts(&a.w.t.dir);

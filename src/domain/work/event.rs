@@ -38,6 +38,15 @@ pub enum Event {
     Time,
 }
 
+/// The folder as the user gives it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GivenBack {
+    /// The files that it has now.
+    pub files: Tree,
+    /// The files of its newest commit. The user may have made it, and changed more since.
+    pub commit: Tree,
+}
+
 /// What really happened to a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
@@ -144,9 +153,8 @@ pub enum Wish {
     /// Look again whether the story is ready. An agent may have to do that.
     CheckAgain,
     TakeOver,
-    /// The user is done in the folder, and nothing runs there any more. These
-    /// are the files that it has now.
-    HandBack(Tree),
+    /// The user is done in the folder, and nothing runs there any more.
+    HandBack(GivenBack),
     /// The user gave a reason for these weakened checks.
     Accept(Vec<WeakId>),
     /// The agent has to undo the weakened checks.

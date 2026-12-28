@@ -21,13 +21,19 @@ const STAYS_HERE: &str = "It stays on this computer until you send your review."
 const OLDER: &str = "You wrote this about an older commit. Check that it still fits.";
 const DELETE: KeyEvent = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
 
-/// `lines` has no text yet.
-pub fn open(pr: &Pr, head: &Sha, lines: LineRemark, hint: Option<&SeenHint>) -> Opened {
+/// `lines` has no text yet. With the first of them as in [`Seen::named`](super::Seen::named).
+pub fn open(
+    pr: &Pr,
+    head: &Sha,
+    (lines, named): (LineRemark, Option<String>),
+    hint: Option<&SeenHint>,
+) -> Opened {
     let text = hint.map_or("", |hint| &hint.words);
     Opened::Form(Box::new(NoteForm {
         pr: pr.id.clone(),
         head: head.clone(),
         lines,
+        named,
         fields: Fields::default().long(TEXT, text),
         hint: hint.map(FromHint::new),
         was: None,
@@ -51,6 +57,8 @@ struct NoteForm {
     pr: PrId,
     head: Sha,
     lines: LineRemark,
+    /// The first line with names for what is hidden in it. Never a part of the note.
+    named: Option<String>,
     fields: Fields,
     hint: Option<FromHint>,
     /// What these lines have already.
@@ -170,7 +178,8 @@ impl Form for NoteForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let columns = usize::from(area.width);
         let mut lines = self.lines.code.lines();
-        let code = one_row(lines.next().unwrap_or_default(), columns);
+        let first = lines.next().unwrap_or_default();
+        let code = one_row(self.named.as_deref().unwrap_or(first), columns);
         let more = match lines.count() {
             0 => None,
             1 => Some("And 1 more line.".to_string()),

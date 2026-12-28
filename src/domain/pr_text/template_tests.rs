@@ -55,8 +55,6 @@ fn the_words_of_the_agent_stand_below_their_headings() {
 
 Cards are checked.
 
-<!-- What changes, and why? -->
-
 ## Type of change
 
 - [ ] Bug fix
@@ -151,7 +149,8 @@ fn the_rest_of_the_template_stays() {
     let filled = filled(USUAL, &sections);
     assert_eq!(headings(&filled.text), headings(USUAL));
     let mut lines = filled.text.lines();
-    for line in USUAL.lines() {
+    let hint = "<!-- What changes, and why? -->";
+    for line in USUAL.lines().filter(|line| *line != hint) {
         assert!(
             lines.any(|other| other == line),
             "{line} is gone from {}",
@@ -193,6 +192,63 @@ fn a_template_notifies_nobody_and_closes_nothing() {
         ("a\r\nb\rc\u{202e}\td", "a\nb\nc    d"),
     ] {
         assert_eq!(text(template), expected);
+    }
+}
+
+/// Whoever reads the description, or the commit that a merge makes of it, needs no hints.
+#[test]
+fn the_words_of_the_agent_take_the_place_of_the_hints() {
+    for (below, expected) in [
+        ("\n<!-- What changes? -->\n\n## B\n", "\nyes\n\n## B\n"),
+        ("<!-- What changes? -->\n## B\n", "\nyes\n\n## B\n"),
+        ("\n<!-- What\n\nchanges? -->\n\nMore\n", "\nyes\n\nMore\n"),
+        (
+            "\n<!-- What? -->\n<!-- Why? -->\n\nMore\n",
+            "\nyes\n\nMore\n",
+        ),
+        (
+            "\nMore\n\n<!-- Note: why? -->\n\n- [ ] Bug",
+            "\nyes\n\nMore\n\n- [ ] Bug",
+        ),
+        ("\n<!-- What changes? -->", "\nyes\n\n"),
+    ] {
+        let filled = filled(&format!("# A\n{below}"), &[section("A", "yes")]);
+        assert_eq!(filled.text, format!("# A\n{expected}"), "{below}");
+    }
+}
+
+#[test]
+fn what_may_be_no_hint_for_these_words_stays() {
+    for below in [
+        // For tools.
+        "\n<!-- release-notes -->\n\n## B\n",
+        "\n<!-- bot:start -->\n\n## B\n",
+        "\n<!-- changelog -->\n\n## B\n",
+        "\n<!-- markdownlint disable -->\n\n## B\n",
+        "\n<!-- Do not remove: the release bot reads this -->\n\n## B\n",
+        "\n<!-- Please don't edit this part -->\n\n## B\n",
+        "\n<!-- Please don’t remove this line, the release needs it -->\n\n## B\n",
+        "\n<!-- Keep this line, the release needs it -->\n\n## B\n",
+        "\n<!-- The release bot reads this line -->\n\n## B\n",
+        "\n<!-- START of changelog -->\n\nnone\n\n<!-- END of changelog -->\n\n## B\n",
+        "\n<!-- The changelog begin -->\n\n## B\n",
+        "\n<!-- This is an auto-generated comment: release notes -->\n\n## B\n",
+        "\n<!-- notes of the bot -->\n\nnone\n\n<!-- notes of the bot -->\n\n## B\n",
+        // They belong to a text of the template.
+        "\nMore\n<!-- What? -->\neven more\n",
+        "\nMore <!-- What? -->\n",
+        "\n- one\n  <!-- What? -->\n",
+        "\n- one\n\n  <!-- What? -->\n\n  two\n",
+        "\n<!-- What? --> More\n",
+        "\n```\n<!-- What? -->\n```\n",
+        // Nobody has written anything there.
+        "\n## B <!-- b -->\n\n<!-- What? -->\n",
+        "\n##\n\n<!-- What? -->\n",
+    ] {
+        let template = format!("<!-- The title is short -->\n\n# A\n{below}");
+        let filled = filled(&template, &[section("A", "yes")]);
+        let expected = template.replacen("# A\n", "# A\n\nyes\n", 1);
+        assert_eq!(filled.text, expected);
     }
 }
 
@@ -499,4 +555,31 @@ fn of_several_named_templates_only_the_usual_one_is_taken() {
     ] {
         assert_eq!(choose_template(&names), expected, "{names:?}");
     }
+}
+
+/// Else the heading would have no answer, although the agent gave one.
+#[test]
+fn an_agent_may_say_which_program_it_is_where_the_template_asks() {
+    let signature = "Generated with Claude Code.";
+    for template in [
+        "## Did you use AI?\n",
+        "## Tools\n\n<!-- Which LLM wrote this? -->\n",
+    ] {
+        let [heading] = &headings(template)[..] else {
+            panic!("one heading");
+        };
+        let asked = filled(template, &[section(heading, signature)]);
+        assert!(asked.text.contains(signature), "{}", asked.text);
+        let expected = Filling::Filled {
+            empty: Vec::new(),
+            has_boxes: false,
+        };
+        assert_eq!(asked.state, expected);
+        let more = format!("{signature}\n\nI have read each line.");
+        let more = filled(template, &[section(heading, &more)]);
+        assert!(more.text.contains(signature), "{}", more.text);
+        assert!(more.text.contains("I have read"), "{}", more.text);
+    }
+    let other = filled("## Main changes\n", &[section("Main changes", signature)]);
+    assert!(!other.text.contains(signature), "{}", other.text);
 }

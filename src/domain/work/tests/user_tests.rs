@@ -193,7 +193,7 @@ fn a_dropped_work_stays_dropped() {
 
     for wish in [
         Wish::Go,
-        Wish::HandBack(last_files(&ended)),
+        gives_back(last_files(&ended)),
         Wish::Sent(Told::default()),
         Wish::TakeOver,
     ] {
@@ -321,7 +321,7 @@ fn the_window_offers_a_pause_and_a_way_there_and_back_only_where_they_are_possib
         };
         let does = |what| wish(&work, what) != Next::rest(work.clone());
         let what = format!("{:?} {:?}", work.phase, work.hold);
-        let back = Wish::HandBack(last_files(&work));
+        let back = gives_back(last_files(&work));
         assert_eq!(view.can_be_taken_over(), does(Wish::TakeOver), "{what}");
         assert_eq!(view.can_be_handed_back(), does(back), "{what}");
         // Where nothing goes on by itself, a pause would only hide that it is done.
