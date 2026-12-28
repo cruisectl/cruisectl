@@ -431,8 +431,8 @@ fn whoever_goes_back_to_jira_hears_of_repos_without_projects() {
     let missing = |folders: &str| {
         format!(
             "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
-             which stories belong there. To change that, add a line like this below its path: \
-             jira_projects = [\"PAY\"]"
+             which stories belong there. To change that, write them into jira_projects below \
+             its path, like this: jira_projects = [\"PAY\"]"
         )
     };
     let repo =
@@ -480,6 +480,55 @@ fn whoever_goes_back_to_jira_hears_of_repos_without_projects() {
 }
 
 /// Otherwise it would count as fine.
+/// The setup has written the line already, and a second one would break the settings.
+#[test]
+fn what_the_setup_says_about_projects_can_be_done() {
+    let world = new_on_github();
+    // It stops at the question for a Project, so that no issues are saved yet.
+    let first = world.run(&["setup"], "2\n~/work\n\n");
+    assert!(first.result.is_err(), "{}", first.output);
+    assert_eq!(issues_in(&world), "");
+    let input = "1\nexample.atlassian.net\nalex@example.com\npay\n\n";
+    let second = world.run(&["setup"], input);
+    assert!(
+        second.output.contains("write them into jira_projects"),
+        "{}",
+        second.output
+    );
+
+    let settings = world.settings();
+    let config = Config::parse(&settings, Some(world.temp.path())).expect("valid");
+    assert!(!config.repos.is_empty());
+    let lines = settings.matches("\njira_projects = []\n").count();
+    assert_eq!(lines, config.repos.len(), "{settings}");
+    let changed = settings.replace("jira_projects = []", "jira_projects = [\"PAY\"]");
+    let config = Config::parse(&changed, Some(world.temp.path())).expect("valid");
+    assert!(
+        config
+            .repos
+            .iter()
+            .all(|repo| repo.jira_projects == ["PAY"])
+    );
+}
+
+#[test]
+fn an_empty_answer_skips_the_repos_with_issues() {
+    let world = new_on_github();
+    let keys = [&GITHUB[..], &[ESC, ENTER, ENTER]].concat();
+    let (shown, next) = on_screen(&world, &keys, set_up_all);
+    assert_eq!((&shown.outcome.result, next), (&Ok(()), Some(Next::End)));
+    assert!(shown.frames.concat().contains(REPOS));
+
+    let lines = world.run(&["setup"], "2\n\n\n");
+    assert_eq!(lines.result, Ok(()), "{}", lines.output);
+    assert!(lines.output.contains("(Enter to skip)"), "{}", lines.output);
+
+    for said in [shown.frames.concat(), lines.output] {
+        assert!(!said.contains("Type the owner and the name"), "{said}");
+    }
+    assert_eq!(issues_in(&world), "");
+}
+
 #[test]
 fn a_repo_that_nobody_waited_for_is_checked_once_it_is_named() {
     let world = new_on_github();
