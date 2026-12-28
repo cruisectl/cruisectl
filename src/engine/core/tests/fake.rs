@@ -164,6 +164,7 @@ pub struct Fake {
     pub quick: Mutex<Vec<String>>,
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
+    pub most_lines: Mutex<Result<Option<u32>, PortError>>,
     /// Happens while the settings are read for `review_column`.
     pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
@@ -193,6 +194,8 @@ pub struct Fake {
     sought: Mutex<Option<LostPost>>,
     /// Changes what Jira says about a comment that somebody wants to write.
     openings: Mutex<fn(&mut OpenPost)>,
+    /// How long it takes to open the page of a comment.
+    pub opening_takes: Mutex<Duration>,
     /// For sprints that are created, started and closed.
     sprint_changes: Mutex<Reply>,
     /// For stories of other boards that leave a sprint.
@@ -259,6 +262,7 @@ impl Fake {
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
+            most_lines: Mutex::new(Ok(None)),
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
@@ -278,6 +282,7 @@ impl Fake {
             found_as: Mutex::default(),
             sought: Mutex::default(),
             openings: Mutex::new(|_| ()),
+            opening_takes: Mutex::default(),
             sprint_changes: Mutex::default(),
             drops: Mutex::default(),
             looks: Mutex::default(),
@@ -876,6 +881,8 @@ impl Jira for Fake {
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
+        let takes = *self.opening_takes.lock().expect("lock");
+        sleep(takes).await;
         let mut open = self.world.jira.open_post(key, kind).await?;
         self.openings.lock().expect("lock")(&mut open);
         Ok(open)
@@ -1126,6 +1133,10 @@ impl GitHub for Fake {
             happens();
         }
         self.review_column.lock().expect("lock").clone()
+    }
+
+    fn most_lines(&self, _: &str) -> Result<Option<u32>, PortError> {
+        self.most_lines.lock().expect("lock").clone()
     }
 }
 

@@ -27,6 +27,7 @@ mod keys;
 mod menu;
 mod messages;
 mod mouse;
+mod muting;
 mod names;
 mod new_story;
 mod next_step;
@@ -65,6 +66,7 @@ mod undoing;
 mod unheard;
 mod way;
 mod ways_out;
+mod why;
 mod works;
 
 pub(super) use choices::list::List;
@@ -450,6 +452,7 @@ impl App {
             ToUi::Snapshot(mut snapshot) => {
                 snapshot.problems.extend(self.warnings.iter().cloned());
                 let before = self.snapshot.as_ref();
+                let was_muted = before.map(Snapshot::is_muted);
                 if before.is_some_and(|before| snapshot.has_other_owner(before)) {
                     self.put_story_back();
                     self.forget_account();
@@ -462,6 +465,7 @@ impl App {
                 self.settle_report();
                 self.snapshots += 1;
                 self.busy = None;
+                self.follow_muting(was_muted);
                 self.leave_missing_item();
                 self.follow_unsaved();
                 self.follow_agent_story();
@@ -480,6 +484,7 @@ impl App {
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_why();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {

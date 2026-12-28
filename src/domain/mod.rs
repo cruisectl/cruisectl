@@ -51,6 +51,7 @@ mod run;
 mod run_index;
 mod running;
 mod session;
+mod size;
 pub mod slides;
 mod snapshot;
 mod spot;
@@ -74,7 +75,7 @@ pub(crate) mod samples;
 
 pub use cruisectl_weakened as weakened;
 
-pub use account::{BoardId, IssueBoard, JiraAccount};
+pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
@@ -129,7 +130,7 @@ pub use post::{
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
 pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
-pub(crate) use private_key::{is_long_line, key_edges, start_of_rest};
+pub(crate) use private_key::{has_others, is_long_line, key_edges, start_of_rest};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
@@ -142,9 +143,10 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
+pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
-    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
-    Sprint, Stage, list_name,
+    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
+    Snapshot, Sprint, Stage, list_name,
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{

@@ -35,7 +35,9 @@ use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
 use crate::domain::work::WorkView;
-use crate::domain::{BoardKind, JiraAccount, Person, PrId, Session, Snapshot, Story, StoryKey};
+use crate::domain::{
+    BoardKind, JiraAccount, Mute, Person, PrId, Session, Snapshot, Story, StoryKey,
+};
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, OldGitHub, Store, StoreError};
 
@@ -95,6 +97,8 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
+    /// Whether the user wants no notifications.
+    pub mute: Mute,
     pub hints: Hints,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
@@ -158,6 +162,7 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
+            mute: Mute::default(),
             hints: Hints::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
@@ -238,6 +243,7 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
+        self.load_muted();
         self.load_hints();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
@@ -306,6 +312,7 @@ impl State {
             synced_at: self.synced_at,
             problems: self.trouble.lines(self.offline),
             pauses: self.trouble.pauses(),
+            mute: self.mute,
             is_cut: false,
         }
     }
@@ -372,16 +379,18 @@ impl State {
             Err(_) => LastSync::Failed,
         };
         self.heard(&answer);
+        let service = self.service();
         let answer = answer.and_then(|fetched| {
             let last = self.fetched.take();
             self.cut = fetched.cut;
             let (data, missing) = match fetched.data {
                 Some(data) => (once_each(data), fetched.missing),
-                None => last.ok_or_else(|| PortError::Other(NO_DATA.into()))?,
+                None => last.ok_or_else(|| PortError::Other(service.says(NO_DATA)))?,
             };
             Ok((data, missing, fetched.problems))
         });
-        let Some((data, missing, problems)) = self.trouble.accept(Source::Jira, "Jira", answer)
+        let Some((data, missing, problems)) =
+            self.trouble.accept(Source::Jira, service.name(), answer)
         else {
             return;
         };

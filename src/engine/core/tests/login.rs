@@ -37,7 +37,7 @@ impl Switch {
         })
     }
 
-    fn to(&self, account: AccountNow, jira: &Arc<Fake>) {
+    pub fn to(&self, account: AccountNow, jira: &Arc<Fake>) {
         *self.now.lock().expect("lock") = (account, jira.clone());
     }
 

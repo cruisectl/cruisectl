@@ -1,6 +1,7 @@
 //! Runs the [`App`] in the real terminal, and puts the terminal back in order
 //! however it ends.
 
+mod asking;
 mod editing;
 mod kind;
 mod late;
@@ -10,7 +11,7 @@ mod pace;
 mod parked;
 mod write;
 
-use std::io::{self, BufWriter, stdout};
+use std::io::{self, BufWriter, Stdout, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -29,10 +30,11 @@ use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
 use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
+pub use asking::{can_ask, for_questions};
 use editing::Gate;
 use late::Late;
-use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
-pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
+use lifecycle::{ALONE, Modes, Session, listen_for_signals};
+pub use lifecycle::{end_on_ctrl_c, end_on_panic, end_program, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
 pub(crate) use write::copy;
@@ -105,9 +107,7 @@ pub fn run(
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
-    let mut terminal = ManuallyDrop::new(Terminal::new(Parked::new(CrosstermBackend::new(
-        BufWriter::with_capacity(FRAME, stdout()),
-    )))?);
+    let mut terminal = ManuallyDrop::new(screen()?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -120,7 +120,6 @@ pub fn run(
         mouse,
         exact_keys: answers.outer.has_exact_keys,
     };
-    let variable = |name: &str| Some(env::var_os(name)?.to_string_lossy().into_owned());
     let theme = kind::theme(variable, &answers.outer.colors);
     let mut app = app.with_theme(theme).with_outer(answers.outer);
     let mut drawn = None;
@@ -141,6 +140,18 @@ pub fn run(
     });
     gate.leave();
     ended
+}
+
+type Screen = Terminal<Parked<CrosstermBackend<BufWriter<Stdout>>>>;
+
+fn screen() -> io::Result<Screen> {
+    let out = BufWriter::with_capacity(FRAME, stdout());
+    Terminal::new(Parked::new(CrosstermBackend::new(out)))
+}
+
+/// The value of a variable, also if it isn't valid text.
+fn variable(name: &str) -> Option<String> {
+    Some(env::var_os(name)?.to_string_lossy().into_owned())
 }
 
 /// Usually only what has changed is written. Another scene is written in full,
