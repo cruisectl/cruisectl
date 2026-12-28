@@ -30,7 +30,8 @@ impl App {
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
                 let help = Target::Typed(":help");
-                self.messages.fail_with(&problem, Some(help));
+                let offer = command::meant(text).map_or(help, Target::Suggested);
+                self.messages.fail_with(&problem, Some(offer));
                 Vec::new()
             }
         }
@@ -204,7 +205,7 @@ impl App {
         if let Some(effects) = self.run_on_github(cmd) {
             return effects;
         }
-        if cmd == Cmd::ToSprint && self.choose_sprint() {
+        if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {
             return Vec::new();
         }
         let (Some(snapshot), Some(page)) = (&self.snapshot, self.pages.get_mut(self.open)) else {

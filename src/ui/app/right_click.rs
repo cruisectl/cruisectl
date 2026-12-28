@@ -70,6 +70,7 @@ impl App {
         };
         let entries = optional.into_iter().filter_map(entry);
         let entries = entries.chain(self.undo_entry());
+        let entries = entries.chain(self.column_entry());
         let entries = entries.chain(self.link_entry());
         let entries = entries.chain(self.run_entries());
         let entries = entries.chain(self.pr_entries());

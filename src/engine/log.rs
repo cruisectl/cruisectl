@@ -4,13 +4,13 @@ use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use tracing::{Level, Subscriber};
 
 use crate::cli::VERSION;
-use crate::secrets::{Secret, redact};
+use crate::secrets::Hidden;
 
 const KEPT_FILES: usize = 7;
 const PREFIX: &str = "engine-";
@@ -33,31 +33,6 @@ pub(crate) const BUILD_FILES: [&str; 2] = [CRASH_FILE, "src/engine/log.rs"];
 /// How many of the newest files [`recent`] reads, and how much of the end of each.
 const RECENT_FILES: usize = 2;
 const RECENT_BYTES: u64 = 1024 * 1024;
-
-/// What the log blacks out. Clones share the same list, so that a token which
-/// turns up later can be added before anyone uses it.
-#[derive(Clone, Debug, Default)]
-pub struct Hidden(Arc<Mutex<Vec<Secret>>>);
-
-impl Hidden {
-    /// Nothing is ever taken away, since an old token may still be valid.
-    pub fn add(&self, forms: Vec<Secret>) {
-        let mut hidden = self.list();
-        for form in forms {
-            if hidden.iter().all(|known| known.expose() != form.expose()) {
-                hidden.push(form);
-            }
-        }
-    }
-
-    pub(super) fn redact(&self, text: &str) -> String {
-        redact(text, &self.list())
-    }
-
-    fn list(&self) -> MutexGuard<'_, Vec<Secret>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
 
 /// Sends everything the program logs from now on to files in `folder`, which
 /// must exist.
@@ -269,6 +244,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::secrets::Secret;
 
     thread_local! {
         static DAY: Cell<i8> = const { Cell::new(1) };
@@ -407,7 +383,6 @@ mod tests {
         let file = folder.path().join("engine-2026-12-01.log");
         let text = fs::read_to_string(file).expect("read");
         assert_eq!(text, "login with *** failed\n***, ***\n");
-        assert_eq!(hidden.list().len(), 2);
     }
 
     fn read_recent(folder: &TempDir) -> String {

@@ -11,7 +11,7 @@ use tokio::runtime::Builder;
 use tokio::time::timeout;
 
 use super::*;
-use crate::http::names::Lookup;
+use crate::host_names::Lookup;
 use crate::http::web::{Failure, causes, from_words};
 use crate::pty::network_tests::KeptPort;
 

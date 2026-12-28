@@ -4,8 +4,8 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde_json::json;
 
 use super::*;
-use crate::jira::adf::from_markdown;
-use crate::jira::adf::plain_table::{PlainTables, WITHOUT_TABLES, most_filled_cells};
+use crate::adf::from_markdown;
+use crate::adf::plain_table::{PlainTables, WITHOUT_TABLES, most_filled_cells};
 
 /// A head of so many cells and so many short rows.
 fn table(width: usize, rows: usize) -> String {

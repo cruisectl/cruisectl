@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::adf::{Placeholder, open};
+use crate::adf::{Placeholder, open};
 use crate::domain::Person;
 use crate::ports::OpenedComment;
 

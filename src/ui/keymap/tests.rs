@@ -175,12 +175,15 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
         "ctrl+w b",
         Cmd::Pane(PaneCmd::TypeTogether),
     ),
+    ("next_change", ")", Cmd::NextChange),
     ("next_change", "] c", Cmd::NextChange),
+    ("previous_change", "(", Cmd::PreviousChange),
     ("previous_change", "[ c", Cmd::PreviousChange),
     ("only_new", "d", Cmd::OnlyNew),
     ("help", "?", Cmd::Help),
     ("redraw", "ctrl+l", Cmd::Redraw),
     ("toggle_sprint", "b", Cmd::ToggleSprint),
+    ("status", "m", Cmd::Status),
     ("move_to_sprint", "M", Cmd::ToSprint),
     ("sprints", "B", Cmd::Sprints),
     ("start_agent", "s", Cmd::StartAgent),
@@ -191,7 +194,6 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("edit_comment", "E", Cmd::EditComment),
     ("log_time", "T", Cmd::LogTime),
     ("edit", "e", Cmd::Edit),
-    ("status", "m", Cmd::Status),
     ("rerun", "r", Cmd::Rerun),
     ("without_copilot", "A", Cmd::WithoutCopilot),
     ("pause", "P", Cmd::Pause),
@@ -212,6 +214,26 @@ fn every_default_key_gives_its_action() {
     let map = KeyMap::default();
     for (_, sequence, cmd) in DEFAULTS {
         assert_eq!(type_keys(&map, sequence), Press::Run(*cmd), "{sequence}");
+    }
+}
+
+/// What needs `AltGr` on the Swiss, German, French, Spanish, Italian or Swedish keyboard.
+/// Some terminals take that for `Alt`, and with one hand it's hard to press.
+const WITH_ALT_GR: &str = "@#$[]{}\\|~^`";
+
+/// The first key is the one that the hints show.
+#[test]
+fn every_action_shows_a_key_without_alt_gr() {
+    for binding in KeyMap::default().bindings() {
+        let Some(shown) = binding.keys.first() else {
+            continue;
+        };
+        let shown = display(shown);
+        let name = binding.action.name;
+        assert!(
+            !shown.contains(|c| WITH_ALT_GR.contains(c)),
+            "{name}: {shown}"
+        );
     }
 }
 

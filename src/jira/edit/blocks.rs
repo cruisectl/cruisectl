@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::super::adf;
+use crate::adf;
 
 /// What stands instead of blocks that can't be shown as Markdown.
 pub(super) const NOT_SHOWN: &str = "(This can only be shown in the browser.)";
