@@ -75,6 +75,7 @@ impl Live {
             how,
             lost,
             notes: more,
+            ..
         } = match self.folders.prepare(work, agreed, stop).await {
             Ok(readied) => readied,
             // Nothing ran there.
@@ -84,7 +85,9 @@ impl Live {
                     NotReady::OtherSettings => changed.into(),
                     NotReady::MayBeSecret(names) => {
                         let (what, next) = match agreed.harmless {
-                            Harmless::Named(_) => ("No agent has started", LOOK_AGAIN),
+                            Harmless::Named(_) | Harmless::AllBut(_) => {
+                                ("No agent has started", LOOK_AGAIN)
+                            }
                             Harmless::AsCopied => ("The agent can't go on", ASK_IN_FORM),
                         };
                         format!("{what}, because this may hold secrets by now: {names}. {next}")
@@ -129,14 +132,20 @@ impl Live {
     }
 }
 
-/// As the user sees it before the start.
-pub(super) async fn preparing(live: &Live, repo: &RepoConfig) -> Preparing {
+/// As the user sees it before the start. Without `live`, nobody can look into the files.
+pub(in crate::engine::hosting) async fn preparing(
+    live: Option<&Live>,
+    repo: &RepoConfig,
+) -> Preparing {
     let Prepare {
         setup,
         minutes,
         files,
     } = repo.prepare.clone();
-    let secrets = may_be_secret(live, &repo.path, &files).await;
+    let secrets = match live {
+        Some(live) => may_be_secret(live, &repo.path, &files).await,
+        None => vec![true; files.len()],
+    };
     let files = files.into_iter().zip(secrets);
     Preparing {
         setup,

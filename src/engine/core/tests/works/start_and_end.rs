@@ -194,7 +194,11 @@ async fn a_story_whose_work_can_not_be_read_is_not_handed_over_again() {
 
     let order = office.handing_over();
     assert_ne!(order.branch, old);
-    let outcome = office.t.engine.work(WorkRequest::Start(order)).await;
+    let outcome = office
+        .t
+        .engine
+        .work(WorkRequest::Start(Box::new(order)))
+        .await;
 
     let text = format!("An earlier work on the branch {old} of {REPO} can't be read");
     assert!(

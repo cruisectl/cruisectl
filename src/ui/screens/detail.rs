@@ -12,8 +12,10 @@ pub(super) mod doc;
 mod facts;
 mod flow;
 pub(super) mod frame;
+mod hints;
 mod look;
 mod mouse;
+mod need_round;
 mod notes;
 mod overview;
 pub(super) mod pager;
@@ -56,6 +58,7 @@ use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
@@ -105,6 +108,8 @@ pub struct Detail {
     prepared: Prepared,
     /// That data, without the whole story.
     facts: Option<Facts>,
+    /// It ends with this page, and stays with it in a pane or on another screen.
+    pub(in crate::ui) need_round: Option<NeedRound>,
 }
 
 impl Detail {
@@ -132,6 +137,7 @@ impl Detail {
             new: New::default(),
             prepared: Prepared::default(),
             facts: None,
+            need_round: None,
         };
         if let ItemRef::Run(id) = item {
             detail.pagers[Tab::Checks.index()] = Pager::at_part(checks::part(*id));
@@ -591,10 +597,20 @@ impl Detail {
                     || self.seen_before(subject.snapshot).is_some();
                 let since = self.wants_since();
                 let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
-                let states = [of(domain::Subject::Changes), of(domain::Subject::Talk)];
+                let states = [
+                    of(domain::Subject::Changes),
+                    of(domain::Subject::Talk),
+                    of(domain::Subject::Hints),
+                ];
+                let hints = self.pr.as_ref().and_then(|pr| self.looks.hints(pr));
+                let hints = hints.map(|known| words::age(context.now, known.at));
                 states
                     .into_iter()
-                    .chain([since.map(|(text, _)| text), has_ages.then_some(minute)])
+                    .chain([
+                        since.map(|(text, _)| text),
+                        has_ages.then_some(minute),
+                        hints,
+                    ])
                     .flatten()
                     .collect()
             }

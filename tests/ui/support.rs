@@ -9,7 +9,7 @@ use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
 use cruisectl::domain::{
     Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
 };
-use cruisectl::ports::{Ask, GitHubAsk};
+use cruisectl::ports::{Ask, GitHubAsk, PortError};
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::hits::{Pane, Spot};
@@ -232,6 +232,14 @@ pub struct Ui {
 pub const LEFT: MouseEventKind = MouseEventKind::Down(MouseButton::Left);
 pub const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
 
+/// What the engine finds in the demo, where nobody has asked an AI for anything yet.
+pub fn look_in_demo(at: &Subject) -> Result<Content, PortError> {
+    match at {
+        Subject::Hints(_) => Ok(Content::Hints(None)),
+        at => wait(demo::ports(now()).github.look(at)),
+    }
+}
+
 impl Ui {
     pub fn with(app: App) -> Self {
         Self {
@@ -330,9 +338,8 @@ impl Ui {
 
     /// The same, but GitHub has something else than in the demo.
     pub fn read_changed(&mut self, change: impl Fn(&mut Content)) {
-        let github = demo::ports(now()).github;
         while let Some((ask, at)) = self.looks_for(now()) {
-            let answer = wait(github.look(&at));
+            let answer = look_in_demo(&at);
             let answer = answer.map(|mut content| {
                 change(&mut content);
                 Box::new(content)

@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
-use cruisectl::domain::{Action, Reviewer, Snapshot, StoryKey};
+use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
 use cruisectl::engine::lifecycle::{EngineError, run_engine};
 use cruisectl::paths::Profile;
 use cruisectl::ports::not_connected;
@@ -445,7 +445,7 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
 async fn no_story_can_be_handed_over_yet() {
     let world = World::new(&Profile::default());
     let mut client = world.connect().await;
-    let request = WorkRequest::Start(HandOver {
+    let request = WorkRequest::Start(Box::new(HandOver {
         story: StoryKey(MINE.into()),
         account: None,
         me: None,
@@ -461,7 +461,8 @@ async fn no_story_can_be_handed_over_yet() {
         words: None,
         asks_copilot: false,
         only_here: false,
-    });
+        prepare: Preparing::default(),
+    }));
     let request = Box::new(request);
     client
         .send(ToEngine::Work { id: 1, request })

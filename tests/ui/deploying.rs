@@ -90,7 +90,7 @@ pub fn form(key: &str, waiting: &[Deployment]) -> Ui {
 pub fn later(ui: &mut Ui, change: impl Fn(&mut Deployments)) {
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
-    let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     if let Content::Deployments(found) = &mut content {
         change(found);
     }

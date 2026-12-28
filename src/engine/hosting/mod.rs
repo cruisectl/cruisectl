@@ -113,7 +113,8 @@ impl Engine {
     /// The place where works are saved.
     pub(super) fn book(&self) -> StoreBook {
         let engine = self.weak();
-        StoreBook::new(self.lock().store.shared()).telling(move |ready, number| {
+        let store = self.lock().store.shared();
+        StoreBook::new(store, self.hidden_in_comments()).telling(move |ready, number| {
             if let Some(engine) = engine.upgrade() {
                 engine.learn_mark(ready, number);
             }

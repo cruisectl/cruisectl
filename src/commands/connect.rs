@@ -13,7 +13,6 @@ use super::background::{Told, runtime, tell_of_login};
 use super::{Context, Next, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
-use crate::config::issues::NOT_YET;
 use crate::config::setup::{
     AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, wait_for,
 };
@@ -35,8 +34,6 @@ const INTRO: &str = "This connects your Jira account. To look around first: crui
     You need an API token from https://id.atlassian.com/manage-profile/security/api-tokens\n";
 
 const NO_TOKEN_SAVED: &str = "Your Jira token is not saved.";
-const ISSUES_UNCHECKED: &str = "Setup doesn't check yet whether GitHub has what [issues] names, \
-    so look at the spelling yourself.";
 const NOT_CONNECTED: &str = "Jira isn't connected";
 
 /// What stands above the steps.
@@ -230,10 +227,11 @@ pub(super) fn set_up(context: &mut Context) -> Result<Next, String> {
     Ok(Next::End)
 }
 
-/// What the repos need once they are in the settings.
-fn set_up_repos(context: &mut Context, reached: &Reached) -> Result<(), String> {
-    github::set_up(context, reached)?;
-    agents::set_up(context, reached)
+/// What the repos need once they are in the settings. Returns whether GitHub is connected.
+fn set_up_repos(context: &mut Context, reached: &Reached) -> Result<bool, String> {
+    let is_connected = github::set_up(context, reached)?;
+    agents::set_up(context, reached)?;
+    Ok(is_connected)
 }
 
 /// The last step, whether the UI should open.
@@ -258,8 +256,6 @@ fn wants_work(context: &mut Context, reached: &Reached) -> Result<bool, String> 
 /// The rest of the setup for stories that are issues of GitHub.
 fn without_jira(context: &mut Context) -> Result<(), String> {
     context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
-    say(context, NOT_YET)?;
-    say(context, ISSUES_UNCHECKED)?;
     say(context, &no_jira(&context.flags))?;
     let token = TokenIs::Skipped;
     if context.interactive {
@@ -270,7 +266,11 @@ fn without_jira(context: &mut Context) -> Result<(), String> {
         token,
         has_settings: true,
     };
-    set_up_repos(context, &reached)
+    if !set_up_repos(context, &reached)? {
+        return Ok(());
+    }
+    let next = format!("To see your issues, run: cruisectl{}", context.flags);
+    say(context, &next)
 }
 
 /// Both together are a mistake in the settings.
@@ -499,8 +499,9 @@ fn ask_repos(
     token: TokenIs,
 ) -> Result<bool, String> {
     let settings = current(context)?;
-    // Whoever has a repo there may use the login of gh already.
-    let is_login_open = repos_on_github(&settings).is_empty() && context.has_guide();
+    // Whoever has a repo or issues there may use the login of gh already.
+    let uses_github = !repos_on_github(&settings).is_empty() || settings.issues.is_some();
+    let is_login_open = !uses_github && context.has_guide();
     let target = Target {
         file: &context.paths.config_file,
         home: context.home,

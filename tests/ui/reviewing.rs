@@ -172,7 +172,7 @@ fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mu
 
 fn has_changes(ui: &mut Ui, (ask, at): (u64, Subject), change: impl Fn(&mut Changes)) {
     assert_eq!(at, Subject::Changes(pr_id(HERS)));
-    let content = wait(cruisectl::demo::ports(now()).github.look(&at));
+    let content = look_in_demo(&at);
     let Ok(Content::Changes(mut changes)) = content else {
         panic!("no changes");
     };

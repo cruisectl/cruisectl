@@ -29,8 +29,12 @@ impl Engine {
                 return Ok(Box::new(Content::Proof(file)));
             }
             Subject::Hints(pr) => {
-                let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
+            }
+            Subject::Replies(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
@@ -76,6 +80,7 @@ impl Engine {
         };
         Ok(Box::new(match (&at, content) {
             (Subject::Talk(pr), Content::Talk(talk)) => {
+                self.keep_comments(login, pr, &talk);
                 Content::Talk(self.with_reasons(pr, talk).await)
             }
             (_, content) => content,

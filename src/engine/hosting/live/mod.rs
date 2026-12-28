@@ -22,6 +22,7 @@ use tokio_util::task::TaskTracker;
 
 use self::notes::add_notes;
 use self::offer::Offer;
+pub(super) use self::prepare::preparing;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
