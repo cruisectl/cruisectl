@@ -193,8 +193,11 @@ fn a_signal_while_the_ui_closes_opens_no_setup() {
 #[test]
 fn the_ui_after_the_setup_ends_like_any_other() {
     let home = Home::new().with_token("made-up-one");
-    let jira = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\nboard = 7\n";
-    home.write_settings("default", jira);
+    // Names can't be this long, so the engine asks nobody.
+    let site = "a".repeat(64);
+    let jira =
+        format!("[jira]\nsite = \"{site}.atlassian.net\"\nemail = \"a@example.com\"\nboard = 7\n");
+    home.write_settings("default", &jira);
     let mut ui = home.open(&[]);
     ui.wait_for(&["My work", "Space Menu"]);
     ui.command(":connect");
