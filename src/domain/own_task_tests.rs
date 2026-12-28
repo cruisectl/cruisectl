@@ -17,7 +17,7 @@ pub fn own_task() -> OwnTask {
 
 /// Also at the ends, and where an ID begins with a digit.
 fn ids() -> impl Iterator<Item = Uuid> {
-    let some = (0..64).map(|nth| Uuid::from_u128(0x0123_4567_89ab_cdef_u128 << nth));
+    let some = (0..128).map(|nth| Uuid::from_u128(0x0123_4567_89ab_cdef_u128.rotate_left(nth)));
     some.chain([Uuid::nil(), Uuid::max()])
 }
 
@@ -40,6 +40,18 @@ fn two_own_tasks_have_two_keys() {
         .map(|id| OwnTaskKind::TidyUp.key(id))
         .collect();
     assert_eq!(keys.len(), 1000);
+}
+
+/// The more of them there are, the later two works get the same one.
+#[test]
+fn every_sign_of_the_key_comes_from_the_id() {
+    let keys = ids().map(|id| OwnTaskKind::TidyUp.key(id).0);
+    let names: Vec<Vec<char>> = keys.map(|key| key.chars().skip(5).collect()).collect();
+    for at in 0..NAME {
+        let signs: std::collections::HashSet<char> = names.iter().map(|name| name[at]).collect();
+        let most = signs.len();
+        assert!(most > 3, "sign {at} is one of {most}");
+    }
 }
 
 /// `TIDY-12` can be a story of Jira, and so can `A3-2` in a branch that goes on with `-2-sums`.
