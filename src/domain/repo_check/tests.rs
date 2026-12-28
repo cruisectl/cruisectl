@@ -228,6 +228,8 @@ fn a_missing_guide_says_what_belongs_into_a_short_one() {
     assert_eq!(point.state, Gap);
     assert_eq!(point.way, Some(RepoWay::NewFile("AGENTS.md")));
     let help = point.help.expect("help");
+    // There can be one that has only headings.
+    assert!(help.starts_with("Write a short `AGENTS.md`"), "{help}");
     for part in ["build", "test", "format", "touch"] {
         assert!(help.contains(part), "{part}");
     }
@@ -239,6 +241,7 @@ fn a_guide_that_only_names_the_other_one_is_a_gap() {
     for texts in [
         &["See @AGENTS.md"][..],
         &["See @AGENTS.md", "# Guide"],
+        &["AGENTS.md#commands"],
         &[""],
     ] {
         let facts = with(|facts| facts.guides = Ok(guides(texts)));
@@ -254,8 +257,8 @@ fn nobody_knows_what_another_file_says() {
         let texts = ["# Guide", &format!("See @{file}")];
         with(|facts| facts.guides = Ok(guides(&texts)))
     };
-    let why = "The guide only names \"docs/gone.md\". cruisectl doesn't look into that file, so \
-               look yourself whether it says how to work here.";
+    let why = "The guide names \"docs/gone.md\" and hardly more. cruisectl can't tell whether \
+               that says how to work here, so look yourself.";
     assert_eq!(
         state(&of("docs/gone.md"), RepoNeed::Guide),
         NotRead(why.into())
@@ -270,9 +273,34 @@ fn nobody_knows_what_another_file_says() {
     assert!(!why.contains('\u{202e}') && why.len() < 250, "{why}");
 }
 
+/// No list has all the words, so a sentence with one that we don't know proves nothing.
+#[test]
+fn a_sentence_that_names_a_guide_is_neither_fine_nor_a_gap() {
+    for texts in [
+        &["See AGENTS.md for coding guidelines."][..],
+        &["See AGENTS.md for coding guidelines.", "# Guide"],
+    ] {
+        let facts = with(|facts| facts.guides = Ok(guides(texts)));
+        let state = state(&facts, RepoNeed::Guide);
+        assert!(
+            matches!(&state, NotRead(why) if why.contains("AGENTS.md")),
+            "{texts:?}: {state:?}"
+        );
+    }
+    let texts = ["See AGENTS.md for coding guidelines.", "Run `npm test`."];
+    let facts = with(|facts| facts.guides = Ok(guides(&texts)));
+    assert_eq!(state(&facts, RepoNeed::Guide), Fine);
+}
+
 #[test]
 fn a_guide_that_cannot_be_read_is_not_missing() {
-    for text in ["@AGENTS.md", "See @AGENTS.md", "", "@docs/rules.md"] {
+    for text in [
+        "@AGENTS.md",
+        "See @AGENTS.md",
+        "See AGENTS.md for coding guidelines.",
+        "",
+        "@docs/rules.md",
+    ] {
         let facts = with(|facts| {
             facts.guides = Ok(RepoGuides {
                 texts: vec![text.into()],

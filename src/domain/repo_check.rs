@@ -138,7 +138,8 @@ pub enum RepoPointState {
 pub enum RepoWay {
     /// An example of a line for the settings of the repo.
     Setting(&'static str),
-    /// A file that is missing in the repo.
+    /// A file that is missing in the repo, or is there and says nothing. Never overwrite one
+    /// unseen.
     NewFile(&'static str),
     /// The page on GitHub with the rules for branches.
     RulesPage,
@@ -267,14 +268,14 @@ fn guide_in(guides: &RepoGuides) -> Finding {
     }
     if let Some(file) = other {
         let why = format!(
-            "The guide only names {}. cruisectl doesn't look into that file, so look yourself \
-                whether it says how to work here.",
+            "The guide names {} and hardly more. cruisectl can't tell whether that says how to \
+                work here, so look yourself.",
             in_quotes(&file)
         );
         return (RepoPointState::NotRead(why), None, None);
     }
     gap(
-        "Add a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
+        "Write a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
         Some(RepoWay::NewFile("AGENTS.md")),
     )
 }
