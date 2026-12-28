@@ -21,7 +21,7 @@ use super::words::{Briefing, Words, no_answer, unread};
 use crate::domain::agreed::{
     Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
 };
-use crate::domain::proof::{Proof, SeenCheck};
+use crate::domain::proof::{CriterionId, SeenCheck, Target};
 use crate::domain::review::Said;
 use crate::domain::work::{
     ChecksLeft, Event, Hold, Need, Step, StepEnd, StepRecord, Wish, Work, WorkId, Yield,
@@ -159,14 +159,14 @@ impl Planned {
         matches!(self, Self::Unread).then(|| UNREAD.into())
     }
 
-    /// The check of the criterion that this is the proof for.
-    pub(super) fn beside(&self, proof: &Proof) -> Option<SeenCheck> {
+    /// The check of this criterion. The targets are those of [`Point::beside`].
+    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
         let mut points = list.points().iter();
-        let point = points.find(|point| point.id() == proof.criterion)?;
-        let check = point.beside(proof.target.as_ref());
+        let point = points.find(|point| point.id() == *criterion)?;
+        let check = point.beside(targets);
         (check != SeenCheck::Missing || !is_small(list)).then_some(check)
     }
 }

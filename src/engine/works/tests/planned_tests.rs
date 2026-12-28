@@ -1,8 +1,12 @@
 //! The checks that were planned before the build, beside the proofs.
 
+use serde_json::{Value, json};
+
 use super::agreed_tests::{AMEX, VISA, note_of, save, texts};
-use super::proof_tests::{around, clean, page, with_test};
+use super::proof_tests::{around, clean, job, page, with_test};
+use super::team::{Team, Turn};
 use super::*;
+use crate::domain::CheckState;
 use crate::domain::agreed::{Agreed, Way};
 use crate::domain::proof::{CheckBy, CriterionId, Fit, ProofPage, SeenCheck, SeenWay};
 use crate::engine::works::agreed::Planned;
@@ -107,4 +111,58 @@ fn a_row_that_nobody_can_read_may_be_the_list() {
     };
     let planned = Planned::of(&lost, &texts(&[VISA, AMEX]));
     assert_eq!(planned.problem().as_deref(), Some(UNREAD));
+}
+
+/// The answer of the reviewer about the criterion with this number.
+fn answer(number: u8, answer: &str, proof: &Value) -> Value {
+    json!({ "number": number, "answer": answer, "words": "Look there", "proof": proof })
+}
+
+fn a_test() -> Value {
+    json!({ "kind": "test", "path": "src/pay.rs", "line": null, "name": "pays" })
+}
+
+fn a_run() -> Value {
+    json!({ "kind": "check", "path": null, "line": null, "name": "Unit tests" })
+}
+
+/// How the proofs for these criteria compare, after a review with these answers. The run has
+/// ended like this.
+async fn fits(criteria: &[&str], answers: &[Value], run: CheckState) -> Vec<Option<Fit>> {
+    let review = Turn::answers(json!({
+        "criteria": answers,
+        "description": "fits",
+        "findings": [],
+        "earlier": [],
+        "checked": ["The form"],
+    }));
+    let team = Team::new([Turn::plans(), Turn::builds("+form"), review]);
+    team.change_story(|story| story.criteria = texts(criteria));
+    let stage = Stage::with_team(with_test(), settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    save(&stage, id, note_of(&list()));
+    let runs = vec![job("Unit tests", run, 1)];
+    let checks = checks(page(&stage, id, around(&stage, id, runs)).await);
+    let fit = |check| match check {
+        Some(SeenCheck::Planned { fit, .. }) => fit,
+        other => panic!("{other:?}"),
+    };
+    checks.into_iter().map(fit).collect()
+}
+
+/// It doesn't matter which of the two the reviewer names the planned run for.
+#[tokio::test(start_paused = true)]
+async fn the_planned_proof_counts_for_a_criterion_that_is_there_twice() {
+    let twice = [VISA, VISA];
+    for [first, second] in [[a_test(), a_run()], [a_run(), a_test()]] {
+        let answers = [answer(1, "met", &first), answer(2, "met", &second)];
+        let shown = fits(&twice, &answers, CheckState::Passed).await;
+        assert_eq!(shown, [Some(Fit::Fits); 2], "{first}");
+    }
+    // That one shows nothing.
+    let answers = [answer(1, "met", &a_test()), answer(2, "met", &a_run())];
+    let shown = fits(&twice, &answers, CheckState::Failed).await;
+    assert_eq!(shown, [Some(Fit::OtherKind); 2]);
 }

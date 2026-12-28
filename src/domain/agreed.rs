@@ -20,7 +20,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::proof::{CheckBy, CriterionId, SeenCheck, Target};
+use super::proof::{CheckBy, CriterionId, Fit, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
     Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
@@ -206,26 +206,32 @@ impl Point {
         }
     }
 
-    /// The check as it stands beside the proof, which has this target.
-    pub fn beside(&self, target: Option<&Target>) -> SeenCheck {
+    /// The check as it stands beside the proof. The first of these targets is the shown one. The
+    /// others show the criterion too, so it is enough if one of them is the planned one.
+    pub fn beside(&self, targets: &[&Target]) -> SeenCheck {
         let (way, by) = match &self.state {
             State::Settled(way) => (way, CheckBy::Agents),
             State::ByUser(way) => (way, CheckBy::User),
             State::AsTold(way) => (way, CheckBy::AfterAnswer),
             State::Changed { way, .. } => (way, CheckBy::AfterObjection),
             State::Without => return SeenCheck::Without,
-            State::Open
-            | State::NotProposed
+            State::Open => return SeenCheck::Missing,
+            State::NotProposed
             | State::Proposed(_)
             | State::Objected { .. }
             | State::NotRead(_)
             | State::Disputed { .. }
-            | State::Told { .. } => return SeenCheck::Missing,
+            | State::Told { .. } => return SeenCheck::Open,
         };
+        let mut fits = targets.iter().map(|target| way.fit(target));
         SeenCheck::Planned {
             way: way.seen(),
             by,
-            fit: target.map(|target| way.fit(target)),
+            fit: if fits.clone().any(|fit| fit == Fit::Fits) {
+                Some(Fit::Fits)
+            } else {
+                fits.next()
+            },
         }
     }
 

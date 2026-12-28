@@ -235,3 +235,39 @@ fn the_text_of_a_file_is_safe_to_show() {
     assert_eq!(third.chars().count(), Row::MOST + 1);
     assert!(third.ends_with('…'));
 }
+
+/// What the reviewer names there is the place of a fault, or from another commit.
+#[test]
+fn only_what_could_be_a_proof_is_compared_with_the_planned_check() {
+    let target = Target::Check {
+        name: "Unit tests".into(),
+    };
+    let facts = ProofFacts {
+        head: sha("one"),
+        criteria: Vec::new(),
+        tests: None,
+        runs: Vec::new(),
+        has_all_runs: false,
+        has_unread_failure: false,
+        changes: None,
+        checks: None,
+    };
+    let count = |state: ProofState| {
+        let proof = Proof {
+            criterion: CriterionId::of("Visa works"),
+            target: Some(target.clone()),
+            state,
+            disputes: Vec::new(),
+        };
+        shown_by(&proof, &[], &facts).len()
+    };
+    for why in [Why::NotMet, Why::Unsure] {
+        assert_eq!(count(ProofState::Missing(why)), 0, "{why:?}");
+    }
+    assert_eq!(count(ProofState::Old), 0);
+    for why in [Why::Failed, Why::NotSeen, Why::NotRead, Why::NotThere] {
+        assert_eq!(count(ProofState::Missing(why)), 1, "{why:?}");
+    }
+    let where_seen = crate::domain::proof::Seen::Change;
+    assert_eq!(count(ProofState::Holds { where_seen }), 1);
+}

@@ -170,9 +170,17 @@ impl AboutWork {
         let unread =
             unread.map(|what| format!("cruisectl couldn't read {}.", without_quotes(what)));
         let notes = self.notes.iter().map(|note| without_quotes(note));
-        let unproven = self.unproven.iter().map(Unproven::line);
-        let title = (!self.unproven.is_empty()).then(|| "These criteria have no proof:".into());
-        let unproven = title.into_iter().chain(unproven);
+        let (proven, unproven): (Vec<_>, Vec<_>) =
+            self.unproven.iter().partition(|one| one.state.holds());
+        let unproven = [
+            ("These criteria have no proof:", unproven),
+            ("These criteria have a proof, but need your look:", proven),
+        ];
+        let unproven = unproven.into_iter().filter(|(_, all)| !all.is_empty());
+        let unproven = unproven.flat_map(|(title, all)| {
+            let all = all.into_iter().map(Unproven::line);
+            std::iter::once(title.into()).chain(all)
+        });
         unproven.chain(parts).chain(unread).chain(notes).collect()
     }
 
@@ -221,12 +229,11 @@ impl Unproven {
     fn line(&self) -> String {
         let why = match &self.state {
             ProofState::Holds { .. } => {
-                let but = match self.open {
-                    None => "that is disputed",
+                return self.with(match self.open {
+                    None => "the proof is disputed",
                     Some(OpenCheck::Look) => "you have to look at it yourself",
-                    Some(OpenCheck::OtherProof) => "not the check that was planned",
-                };
-                return self.with(&format!("it has a proof, but {but}"));
+                    Some(OpenCheck::OtherProof) => "the proof isn't the check that was planned",
+                });
             }
             ProofState::Old => "the review was for an older commit",
             ProofState::Missing(why) => match why {

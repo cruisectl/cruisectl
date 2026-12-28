@@ -300,6 +300,7 @@ fn checks() -> Vec<SeenCheck> {
         planned(run, CheckBy::AfterObjection, Some(Fit::OtherRun)),
         planned(look, CheckBy::User, None),
         SeenCheck::Missing,
+        SeenCheck::Open,
         SeenCheck::Without,
     ]
 }

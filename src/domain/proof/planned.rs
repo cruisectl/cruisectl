@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 pub enum SeenCheck {
     /// The story has a list of checks, but none for this criterion.
     Missing,
+    /// The agents or the user aren't done with it.
+    Open,
     /// The user went on without one.
     Without,
     Planned {
         way: SeenWay,
         by: CheckBy,
-        /// `None` if the reviewer names no proof.
+        /// `None` if the reviewer names nothing that could be a proof.
         fit: Option<Fit>,
     },
 }
@@ -63,7 +65,7 @@ impl SeenCheck {
     /// Whether the user has to look, however good the proof is.
     pub fn needs_look(&self) -> bool {
         match self {
-            Self::Missing | Self::Without => false,
+            Self::Missing | Self::Open | Self::Without => false,
             Self::Planned { way, fit, .. } => {
                 let is_other = matches!(fit, Some(Fit::OtherRun | Fit::OtherKind));
                 is_other || matches!(way, SeenWay::Look { .. })

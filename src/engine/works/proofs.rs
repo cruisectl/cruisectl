@@ -22,7 +22,7 @@ use crate::clean::{clean, clean_code};
 use crate::domain::proof::{
     Answer, CiJob, CriterionId, HeadChecks, HeadTests, Opens, Proof, ProofFacts, ProofFile,
     ProofPage, ProofState, Proposal, RunBy, SeenCheck, SeenDispute, SeenProof, Target, TestEnd,
-    TestResult, TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results,
+    TestResult, TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results, verify,
 };
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::weakened::Text;
@@ -272,12 +272,13 @@ impl Works {
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
+            let targets = shown_by(&proof, &wanted.proposals, &facts);
+            let check = planned.beside(&proof.criterion, &targets);
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }
             let known = || doubt(&proof, &facts, &problems);
             let doubt = nobody_knows.clone().or_else(known);
-            let check = planned.beside(&proof);
             seen(proof, text, doubt, check, review, &facts, &work.repo)
         });
         Ok(ProofPage {
@@ -834,6 +835,25 @@ fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<Strin
                 .or_else(|| Some(problems.runs.join(" ")).filter(|text| !text.is_empty()))
         }
     }
+}
+
+/// What to compare with the planned check: the target of this proof, and those that show the
+/// criterion too, since the story can have it twice. If the reviewer doesn't say that it is met,
+/// the target is the place of the fault and no proof.
+fn shown_by<'a>(
+    proof: &'a Proof,
+    proposals: &'a [Proposal],
+    facts: &ProofFacts,
+) -> Vec<&'a Target> {
+    let others = match &proof.state {
+        ProofState::Old | ProofState::Missing(Why::NotMet | Why::Unsure) => return Vec::new(),
+        ProofState::Missing(_) => &[],
+        ProofState::Holds { .. } => proposals,
+    };
+    let others = others.iter().filter(|it| it.criterion == proof.criterion);
+    let others = others.filter(|it| verify(it, facts).holds());
+    let others = others.filter_map(|it| it.target.as_ref());
+    proof.target.iter().chain(others).collect()
 }
 
 fn seen(

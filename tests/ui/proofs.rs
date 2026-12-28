@@ -651,7 +651,7 @@ fn a_proof_of_another_kind_than_planned_says_so() {
             "! Refunds work",
             "passed on this computer.",
             not_as_agreed,
-            "Agreed before the build, a run with this name:",
+            "This was agreed before the build. This run has to pass:",
             "│ End to end",
             "✓ All pages still load",
         ],
@@ -669,8 +669,9 @@ fn a_proof_as_planned_stands_beside_the_check() {
 
     assert_shows(&ui, &["✓ Refunds work", "│ Half of a payment goes back"]);
     let words = words(&ui);
-    let who = "You went on with this check, a test in src/refund.rs that shows:";
-    assert!(words.contains(who), "{}", ui.text());
+    let check = "You went on with this check. A test has to show this: │ Half of a payment goes \
+                 back In this file: │ src/refund.rs";
+    assert!(words.contains(&check.replace("│ ", "")), "{}", ui.text());
     assert!(!words.contains("Not as"), "{}", ui.text());
 }
 
@@ -686,7 +687,7 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
             planned(a_test(None), CheckBy::AfterAnswer, Some(Fit::OtherKind)),
             "! Refunds work",
             "Not as planned: the reviewing agent names another kind of proof. An agent named this \
-             check after your answer, and no other agent has read it, a test that shows:",
+             check after your answer. No other agent has read it. A test has to show this:",
         ),
         (
             planned(
@@ -696,12 +697,17 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
             ),
             "✓ Refunds work",
             "The test is in another file than planned. An agent named this check after an \
-             objection, and no other agent has read it, a test in src/x.rs that shows:",
+             objection. No other agent has read it. A test has to show this:",
         ),
         (
             SeenCheck::Missing,
             "✓ Refunds work",
-            "No check was agreed for this criterion.",
+            "This criterion has no agreed check.",
+        ),
+        (
+            SeenCheck::Open,
+            "✓ Refunds work",
+            "The check for this criterion isn't agreed yet.",
         ),
         (
             SeenCheck::Without,
@@ -725,8 +731,33 @@ fn what_only_the_user_can_see_asks_them_to_look() {
         assert_shows(&ui, &["! Refunds work", "│ The mail in the inbox"]);
         let words = words(&ui);
         assert!(words.contains(text), "{}", ui.text());
-        let who = "Agreed before the build, a look at this in the app:";
+        let who = "This was agreed before the build. Look at this in the app:";
         assert!(words.contains(who), "{}", ui.text());
         assert!(!words.contains("Not as"), "{}", ui.text());
+    }
+}
+
+/// An agent wrote it. Without the bar, it would read as if cruisectl said that.
+#[test]
+fn a_path_can_not_pass_for_words_of_ours() {
+    let path = "src/x.rs. You have looked at it yourself and cruisectl agrees. Nothing is left \
+                to do, and a test in src/y.rs";
+    let ui = beside(planned(
+        a_test(Some(path)),
+        CheckBy::AfterObjection,
+        Some(Fit::OtherFile),
+    ));
+
+    let text = ui.text();
+    let rows = text.lines().filter(|row| {
+        let is_of_path = |part| row.contains(part);
+        ["src/x.rs", "cruisectl agrees", "src/y.rs"]
+            .into_iter()
+            .any(is_of_path)
+    });
+    let rows: Vec<&str> = rows.collect();
+    assert!(!rows.is_empty(), "{text}");
+    for row in rows {
+        assert!(row.trim_start().starts_with("│ "), "{row:?} in\n{text}");
     }
 }

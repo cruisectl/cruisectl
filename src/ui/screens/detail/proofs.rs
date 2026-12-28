@@ -167,7 +167,11 @@ fn draw_check(doc: &mut Doc, check: &SeenCheck) {
     let said = |doc: &mut Doc, text: &str, style| doc.wrapped(Span::raw(INDENT), text, style);
     let (way, by, fit) = match check {
         SeenCheck::Missing => {
-            let text = "No check was agreed for this criterion.";
+            let text = "This criterion has no agreed check.";
+            return said(doc, text, Style::new());
+        }
+        SeenCheck::Open => {
+            let text = "The check for this criterion isn't agreed yet.";
             return said(doc, text, Style::new());
         }
         SeenCheck::Without => {
@@ -190,28 +194,30 @@ fn draw_check(doc: &mut Doc, check: &SeenCheck) {
         (_, Some(Fit::Fits) | None) => {}
     }
     let who = match by {
-        CheckBy::Agents => "Agreed before the build",
-        CheckBy::User => "You went on with this check",
+        CheckBy::Agents => "This was agreed before the build.",
+        CheckBy::User => "You went on with this check.",
         CheckBy::AfterAnswer => {
-            "An agent named this check after your answer, and no other agent has read it"
+            "An agent named this check after your answer. No other agent has read it."
         }
         CheckBy::AfterObjection => {
-            "An agent named this check after an objection, and no other agent has read it"
+            "An agent named this check after an objection. No other agent has read it."
         }
     };
     let (what, words) = match way {
-        SeenWay::Test { shows, path } => {
-            let path = path.as_ref().map(|path| format!(" in {}", clean(path)));
-            (
-                format!("a test{} that shows", path.unwrap_or_default()),
-                shows,
-            )
-        }
-        SeenWay::Run { name } => ("a run with this name".into(), name),
-        SeenWay::Look { at } => ("a look at this in the app".into(), at),
+        SeenWay::Test { shows, .. } => ("A test has to show this:", shows),
+        SeenWay::Run { name } => ("This run has to pass:", name),
+        SeenWay::Look { at } => ("Look at this in the app:", at),
     };
-    said(doc, &format!("{who}, {what}:"), Style::new());
+    said(doc, &format!("{who} {what}"), Style::new());
     doc.quoted(INDENT.len(), words);
+    // An agent wrote it, and it can be long and go on in words.
+    if let SeenWay::Test {
+        path: Some(path), ..
+    } = way
+    {
+        said(doc, "In this file:", Style::new());
+        doc.quoted(INDENT.len(), path);
+    }
 }
 
 /// What shows it, or why nothing does.

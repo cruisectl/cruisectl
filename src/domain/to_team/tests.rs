@@ -160,7 +160,8 @@ fn missing_proofs_are_named_the_worst_first() {
         "These criteria have no proof:",
         "- \"Not met\": the reviewing agent says that it isn't met",
         "- \"Old\": the review was for an older commit",
-        "- \"Disputed\": it has a proof, but that is disputed",
+        "These criteria have a proof, but need your look:",
+        "- \"Disputed\": the proof is disputed",
     ];
     assert_eq!(with_proofs(Ok(page)), expected);
 }
@@ -212,6 +213,7 @@ fn a_proof_that_is_not_as_planned_is_named() {
         with(seen("Fits", holds()), planned(run(), Some(Fit::Fits))),
         with(seen("File", holds()), planned(run(), Some(Fit::OtherFile))),
         with(seen("Nobody", holds()), SeenCheck::Missing),
+        with(seen("Not yet", holds()), SeenCheck::Open),
         with(seen("Without", holds()), SeenCheck::Without),
         with(seen("Run", holds()), planned(run(), Some(Fit::OtherRun))),
         with(seen("Kind", holds()), planned(run(), Some(Fit::OtherKind))),
@@ -228,10 +230,11 @@ fn a_proof_that_is_not_as_planned_is_named() {
     let expected = [
         "These criteria have no proof:",
         "- \"Old\": the review was for an older commit",
-        "- \"Run\": it has a proof, but not the check that was planned",
-        "- \"Kind\": it has a proof, but not the check that was planned",
-        "- \"Look\": it has a proof, but you have to look at it yourself",
-        "- \"Both\": it has a proof, but that is disputed",
+        "These criteria have a proof, but need your look:",
+        "- \"Run\": the proof isn't the check that was planned",
+        "- \"Kind\": the proof isn't the check that was planned",
+        "- \"Look\": you have to look at it yourself",
+        "- \"Both\": the proof is disputed",
     ];
     assert_eq!(with_criteria(criteria), expected);
 }
@@ -246,4 +249,18 @@ fn what_only_the_user_can_see_says_so_without_a_proof() {
     let expected = "- \"Logo\": the reviewing agent names nothing that shows it, \
         and you have to look at it yourself";
     assert_eq!(with_criteria(vec![proof])[1], expected);
+}
+
+/// Nobody may read that something isn't proven if it is.
+#[test]
+fn a_proof_that_only_needs_a_look_is_not_called_missing() {
+    let proof = SeenProof {
+        check: Some(planned(at_logo(), None)),
+        ..seen("Logo", holds())
+    };
+    let expected = [
+        "These criteria have a proof, but need your look:",
+        "- \"Logo\": you have to look at it yourself",
+    ];
+    assert_eq!(with_criteria(vec![proof]), expected);
 }
