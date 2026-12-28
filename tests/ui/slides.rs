@@ -398,6 +398,32 @@ fn a_story_that_was_opened_again_meanwhile_is_dropped_and_named() {
     assert_shows(&ui, &["2  PAY-130  Who did what"]);
 }
 
+/// Reading it again would say the same once more.
+#[test]
+fn nobody_is_told_to_read_again_for_nothing() {
+    let mut unsure = material();
+    let mut stories = unsure.stories.iter_mut();
+    let audit = stories.find(|x| x.story.key.0 == "PAY-130");
+    audit.expect("the story").state = StoryState::Unknown;
+
+    // It was finished after the end of the sprint.
+    let mut ui = showing(unsure.clone());
+    let mut closed = synced_later(real_snapshot());
+    closed.sprints.retain(|sprint| sprint.id != 42);
+    receive(&mut ui, closed);
+    assert!(!ui.shows("finished since"), "{}", ui.text());
+
+    // Jira still has to take the change.
+    let mut ui = showing(unsure);
+    let mut pending = synced_later(real_snapshot());
+    pending.pending.push(story_key("PAY-130"));
+    receive(&mut ui, pending);
+    assert!(!ui.shows("finished since"), "{}", ui.text());
+
+    receive(&mut ui, synced_later(real_snapshot()));
+    assert!(ui.shows("finished since"), "{}", ui.text());
+}
+
 #[test]
 fn a_story_that_was_finished_since_is_no_surprise() {
     let mut newer = material();
@@ -606,6 +632,11 @@ fn with_gaps() -> DemoMaterial {
     material.unread = vec![
         unread(Missing::Criteria, Some("OLD-1"), "Jira took too long."),
         unread(Missing::WhoDidIt, None, "The log is damaged."),
+        unread(
+            Missing::Finished,
+            None,
+            "The board has no column for the status of OLD-9.",
+        ),
     ];
     material
 }
@@ -620,9 +651,16 @@ fn what_could_not_be_read_is_there_before_anything_is_saved() {
             "! Not everything could be read.",
             "! Acceptance criteria in OLD-1 Jira took too long.",
             "! What was done by agents and what by you The log is damaged.",
-            "Nobody could read whether these are finished",
+            "! Whether stories are finished The board has no column for the status of OLD-9.",
+            "Perhaps finished, so without a slide",
             "OLD-9  Card logos",
         ],
+    );
+    go_to(&mut ui, "Card logos");
+    ui.keys("v");
+    assert_shows(
+        &ui,
+        &["It isn't clear whether OLD-9 is finished. The top of the list says why."],
     );
 }
 

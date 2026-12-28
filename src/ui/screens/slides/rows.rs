@@ -33,7 +33,7 @@ impl Part {
             Self::Slides => "Slides",
             Self::Dropped => "Not finished any more, so without a slide",
             Self::Also => "Finished, without a slide",
-            Self::Unknown => "Nobody could read whether these are finished",
+            Self::Unknown => "Perhaps finished, so without a slide",
             Self::Next => "Comes next",
         }
     }

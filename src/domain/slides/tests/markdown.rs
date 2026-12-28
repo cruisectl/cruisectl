@@ -564,7 +564,7 @@ fn what_is_not_known_is_in_the_notes() {
     }];
     let markdown = deck.markdown(AgentsOnSlides::Named);
     let expected = "\
-Whether these are finished could not be read:
+Perhaps finished:
 
 - [PAY-4](https://shop.example/browse/PAY-4): Pay by post
 

@@ -63,7 +63,7 @@ impl Deck {
             blocks.extend(titled(name, short_list(stories)));
         }
         let mut notes = Vec::new();
-        let unknown = "Whether these are finished could not be read:";
+        let unknown = "Perhaps finished:";
         for (name, stories) in lists.into_iter().chain([(unknown, &self.unknown)]) {
             notes.extend(titled(name, stories.iter().map(with_link)));
         }

@@ -292,7 +292,7 @@ impl SlidesScreen {
         };
         let is_new = |seen: &SeenStories| seen.read_at != read_at || seen.read != *read;
         let is_new = seen.as_ref().is_none_or(is_new);
-        let (reopened, has_finished) = since(read, read_at, view.snapshot);
+        let (reopened, has_finished) = since(read, read_at, self.of.as_ref(), view.snapshot);
         let is_same =
             |seen: &SeenStories| seen.reopened == reopened && seen.has_finished == has_finished;
         if !is_new && seen.as_ref().is_some_and(is_same) {
@@ -361,7 +361,12 @@ impl SlidesScreen {
 
 /// Which stories were opened again since they were read, and whether others were finished.
 /// Only a board that is newer can say so.
-fn since(read: &DemoMaterial, read_at: Timestamp, snapshot: &Snapshot) -> (Vec<StoryKey>, bool) {
+fn since(
+    read: &DemoMaterial,
+    read_at: Timestamp,
+    of: Option<&ReportOf>,
+    snapshot: &Snapshot,
+) -> (Vec<StoryKey>, bool) {
     if snapshot.synced_at.is_none_or(|synced| synced <= read_at) {
         return (Vec::new(), false);
     }
@@ -370,13 +375,25 @@ fn since(read: &DemoMaterial, read_at: Timestamp, snapshot: &Snapshot) -> (Vec<S
     let states: HashMap<&StoryKey, bool> = on_board
         .map(|story| (&story.key, is_done(snapshot, story)))
         .collect();
+    // What is finished after its end isn't finished in it, and Jira may still refuse a change.
+    // To read the stories again wouldn't help then.
+    let is_over = match of {
+        Some(ReportOf::Sprint(id, _)) => {
+            let mut sprints = snapshot.sprints.iter();
+            !sprints.any(|sprint| sprint.active && sprint.id == *id)
+        }
+        Some(ReportOf::Days(_)) | None => false,
+    };
+    let is_settled = |key: &StoryKey| !snapshot.pending.contains(key);
     let mut reopened = Vec::new();
     let mut has_finished = false;
     for candidate in &read.stories {
         let key = &candidate.story.key;
         match (candidate.state, states.get(key)) {
             (StoryState::Done, Some(false)) => reopened.push(key.clone()),
-            (StoryState::Open | StoryState::Unknown, Some(true)) => has_finished = true,
+            (StoryState::Open | StoryState::Unknown, Some(true)) => {
+                has_finished |= !is_over && is_settled(key);
+            }
             _ => {}
         }
     }
@@ -411,7 +428,7 @@ fn why_no_slide(row: &Row) -> String {
     let key = clean(&story.key.0);
     match row.part {
         Part::Unknown => {
-            format!("Nobody could read whether {key} is finished, so it gets no slide.")
+            format!("It isn't clear whether {key} is finished. The top of the list says why.")
         }
         Part::Next | Part::Dropped => format!("{key} isn't finished, so it gets no slide."),
         _ => format!("{key} has no slide. Press {{select}} to give it one."),
