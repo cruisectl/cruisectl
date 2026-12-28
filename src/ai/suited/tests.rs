@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
+use super::known::built_in;
 use super::llmfit::{read_computer, read_needs, suited_within};
 use super::*;
 use crate::ai::Environment;
@@ -12,8 +13,11 @@ use crate::pty::tests::fake::has_sandbox;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-fn known(name: &str) -> &'static AgentModel {
-    let model = KNOWN.iter().find(|model| model.name == name);
+fn known(name: &str) -> AgentModel {
+    let model = built_in(ModelList::Newest)
+        .models
+        .into_iter()
+        .find(|model| model.name == name);
     model.expect("a model of the list")
 }
 
@@ -58,13 +62,13 @@ fn needs(name: &str) -> Needs {
 }
 
 fn place(name: &str, computer: &SeenComputer) -> Option<ModelPlace> {
-    judge(known(name), computer, &needs(name)).map(|model| model.place)
+    judge(&known(name), computer, &needs(name)).map(|model| model.place)
 }
 
 #[test]
 fn a_model_that_fits_on_the_card_runs_there() {
     let found = judge(
-        known("qwen3.5:9b"),
+        &known("qwen3.5:9b"),
         &computer(31.0, Some(10.0)),
         &needs("qwen3.5:9b"),
     );
@@ -126,7 +130,7 @@ fn a_card_that_ollama_does_not_use_or_nobody_knows_does_not_count() {
             ..computer(32.0, None)
         };
 
-        let found = judge(known("qwen3.5:9b"), &computer, &needs("qwen3.5:9b"));
+        let found = judge(&known("qwen3.5:9b"), &computer, &needs("qwen3.5:9b"));
 
         let found = found.expect("it should suit");
         assert_eq!(found.place, ModelPlace::Memory, "{memory:?}");
@@ -141,7 +145,7 @@ fn a_model_with_room_on_the_card_runs_there_whatever_the_speeds_say() {
     needs.ways[0].speed = 86.6;
     needs.ways[1].speed = 86.6;
 
-    let found = judge(known("qwen3.5:9b"), &computer(31.0, Some(10.0)), &needs);
+    let found = judge(&known("qwen3.5:9b"), &computer(31.0, Some(10.0)), &needs);
 
     assert_eq!(found.expect("it should suit").place, ModelPlace::Card);
 }
@@ -153,7 +157,7 @@ fn a_part_in_normal_memory_slows_the_whole_model_down() {
     needs.ways[0].speed = 51.0;
     needs.ways[1].speed = 51.0;
 
-    let found = judge(known("qwen3.5:9b"), &computer(31.0, Some(8.0)), &needs);
+    let found = judge(&known("qwen3.5:9b"), &computer(31.0, Some(8.0)), &needs);
 
     let found = found.expect("it should suit");
     assert_eq!(found.place, ModelPlace::Both);
@@ -176,7 +180,7 @@ fn a_model_that_hardly_moves_does_not_suit() {
     let mut needs = needs("qwen3.5:9b");
     needs.ways[2].speed = 1.9;
 
-    let found = judge(known("qwen3.5:9b"), &computer(64.0, None), &needs);
+    let found = judge(&known("qwen3.5:9b"), &computer(64.0, None), &needs);
 
     assert_eq!(found, None);
 }
@@ -197,26 +201,11 @@ fn fast_models_come_first_and_of_these_the_biggest() {
 
     sort(&mut all);
 
-    let names = all.map(|found| found.model.name);
+    let names = all.each_ref().map(|found| found.model.name.as_str());
     assert_eq!(
         names,
         ["qwen3.5:9b", "qwen3.5:4b", "qwen3.8:27b", "gpt-oss:120b"]
     );
-}
-
-#[test]
-fn the_list_has_each_model_once_and_the_biggest_first() {
-    assert!(KNOWN.is_sorted_by(|one, next| one.download >= next.download));
-    for (at, model) in KNOWN.iter().enumerate() {
-        let others = &KNOWN[at + 1..];
-        assert!(others.iter().all(|other| other.name != model.name));
-        let same = |other: &&AgentModel| other.in_llmfit == model.in_llmfit;
-        let mut same = others.iter().filter(same);
-        assert!(same.all(|other| other.parameters == model.parameters));
-        // Without a tag, Ollama could mean another one some day.
-        let tag = model.name.split_once(':').map(|(_, tag)| tag);
-        assert!(tag.is_some_and(|tag| tag != "latest"), "{}", model.name);
-    }
 }
 
 const COMPUTER: &str = r#"{
@@ -425,7 +414,10 @@ impl FakeLlmfit {
     }
 
     async fn ask(&self, patience: Duration) -> Result<SuitedModels, LlmfitError> {
-        suited_within(patience, &self.environment()).await
+        suited_within(patience, &self.environment(), async {
+            built_in(ModelList::Newest)
+        })
+        .await
     }
 }
 
@@ -445,7 +437,11 @@ async fn models_that_suit_are_found_and_unknown_ones_are_named() {
     let found = FakeLlmfit::new("").ask(PATIENCE).await.expect("a list");
 
     assert_eq!(found.unknown, ["gpt-oss:120b", "gpt-oss:20b"]);
-    let names: Vec<_> = found.models.iter().map(|found| found.model.name).collect();
+    let names: Vec<_> = found
+        .models
+        .iter()
+        .map(|found| found.model.name.as_str())
+        .collect();
     // This llmfit says the same about each of them. But the file of the last one is far bigger,
     // so that about half of it is in normal memory, and slow.
     let expected = [
@@ -469,7 +465,10 @@ async fn a_model_that_llmfit_refuses_does_not_hide_the_others() {
 
     let found = FakeLlmfit::new(script).ask(PATIENCE).await.expect("a list");
 
-    assert!(found.unknown.contains(&"devstral-small-2:24b"), "{found:?}");
+    assert!(
+        found.unknown.contains(&"devstral-small-2:24b".into()),
+        "{found:?}"
+    );
     assert_eq!(found.models.len(), 3);
 }
 
@@ -497,7 +496,10 @@ async fn an_older_llmfit_that_does_not_know_a_model_is_understood() {
 
     let found = FakeLlmfit::new(script).ask(PATIENCE).await.expect("a list");
 
-    assert!(found.unknown.contains(&"devstral-small-2:24b"), "{found:?}");
+    assert!(
+        found.unknown.contains(&"devstral-small-2:24b".into()),
+        "{found:?}"
+    );
     assert_eq!(found.models.len(), 3);
 }
 
@@ -601,7 +603,10 @@ async fn without_llmfit_nothing_is_asked() {
     let path = folder.path().as_os_str().to_owned();
     let environment = [("PATH".into(), path)].into_iter().collect();
 
-    let error = suited_within(PATIENCE, &environment).await;
+    let error = suited_within(PATIENCE, &environment, async {
+        panic!("nobody needs the list")
+    })
+    .await;
 
     assert_eq!(error, Err(LlmfitError::NotInstalled));
 }

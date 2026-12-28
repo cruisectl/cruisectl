@@ -379,7 +379,7 @@ cruisectl models
 ```
 
 - It needs [llmfit](https://github.com/AlexsJones/llmfit) 1.1.17 or newer, a program that estimates how well a model runs on a computer, and bubblewrap. Without them, you can still name any model of Ollama in your settings.
-- cruisectl brings the list of models, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. A new version of cruisectl can know more models.
+- The [list of models](../src/ai/suited/agent-models.json) is ours, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. cruisectl loads the newest list from GitHub each time, so new models appear without an update. If that fails, it says so and uses the list that came with it.
 - A model needs far more memory than its download, because an agent has to keep a lot in mind. cruisectl adds 1.5 GB on each graphics card, and 10 GB of the computer's memory, to what llmfit says. If a model isn't in the list, it may still run.
 - The fast ones come first, and of these the biggest. A model with fewer than 10 tokens a second is marked as slow: it can take hours for a small story. One with fewer than 2 isn't listed.
 - A model with fewer than 20 billion parameters is marked as small. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
