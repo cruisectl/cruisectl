@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{Row, RowKind};
+use crate::domain::{LogLine, Row, RowKind};
 
 /// The rows as `kind old new text`, with `.` for no number.
 fn shown(rows: &[Row]) -> Vec<String> {
@@ -167,6 +167,10 @@ fn a_line_names_what_is_hidden_in_it() {
     let long = named(&"\u{200b}".repeat(50_000)).expect("names");
     assert!(long.starts_with("<U+200B><U+200B>") && long.ends_with("[cut]"));
     assert!(long.len() < 5_000, "{}", long.len());
+    // Nobody sees this one, but the line has it.
+    let far = "a".repeat(Row::MOST);
+    let named = named(&format!("{far}bc\u{202e}")).expect("a name");
+    assert_eq!(named, format!("{far}{}", LogLine::CUT));
 }
 
 /// The line behind the numbers is from the file too.

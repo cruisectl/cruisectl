@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use jiff::Timestamp;
 
-use crate::clean::{clean, clean_but_tabs, show_hidden};
+use crate::clean::{clean, clean_but_tabs, name_hidden};
 use crate::domain::{LineKind, LogLine, Row};
 
 #[cfg(test)]
@@ -115,8 +115,8 @@ pub(crate) fn tidy_code(line: &str) -> String {
 /// The same line with a name for each character that [`tidy_code`] takes out, if there are
 /// any.
 pub(super) fn named_code(line: &str) -> Option<String> {
-    let named = show_hidden(line).replace('\r', "<U+000D>");
-    (named != line).then(|| cut_code(named))
+    // One more shows `cut_code` that the line goes on.
+    name_hidden(line, Row::MOST + 1).map(cut_code)
 }
 
 fn cut_code(mut text: String) -> String {

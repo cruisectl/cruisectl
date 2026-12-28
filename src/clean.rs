@@ -169,11 +169,39 @@ pub fn show_hidden(text: &str) -> String {
         if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
             out.push_str(part);
         } else {
-            let name = |c| format!("<U+{:04X}>", u32::from(c));
-            out.extend(part.chars().map(name));
+            push_names(&mut out, part);
         }
     });
     out
+}
+
+/// The same for one line of code, where a carriage return is hidden too. `None` if nothing in
+/// the whole line is. It ends early, but not before it has `chars` characters.
+pub fn name_hidden(line: &str, chars: usize) -> Option<String> {
+    let mut out = String::new();
+    let (mut count, mut has_hidden) = (0, false);
+    each_until(line, |part, fate| {
+        let stays = fate == Fate::Stay || part == "\t";
+        has_hidden |= !stays;
+        if count < chars {
+            let start = out.len();
+            if stays {
+                out.push_str(part);
+            } else {
+                push_names(&mut out, part);
+            }
+            count += out[start..].chars().count();
+        } else if has_hidden {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    });
+    has_hidden.then_some(out)
+}
+
+fn push_names(out: &mut String, part: &str) {
+    let name = |c| format!("<U+{:04X}>", u32::from(c));
+    out.extend(part.chars().map(name));
 }
 
 /// The text of a file as it is, for a user who judges it. All that [`clean`] would hide has

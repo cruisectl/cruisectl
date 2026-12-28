@@ -176,3 +176,14 @@ fn what_is_left_of_codes_for_colors_goes() {
         assert_eq!(without_colors(&clean(text)), expected);
     }
 }
+
+/// A line can be long and full of them.
+#[test]
+fn hidden_characters_are_named_only_as_far_as_somebody_reads() {
+    let many = "\u{200b}".repeat(50_000);
+    assert_eq!(name_hidden(&many, 9).expect("names"), "<U+200B>".repeat(2));
+
+    assert_eq!(name_hidden("a\tb\rc", 99).expect("names"), "a\tb<U+000D>c");
+    assert_eq!(name_hidden("abcd\u{202e}", 2).expect("names"), "ab");
+    assert_eq!(name_hidden("abcd", 2), None);
+}
