@@ -156,6 +156,7 @@ fn a_line_names_what_is_hidden_in_it() {
             "<U+FEFF>a<U+200B>\t<U+2028>b",
         ),
         ("a\rb", "a<U+000D>b"),
+        ("rm\u{a0}a\u{2800}b", "rm<U+00A0>a<U+2800>b"),
         ("a\r\r", "a<U+000D>"),
     ] {
         assert_eq!(named(line).as_deref(), Some(expected), "{line:?}");
@@ -171,6 +172,36 @@ fn a_line_names_what_is_hidden_in_it() {
     let far = "a".repeat(Row::MOST);
     let named = named(&format!("{far}bc\u{202e}")).expect("a name");
     assert_eq!(named, format!("{far}{}", LogLine::CUT));
+}
+
+/// Without the name, both lines would read the same.
+#[test]
+fn a_return_at_the_end_has_a_name_if_only_some_lines_have_it() {
+    let named = |lines: &str| {
+        let count = |mark| {
+            let texts = lines.split('\n');
+            texts.filter(|line| line.starts_with([mark, ' '])).count()
+        };
+        let (old, new) = (count('-'), count('+'));
+        let hunks = patch(&format!("@@ -1,{old} +1,{new} @@\n{lines}")).expect("a good patch");
+        let rows = hunks[0].lines.iter();
+        rows.map(|row| row.named.clone().unwrap_or_default())
+            .collect::<Vec<_>>()
+    };
+    for (lines, expected) in [
+        ("-a\r\n+a", &["a<U+000D>", ""][..]),
+        ("-a\n+a\r", &["", "a<U+000D>"]),
+        // Only one line of the file has it.
+        (" x\n+a\r", &["", "a<U+000D>"]),
+        // What nobody changed says nothing about the change.
+        (" x\r\n-a\r\n+a", &["", "a<U+000D>", ""]),
+        // All have it, as in files from Windows. The last one has no line break at all.
+        (" x\r\n-a\r\n+b\r", &["", "", ""]),
+        ("+a\r\n+b\n\\ No newline at end of file", &["", "", ""]),
+        ("-a\n+b", &["", ""]),
+    ] {
+        assert_eq!(named(lines), expected, "{lines:?}");
+    }
 }
 
 /// The line behind the numbers is from the file too.

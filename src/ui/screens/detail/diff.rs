@@ -6,7 +6,7 @@ use ratatui::text::Span;
 use super::doc::{About, Doc, code, removed};
 use super::hints::Hints;
 use super::said::{self, Said};
-use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind};
+use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind, with_names};
 use crate::ui::text::width;
 
 /// The least columns of a line number, so that most files look alike.
@@ -148,22 +148,4 @@ pub fn draw_row(doc: &mut Doc, row: &Row, columns: usize) {
         spans.push(Span::styled(line, style));
     }
     doc.line(spans);
-}
-
-/// The parts of a line, and whether each is a name such as `<U+202E>`.
-fn with_names(line: &str) -> Vec<(&str, bool)> {
-    let mut parts = Vec::new();
-    let (mut done, mut from) = (0, 0);
-    while let Some(at) = line[from..].find("<U+").map(|at| from + at) {
-        from = at + "<U+".len();
-        let digits = line[from..].bytes().take_while(u8::is_ascii_hexdigit);
-        let end = from + digits.count();
-        if end > from && line[end..].starts_with('>') {
-            parts.extend([(&line[done..at], false), (&line[at..=end], true)]);
-            (done, from) = (end + 1, end + 1);
-        }
-    }
-    parts.push((&line[done..], false));
-    parts.retain(|(part, _)| !part.is_empty());
-    parts
 }

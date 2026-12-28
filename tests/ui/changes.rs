@@ -8,6 +8,7 @@ use jiff::SignedDuration;
 use ratatui::style::Modifier;
 
 use super::detail_support::*;
+use super::reviewing::{answers, asks};
 use super::support::*;
 
 const FIRST: &str = "src/webhook/retry.rs";
@@ -607,35 +608,39 @@ fn a_line_shows_where_something_is_hidden() {
     assert_eq!(colors[2..], [colors[2]; 3]);
 }
 
+/// What stands below the name of the first file until its lines or the next file.
+fn below_name(ui: &Ui) -> Vec<String> {
+    let lines = ui.lines();
+    let is_name = |line: &String| line.contains(['▾', '▸']) && line.contains("retry.rs");
+    let at = lines.iter().position(is_name).expect("the file");
+    let below = lines[at + 1..].iter().map(|line| line.trim().to_string());
+    below
+        .take_while(|line| line.starts_with("Odd signs") || line.contains("hidden characters"))
+        .collect()
+}
+
 /// The line can be folded, or longer than the window is wide.
 #[test]
 fn a_file_says_that_lines_have_hidden_characters() {
     let mut ui = with_hidden();
-    let name = |ui: &Ui, sign: &str| {
-        let lines = ui.lines();
-        let start = format!("{sign} {FIRST}");
-        let line = lines.into_iter().find(|line| line.contains(&start));
-        line.expect("the file")
-    };
 
-    let says = "1 line with hidden characters";
-    assert!(name(&ui, "▾").ends_with(says), "{}", ui.text());
+    let says = ["1 line with hidden characters or odd spaces"];
+    assert_eq!(below_name(&ui), says, "{}", ui.text());
     ui.double_click(&format!("▾ {FIRST}"));
-    assert!(name(&ui, "▸").ends_with(says), "{}", ui.text());
-    assert_eq!(ui.text().matches("hidden characters").count(), 1);
+    assert!(ui.shows(&format!("▸ {FIRST}")), "{}", ui.text());
+    assert_eq!(below_name(&ui), says, "{}", ui.text());
+    ui.double_click(says[0]);
+    assert!(ui.shows(&format!("▾ {FIRST}")), "it belongs to the file");
 }
 
 #[test]
 fn a_file_says_that_its_name_is_not_shown_as_it_is() {
-    assert!(!changes().shows("odd signs"));
+    assert!(!changes().shows("dd signs"));
+    let (new, old) = ("Odd signs in the name", "Odd signs in the old name");
     for (is_new, is_old, says) in [
-        (true, false, "odd signs in the name"),
-        (false, true, "odd signs in the old name"),
-        (
-            true,
-            true,
-            "odd signs in the name   odd signs in the old name",
-        ),
+        (true, false, &[new][..]),
+        (false, true, &[old]),
+        (true, true, &[new, old]),
     ] {
         let ui = tab_with(snapshot(), story(142), "4", |content| {
             if let Content::Changes(changes) = content {
@@ -643,8 +648,101 @@ fn a_file_says_that_its_name_is_not_shown_as_it_is() {
                 changes.files[0].has_odd_old_path = is_old;
             }
         });
-        let name = format!(" ▾ {FIRST}   {says}");
-        assert!(ui.lines().contains(&name), "{}", ui.text());
+        assert_eq!(below_name(&ui), says, "{}", ui.text());
+    }
+}
+
+/// Whoever wants to hide something chooses the name and the size of the file.
+#[test]
+fn a_narrow_window_cuts_no_warning_about_a_file() {
+    let mut ui = tab_with(snapshot(), story(142), "4", |content| {
+        let Content::Changes(changes) = content else {
+            return;
+        };
+        let file = &mut changes.files[0];
+        (file.has_odd_path, file.has_odd_old_path) = (true, true);
+        file.old_path = Some("src/webhook/a_much_longer_name_than_before.rs".into());
+        (file.kind, file.added, file.removed) = (ChangeKind::Renamed, 1401, 220);
+        if let ChangeBody::Rows(hunks) = &mut file.body {
+            for row in hunks.iter_mut().flat_map(|hunk| &mut hunk.lines) {
+                row.named = Some(format!("{}<U+200B>", row.text));
+            }
+        }
+    });
+    assert_eq!(ui.size.0, 80);
+    let name = |ui: &Ui, sign: &str| {
+        let lines = ui.lines().into_iter();
+        let mut lines = lines.filter(|line| line.contains(&format!("{sign} ")));
+        lines.next().expect("the file")
+    };
+    let folded = name(&ui, "▸");
+    assert!(folded.contains("+1401 -220   large"), "{folded}");
+    let says = below_name(&ui);
+    assert_eq!(
+        says[..2],
+        ["Odd signs in the name", "Odd signs in the old name"]
+    );
+    assert!(says[2].ends_with("lines with hidden characters or odd spaces"));
+    ui.double_click("Odd signs in the old name");
+    assert!(name(&ui, "▾").contains("renamed"), "{}", ui.text());
+    assert_eq!(below_name(&ui), says);
+}
+
+/// The clean text is right, but it isn't all that is in the file.
+#[test]
+fn copying_says_that_hidden_characters_were_left_out() {
+    let mut ui = with_hidden();
+    ui.click("pay(<U+202E>cba)");
+    assert_eq!(ui.keys("y"), [Effect::Copy("\tpay(cba)".into())]);
+    let text = " Copied 9 characters. Hidden characters were left out.";
+    assert_eq!(ui.bottom(), text);
+
+    for (text, named, says) in [
+        // This one is in the copy.
+        ("a\u{a0}b", "a<U+00A0>b", " Copied 3 characters."),
+        (
+            "abc",
+            "abc<U+000D>",
+            " Copied 3 characters. Hidden characters were left out.",
+        ),
+        (
+            "ab",
+            "a<U+200D>b",
+            " Copied 2 characters. Hidden characters were left out.",
+        ),
+    ] {
+        let mut ui = tab_with(snapshot(), story(142), "4", |content| {
+            if let Content::Changes(changes) = content {
+                changes.files[0].body = rows(&[(RowKind::Added, Some(1), text)]);
+                if let ChangeBody::Rows(hunks) = &mut changes.files[0].body {
+                    hunks[0].lines[0].named = Some(named.into());
+                }
+            }
+        });
+        ui.click(named);
+        assert_eq!(ui.keys("y"), [Effect::Copy(text.into())]);
+        assert_eq!(ui.bottom(), says);
+    }
+}
+
+/// It is the same line, in front of the same reviewer.
+#[test]
+fn a_note_shows_where_something_is_hidden_and_stays_clean() {
+    for keys in ["c", "Vjc"] {
+        let mut ui = with_hidden();
+        ui.click("pay(<U+202E>cba)");
+        let (ask, _) = asks(&ui.keys(keys));
+        answers(&mut ui, ask, None);
+        assert!(ui.shows("Note on"), "{}", ui.text());
+        assert!(ui.shows("pay(<U+202E>cba)<U+0007>"), "{}", ui.text());
+
+        ui.app.on_paste("Why?");
+        let effects = ui.ctrl('s');
+        let sent = format!("{effects:?}");
+        assert!(
+            sent.contains("pay(cba)") && !sent.contains("202E"),
+            "{sent}"
+        );
     }
 }
 

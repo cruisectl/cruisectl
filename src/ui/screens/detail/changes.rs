@@ -306,13 +306,14 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             .as_ref()
             .map(|talk| Said::about(file, talk, beside.is_new));
         let said = said.unwrap_or_default();
-        if is_folded(file, beside.folds) {
-            draw_name(doc, file, Some(&Inside::of(file, &said, beside)));
-            doc.about(About::File(index));
+        let is_folded = is_folded(file, beside.folds);
+        let hidden = is_folded.then(|| Inside::of(file, &said, beside));
+        draw_name(doc, file, hidden.as_ref());
+        doc.about(About::File(index));
+        draw_odd(doc, index, file);
+        if is_folded {
             continue;
         }
-        draw_name(doc, file, None);
-        doc.about(About::File(index));
         if let Some(old) = &file.old_path {
             doc.note(&format!("Before: {}", clean(old)));
         }
@@ -359,8 +360,8 @@ impl Inside {
     }
 }
 
-/// The name, what happened to the file, and what of it isn't shown as it is. If no lines follow,
-/// also its size, why it may be folded, and what is in there.
+/// The name and what happened to the file. If no lines follow, also its size, why it may be
+/// folded, and what is in there.
 fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let mark = if hidden.is_some() {
         signs::FOLDED
@@ -396,23 +397,28 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
         let missing = inside.missing.map(Missing::short);
         after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
+    doc.line_with(vec![mark], Long::path(path), after);
+}
+
+/// What of the file isn't shown as it is, below its name. Never in the same row: whoever wants
+/// to hide something chooses a name that leaves no room there.
+fn draw_odd(doc: &mut Doc, index: usize, file: &FileChange) {
     // A line can be folded, or longer than the window is wide.
     let odd_lines = match file.lines_with_hidden() {
         0 => None,
         many => {
             let lines = count(many, "line", "lines");
-            Some(format!("{GAP}{lines} with hidden characters"))
+            Some(format!("{lines} with hidden characters or odd spaces"))
         }
     };
-    let odd_names = [
-        (file.has_odd_path, "odd signs in the name"),
-        (file.has_odd_old_path, "odd signs in the old name"),
-    ];
-    let odd_names = odd_names.into_iter().filter(|(is_so, _)| *is_so);
-    let odd_names = odd_names.map(|(_, what)| format!("{GAP}{what}"));
-    let odd = odd_names.chain(odd_lines);
-    after.extend(odd.map(|text| Span::styled(text, doc.theme.warning())));
-    doc.line_with(vec![mark], Long::path(path), after);
+    let new = file.has_odd_path.then(|| "Odd signs in the name".into());
+    let old = file.has_odd_old_path;
+    let old = old.then(|| "Odd signs in the old name".into());
+    let warning = doc.theme.warning();
+    for text in [new, old, odd_lines].into_iter().flatten() {
+        doc.wrapped(Span::raw(INDENT), &text, warning);
+        doc.about(About::File(index));
+    }
 }
 
 /// Every file with its sizes, which start in the same column.

@@ -79,6 +79,7 @@ impl Open {
     /// Stops when the hunk is complete, or when no more rows may be `left`.
     fn rows(mut self, lines: &mut Lines, left: &mut usize) -> Result<Vec<Row>, BadPatch> {
         let mut rows = Vec::new();
+        let mut texts = Vec::new();
         while *left > 0 {
             let is_note = lines.peek().is_some_and(|(_, l)| l.starts_with('\\'));
             if !is_note && self.old.count == 0 && self.new.count == 0 {
@@ -89,8 +90,10 @@ impl Open {
                 break;
             };
             rows.push(self.row(at + 1, line)?);
+            texts.push(line);
             *left -= 1;
         }
+        name_returns(&mut rows, &texts);
         Ok(rows)
     }
 
@@ -144,6 +147,27 @@ impl Side {
         self.count = self.count.checked_sub(1)?;
         self.next += 1;
         Some(self.next - 1)
+    }
+}
+
+/// Names the carriage return at the end of changed lines if other lines of the part have
+/// none. Else a line of which only the end changed would read the same twice.
+fn name_returns(rows: &mut [Row], texts: &[&str]) {
+    let has_return = |at: usize| texts[at].ends_with('\r');
+    // The last line of a file may have no line break at all, which its own note says.
+    let has_none = |at: usize| {
+        let next = rows.get(at + 1);
+        let is_last = next.is_some_and(|row| row.kind == RowKind::NoNewline);
+        rows[at].kind != RowKind::NoNewline && !is_last && !has_return(at)
+    };
+    if !(0..texts.len()).any(has_none) {
+        return;
+    }
+    for (row, text) in rows.iter_mut().zip(texts) {
+        let is_change = matches!(row.kind, RowKind::Added | RowKind::Removed);
+        if is_change && text.ends_with('\r') {
+            row.named = named_code(&text[1..]);
+        }
     }
 }
 
