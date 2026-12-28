@@ -79,8 +79,8 @@ impl Named {
                 }
                 if !word.contains(['/', '.']) {
                     if has("-m -p", before) {
-                        let files = [format!("{word}.py"), format!("{word}/__main__.py")];
-                        files.into_iter().for_each(|file| self.keep_word(file));
+                        self.keep_word(format!("{word}.py"));
+                        self.keep_word(format!("{word}/__main__.py"));
                     }
                     if runs.cargo() && has("--bin --example", before) {
                         self.keep_word(format!("{word}.rs"));
