@@ -433,7 +433,7 @@ fn without_a_line() -> ReviewDraft {
 
 /// The words of a note in a text.
 fn in_words(body: &str) -> String {
-    format!("{PATH}:{}: {body}", note("").line)
+    format!("`{PATH}:{}`: {body}", note("").line)
 }
 
 /// The engine takes it out of the notes once the text is on disk, and not before.

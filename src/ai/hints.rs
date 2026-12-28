@@ -12,7 +12,7 @@ use self::material::{Material, Shown};
 use super::tidy::tidy_line;
 use super::{Field, Job, Shape};
 use crate::clean::cut_to;
-use crate::domain::pr_text::code_without_secrets;
+use crate::domain::pr_text::shows_secret;
 use crate::domain::{
     Changes, CriterionHint, HintPlace, IsThere, LineRemark, ReviewHints, RiskyPlace, StoryDetails,
     StoryKey,
@@ -181,12 +181,14 @@ pub fn read_hints(answer: &Value, about: &ToReviewWithHints) -> Result<ReviewHin
     let summary = line(&said.summary, SUMMARY).ok_or(BadHints)?;
     let material = Material::new(about);
     let mut made_up = 0;
-    let mut places = Vec::new();
+    let mut places: Vec<RiskyPlace> = Vec::new();
     for said in &said.places {
         let Some(words) = line(&said.words, WORDS) else {
             continue;
         };
         match place(&material.files, said, words) {
+            // Nobody could tell the second one from the first.
+            Some(place) if places.iter().any(|one| place.is_same(one)) => {}
             Some(place) => places.push(place),
             None => made_up += 1,
         }
@@ -222,7 +224,7 @@ fn place(files: &[Shown], said: &SaidPlace, words: String) -> Option<RiskyPlace>
     // It is saved, and the AI didn't get a secret in it either.
     let line = line
         .and_then(|line| line.remark(shown.file))
-        .filter(|seen| !shows_secret(seen));
+        .filter(|seen| !has_secret(seen));
     Some(RiskyPlace {
         at,
         words,
@@ -231,11 +233,11 @@ fn place(files: &[Shown], said: &SaidPlace, words: String) -> Option<RiskyPlace>
     })
 }
 
-fn shows_secret(seen: &LineRemark) -> bool {
+fn has_secret(seen: &LineRemark) -> bool {
     let near = seen.near.iter();
     let near = near.flat_map(|near| near.before.iter().chain(&near.after));
     let mut lines = near.chain([&seen.code]);
-    lines.any(|line| code_without_secrets(line) != *line)
+    lines.any(|line| shows_secret(line))
 }
 
 pub(super) fn path_of(said: &str) -> &str {

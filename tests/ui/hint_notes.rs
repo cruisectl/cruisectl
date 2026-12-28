@@ -220,7 +220,41 @@ fn a_hint_without_a_line_names_its_file_in_the_text() {
         } else {
             FIRST
         };
-        assert_eq!(text, format!("{path}: {words}"));
+        assert_eq!(text, format!("`{path}`: {words}"));
+    }
+}
+
+/// On GitHub, the path would be Markdown. The author of the pull request has chosen it.
+#[test]
+fn the_path_in_front_of_a_hint_calls_nobody_and_hides_nothing() {
+    for path in ["docs/@anna", "src/__init__.py", "src/<!--x.rs"] {
+        let mut ui = theirs(|known| {
+            known.said.places = vec![place(HintPlace::File(path.into()), "It may be wrong.")];
+        });
+        ui.click("It may be wrong.");
+        form(&mut ui, None);
+        ui.click("Comment");
+        let (_, text) = sent(&ui.ctrl('s'));
+        assert_eq!(text, format!("`{path}`: It may be wrong."));
+    }
+}
+
+/// What the form shows is what goes out.
+#[test]
+fn a_hint_brings_no_signs_that_nobody_sees() {
+    let words = "Bad \u{1b}red\u{202e} and \u{200b}zero\u{7} end";
+    for at in [HintPlace::Texts, line(FIRST, Side::New, 45)] {
+        let is_line = matches!(at, HintPlace::Line(..));
+        let mut ui = theirs(|known| known.said.places = vec![place(at, words)]);
+        ui.click("Bad ");
+        form(&mut ui, None);
+        let text = if is_line {
+            saved(&ui.ctrl('s')).1.expect("a note").body
+        } else {
+            ui.click("Comment");
+            sent(&ui.ctrl('s')).1
+        };
+        assert_eq!(text, "Bad red and zero end");
     }
 }
 
@@ -362,6 +396,68 @@ fn a_hint_replaces_no_text_that_was_kept_for_later() {
         let text = format!("Mine.\n\n{TITLE}");
         assert_eq!(sent(&ui.ctrl('s')), (ReviewKind::Approve, text));
     }
+}
+
+/// What stays after `Esc` and `n`.
+fn kept_after(ui: &mut Ui) -> (String, Vec<LineRemark>) {
+    ui.key(ESC);
+    shows(ui, &[LEAVE]);
+    let (_, request) = asks(&ui.keys("n"));
+    let DraftRequest::KeepText { deed, .. } = request else {
+        panic!("{request:?}");
+    };
+    let Deed::Review { body, lines, .. } = *deed else {
+        panic!("a review");
+    };
+    (body, lines)
+}
+
+/// The form has shown both together, and says that it keeps them.
+#[test]
+fn a_hint_behind_a_kept_text_is_kept_with_it() {
+    let mut ui = theirs(|_| {});
+    with_kept(&mut ui, ReviewKind::Comment, "First hint.", Vec::new());
+    ui.click(TITLE);
+    form(&mut ui, None);
+    let both = format!("First hint.\n\n{TITLE}");
+    assert_eq!(kept_after(&mut ui), (both, Vec::new()));
+
+    let mut ui = theirs(|_| {});
+    with_kept(&mut ui, ReviewKind::Comment, "", vec![note("Mine.")]);
+    ui.click(AT);
+    form(&mut ui, None);
+    let both = note(&format!("Mine.\n\n{WORDS}"));
+    assert_eq!(kept_after(&mut ui), (String::new(), vec![both]));
+}
+
+/// The line of a kept note can be gone, so its words go into the text, too.
+#[test]
+fn a_hint_replaces_no_kept_note_without_a_line() {
+    let mut ui = theirs(|_| {});
+    let s = with(|s| {
+        pr_in(s, 88).author = person("Lena");
+        s.texts.push(KeptText {
+            id: uuid::Uuid::from_u128(1),
+            me: s.github_me.as_ref().map(|me| me.id.clone()),
+            deed: Deed::Review {
+                pr: pr_id(88),
+                head: Sha("0ld".into()),
+                verdict: ReviewKind::Comment,
+                body: String::new(),
+                lines: vec![note("Mine.")],
+            },
+            notes: Vec::new(),
+            at: now(),
+        });
+    });
+    show(&mut ui, s);
+    ui.click(TITLE);
+    form(&mut ui, None);
+
+    ui.click("Comment");
+    let (_, text) = sent(&ui.ctrl('s'));
+
+    assert_eq!(text, format!("`{AT}`: Mine.\n\n{TITLE}"));
 }
 
 /// Somebody who collects hints for the text chooses the verdict at the end.

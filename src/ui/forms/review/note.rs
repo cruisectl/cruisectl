@@ -267,7 +267,7 @@ impl Form for NoteForm {
         let is_given = self
             .hint
             .as_ref()
-            .is_some_and(|hint| hint.given == self.text());
+            .is_some_and(|hint| hint.is_all_of(self.text()));
         (is_new && !is_given && !self.text().is_empty()).then_some(deed)
     }
 
@@ -291,7 +291,8 @@ impl Form for NoteForm {
         let is_older = *head != self.head && of(note) == of(&self.lines);
         let is_ours = *pr == self.pr && body.is_empty() && (is_new || is_older);
         if is_ours {
-            if self.hint.is_some() {
+            if let Some(hint) = &mut self.hint {
+                hint.has_kept = true;
                 self.put_before(&note.body);
             } else {
                 self.fields.set(TEXT, &note.body);
