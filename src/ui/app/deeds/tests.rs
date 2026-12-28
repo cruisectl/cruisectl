@@ -16,6 +16,7 @@ use super::*;
 use crate::domain::fixtures::{alex, lena, snapshot};
 use crate::domain::{Errand, Person, Snapshot, Subject, Talk, TextRef};
 use crate::protocol::ToUi;
+use crate::ui::app::Leaving;
 use crate::ui::forms::probe::{Probe, comment, pr};
 use crate::ui::keymap::KeyMap;
 

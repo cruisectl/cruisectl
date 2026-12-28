@@ -261,26 +261,22 @@ fn a_screen_reader_goes_back_to_the_text_when_that_moves() {
 #[test]
 fn a_long_message_leaves_the_field_and_the_entries_in_view() {
     let question = "Which one of these should it be? ".repeat(12);
-    for options in [&[][..], &["One", "Two"]] {
+    let entries = [
+        (&[][..], "\n >"),
+        (&[][..], "! Please type something."),
+        (&["One", "Two"][..], "1  One"),
+    ];
+    for (options, entry) in entries {
         for words in [100, 160, 400] {
             let mut ui = two_on_their_way();
             let message = needs(1, vec![field(&question, options)]);
             ui.app.on_message(message);
-            ui.app.on_message(failed(2, &"word ".repeat(words)));
-            let entry = if options.is_empty() { "\n >" } else { "1  One" };
-            for text in ["Which one", entry, "Esc Cancel"] {
-                assert!(ui.text().contains(text), "{words} {text}\n{}", ui.text());
-            }
-            if options.is_empty() {
+            if entry.contains("Please") {
                 ui.key(ENTER);
-                ui.app.on_message(failed(2, &"word ".repeat(words)));
-                let text = ui.text();
-                assert!(
-                    text.contains("Please type")
-                        && text.contains("word word")
-                        && text.contains("Esc Cancel"),
-                    "{text}"
-                );
+            }
+            ui.app.on_message(failed(2, &"word ".repeat(words)));
+            for text in ["word word", "Which one", entry, "Esc Cancel"] {
+                assert!(ui.text().contains(text), "{words} {text}\n{}", ui.text());
             }
         }
     }
