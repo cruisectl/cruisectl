@@ -19,7 +19,8 @@ pub(super) use activity::activity;
 
 use super::data::{ago, key};
 use crate::domain::{
-    Content, Job, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha, Subject, ToTeam,
+    ChangeSize, Content, HowBig, Job, Most, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit,
+    Sha, Subject, ToTeam,
 };
 use crate::ports::{GitHubData, PortError};
 
@@ -133,8 +134,20 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
                 names: vec!["@shop/payments".into()],
                 unread: None,
             };
-            let team = ToTeam { owners, work: None };
-            find(data, pr).map(|_| Content::ToTeam(Box::new(team)))
+            find(data, pr).map(|pr| {
+                let size = changes::of(pr).map_or(HowBig::Unread, |changes| {
+                    let size = ChangeSize::of(&changes);
+                    HowBig::Known {
+                        size,
+                        most: Most::Unread,
+                    }
+                });
+                Content::ToTeam(Box::new(ToTeam {
+                    owners,
+                    size,
+                    work: None,
+                }))
+            })
         }
         Subject::Work(_)
         | Subject::Proofs(_)
