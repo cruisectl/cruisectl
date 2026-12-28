@@ -28,6 +28,7 @@ use crate::pty::tests::fake::{script, wait_until};
 mod at_commit;
 mod crashes;
 mod failures;
+mod guide;
 mod leftovers;
 mod live;
 mod logins;

@@ -9,9 +9,10 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::consent::consent;
-use super::hints::{done, failed, repo};
+use super::hints::{done, elsewhere, failed, here, repo, runs_at};
 use super::*;
 use crate::agent::Logins;
+use crate::ai::local::Place;
 use crate::config::Config;
 use crate::domain::review::Said;
 use crate::domain::rule::{
@@ -497,24 +498,50 @@ async fn a_project_that_forbids_the_program_keeps_the_comments() {
     assert!(r.a.sent().is_empty());
 }
 
-/// Where the user allows only models on this computer, no service gets the comments.
+/// Where the user allows only models on this computer, no service gets the comments. That holds
+/// for a repo, and for each project whose code is in it.
 #[tokio::test(start_paused = true)]
 async fn comments_stay_here_where_only_local_models_are_allowed() {
-    let local = "{ name = \"opencode\", model = \"ollama/qwen3\" }";
-    let programs = "[ai]\nprograms = [\"claude\", { name = \"opencode\", model = \
-                    \"ollama/qwen3\" }]\n";
-    let r = reviewed_with(&(repo("/nowhere", local) + programs), &three()).await;
+    let local = "\"opencode: ollama/qwen3:8b\"";
+    let programs = "[ai]\nprograms = [\"claude\", \"opencode: ollama/qwen3:8b\"]\n";
+    let of_repo = format!("{programs}{}", repo("/nowhere", local));
+    let of_project = format!(
+        "{programs}{}jira_projects = [\"PAY\"]\n\
+         [[repos]]\npath = \"/other\"\njira_projects = [\"PAY\"]\nagents = [{local}]\n",
+        repo("/nowhere", &format!("\"claude\", {local}")),
+    );
+    for (settings, whose) in [(of_repo, REPO), (of_project, "PAY")] {
+        let r = reviewed_with(&settings, &three()).await;
+        let unknown = Place::Unknown {
+            model: "qwen3:8b".into(),
+            why: "Ollama doesn't answer.".into(),
+        };
+        for place in [elsewhere(), unknown] {
+            runs_at(&r.a, place);
+            let why = failed(r.asks().await);
+            let only = format!("Your settings allow only models on this computer for {whose}");
+            assert!(why.contains(&only), "{why}");
+        }
+        // Claude Code works, but it isn't asked instead.
+        r.a.ai.statuses.lock().expect("lock").clear();
+        r.a.ai.is(ready(Program::Claude));
+        failed(r.asks().await);
+        assert!(r.a.sent().is_empty());
 
-    let answer = r.asks().await;
-
-    for (program, _) in r.a.ai.runs() {
-        assert_ne!(program, Program::Claude, "{answer:?}");
+        runs_at(&r.a, here());
+        let (question, agreed) = consent(r.asks().await);
+        assert!(question.starts_with("May OpenCode"), "{question}");
+        assert!(!question.contains("usage"), "{question}");
+        let request = AiRequest::Rules {
+            id: RUN,
+            repo: REPO.into(),
+            agreed: Some(agreed),
+        };
+        r.a.ask(request).await;
+        let runs = r.a.ai.runs();
+        let programs: Vec<_> = runs.iter().map(|(program, _)| *program).collect();
+        assert_eq!(programs, [Program::OpenCode], "{whose}");
     }
-    let why = match answer {
-        StoryAnswer::Failed(why) => why,
-        other => consent(other).0,
-    };
-    assert!(!why.contains("Claude Code"), "{why}");
 }
 
 /// The user was told so when they handed over a story of this repo.

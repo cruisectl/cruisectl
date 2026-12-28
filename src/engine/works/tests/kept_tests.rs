@@ -220,3 +220,65 @@ async fn findings_do_not_stay_if_a_part_can_not_be_read() {
     };
     assert_eq!(kept(unread).await, []);
 }
+
+/// What this person can make rules of now, each with whether it is rejected, and what
+/// couldn't be read.
+async fn readable(
+    repo: &str,
+    change: impl FnOnce(&mut SavedWork, &mut Vec<Note>, &mut Store),
+) -> (Vec<String>, Vec<String>) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut store = Store::open(&dir.path().join("data.db")).expect("open");
+    save_reviewed(&mut store, change);
+    let book = StoreBook::new(Arc::new(Mutex::new(store)), known_logins());
+
+    let known = book.review_comments(&alex().id, repo).await.expect("read");
+
+    let words = known.items.into_iter().map(|(comment, kept)| {
+        assert_eq!(kept, long_ago());
+        format!("{} {}", comment.words.as_str(), comment.is_rejected)
+    });
+    (words.collect(), known.problems)
+}
+
+#[tokio::test]
+async fn findings_count_as_long_as_their_work_is_there() {
+    let both = ["Don't read *** here. false", "Don't read *** here. true"];
+    for repo in [pr_id().repo, pr_id().repo.to_uppercase()] {
+        let (words, problems) = readable(&repo, |_, _, _| {}).await;
+        assert_eq!(words, both);
+        assert_eq!(problems, [""; 0]);
+    }
+}
+
+#[tokio::test]
+async fn findings_of_others_and_of_other_repos_do_not_count() {
+    let nothing = (Vec::new(), Vec::new());
+    let repo = pr_id().repo;
+    assert_eq!(readable("shop/other", |_, _, _| {}).await, nothing);
+    let of_other = |saved: &mut SavedWork, _: &mut Vec<Note>, _: &mut Store| {
+        saved.beside.me = Some("b2".into());
+    };
+    assert_eq!(readable(&repo, of_other).await, nothing);
+    let unsent = |saved: &mut SavedWork, _: &mut Vec<Note>, _: &mut Store| saved.work.pr = None;
+    assert_eq!(readable(&repo, unsent).await, nothing);
+}
+
+/// Otherwise the user would take what they see for all of it.
+#[tokio::test]
+async fn the_user_hears_which_findings_can_not_be_read() {
+    let mut story = None;
+    let damaged = |saved: &mut SavedWork, notes: &mut Vec<Note>, _: &mut Store| {
+        story = Some(saved.work.story.clone());
+        notes.push(Note {
+            id: "a".into(),
+            version: 99,
+            json: serde_json::Value::Null,
+        });
+    };
+    let (words, problems) = readable(&pr_id().repo, damaged).await;
+    let story = story.expect("a story");
+    assert_eq!(words, [""; 0]);
+    let says = format!("What the reviewer found for {story} can't be read any more.");
+    assert_eq!(problems, [says]);
+}
