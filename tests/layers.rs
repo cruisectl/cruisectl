@@ -22,8 +22,8 @@ struct Layer<'a> {
     may_use: &'a str,
 }
 
-fn layers() -> Vec<Layer<'static>> {
-    let (_, table) = PAGE
+fn layers(page: &str) -> Vec<Layer<'_>> {
+    let (_, table) = page
         .split_once("| Layer | Folders | May use |\n|---|---|---|\n")
         .expect("the table of the layers");
     let rows = table.lines().take_while(|line| line.starts_with('|'));
@@ -51,8 +51,8 @@ fn folder<'a>(path: &'a str, row: &str) -> &'a str {
 
 /// What each folder may use. A layer can only name those below it, so no two layers can
 /// need each other. Only a row that says so lets its own folders do that.
-fn allowed() -> BTreeMap<&'static str, BTreeSet<&'static str>> {
-    let layers = layers();
+fn allowed(page: &str) -> BTreeMap<&str, BTreeSet<&str>> {
+    let layers = layers(page);
     let mut allowed = BTreeMap::new();
     for (at, layer) in layers.iter().enumerate() {
         let below = &layers[at + 1..];
@@ -189,7 +189,7 @@ fn part_of(file: &str) -> &str {
 
 #[test]
 fn a_folder_only_uses_what_the_page_allows() {
-    let allowed = allowed();
+    let allowed = allowed(PAGE);
     let mut wrong = Vec::new();
     for (file, used) in uses() {
         let part = part_of(&file);
@@ -276,4 +276,35 @@ use crate::store;
     let kept = without_tests(code);
     assert!(modules(&kept).eq(["shown", "seen"]), "{kept}");
     assert!(used(&kept).iter().eq(&["clean", "git", "store"]), "{kept}");
+}
+
+/// Reads a table with these two rows.
+fn allow(above: &str, below: &str) {
+    let head = "| Layer | Folders | May use |\n|---|---|---|";
+    allowed(&format!("{head}\n{above}\n{below}\n"));
+}
+
+#[test]
+#[should_panic(expected = "Tools: `src/ui` isn't below it")]
+fn a_layer_can_not_use_one_above_it() {
+    allow(
+        "| UI | `src/ui` | Tools |",
+        "| Tools | `src/git` | `src/ui` |",
+    );
+}
+
+#[test]
+#[should_panic(expected = "src/git is in two layers")]
+fn a_folder_is_in_one_layer() {
+    allow(
+        "| UI | `src/ui`, `src/git` | Tools |",
+        "| Tools | `src/git` | Each other |",
+    );
+}
+
+/// Everything behind it would be left out without a word.
+#[test]
+#[should_panic(expected = "no end of what is only for tests: mod tests {")]
+fn code_for_tests_has_an_end() {
+    without_tests("#[cfg(test)]\nmod tests {\n    }\nuse crate::ui;\n");
 }

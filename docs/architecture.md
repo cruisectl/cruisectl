@@ -55,7 +55,7 @@ From the top to the bottom:
 |---|---|---|
 | Start | `src/commands` | Everything below |
 | Report about a problem | `src/problem` | Everything below |
-| UI | `src/ui` | `src/story_draft`, Messages, Screens of programs, Rules and types, Helpers |
+| UI | `src/ui` | `src/story_draft`, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
 | Engine | `src/engine` | Everything below |
 | Demo | `src/demo` | Everything below |
 | Agents | `src/agent`, `src/ready`, `src/replies` | Questions to an AI, `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
