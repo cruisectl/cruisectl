@@ -681,12 +681,12 @@ fn who_gets_the_code_is_there_in_every_window() {
     for size in [(40, 12), (40, 15), (60, 19), (80, 22), (80, 24)] {
         let world = with_everything();
         world.save("typed-token");
-        let mut settings = format!("{JIRA}board = 7\n{HAS_GH}");
-        for at in 0..9 {
+        let repo = |at| {
             make_repo(&world, &format!("r{at}"));
-            settings += &format!("[[repos]]\npath = \"~/work/r{at}\"\nagents = []\n");
-        }
-        world.write(&settings);
+            format!("[[repos]]\npath = \"~/work/r{at}\"\nagents = []\n")
+        };
+        let repos: String = (0..9).map(repo).collect();
+        world.write(&format!("{JIRA}board = 7\n{HAS_GH}{repos}"));
 
         let keys = [ESC, "\t\t\t\t", " ", ESC];
         let shown = on_screen_sized(size, &world, &keys, |context| set_up_all(context).map(drop));
