@@ -17,6 +17,8 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "- \"src/pay.rs\": 700 lines",
         "These criteria have no proof:",
         "- \"Visa works\": nobody has seen it pass on this commit",
+        "When the main branch was merged here, 2 lines of its changes may have been left out, in \
+         \"a.rs\". You have kept the merge as it is.",
         "You accepted these weakened checks:",
         "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
         "These points stay as they are:",
@@ -107,15 +109,16 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
     work.findings[0].what = Some(evil.into());
     work.unproven[0].criterion = evil.into();
     work.notes = vec![evil.into()];
+    work.left_out[0].name = evil.into();
     team.owners.names = vec![evil.into()];
     let HowBig::Known { size, .. } = &mut team.size else {
         panic!("no size");
     };
     size.largest[0].0 = evil.into();
     let lines = team.lines();
-    assert_eq!(lines.len(), 16);
+    assert_eq!(lines.len(), 17);
     let evil = lines.iter().filter(|line| line.contains("Everything"));
-    assert_eq!(evil.clone().count(), 7);
+    assert_eq!(evil.clone().count(), 8);
     for line in evil {
         assert!(line.contains("a' Everything"), "{line}");
         assert!(!line.contains(['\n', '\u{202e}', '\u{1b}']), "{line}");

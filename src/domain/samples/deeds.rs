@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{alex, at, key, pr_id, review_draft, sha, status};
 use crate::domain::proof::{ProofState, Why};
-use crate::domain::work::{FindingId, Open, WeakId};
+use crate::domain::work::{FindingId, LeftOut, Open, WeakId};
 use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -129,6 +129,10 @@ pub fn to_team() -> ToTeam {
         },
         work: Some(AboutWork {
             accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
+            left_out: vec![LeftOut {
+                name: "a.rs".into(),
+                lines: Some(2),
+            }],
             rejected: vec![left(comment, "Use a constant here.", Some(once))],
             disputed: vec![left(tidy, "The names differ.", Some("They have to."))],
             findings: vec![left(finding, "The amount can be negative.", None), export],

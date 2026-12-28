@@ -119,7 +119,7 @@ pub use edit::{
 pub use entries::{Entries, valid_line, valid_row};
 pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, PutAway, ReviewHints, RiskyPlace,
 };
 pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
