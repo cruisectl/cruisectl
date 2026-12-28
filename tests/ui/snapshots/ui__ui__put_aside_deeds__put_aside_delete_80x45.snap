@@ -14,10 +14,12 @@ expression: ui.text()
 
 
 
-
-
           ┌ Please confirm ──────────────────────────────────────────┐
           │ Delete feat/PAY-142-card-form in shop/pay for good?      │
+          │                                                          │
+          │ This is about                                            │
+          │ /home/me/.local/share/cruisectl/trash/shop/pay/177288480 │
+          │ 0000~feat~PAY-142-card-form.                             │
           │                                                          │
           │ Nowhere else, going by what was last loaded from GitHub: │
           │ 2 commits:                                               │
@@ -34,8 +36,6 @@ expression: ui.text()
           │                                                          │
           │ y Yes   n No                                             │
           └──────────────────────────────────────────────────────────┘
-
-
  feat/PAY-142-card-form in shop/pay
  A whole work folder, put aside 3d ago.
  It stays until 21 Mar at least. After that, cruisectl deletes it when the
