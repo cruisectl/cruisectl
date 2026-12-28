@@ -824,9 +824,10 @@ mod as_a_story {
         let story = story(&[noticed(1, "PAY-7", there(""), &note)]);
 
         assert!(story.text.contains("/a.rs` in shop/pay"), "{}", story.text);
+        // A failure doesn't print the text, because the token would be in it.
         for text in [&story.title, &story.text] {
-            assert!(!text.contains("/home/alex"), "{text}");
-            assert!(!text.contains(&token), "{text}");
+            assert!(!text.contains("/home/alex"));
+            assert!(!text.contains(&token));
         }
     }
 
