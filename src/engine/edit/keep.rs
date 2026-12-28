@@ -31,6 +31,7 @@ impl Engine {
         match self.take_typed(account, id, typed).await {
             Ok(kept) => StoryAnswer::Kept {
                 id: kept.edit.id,
+                version: kept.edit.version,
                 remarks: Vec::new(),
                 moved: kept.moved,
             },

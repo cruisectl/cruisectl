@@ -1,5 +1,7 @@
-//! The same story in two windows of the demo.
+//! The same story in two windows of the demo, and what only looks like two.
 
+use std::thread::sleep;
+use std::time::Duration;
 use std::{fs, io};
 
 use super::home::Home;
@@ -81,4 +83,25 @@ fn closing_an_old_window_brings_nothing_back() {
     assert_eq!(changes(&home), Vec::<String>::new());
     other.quit();
     old.quit();
+}
+
+/// The text is saved again as it was, which nobody can see from outside.
+#[test]
+fn a_letter_that_is_deleted_again_does_not_look_like_another_window() {
+    let home = Home::new();
+    let mut ui = form(&home);
+    let is_saved = |words: &str| changes(&home).iter().any(|change| change.contains(words));
+    ui.press(" one");
+    ui.wait_until("it is saved", |_| is_saved("webhooks one"));
+    ui.press("x\x7f");
+    sleep(Duration::from_millis(1500));
+
+    ui.press(" two");
+    ui.wait_until("it is saved", |_| is_saved("webhooks one two"));
+    let left = changes(&home);
+    assert_eq!(left.len(), 1, "{left:?}");
+    ui.press("\x1b");
+    ui.wait_for(&["Kept, but PAY-142"]);
+    assert!(!ui.shows("another window"), "{}", ui.text());
+    ui.quit();
 }

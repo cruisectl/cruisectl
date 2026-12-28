@@ -1,6 +1,7 @@
 //! What the form does so that no text gets lost and no story is made twice, and
 //! how it says so.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::{
     BoardId, DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer,
     StoryRequest, Typing, UnsavedStage,
@@ -24,8 +25,13 @@ fn typing(effects: &[Effect]) -> Typing {
 }
 
 fn kept(id: Uuid, moved: Option<&str>) -> StoryAnswer {
+    kept_as(id, SAVED, moved)
+}
+
+fn kept_as(id: Uuid, version: Uuid, moved: Option<&str>) -> StoryAnswer {
     StoryAnswer::Kept {
         id,
+        version,
         remarks: Vec::new(),
         moved: moved.map(String::from),
     }
@@ -59,9 +65,32 @@ fn each_save_names_the_versions_that_the_window_knows() {
     ui.keys("P");
     let first = tick(&mut ui, 1);
     let one = typing(&first);
-    answer(&mut ui, asked(&first).0, kept(ID, None));
+    answer(&mut ui, asked(&first).0, kept_as(ID, one.now, None));
     ui.keys("a");
     assert_eq!(typing(&tick(&mut ui, 2)).seen, [one.now]);
+}
+
+/// Without a new word, the engine stays at an older one, for the other windows.
+#[test]
+fn a_window_goes_on_with_the_version_that_the_engine_has() {
+    let mut ui = form();
+    ui.keys("P");
+    let first = tick(&mut ui, 1);
+    let one = typing(&first).now;
+    answer(&mut ui, asked(&first).0, kept_as(ID, one, None));
+    ui.keys("a");
+    ui.key(KeyCode::Backspace);
+    let second = tick(&mut ui, 2);
+    let two = typing(&second).now;
+    answer(&mut ui, asked(&second).0, kept_as(ID, one, None));
+
+    ui.keys("a");
+    let third = tick(&mut ui, 3);
+    assert_eq!(typing(&third).seen, [one, two]);
+    let three = typing(&third).now;
+    answer(&mut ui, asked(&third).0, kept_as(ID, three, None));
+    ui.keys("y");
+    assert_eq!(typing(&tick(&mut ui, 4)).seen, [three]);
 }
 
 #[test]

@@ -188,6 +188,31 @@ async fn the_later_window_never_writes_over_the_text_of_the_other_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn two_windows_with_the_same_words_both_know_them() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    for window in [&mut one, &mut two] {
+        window.page.input.text = "The same".into();
+        let answer = w.ask(window.keep()).await;
+        window.hear(&answer);
+    }
+
+    two.page.input.text = "The same and more".into();
+    let answer = w.ask(two.keep()).await;
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+
+    one.page.input.text = "Something else".into();
+    let answer = w.ask(one.keep()).await;
+    let StoryAnswer::Kept { moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(STALE));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_old_text_isnt_sent() {
     let w = writer().await;
     let [mut one, mut two] = w.in_two_windows(None).await;
