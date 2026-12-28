@@ -42,6 +42,22 @@ async fn a_new_work_folder_is_not_replaced_by_an_old_one() {
     assert!(trashed.path.exists());
 }
 
+/// Two windows can ask for the same one.
+#[tokio::test]
+async fn a_removed_work_folder_that_is_gone_moves_nothing_else() {
+    let world = World::new().await;
+    let folder = world.pushed().await;
+    let trashed = world.remove(&folder).await.expect("remove");
+    fs::remove_dir_all(&trashed.path).expect("delete");
+    let agent = world.folders.agent_of(BRANCH);
+    fs::create_dir_all(&agent).expect("folder");
+
+    let restored = world.folders.restore(&trashed).await;
+
+    assert_eq!(restored, Err(GitError::Missing(trashed.path)));
+    assert!(agent.exists());
+}
+
 #[tokio::test]
 async fn the_trash_is_deleted_after_two_weeks() {
     let world = World::new().await;

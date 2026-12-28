@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::put_aside::AsideKind;
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -811,6 +812,11 @@ fn a_changed_format_needs_a_new_sample() {
         answer,
     });
     let seen: Vec<_> = seen.collect();
+    let back = put_back().map(|back| Ok(Box::new(back)));
+    let back = back.into_iter().chain([Err("It isn't there.".into())]);
+    let back: Vec<_> = back
+        .map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -825,6 +831,10 @@ fn a_changed_format_needs_a_new_sample() {
             }).collect::<Vec<_>>()),
             json!(sprint::to_engine()),
             json!(looks),
+            json!(ToEngine::PutBack {
+                ask: 1,
+                id: aside_id(AsideKind::WorkFolder),
+            }),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -854,6 +864,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(news().collect::<Vec<_>>()),
             json!(answers),
             json!(seen),
+            json!(back),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),
