@@ -43,7 +43,12 @@ impl App {
     /// repeated: everything else happens once, so that a number typed by
     /// accident changes nothing more in Jira.
     pub(super) fn run_counted(&mut self, cmd: Cmd) -> Vec<Effect> {
-        let Some(count) = self.count.take() else {
+        let count = self.count.take();
+        if matches!(cmd, Cmd::Show(id) if self.is_in_front(id)) {
+            self.messages.inform("This screen is open already.");
+            return Vec::new();
+        }
+        let Some(count) = count else {
             return self.run(cmd);
         };
         match cmd {

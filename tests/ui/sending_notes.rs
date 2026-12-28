@@ -47,6 +47,7 @@ fn note(id: u128, body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
+        given: Vec::new(),
         pr: pr_id(NUMBER),
         head: head(),
         verdict: None,
@@ -82,6 +83,7 @@ fn sent(effects: &[Effect]) -> UserWish {
 
 fn as_sent(note: LineRemark, commit: Option<Sha>, may_not_fit: bool) -> Noted {
     Noted {
+        is_wanted: false,
         note,
         commit,
         may_not_fit,

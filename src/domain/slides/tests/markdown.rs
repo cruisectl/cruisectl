@@ -564,7 +564,7 @@ fn what_is_not_known_is_in_the_notes() {
     }];
     let markdown = deck.markdown(AgentsOnSlides::Named);
     let expected = "\
-Whether these are finished could not be read:
+Not counted as finished:
 
 - [PAY-4](https://shop.example/browse/PAY-4): Pay by post
 
@@ -575,6 +575,24 @@ Not everything could be read:
 :::
 ";
     assert!(markdown.ends_with(expected), "{markdown}");
+}
+
+/// The reason names no agent.
+#[test]
+fn why_a_story_does_not_count_is_told_without_agents_too() {
+    let mut deck = full();
+    deck.unknown = vec![line("PAY-4", "Pay by post")];
+    deck.unread = vec![Unread {
+        what: Missing::Finished,
+        place: None,
+        why: "Only after the end of the sprint, somebody finished PAY-4.".into(),
+    }];
+    let why = "- Whether stories are finished: Only after the end of the sprint, somebody \
+        finished PAY-4.";
+    for agents in [AgentsOnSlides::Named, AgentsOnSlides::LeftOut] {
+        let markdown = deck.markdown(agents);
+        assert!(markdown.contains(why), "{markdown}");
+    }
 }
 
 #[test]

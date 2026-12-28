@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::findings::Findings;
 use super::outside::Failure;
+use super::seen_notes::seen_notes;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
@@ -50,10 +51,15 @@ impl Works {
         let notes = notes.map_err(|error| error.to_string())?;
         let findings = book.notes(NoteKind::Finding, work).await;
         let findings = findings.map_err(|error| error.to_string())?;
+        let (seen, earlier) = seen_notes(&saved.work, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
+        (page.notes, page.earlier_notes) = (seen, earlier);
         page.to_settle = to_settle(&saved, &findings);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
-        let has_findings = !matches!(asked, None | Some(Unsettled::Weakened(_)));
+        let has_findings = matches!(
+            asked,
+            Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_))
+        );
         if has_findings && !Findings::of(&findings, &saved.work).is_complete {
             page.unread.push(NO_FINDINGS.into());
         }
@@ -112,6 +118,8 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         plan,
         setup,
         tests,
+        notes: Vec::new(),
+        earlier_notes: 0,
         folder: None,
         is_folder_unread: false,
         unread,
@@ -223,7 +231,9 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
     let told: Vec<Open> = told.cloned().collect();
     let about = in_few_words(&told, task.had_failed_tests);
     // Small findings go along without being named here.
-    let answers = answers.iter().filter(|answer| told.contains(&answer.point));
+    // The page has a list of its own for the notes of the user.
+    let is_counted = |point: &Open| told.contains(point) && !matches!(point, Open::Noted { .. });
+    let answers = answers.iter().filter(|answer| is_counted(&answer.point));
     let (fixed, rejected): (Vec<_>, Vec<_>) =
         answers.partition(|answer| answer.how == Settled::Fixed);
     (!about.is_empty()).then_some(Tried {

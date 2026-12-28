@@ -7,7 +7,7 @@ use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
-    StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    PrId, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -27,6 +27,7 @@ const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
+const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -61,6 +62,14 @@ pub(super) struct Request {
 }
 
 impl Request {
+    /// The pull request that an AI was to look at.
+    pub fn pr_for_hints(&self) -> Option<&PrId> {
+        match &self.wanted {
+            AiRequest::Hints { pr, .. } => Some(pr),
+            _ => None,
+        }
+    }
+
     /// Whether it is about stories of Jira. Nothing of it is a draft, so nothing on this
     /// computer gets lost without an answer.
     pub fn is_about_story(&self) -> bool {
@@ -71,6 +80,7 @@ impl Request {
                 | AiRequest::CheckMany { .. }
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
+                | AiRequest::Replies { .. }
         )
     }
 }
@@ -78,6 +88,9 @@ impl Request {
 impl App {
     /// For `:ai` with a note.
     pub(in crate::ui::app) fn ask_ai(&mut self, command: AiCommand) -> Vec<Effect> {
+        if self.says_gap(Cmd::AskAi) {
+            return Vec::new();
+        }
         if command.note.is_empty() {
             return self.look_for_stories();
         }
@@ -112,6 +125,10 @@ impl App {
             AiRequest::Improve { story, .. } => self.messages.inform(&format!(
                 "The AI rewrites {story}. You see the change before Jira gets it. Type :improve on \
                  it again to stop."
+            )),
+            AiRequest::Hints { pr, .. } => self.messages.inform(&format!(
+                "The AI looks at #{}. Only you see its hints. :hints again stops it.",
+                pr.number
             )),
             _ => self.messages.inform(STARTS),
         }
@@ -219,7 +236,7 @@ impl App {
     }
 
     /// The first request of this account that `find` knows and that has no answer yet.
-    pub(super) fn request_under_way(
+    pub(in crate::ui::app) fn request_under_way(
         &self,
         find: impl Fn(&AiRequest) -> Option<Uuid>,
     ) -> Option<Uuid> {
@@ -264,6 +281,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Improve { .. })) {
             return Some("AI rewrites a story".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
+            return Some("AI looks at a pull request".into());
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
@@ -523,6 +544,8 @@ impl App {
             LOST_CHECKS
         } else if matches!(request, AiRequest::Improve { .. }) {
             LOST_IMPROVED
+        } else if matches!(request, AiRequest::Hints { .. }) {
+            LOST_HINTS
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -589,6 +612,11 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             story,
             note,
+            agreed: Some(target),
+        },
+        AiRequest::Replies { id, pr, .. } => AiRequest::Replies {
+            id,
+            pr,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {

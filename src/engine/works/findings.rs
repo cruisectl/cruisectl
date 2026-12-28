@@ -572,7 +572,7 @@ impl Findings {
                     let reason = reason.clone();
                     claims.rejected.push(Rejection { point, reason });
                 }
-                Settled::Rejected(_) => {}
+                Settled::Rejected(_) | Settled::Changed(_) => {}
             }
         }
         let is_empty = claims.points.is_empty() && claims.rejected.is_empty();
@@ -687,6 +687,12 @@ impl Findings {
     /// Whether the user leaves it as it is.
     pub fn is_left(&self, point: &Open) -> bool {
         id_of(point).is_some_and(|id| self.left.contains(&id))
+    }
+
+    /// What our own reviewer has found, without the comments of others that it was asked about.
+    pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
+        let own = self.known();
+        own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
     }
 
     /// `None` if they can't be read.

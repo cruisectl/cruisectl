@@ -41,15 +41,15 @@ impl Home {
         }
     }
 
-    fn suggest(&self, started_in: Option<&str>) -> Suggested<()> {
+    fn suggest(&self, started_in: Option<&str>) -> Suggested {
         self.suggest_with(started_in, &Config::default())
     }
 
-    fn suggest_with(&self, started_in: Option<&str>, settings: &Config) -> Suggested<()> {
+    fn suggest_with(&self, started_in: Option<&str>, settings: &Config) -> Suggested {
         let Search {
             started_in, home, ..
         } = self.search(started_in);
-        suggest_within(LONG, started_in, home, settings, || ())
+        suggest_within(LONG, started_in, home, settings)
     }
 }
 
@@ -81,7 +81,7 @@ fn make_submodule(repo: &Path, folder: &str) {
     fs::write(inside.join(".git"), place).expect("write");
 }
 
-fn folders<T>(suggested: &Suggested<T>) -> Vec<&str> {
+fn folders(suggested: &Suggested) -> Vec<&str> {
     let repos = suggested.repos.iter();
     repos.map(|repo| repo.folder.as_str()).collect()
 }
@@ -259,7 +259,7 @@ fn a_home_folder_can_be_a_link() {
     let settings = Config::default();
     let suggest = |started_in: PathBuf| {
         let (start, home) = (Some(started_in), Some(link.clone()));
-        suggest_within(LONG, start, home, &settings, || ())
+        suggest_within(LONG, start, home, &settings)
     };
 
     for start in [&real_home, &link] {
@@ -348,19 +348,9 @@ fn a_slow_disk_ends_the_search() {
 
     let limit = Duration::from_millis(50);
     let settings = Config::default();
-    let suggested = suggest_within(limit, None, home_path, &settings, || ());
+    let suggested = suggest_within(limit, None, home_path, &settings);
 
     assert_eq!(suggested.gap, Some(Gap::TooSlow));
-}
-
-#[test]
-fn a_slow_look_for_programs_is_given_up() {
-    let limit = Duration::from_millis(50);
-    let slow = || thread::sleep(Duration::from_secs(5));
-
-    let suggested = suggest_within(limit, None, None, &Config::default(), slow);
-
-    assert_eq!(suggested.installed, None);
 }
 
 #[test]
@@ -483,7 +473,9 @@ fn no_program_is_started() {
     let bin = home.path("bin");
     fs::create_dir(&bin).expect("create");
     let mark = home.path("started");
-    for program in ["gh", "git", "claude", "copilot", "opencode", "codex"] {
+    for program in [
+        "gh", "git", "claude", "copilot", "opencode", "codex", "gemini",
+    ] {
         let file = bin.join(program);
         let script = format!("#!/bin/sh\necho {program} >>'{}'\n", mark.display());
         fs::write(&file, script).expect("write");
@@ -493,27 +485,25 @@ fn no_program_is_started() {
         let variable = ("PATH".into(), folder.as_os_str().to_os_string());
         std::iter::once(variable).collect::<Environment>()
     };
-    let suggest = |environment: Environment| {
-        let home = Some(home.0.path().to_path_buf());
-        let look = move || Installed::look(&environment);
-        suggest_within(LONG, None, home, &Config::default(), look)
-    };
 
-    let suggested = suggest(path(&bin));
-
-    assert_eq!(folders(&suggested), ["~/work/api"]);
+    assert_eq!(folders(&home.suggest(None)), ["~/work/api"]);
     let all = Installed {
         gh: true,
         programs: Program::ALL.to_vec(),
     };
-    assert_eq!(suggested.installed, Some(all));
+    assert_eq!(Installed::look(&path(&bin)), all);
     assert!(!mark.exists());
 
     fs::remove_file(bin.join("gh")).expect("remove");
     fs::remove_file(bin.join("copilot")).expect("remove");
     let some = Installed {
         gh: false,
-        programs: vec![Program::Claude, Program::OpenCode, Program::Codex],
+        programs: vec![
+            Program::Claude,
+            Program::OpenCode,
+            Program::Codex,
+            Program::Gemini,
+        ],
     };
-    assert_eq!(suggest(path(&bin)).installed, Some(some));
+    assert_eq!(Installed::look(&path(&bin)), some);
 }

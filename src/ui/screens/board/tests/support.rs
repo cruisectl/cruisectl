@@ -9,7 +9,7 @@ use ratatui::buffer::Buffer;
 use crate::demo;
 use crate::domain::{
     Action, BoardKind, IssueId, Mute, Person, Pr, Readiness, RemarkHead, RemarkId, RemarkKind,
-    Snapshot, Sprint, Story, StoryKey, samples,
+    Snapshot, Sprint, Story, StoryKey, StoryService, samples,
 };
 use crate::ports::{Ask, GitHubAsk};
 use crate::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi};
@@ -95,6 +95,7 @@ pub fn alarming_sprint(name: &str, commenter: &str) -> Snapshot {
 pub fn nothing() -> Snapshot {
     Snapshot {
         account: None,
+        service: StoryService::Jira,
         revision: 1,
         demo: true,
         me: person("Alex"),

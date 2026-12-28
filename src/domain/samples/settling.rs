@@ -1,6 +1,6 @@
 //! What a work can ask the user to settle, with every variant.
 
-use super::sha;
+use super::{refused_notes, sha};
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
@@ -19,7 +19,10 @@ use crate::domain::work::{
 pub fn to_settle() -> Vec<Unsettled> {
     let _: fn(Unsettled, WeakChange) = |what, change| {
         match what {
-            Unsettled::Weakened(_) | Unsettled::Disputed(_) | Unsettled::WrongWords(_) => {}
+            Unsettled::Weakened(_)
+            | Unsettled::Disputed(_)
+            | Unsettled::WrongWords(_)
+            | Unsettled::Notes(_) => {}
         }
         match change {
             WeakChange::Check(_) | WeakChange::Controls(_) => {}
@@ -87,7 +90,8 @@ pub fn to_settle() -> Vec<Unsettled> {
     let words = Unsettled::WrongWords(dispute(None));
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
-    all.chain([words]).collect()
+    all.chain([words, Unsettled::Notes(refused_notes())])
+        .collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {

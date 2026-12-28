@@ -333,3 +333,31 @@ fn what_the_story_does_not_need_is_called_that() {
     assert!(places.text.contains(line), "{}", places.text);
     assert_eq!(places.text.matches("doesn't need").count(), 1);
 }
+
+/// A short one, whose first line has signs of Markdown in it. A reader still sees it.
+fn key(name: &str) -> String {
+    let dashes = "-----";
+    let lines = "a1B2".repeat(16);
+    format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}")
+}
+
+#[test]
+fn words_with_a_private_key_are_left_out() {
+    for name in [
+        "**PRIVATE KEY**",
+        "PRIVATE&#32;KEY",
+        "`PRIVATE` KEY",
+        "PRIVATE KEY",
+    ] {
+        let mut one = finding(rejected(Reply::No), None);
+        one.words = words(&format!("It logs {}", key(name)));
+        let mut answer = answer(vec![one]);
+        answer.checked = vec![words(&key(name)), words("The form")];
+
+        let told = said(&answer);
+
+        assert!(!told.contains("a1B2a1B2"), "{told}");
+        assert!(told.contains("* `The form`"), "{told}");
+        assert!(told.contains("It is a test number"), "{told}");
+    }
+}

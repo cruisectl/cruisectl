@@ -1,15 +1,17 @@
 //! What the user can do right now, and why the rest isn't possible.
 
 use super::hints::Hint;
+use super::why::NoWhy;
 use super::{App, Engine, undoing};
 use crate::domain::{PrId, Snapshot};
-use crate::ui::command::{PaneCmd, ReadyCmd, ReportCmd, SprintCmd};
+use crate::ui::command::{PaneCmd, ReadyCmd, ReportCmd, SlidesCmd, SprintCmd};
 use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
 use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Tab;
 use crate::ui::screens::report::ReportScreen;
+use crate::ui::screens::slides::SlidesScreen;
 use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
@@ -80,7 +82,10 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Shutdown
             | Cmd::Sprints
             | Cmd::Sprint(_)
+            | Cmd::OpenNews
+            | Cmd::NextNeed
             | Cmd::Report(_)
+            | Cmd::Slides(_)
     )
 }
 
@@ -145,6 +150,7 @@ impl App {
             .chain(self.run_entries())
             .chain(self.pr_entries())
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
             let Some(cmd) = cmd_of(&target) else { continue };
@@ -160,6 +166,7 @@ impl App {
             cmds.extend(self.pane_commands().into_iter().flat_map(|(cmds, _)| cmds));
         }
         cmds.extend(self.name_of_undo().map(|_| Cmd::Undo));
+        cmds.extend(self.leads_to_screen().then_some(Cmd::Back));
         Offers {
             cmds,
             names,
@@ -238,14 +245,26 @@ impl App {
     /// `None` if it is possible, or else what is missing. It is only a word for the user:
     /// whether something may be done is decided once they do it.
     pub(super) fn why_not(&self, cmd: Cmd, offers: &Offers) -> Option<&'static str> {
+        if let Some(gap) = self.gap(cmd) {
+            return Some(gap.in_short());
+        }
         match cmd {
             Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
+            // A slide is only here until it is in a file.
+            Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
+                if self.is_on(ScreenId::Slides) => {}
             _ if needs_engine(cmd) && self.engine != Engine::Connected => {
                 return self.no_engine();
             }
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Improve | Cmd::Ready(_)
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Improve
+            | Cmd::Ready(_)
+            | Cmd::Hints
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
@@ -265,7 +284,8 @@ impl App {
             | Cmd::NewStory
             | Cmd::AskAi
             | Cmd::Shell
-            | Cmd::Report(ReportCmd::Open) => return None,
+            | Cmd::Report(ReportCmd::Open)
+            | Cmd::Slides(SlidesCmd::Open) => return None,
             _ => {}
         }
         if self.snapshot.is_none() {
@@ -293,11 +313,14 @@ impl App {
         match cmd {
             Cmd::Report(ReportCmd::Save) => self.has_report(),
             Cmd::Report(_) => self.is_on(ScreenId::Report),
+            Cmd::Slides(_) => self.open_slides().is_some_and(SlidesScreen::has_slides),
+            Cmd::Edit if self.is_on(ScreenId::Slides) => false,
             Cmd::MoveRight if self.is_on(ScreenId::Report) => {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
+            | Cmd::NextNeed
             | Cmd::Mute
             | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown
@@ -306,6 +329,7 @@ impl App {
             | Cmd::Bottom
             | Cmd::HalfDown
             | Cmd::HalfUp => true,
+            Cmd::OpenNews => self.has_news_to_open(),
             Cmd::MoveLeft | Cmd::MoveRight if self.detail.is_none() => {
                 is_in_pane || self.is_on(ScreenId::Board)
             }
@@ -330,6 +354,7 @@ impl App {
             Cmd::Pane(PaneCmd::Close) => self.panes.is_shown && !self.is_list(self.panes.focused()),
             Cmd::Edit => self.code_at_cursor().is_none() && self.has_story_here(),
             Cmd::Reload => self.detail.as_ref().is_some_and(|x| x.reading().is_some()),
+            Cmd::Why => self.why_item().is_ok(),
             Cmd::Sprints | Cmd::Sprint(SprintCmd::Create) => self.can_change_sprints(),
             Cmd::Sprint(SprintCmd::Start) => self.has_sprint(false),
             Cmd::Sprint(SprintCmd::Close) => self.has_sprint(true),
@@ -349,6 +374,9 @@ impl App {
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
         if let Some(why) = self.not_in_report(cmd) {
+            return why;
+        }
+        if let Some(why) = self.not_in_slides(cmd) {
             return why;
         }
         match cmd {
@@ -375,6 +403,12 @@ impl App {
             Cmd::Open | Cmd::Type if is_in_pane => "this program has ended",
             Cmd::Open => "there is nothing to open",
             Cmd::Back => "there is nothing to close",
+            Cmd::OpenNews => "there is no news",
+            Cmd::Why => match self.why_item() {
+                Err(NoWhy::Several) => ONLY_ONE,
+                Err(NoWhy::OtherSite) => "its story is at another site",
+                Err(NoWhy::NoItem | NoWhy::NoData) | Ok(_) => NO_STORY,
+            },
             Cmd::Comment
             | Cmd::LogTime
             | Cmd::StartAgent
@@ -391,14 +425,13 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
+            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
             Cmd::Sprint(cmd) if self.can_change_sprints() => no_sprint(cmd),
             Cmd::Sprints | Cmd::Sprint(_) => "Jira doesn't allow it here",
-            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
-            Cmd::Answer | Cmd::EditComment if self.is_on_work() => NOT_THIS,
-            Cmd::Answer | Cmd::EditComment => "go to a comment first",
+            Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::Browser | Cmd::Reload => {
@@ -422,6 +455,15 @@ impl App {
         }
     }
 
+    fn no_comment_for(&self, cmd: Cmd) -> &'static str {
+        match cmd {
+            Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::Answer if self.is_at_session() => "it can't get your notes now",
+            _ if self.is_on_work() => NOT_THIS,
+            _ => "go to a comment first",
+        }
+    }
+
     /// Why something isn't possible in a report, or without one.
     fn not_in_report(&self, cmd: Cmd) -> Option<&'static str> {
         let is_here = self.is_on(ScreenId::Report);
@@ -437,6 +479,26 @@ impl App {
             Cmd::MoveLeft => "this is the first day",
             Cmd::MoveRight => "there is nothing later",
             Cmd::NextTab | Cmd::PreviousTab => "this is the only day",
+            Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
+    }
+
+    /// The same for the slides of a demo.
+    fn not_in_slides(&self, cmd: Cmd) -> Option<&'static str> {
+        let screen = self.open_slides();
+        let Some(screen) = screen else {
+            return matches!(cmd, Cmd::Slides(_)).then_some("open the slides first");
+        };
+        Some(match cmd {
+            Cmd::Slides(_) | Cmd::Copy | Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
+                if !screen.is_here() =>
+            {
+                "the slides aren't here yet"
+            }
+            Cmd::Slides(_) | Cmd::Copy => "no story has a slide",
+            Cmd::Select => "only for a finished story",
+            Cmd::RankDown | Cmd::RankUp | Cmd::Edit => "go to a slide first",
             Cmd::Browser => "this row has no page",
             _ => return None,
         })
@@ -472,7 +534,7 @@ impl App {
         }
     }
 
-    fn is_on(&self, id: ScreenId) -> bool {
+    pub(super) fn is_on(&self, id: ScreenId) -> bool {
         let page = self.pages.get(self.open).filter(|_| self.detail.is_none());
         page.is_some_and(|page| page.id == id)
     }

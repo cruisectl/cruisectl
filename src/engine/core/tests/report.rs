@@ -29,14 +29,14 @@ mod in_log;
 mod on_github;
 
 impl Setup {
-    fn write_log(&self, lines: &[LogEntry]) {
+    pub(super) fn write_log(&self, lines: &[LogEntry]) {
         let mut store = open_store(&self.dir);
         for line in lines {
             store.append_log(line).expect("append");
         }
     }
 
-    fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
+    pub(super) fn save_work(&self, saved: &SavedWork, steps: &[StepLine]) {
         let mut store = open_store(&self.dir);
         store.save_work(saved, steps).expect("save");
     }

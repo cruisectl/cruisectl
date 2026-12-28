@@ -89,15 +89,32 @@ fn folders_of_a_repo_that_name_different_agents_leave_it_to_the_user() {
     assert_eq!(agent(&two, Some("claude")), Ok("claude".into()));
 }
 
+/// Otherwise the choice would change with a disk that isn't connected.
+#[test]
+fn a_missing_folder_can_name_the_agent_too() {
+    let named = |name: &str| format!("{BOTH}\nagent = \"{name}\"");
+    let (claude, copilot) = (named("claude"), named("copilot"));
+
+    let only_there = [("pay", BOTH), ("gone", &*claude)];
+    assert_eq!(agent(&only_there, None), Ok("claude".into()));
+
+    let two = [("pay", &*claude), ("gone", &*copilot)];
+    let refusal = "Your settings name several agents for shop/pay. Name the same \"agent\" in \
+        all folders of it.";
+    assert_eq!(agent(&two, None), Err(refusal.into()));
+}
+
 #[test]
 fn copilot_can_not_work_by_itself() {
     let opencode = "agents = [\"opencode: openai/gpt-5\"]";
     assert_eq!(agent(&[("pay", opencode)], None), Ok("opencode".into()));
     let codex = "agents = [\"codex\"]";
     assert_eq!(agent(&[("pay", codex)], None), Ok("codex".into()));
+    let gemini = "agents = [\"gemini\"]";
+    assert_eq!(agent(&[("pay", gemini)], None), Ok("gemini".into()));
 
-    let refusal =
-        "copilot can't work on a story by itself yet, only claude, opencode or codex can.";
+    let refusal = "copilot can't work on a story by itself yet, only claude, opencode, codex or \
+                   gemini can.";
     for wanted in [None, Some("copilot")] {
         let result = agent(&[("pay", COPILOT)], wanted);
         assert_eq!(result, Err(refusal.into()));

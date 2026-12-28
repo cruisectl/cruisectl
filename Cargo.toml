@@ -93,6 +93,7 @@ zeroize = "1"
 flate2 = "1"
 insta = { version = "1.49.0", default-features = false }
 portable-pty = "0.9"
+proc-macro2 = { version = "1", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 vt100 = "0.18"
 zbus = { version = "6.9", default-features = false, features = ["p2p", "service"] }

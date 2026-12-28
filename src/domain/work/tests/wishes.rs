@@ -27,7 +27,9 @@ impl Life {
             _ => vec![WeakId("other".into())],
         };
         let point = match (&self.work.hold, &self.work.rejected[..]) {
-            (Some(Hold::Needs(Need::Disputed(open))), _) => open[0].clone(),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                open[0].clone()
+            }
             (_, [first, ..]) => first.point.clone(),
             _ => Open::Finding(FindingId("other".into())),
         };

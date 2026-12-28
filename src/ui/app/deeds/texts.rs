@@ -148,7 +148,7 @@ impl App {
     }
 
     /// Returns the number of the question too.
-    fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
+    pub(in crate::ui::app) fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return None;
@@ -323,14 +323,17 @@ impl App {
     }
 
     pub(in crate::ui::app) fn ask_to_quit(&mut self) -> Vec<Effect> {
+        let slides = self.unsaved_slides();
         let why = if self.has_text_at_risk() {
-            "Your text is still on its way."
+            "Your text is still on its way.".into()
         } else if self.reports.saving > 0 {
-            "The report is still being saved."
+            "A file is still being saved.".into()
+        } else if let Some(why) = slides {
+            why
         } else {
             return self.quit();
         };
-        self.dialogs.push_front(Question::quit(why).into());
+        self.dialogs.push_front(Question::quit(&why).into());
         Vec::new()
     }
 

@@ -267,6 +267,9 @@ pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
     if noted.may_not_fit {
         data["may_not_fit"] = true.into();
     }
+    if noted.is_wanted {
+        data["user_wants"] = true.into();
+    }
     data
 }
 

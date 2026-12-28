@@ -36,13 +36,13 @@ expression: ui.text()
      Let an AI improve it                                                                                                                              :improve
      Check if it's ready                                                                                                                                 :ready
      Call it ready                                                                                                                                   :ready yes
+     See what holds a story up                                                                                                                                W
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
      Close, engine keeps running                                                                                                                             :q
-     Open My work                                                                                                                                         :work
-     Open the board                                                                                                                                      :board
-     Open the backlog                                                                                                                                  :backlog
-     Open the pipelines                                                                                                                              :pipelines
+     Open My work                                                                                                                                            gw
+     Open the board                                                                                                                                          gb
+     Open the backlog                                                                                                                                        gl
 
  Up Down Move   Enter Do it   Esc Close
 

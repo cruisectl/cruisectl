@@ -1,32 +1,31 @@
 //! Connects the accounts of the user. A token is tested before anything is
 //! saved.
 
+mod agents;
 mod board;
+mod first;
 mod github;
 mod token;
-
-use std::io;
 
 use tokio::runtime::Runtime;
 
 use super::background::{Told, runtime, tell_of_login};
-use super::{Context, say};
+use super::{Context, Next, say};
 use crate::cli::Service;
 use crate::config::edit::complete;
-use crate::config::issues::NOT_YET;
 use crate::config::setup::{
     AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, wait_for,
 };
 use crate::config::{Config, JiraConfig, TokenFrom, explain};
 use crate::domain::Person;
-use crate::files;
+use crate::engine::github_account::repos_on_github;
 use crate::files::is_missing;
 use crate::jira::{Client, connect_over};
-use crate::paths::{Paths, create_private_dir};
 use crate::ports::{LoginProblem, PortError};
 use crate::secrets::jira::{JiraToken, entry};
 use crate::secrets::{Secret, SecretError, or_variable, variable};
 use board::{NoBoard, PickedBoard, pick_board};
+pub(super) use first::{Offered, offer};
 use token::{Source, Token};
 
 /// Too many wrong logins block an account.
@@ -35,16 +34,11 @@ const INTRO: &str = "This connects your Jira account. To look around first: crui
     You need an API token from https://id.atlassian.com/manage-profile/security/api-tokens\n";
 
 const NO_TOKEN_SAVED: &str = "Your Jira token is not saved.";
-const ISSUES_UNCHECKED: &str = "Setup doesn't check yet whether GitHub has what [issues] names, \
-    so look at the spelling yourself.";
 const NOT_CONNECTED: &str = "Jira isn't connected";
 
 /// What stands above the steps.
 const FIRST_START: &str = "First start";
 const SET_UP: &str = "Set up";
-
-/// This file beside the data says that the user doesn't want to be asked.
-const NOT_NOW: &str = "jira-not-now";
 
 /// A token that Jira accepted.
 struct Accepted {
@@ -108,12 +102,15 @@ impl Now {
         if self.is_new { FIRST_START } else { SET_UP }
     }
 
-    /// Those that lead to the board, and that for the repos if it follows.
+    /// Those that lead to the board, and all that follow if the repos do.
     fn steps(&self, wants_repos: bool) -> Vec<SetupStep> {
         let steps = [
             (true, SetupStep::Jira),
             (!self.has_board(), SetupStep::Board),
             (wants_repos, SetupStep::Repos),
+            (wants_repos, SetupStep::GitHub),
+            (wants_repos, SetupStep::Agents),
+            (wants_repos, SetupStep::Work),
         ];
         let wanted = steps.into_iter().filter(|(is_wanted, _)| *is_wanted);
         wanted.map(|(_, step)| step).collect()
@@ -121,7 +118,7 @@ impl Now {
 }
 
 /// Without Jira, or if that is done already.
-const REPO_STEPS: [SetupStep; 2] = [SetupStep::Repos, SetupStep::GitHub];
+const REPO_STEPS: [SetupStep; 3] = [SetupStep::Repos, SetupStep::GitHub, SetupStep::Agents];
 
 fn begin(context: &mut Context, step: SetupStep) {
     context.talk(|talk| talk.begin(step));
@@ -159,11 +156,16 @@ struct Reached {
 }
 
 impl Reached {
-    fn text(&self, flags: &str) -> String {
+    /// Whether the UI has something to show of Jira.
+    fn has_work(&self) -> bool {
         let has_board = |jira: &JiraConfig| jira.board.is_some();
+        self.token != TokenIs::Skipped && self.account.as_ref().is_some_and(has_board)
+    }
+
+    fn text(&self, flags: &str) -> String {
         if self.token == TokenIs::Skipped {
             format!("{NOT_CONNECTED} yet. To connect it, run: cruisectl setup{flags}")
-        } else if self.account.as_ref().is_some_and(has_board) {
+        } else if self.has_work() {
             format!("Jira is connected. To see your board, run: cruisectl{flags}")
         } else {
             format!("There is no board yet. To choose your board, run: cruisectl setup{flags}")
@@ -190,21 +192,21 @@ impl TokenIs {
 }
 
 /// Goes on where the last setup stopped: each step is saved as soon as it works.
-pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
+pub(super) fn set_up(context: &mut Context) -> Result<Next, String> {
     let now = Now::read(context)?;
     if now.has_issues {
-        return without_jira(context);
+        return without_jira(context).map(|()| Next::End);
     }
     let runtime = runtime()?;
     let mut found = None;
     if let Some(jira) = now.account.as_ref().filter(|_| now.has_board()) {
         match token::look(context, &runtime, jira) {
             Ok(JiraToken::Stored(_) | JiraToken::Variable(_)) => {
-                return add_more(context, jira, TokenIs::There);
+                return add_more(context, jira, TokenIs::There).map(|()| Next::End);
             }
             Err(error) => {
                 say(context, &or_variable(error, Service::Jira))?;
-                return add_more(context, jira, TokenIs::Unread);
+                return add_more(context, jira, TokenIs::Unread).map(|()| Next::End);
             }
             Ok(_) if !context.interactive => {
                 github::set_up(context, &with_settings(jira, TokenIs::Skipped))?;
@@ -215,18 +217,45 @@ pub(super) fn set_up(context: &mut Context) -> Result<(), String> {
             Ok(none) => found = Some(Ok(none)),
         }
     }
-    let steps = [&*now.steps(true), &[SetupStep::GitHub]].concat();
-    context.talk(|talk| talk.plan(now.title(), &steps));
+    context.talk(|talk| talk.plan(now.title(), &now.steps(true)));
     let reached = add_jira(context, &runtime, &now, found, true)?;
-    github::set_up(context, &reached)?;
-    say(context, &reached.text(&context.flags))
+    set_up_repos(context, &reached)?;
+    if reached.has_work() && context.has_guide() && wants_work(context, &reached)? {
+        return Ok(Next::Work);
+    }
+    say(context, &reached.text(&context.flags))?;
+    Ok(Next::End)
+}
+
+/// What the repos need once they are in the settings. Returns whether GitHub is connected.
+fn set_up_repos(context: &mut Context, reached: &Reached) -> Result<bool, String> {
+    let is_connected = github::set_up(context, reached)?;
+    agents::set_up(context, reached)?;
+    Ok(is_connected)
+}
+
+/// The last step, whether the UI should open.
+fn wants_work(context: &mut Context, reached: &Reached) -> Result<bool, String> {
+    begin(context, SetupStep::Work);
+    let asked = context.talk(|talk| {
+        talk.explain(AboutQuestion {
+            skip: Some("Not now"),
+            ..AboutQuestion::meaning("It begins with the stories of your board.")
+        });
+        talk.agree("Open your work now?")
+    });
+    match asked {
+        Err(SetupError::Skipped) => Ok(false),
+        asked => asked.map_err(|error| {
+            let saved = saved_so_far(context, reached.account.as_ref(), reached.token);
+            format!("{error} {saved}")
+        }),
+    }
 }
 
 /// The rest of the setup for stories that are issues of GitHub.
 fn without_jira(context: &mut Context) -> Result<(), String> {
     context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
-    say(context, NOT_YET)?;
-    say(context, ISSUES_UNCHECKED)?;
     say(context, &no_jira(&context.flags))?;
     let token = TokenIs::Skipped;
     if context.interactive {
@@ -237,7 +266,11 @@ fn without_jira(context: &mut Context) -> Result<(), String> {
         token,
         has_settings: true,
     };
-    github::set_up(context, &reached)
+    if !set_up_repos(context, &reached)? {
+        return Ok(());
+    }
+    let next = format!("To see your issues, run: cruisectl{}", context.flags);
+    say(context, &next)
 }
 
 /// Both together are a mistake in the settings.
@@ -257,7 +290,7 @@ fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<
     if context.interactive {
         ask_repos(context, Some(jira), token)?;
     }
-    github::set_up(context, &with_settings(jira, token))?;
+    set_up_repos(context, &with_settings(jira, token))?;
     token.result(&context.flags)
 }
 
@@ -290,8 +323,7 @@ fn add_jira(
         Ok(accepted) => accepted,
         Err(Stop::Skipped) => {
             end(context, SetupStep::Jira, StepEnd::skipped());
-            let needs = StepEnd::LeftOut("needs Jira".into());
-            end(context, SetupStep::Board, needs);
+            end(context, SetupStep::Board, StepEnd::needs("Jira"));
             let token = TokenIs::Skipped;
             let has_saved = wants_repos && ask_repos(context, known, token)?;
             return Ok(Reached {
@@ -467,9 +499,14 @@ fn ask_repos(
     token: TokenIs,
 ) -> Result<bool, String> {
     let settings = current(context)?;
+    // Whoever has a repo or issues there may use the login of gh already.
+    let uses_github = !repos_on_github(&settings).is_empty() || settings.issues.is_some();
+    let is_login_open = !uses_github && context.has_guide();
     let target = Target {
         file: &context.paths.config_file,
         home: context.home,
+        started_in: context.started_in.clone(),
+        is_login_open,
     };
     begin(context, SetupStep::Repos);
     let asked = context.talk(|talk| add_repos(&target, &settings, talk));
@@ -656,74 +693,6 @@ fn account(context: &Context) -> Result<JiraConfig, String> {
     settings.jira.ok_or_else(|| {
         format!("Your settings have no Jira account yet. To add it, run: cruisectl setup{flags}")
     })
-}
-
-/// Offers to add what the settings lack, before the UI opens. After a no, the
-/// Jira screens say how to do it. A missing token is none of it: only the engine
-/// asks the keyring at a start.
-pub(super) fn offer(context: &mut Context, config: &Config) -> Result<(), String> {
-    if config.issues.is_some() {
-        return Ok(());
-    }
-    let question = match &config.jira {
-        None => "Jira isn't connected yet. Connect it now?",
-        Some(jira) if jira.board.is_none() => {
-            "Your settings have no Jira board yet. Choose it now?"
-        }
-        Some(_) => return Ok(()),
-    };
-    if context.paths.data_dir.join(NOT_NOW).exists() {
-        return Ok(());
-    }
-    let is_new = is_missing(&context.paths.config_file);
-    let now = Now {
-        is_new,
-        account: config.jira.clone(),
-        has_repos: !config.repos.is_empty(),
-        has_issues: false,
-    };
-    let steps = now.steps(!now.has_repos);
-    let meaning = format!(
-        "After a no, this isn't asked again. To do it later, run: cruisectl setup{}",
-        context.flags
-    );
-    let asked = context.talk(|talk| {
-        talk.plan(now.title(), &steps);
-        talk.explain(AboutQuestion {
-            skip: Some("Not now"),
-            ..AboutQuestion::meaning(meaning)
-        });
-        talk.agree(question)
-    });
-    let is_yes = match asked {
-        Ok(is_yes) => is_yes,
-        // Unlike a no, it isn't remembered.
-        Err(SetupError::Skipped) => return Ok(()),
-        Err(SetupError::Io(error)) => {
-            let kind = error.kind();
-            return Err(format!("Could not read the answer: {kind}. Try again."));
-        }
-        Err(error) => return Err(error.to_string()),
-    };
-    if is_yes {
-        let now = Now::read(context)?;
-        if now.has_board() || now.has_issues {
-            // Another window was faster.
-            return Ok(());
-        }
-        // Whoever has repos only wants what was offered.
-        return add_jira(context, &runtime()?, &now, None, !now.has_repos).map(drop);
-    }
-    if let Err(error) = remember_no(context.paths) {
-        let note = "Could not remember that, so the next start asks again";
-        say(context, &format!("{note}: {}.", error.kind()))?;
-    }
-    Ok(())
-}
-
-fn remember_no(paths: &Paths) -> io::Result<()> {
-    create_private_dir(&paths.data_dir)?;
-    files::replace(&paths.data_dir.join(NOT_NOW), "")
 }
 
 #[cfg(test)]

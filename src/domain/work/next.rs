@@ -27,8 +27,12 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     if next.work.hold == work.hold {
         return next;
     }
-    let is_dispute = |work: &Work| matches!(work.hold, Some(Hold::Needs(Need::Disputed(_))));
-    if is_dispute(work) && is_dispute(&next.work) {
+    let kind = |work: &Work| match work.hold {
+        Some(Hold::Needs(Need::Disputed(_))) => Some("points"),
+        Some(Hold::Needs(Need::NotesRefused(_))) => Some("notes"),
+        _ => None,
+    };
+    if kind(work).is_some() && kind(work) == kind(&next.work) {
         // The user answers its points one after the other, and has seen all of them.
         return next;
     }
