@@ -1,0 +1,49 @@
+---
+source: tests/ui/work_answers.rs
+expression: ui.text()
+---
+[My work 6] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+▌claude   ? asks you   9m   shop/billing-api
+
+ Before the story is built: it's open how to check 1 criterion. Go on to take
+ the checks of the agent that builds, or tell it what you want instead. Also go
+ on if it doesn't have to build that part.
+
+ │ Criterion: No card number is printed
+ │ Check: you look at it: the receipt
+ │ Second agent, against it: A test can show that.
+ │ Agent that builds, for it: The bank prints it.
+
+ Story         Refund a part
+ Step          building the story
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
+
+ Last tests  27m ago
+ Command       just test
+ Result        ✗ failed with exit code 101
+ ! It wanted to reach db.example.com
+
+ │ test refund ... FAILED
+ │ error: no route to host
+
+ Steps  the newest first
+ ! testing   30m ago   3m 2s   $0.20
+   │ the tests failed
+ ✓ building the story   40m ago   3m 2s   $0.20
+ ✓ planning   50m ago   3m 2s   $0.20
+
+ Plan  47m ago
+ │ 1. Add the amount.
+ │ 2. Test it.
+
+
+
+
+
+
+ a Go on   Esc Back   C Answer   x Drop   Space Menu   ? Keys   synced just now

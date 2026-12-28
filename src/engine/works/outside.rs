@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::agreed::AboutChecks;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
@@ -347,9 +348,11 @@ pub trait Folders: Send + Sync {
 pub enum Reading {
     Plan {
         text: String,
-        /// The checks that it names, which are saved together with the end of the step.
-        checks: Option<Note>,
+        /// The checks that it names, if it was asked for any.
+        checks: Option<AboutChecks>,
     },
+    /// What it says about the checks of the plan.
+    Checks(AboutChecks),
     Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
@@ -379,6 +382,10 @@ pub enum NoJob {
     OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
+    /// The step has no job, because of the checks for the criteria: nothing is left for it to
+    /// say about them, or something else has to happen before the story is built. The list says
+    /// what comes next.
+    Checks(AboutChecks),
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.
     Unreachable,
@@ -417,8 +424,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
-    /// The criteria that need a check.
-    Plan(agreed::Agreed),
+    /// The checks for the criteria, as they were when the agent was asked.
+    Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }
@@ -472,6 +479,10 @@ pub trait Script: Judge {
 
     /// The criteria that the story has now. An error is for the user.
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
+
+    /// What others may read of these reasons of the writer, or `None` for each that has to stay
+    /// here. Everybody can read the pull request if nobody knows better.
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>>;
 
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;

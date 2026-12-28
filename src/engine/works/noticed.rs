@@ -15,6 +15,7 @@ use crate::domain::noticed::{
     shape as list,
 };
 use crate::domain::weakened::Text;
+use crate::domain::work::Step;
 
 const PART: &str = "noticed";
 /// For all files of an answer. The answer isn't saved before that, and it is worth more than they
@@ -74,6 +75,10 @@ impl Words {
 impl Task {
     /// What the agent has noticed, whatever becomes of the rest of its answer.
     pub(super) async fn noticed(&self, folder: &Path, end: &AgentEnd) -> StepNoticed {
+        // These two only settle the checks and aren't asked for it, so nothing is missing.
+        if matches!(self.record.step, Step::Agree | Step::Reply) {
+            return StepNoticed::default();
+        }
         let outside = &self.hub.outside;
         let Some(claims) = outside.script.noticed(folder, end) else {
             return StepNoticed::default();

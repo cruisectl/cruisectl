@@ -3,11 +3,6 @@ use serde_json::{from_value, json, to_value};
 use super::{BoardId, JiraAccount, github_project};
 use crate::domain::samples::{account, account_on_github};
 
-fn board(repos: &[&str], project: Option<&str>) -> BoardId {
-    let repos: Vec<String> = repos.iter().map(ToString::to_string).collect();
-    BoardId::of_issues(&repos, project)
-}
-
 #[test]
 fn an_account_of_jira_is_saved_as_before() {
     let saved = json!({
@@ -23,11 +18,11 @@ fn an_account_of_jira_is_saved_as_before() {
 }
 
 #[test]
-fn an_account_on_github_is_saved_with_its_repos_and_its_project() {
+fn an_account_on_github_is_saved_with_its_project() {
     let accounts = [
         account_on_github(),
         JiraAccount {
-            board: board(&["shop/pay", "shop/web"], None),
+            board: BoardId::of_issues(None),
             ..account_on_github()
         },
     ];
@@ -38,15 +33,13 @@ fn an_account_on_github_is_saved_with_its_repos_and_its_project() {
 }
 
 #[test]
-fn a_board_of_issues_is_the_same_only_with_the_same_repos_and_project() {
-    let known = board(&["shop/pay", "shop/web"], Some("shop/7"));
-    let same = board(&["Shop/Web", "shop/pay", "shop/PAY"], Some("Shop/7"));
-    assert_eq!(known, same);
+fn a_board_of_issues_is_the_same_only_with_the_same_project() {
+    let known = BoardId::of_issues(Some("shop/7"));
+    assert_eq!(known, BoardId::of_issues(Some("Shop/7")));
 
     for other in [
-        board(&["shop/pay"], Some("shop/7")),
-        board(&["shop/pay", "shop/web"], Some("shop/8")),
-        board(&["shop/pay", "shop/web"], None),
+        BoardId::of_issues(Some("shop/8")),
+        BoardId::of_issues(None),
         BoardId::Jira(7),
     ] {
         assert_ne!(known, other);

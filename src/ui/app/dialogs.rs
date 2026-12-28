@@ -162,10 +162,20 @@ impl Dialog {
         matches!(self, Self::Question(question) if question.is_restart())
     }
 
-    /// Whether it is the form that a question about its sprint lies on top of. It
+    /// Whether it still has to be answered or read. A form that a question lies on top of
     /// is no question of its own.
-    pub fn is_sprint_form(&self) -> bool {
-        matches!(self, Self::Sprint(_))
+    pub fn is_question(&self) -> bool {
+        match self {
+            Self::Question(_) | Self::Choices(_) | Self::Address(_) | Self::Typed(_) => true,
+            Self::Menu(_)
+            | Self::All(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Sprint(_)
+            | Self::Agent(_)
+            | Self::Form(_) => false,
+        }
     }
 
     /// Whether it asks about a text that the user has just pasted.
@@ -191,6 +201,11 @@ impl Dialog {
     pub fn is_about_form(&self) -> bool {
         let is_it = |yes: &Answer| matches!(yes, Answer::Story(yes) if yes.is_about_form());
         matches!(self, Self::Question(question) if is_it(&question.yes))
+    }
+
+    /// Whether it has a report in it.
+    pub fn is_about_report(&self) -> bool {
+        matches!(self, Self::Question(question) if matches!(question.yes, Answer::ReplaceFile(_)))
     }
 
     pub fn is_about_story(&self) -> bool {
@@ -460,6 +475,10 @@ impl App {
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Quit => self.quit(),
+            Answer::ReplaceFile(file) => {
+                self.dialogs.pop_front();
+                self.write(*file)
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::actions::ACTIONS;
-use crate::ui::command::{COMMANDS, ReadyCmd};
+use crate::ui::command::{COMMANDS, ReadyCmd, ReportCmd};
 use crate::ui::layout::{Arrangement, Direction, Flow};
 use crate::ui::{PaneCmd, ScreenId, SprintCmd};
 
@@ -104,6 +104,7 @@ fn every_cmd() -> Vec<Cmd> {
             Improve,
             Redraw,
             Sync,
+            Mute,
             Quit,
             Shutdown,
             Shell,
@@ -121,10 +122,11 @@ fn every_cmd() -> Vec<Cmd> {
         }
         Tab(1..=6),
         Pane(every_pane_cmd()),
-        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log })),
+        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
-        NotReady(["demo", "report"]),
+        Report(every!(ReportCmd { Open, Save, Client, Full })),
+        NotReady(["demo"]),
     )
 }
 
@@ -143,8 +145,12 @@ fn everything_is_in_the_list_or_left_out_on_purpose() {
 
     for cmd in every_cmd() {
         // The first one works only while typing, where no list can open. The
+        // second one is there as `Cmd::Report`, which also reads the report. The
         // others do nothing yet.
-        let is_left_out = matches!(cmd, Cmd::LeaveTyping | Cmd::NotReady(_));
+        let is_left_out = matches!(
+            cmd,
+            Cmd::LeaveTyping | Cmd::Show(ScreenId::Report) | Cmd::NotReady(_)
+        );
         assert_eq!(listed.contains(&cmd), !is_left_out, "{cmd:?}");
     }
 }

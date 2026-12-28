@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agree;
 mod agreed;
 mod answers;
 mod book;
@@ -31,6 +32,7 @@ mod plan;
 mod proofs;
 mod questions;
 mod readiness;
+mod reasons;
 mod record;
 mod review;
 mod saying;
@@ -69,7 +71,7 @@ use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
-pub use self::texts::PrMeans;
+pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
