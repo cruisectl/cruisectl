@@ -920,9 +920,7 @@ fn a_draft_of_a_note_is_not_thrown_away_without_a_question() {
     assert!(ui.shows("Throw this story away?"), "{}", ui.text());
 }
 
-/// An engine that was exchanged meanwhile doesn't know the draft any more.
-#[test]
-fn what_is_typed_goes_with_the_notes_that_it_is_about() {
+fn form_of_a_note() -> (Ui, NoticedPart) {
     let mut ui = showing(page(four()));
     let (ask, _) = made_of(&ui.keys("w"));
     let part = NoticedPart {
@@ -933,6 +931,27 @@ fn what_is_typed_goes_with_the_notes_that_it_is_about() {
     filled.noticed = Some(part.clone());
     new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
     ui.buffer();
+    (ui, part)
+}
+
+/// The text of the editor can be all that is left of the form.
+#[test]
+fn the_editor_gets_the_notes_that_its_text_is_about() {
+    let (mut ui, part) = form_of_a_note();
+    ui.key(KeyCode::Tab);
+
+    let effects = ui.key(KeyCode::Enter);
+
+    let [Effect::Edit(about)] = &effects[..] else {
+        panic!("only the editor, not {effects:?}")
+    };
+    assert_eq!(about.noticed, Some(part));
+}
+
+/// An engine that was exchanged meanwhile doesn't know the draft any more.
+#[test]
+fn what_is_typed_goes_with_the_notes_that_it_is_about() {
+    let (mut ui, part) = form_of_a_note();
     ui.keys("Round refunds");
 
     let (_, request) = new_story_support::asked(&ui.key(KeyCode::Esc));

@@ -12,6 +12,7 @@ pub fn edit(w: &Writer, page: &StoryPage, text: &str) -> EditorFile {
         account: None,
         edits: None,
         field: None,
+        noticed: page.noticed.clone(),
         input: page.input.clone(),
     };
     let file = store

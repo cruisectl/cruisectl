@@ -60,6 +60,10 @@ pub struct Draft {
     /// `None` if it isn't made of what agents noticed.
     #[serde(default)]
     pub noticed: Option<NoticedPart>,
+    /// The mark of its story in Jira, once that lacks nothing but its links. The rest isn't
+    /// done again then, because somebody may have changed it since.
+    #[serde(default)]
+    pub only_links: Option<Uuid>,
     /// Goes to Jira with the story, to find it again if the answer gets lost.
     /// Search for [`Draft::marks`], which has the earlier ones too.
     pub mark: Uuid,
@@ -135,6 +139,7 @@ impl Draft {
             doubt: None,
             ai: None,
             noticed: None,
+            only_links: None,
             mark: Uuid::new_v4(),
             stage: DraftStage::Writing,
             sections: template.sections.clone(),

@@ -8,7 +8,7 @@ use super::*;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedId, NoticedPutAway, Origin, StepNoticed,
 };
-use crate::ports::LoginProblem;
+use crate::ports::{LoginProblem, Moving, SprintMove};
 use crate::store::{Store, StoreError, saved_works};
 
 const REFUND: &str = "The refund rounds to whole francs";
@@ -520,6 +520,65 @@ async fn a_story_is_linked_once_jira_answers_again() {
     }
 }
 
+/// All but the link was done and told, perhaps hours ago.
+#[tokio::test(start_paused = true)]
+async fn what_somebody_changed_while_the_link_waited_stays() {
+    for is_restarted in [false, true] {
+        let w = noticing().await;
+        let mut page = w.story_from(&[1]).await;
+        page.input.sprint = Some(43);
+        page.input.estimate = Some(5.0);
+        w.t.fake
+            .on_estimate(failing(PortError::Refused("No.".into())));
+        w.t.fake.on_relate(failing(PortError::Offline));
+        w.send(&page).await;
+        let stories = w.t.fake.stories().await;
+        let story = stories.into_iter().find(|one| one.key == key("PAY-201"));
+        let story = story.expect("made");
+        assert_eq!((story.sprint, w.count("estimate")), (Some(43), 1));
+
+        let out = SprintMove {
+            stories: vec![Moving {
+                id: story.id,
+                key: story.key,
+                expected: Some(43),
+            }],
+            to: None,
+        };
+        let moved = w.t.fake.world.jira.set_sprint(&out).await;
+        assert_eq!(moved.expect("moved"), []);
+        w.t.fake.on_relate(fake::after(0));
+        let w = if is_restarted { w.restarted().await } else { w };
+        w.t.sync_by_hand().await;
+        wait_ms(3_000).await;
+
+        assert_eq!((w.count("relate"), w.on_disk()), (2, vec![]));
+        assert_eq!((w.count("sprint"), w.count("estimate")), (1, 1));
+        assert_eq!(w.t.story("PAY-201").sprint, None);
+    }
+}
+
+/// Somebody deleted the first one while its link waited.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_is_created_again_gets_all_of_it() {
+    let w = noticing().await;
+    let mut page = w.story_from(&[1]).await;
+    page.input.sprint = Some(43);
+    w.t.fake.on_relate(failing(PortError::Offline));
+    w.send(&page).await;
+    w.t.fake.hide_new(true);
+    w.ahead.store(125, Ordering::Relaxed);
+    w.t.sync_by_hand().await;
+    wait_ms(3_000).await;
+    assert_eq!(w.stages(), [UnsavedStage::NotFound]);
+    w.t.fake.on_relate(fake::after(0));
+
+    let answer = w.ask(anyway(&page)).await;
+
+    assert_eq!(answer, done("Created PAY-202 and linked it to PAY-142."));
+    assert_eq!(w.count("sprint PAY-202: Some(43)"), 1);
+}
+
 /// It would be another Jira, or somebody else there.
 #[tokio::test(start_paused = true)]
 async fn another_account_meanwhile_leaves_the_draft_and_its_notes() {
@@ -742,6 +801,42 @@ async fn what_is_typed_after_the_story_was_created_is_not_about_the_note() {
     page.input.title = "Something else".into();
 
     w.ask(keep(&page)).await;
+
+    let drafts = w.on_disk();
+    assert_eq!((drafts.len(), &drafts[0].noticed), (1, &None));
+}
+
+/// Nothing was typed in the form, only in the editor, and its window is gone.
+#[tokio::test(start_paused = true)]
+async fn a_text_of_the_editor_still_knows_its_note() {
+    for is_restarted in [false, true] {
+        let w = noticing().await;
+        let page = w.story_from(&[1]).await;
+        drop(found::edit(&w, &page, "From the editor"));
+        let w = if is_restarted { w.restarted().await } else { w };
+        w.t.engine.gather_texts().await;
+        w.t.engine.saved().await;
+
+        assert_eq!(w.texts(), ["From the editor"]);
+        let again = w.story_from(&[1]).await;
+        assert_eq!(again.input.text, "From the editor");
+        let answer = w.send(&again).await;
+        assert_eq!(answer, done("Created PAY-201 and linked it to PAY-142."));
+        assert_eq!(w.noticed().await, [id(2), id(3)]);
+    }
+}
+
+/// The story that was sent has the link already.
+#[tokio::test(start_paused = true)]
+async fn a_text_of_the_editor_for_a_created_story_is_not_about_the_note() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    let file = found::edit(&w, &page, "From the editor");
+    w.send(&page).await;
+    drop(file);
+
+    w.t.engine.gather_texts().await;
+    w.t.engine.saved().await;
 
     let drafts = w.on_disk();
     assert_eq!((drafts.len(), &drafts[0].noticed), (1, &None));

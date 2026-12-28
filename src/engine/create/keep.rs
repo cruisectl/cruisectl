@@ -88,6 +88,45 @@ impl Engine {
         id: Uuid,
         change: impl FnOnce(&Draft) -> Draft + Send,
     ) -> Kept {
+        self.save_if(account, id, |now| {
+            let draft = change(now);
+            let is_sent = |draft: &Draft| draft.stage == DraftStage::Sent;
+            if is_sent(now) && is_sent(&draft) {
+                return Err(IS_SENT.into());
+            }
+            Ok(draft)
+        })
+        .await
+    }
+
+    /// Notes that the story with this mark lacks nothing but its links, and returns the
+    /// draft that knows it. The caller has its turn.
+    pub(super) async fn note_only_links(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        mark: Uuid,
+    ) -> Draft {
+        // First in memory, in case the disk doesn't take it.
+        if let Some(entry) = self.lock().new_stories.find(draft.id, account.as_ref()) {
+            entry.draft.only_links = Some(mark);
+        }
+        let saved = self.save_if(account, draft.id, |now| Ok(now.clone())).await;
+        saved.map_or_else(
+            |(_, why)| {
+                tracing::warn!("could not note what a new story still lacks: {why}");
+                draft.clone()
+            },
+            |(draft, _)| draft,
+        )
+    }
+
+    async fn save_if(
+        &self,
+        account: &Account,
+        id: Uuid,
+        change: impl FnOnce(&Draft) -> Result<Draft, String> + Send,
+    ) -> Kept {
         let gone = || (id, GONE.to_string());
         let desk = self.desk().ok_or_else(gone)?;
         let is_settled = self.settle_late(account, id).await;
@@ -97,10 +136,7 @@ impl Engine {
                 .new_stories
                 .find(id, account.as_ref())
                 .ok_or_else(gone)?;
-            let draft = change(&entry.draft);
-            if entry.draft.stage == DraftStage::Sent && draft.stage == DraftStage::Sent {
-                return Err((id, IS_SENT.into()));
-            }
+            let draft = change(&entry.draft).map_err(|why| (id, why))?;
             (entry.draft.clone(), draft)
         };
         let written = match is_settled {
