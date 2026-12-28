@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use super::files::with_all_open;
 use super::{
-    Copilot, Counts, Files, Folder, Hold, Need, Open, OrderId, Phase, ROUNDS, Spent, Step, Work,
-    WorkId, WorkPlace,
+    Copilot, Counts, Files, Folder, Hold, Need, Open, OrderId, Phase, ROUNDS, Spent, Step, Tidying,
+    Work, WorkId, WorkPlace,
 };
 use crate::domain::StoryKey;
 
@@ -67,6 +67,14 @@ impl Reader {
         match self.saved.get("copilot") {
             Some(_) => self.or("copilot", Copilot::not_readable()),
             None => Copilot::default(),
+        }
+    }
+
+    /// Any other work has none.
+    fn tidying(&self) -> Tidying {
+        match self.saved.get("tidying") {
+            Some(_) => self.or("tidying", Tidying::unknown()),
+            None => Tidying::default(),
         }
     }
 
@@ -132,6 +140,7 @@ impl Reader {
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),
             copilot: self.copilot(),
+            tidying: self.tidying(),
             has_lost: self.or("has_lost", false),
         };
         let work = with_order_count(with_files(work));

@@ -150,10 +150,10 @@ impl Task {
         if self.record.step == Step::Inspect {
             let commit = self.record.before.head.as_ref();
             let commit = commit.ok_or_else(|| unknown("commit"));
-            let is_new = self.saved.work.pushed.is_none();
+            let is_judged = self.saved.work.pushed.is_none() && !self.saved.work.tidying.is_wanted;
             if let Ok(commit) = &commit
-                && is_new
-                && tidy_up::is_tidy_up(&self.saved.work.story)
+                && is_judged
+                && self.saved.work.is_tidy_up()
             {
                 let folders = &self.hub.outside.folders;
                 match folders.judge_tidy_up(&place, commit).await {

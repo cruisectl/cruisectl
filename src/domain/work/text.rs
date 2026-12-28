@@ -156,6 +156,13 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
+        Need::NoTidyUp(why) => {
+            let why = quoted(why);
+            format!(
+                "This is more than tidying up: {why}. Go on to keep it all the same, tell the \
+                 agent what to change, or drop the work."
+            )
+        }
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(

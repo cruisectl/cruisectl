@@ -56,7 +56,7 @@ impl StopKind {
             Hold::Needs(need) => match need {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
-                Need::StepFailed { .. } => Self::StepFailed,
+                Need::StepFailed { .. } | Need::NoTidyUp(_) => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit
                 | Need::PriceUnknown {

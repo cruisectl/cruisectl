@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use super::{
     Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tree, Waited, Waiting,
-    Why, WorkId,
+    RED_TESTS, RERUNS, REVIEWS, Rejection, Spent, Step, StepRecord, TRIES, Tidying, Tree, Waited,
+    Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -84,6 +84,8 @@ pub struct Work {
     pub waited: Vec<Waited>,
     pub counts: Counts,
     pub copilot: Copilot,
+    #[serde(skip_serializing_if = "Tidying::is_default")]
+    pub tidying: Tidying,
     /// A part that tells what is only here could not be read once. This stays, since
     /// nobody can tell any more what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -195,9 +197,6 @@ pub struct Counts {
     /// user can plan it anew as often as they like.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_round_due: bool,
-    /// Whether the agent had to take less for its tidy-up. It is asked only once.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_less_asked: bool,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
@@ -221,7 +220,6 @@ impl Counts {
             more: 0,
             rounds: 0,
             is_round_due: false,
-            is_less_asked: true,
         }
     }
 }
@@ -265,6 +263,7 @@ impl Work {
             waited: Vec::new(),
             counts: Counts::default(),
             copilot: Copilot::default(),
+            tidying: Tidying::default(),
             has_lost: false,
         }
     }

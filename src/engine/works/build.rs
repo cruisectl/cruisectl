@@ -127,9 +127,14 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
 }
 
 pub(super) fn task(undo: &Undo) -> String {
+    task_of(TASK, undo)
+}
+
+/// With something else to do than to build the story.
+pub(super) fn task_of(what: &str, undo: &Undo) -> String {
     let undo = undo.words();
     format!(
-        "{TASK} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+        "{what} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
     )

@@ -8,12 +8,24 @@ use super::readiness;
 use super::turn::Turn;
 use super::{
     Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
-    StepRecord, Tree, WeakId, Why, Wish, Work,
+    StepRecord, Tidying, Tree, WeakId, Why, Wish, Work,
 };
 use crate::clean::clean;
 
 impl Turn<'_> {
+    /// Whoever wants something of a tidy-up has a say in it, but only if it changes something.
     pub(super) fn user(self, work: Work, wish: &Wish) -> Next {
+        let heard = work.clone().with_say(wish);
+        let nothing = Next::rest(heard.clone());
+        let next = self.wished(heard, wish);
+        if next == nothing {
+            Next::rest(work)
+        } else {
+            next
+        }
+    }
+
+    fn wished(self, work: Work, wish: &Wish) -> Next {
         match wish {
             // Without knowing where it belongs, nothing may begin.
             _ if !work.has_place() && !matches!(wish, Wish::Pause | Wish::Drop) => Next::rest(work),
@@ -75,7 +87,7 @@ impl Turn<'_> {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
-        let (work, doubt) = see_theirs(start_afresh(work), tree);
+        let (work, doubt) = see_theirs(start_afresh(work).without_less(), tree);
         let counts = Counts {
             is_merged: false,
             ..work.counts
@@ -313,6 +325,13 @@ impl Turn<'_> {
                 let others = work.reruns.iter().filter(|reruns| reruns.run != *run);
                 let reruns = others.copied().collect();
                 self.resume(Work { reruns, ..work })
+            }
+            Need::NoTidyUp(_) => {
+                let tidying = Tidying {
+                    is_wanted: true,
+                    ..work.tidying
+                };
+                self.resume(Work { tidying, ..work })
             }
             // The user may have allowed or installed what they lack. An agent would get the
             // old result, for money.

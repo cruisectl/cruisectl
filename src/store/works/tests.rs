@@ -104,7 +104,6 @@ fn full() -> Work {
             more: 1,
             rounds: 0,
             is_round_due: false,
-            is_less_asked: false,
         },
         ..queued(1)
     }
@@ -260,6 +259,40 @@ fn without_story() -> SavedWork {
             ..Beside::default()
         },
     }
+}
+
+/// One that asks, since the user has a say in it, and one that was dropped instead.
+fn tidy_ups() -> [SavedWork; 2] {
+    let work = |number, phase, hold, tidying| SavedWork {
+        work: Work {
+            phase,
+            hold,
+            tidying,
+            story: without_story().work.story,
+            ..queued(number)
+        },
+        ..without_story()
+    };
+    let asks = Tidying {
+        has_say: true,
+        is_wanted: true,
+        less: TakeLess::Due,
+        dropped_for: None,
+    };
+    let dropped = Tidying {
+        less: TakeLess::Done,
+        dropped_for: Some(no_tidy_up()),
+        ..Tidying::default()
+    };
+    let inspect = Phase::Doing(Step::Inspect);
+    [
+        work(501, inspect, Some(no_tidy_up()), asks),
+        work(502, Phase::Dropped, None, dropped),
+    ]
+}
+
+fn no_tidy_up() -> Hold {
+    Hold::Needs(Need::NoTidyUp("a test is changed: a.rs".into()))
 }
 
 /// Everything that a work keeps about its reviews by Copilot.
@@ -454,7 +487,8 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
+        let is_tidy_up = matches!(hold, Hold::Needs(Need::NoTidyUp(_)));
+        is_about_story(hold) || is_alone || is_tidy_up || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
@@ -512,7 +546,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         work_with_rounds(),
         without_story(),
     ];
-    works.chain(last).collect()
+    works.chain(last).chain(tidy_ups()).collect()
 }
 
 /// How a check can end, and a plan that needs another one.

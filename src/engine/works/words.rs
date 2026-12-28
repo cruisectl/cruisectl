@@ -28,7 +28,9 @@ use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
+use crate::domain::work::{
+    Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess,
+};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::log::Hidden;
 use crate::ports::{GitHub, LoopDeed};
@@ -387,6 +389,11 @@ fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
     }
 }
 
+/// Whether the agent only has to make its tidy-up smaller.
+fn takes_less(saved: &SavedWork) -> bool {
+    saved.work.tidying.less == TakeLess::Due
+}
+
 /// What to do in this step, and the form of the answer.
 fn order_of(
     saved: &SavedWork,
@@ -395,21 +402,26 @@ fn order_of(
     fix: Option<&fix::Order>,
     undo: &Undo,
 ) -> (String, Value) {
-    let is_tidy_up = tidy_up::is_tidy_up(&saved.work.story);
+    let is_tidy_up = saved.work.is_tidy_up();
+    let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
         let order = plan::order(checks);
         return if is_tidy_up {
-            tidy_up::plan(order)
+            tidy_up::plan(order, is_dropped)
         } else {
             order
         };
     }
     let (task, shape) = match fix {
+        None if takes_less(saved) => {
+            let task = build::task_of(&tidy_up::less(), undo);
+            (task, build::shape())
+        }
         None => (build::task(undo), build::shape()),
         Some(fix) => (fix::task(fix, undo), fix::shape()),
     };
     if is_tidy_up {
-        (tidy_up::change(&task), shape)
+        (tidy_up::change(&task, is_dropped), shape)
     } else {
         (task, shape)
     }
@@ -542,10 +554,8 @@ impl Script for Words {
         }
         let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), &wanted.undo);
         // That task says it already.
-        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
-        if step == Step::Build && saved.work.counts.is_less_asked {
-            task = tidy_up::less(&task);
-        } else if has_begun && !is_said {
+        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over) || takes_less(saved);
+        if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
             } else {
@@ -618,7 +628,7 @@ impl Script for Words {
         };
         match record.step {
             Step::Plan => {
-                if tidy_up::is_tidy_up(&saved.work.story)
+                if saved.work.is_tidy_up()
                     && let Some(why) = tidy_up::nothing(answer)
                 {
                     return Reading::NothingToTidy(why);

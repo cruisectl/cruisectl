@@ -164,6 +164,7 @@ pub fn holds() -> Vec<Hold> {
             page: Some("https://sonar.example/pay/1".into()),
             more: vec!["vercel".into()],
         },
+        Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
     ];
     let others = [
         Hold::Paused,

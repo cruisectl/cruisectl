@@ -8,6 +8,7 @@ use super::github::random_facts;
 use super::ledger::Ledger;
 use super::promises::{Tally, assert_promises};
 use super::support::*;
+use super::tidy_up_tests::new_tidy_up;
 use super::world::World;
 use crate::domain::work::*;
 
@@ -39,14 +40,19 @@ impl Life {
             }
         };
         // Few lives get far by themselves, so half of them start later.
-        let work = if random.bool() {
+        let new = if random.u8(..4) == 0 {
+            new_tidy_up()
+        } else {
             queued()
+        };
+        let work = if random.bool() {
+            new
         } else {
             // Some have few rounds left, or none.
             let round = random.u8(..=ROUNDS);
             Work {
                 round,
-                ..checking(queued())
+                ..checking(new)
             }
         };
         Self {

@@ -263,7 +263,11 @@ impl World {
     fn result(&mut self, work: &Work, record: &StepRecord, random: &mut Rng) -> Yield {
         let rarely = !self.is_calm && random.u8(..6) == 0;
         let nothing = Vec::new();
+        let is_judged = work.is_tidy_up() && work.pushed.is_none() && !work.tidying.is_wanted;
         match record.step {
+            Step::Plan if rarely && work.is_tidy_up() => Yield::NothingToTidy("no".into()),
+            Step::Inspect if rarely && is_judged && random.bool() => Yield::TooMuchTidied,
+            Step::Inspect if rarely && is_judged => Yield::NoTidyUp("a test".into()),
             Step::Test => Yield::Tested {
                 // Tests can leave something behind.
                 tree: match random.u8(..10) {

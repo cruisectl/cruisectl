@@ -175,15 +175,21 @@ async fn an_agent_with_a_story_or_a_rule_hears_nothing_of_it() {
 
 #[test]
 fn a_fix_of_a_tidy_up_stays_small_too() {
-    let task = tidy_up::change("Fix it.");
-    assert!(task.starts_with("Fix it."));
-    assert!(task.contains("200 lines"));
+    for is_dropped in [true, false] {
+        let task = tidy_up::change("Fix it.", is_dropped);
+        assert!(task.starts_with("Fix it."));
+        assert!(task.contains("200 lines"));
+        // Once people can see it, they decide.
+        assert_eq!(task.contains("thrown away"), is_dropped);
+        // The user has the last word, not these rules.
+        assert!(task.contains("counts more than these rules"));
+    }
 }
 
 #[test]
 fn what_opencode_says_about_a_tidy_up_is_read() {
     for checks in [Checks::NotAsked, Checks::Whole] {
-        let (_, shape) = tidy_up::plan(order(checks));
+        let (_, shape) = tidy_up::plan(order(checks), true);
         let mut answer = json!({
             "steps": [], "tests": [], "risks": [], "nothing": WHY, "cannot": null,
         });
@@ -211,6 +217,9 @@ fn an_agent_that_asks_or_says_no_word_has_not_found_nothing() {
     assert_eq!(said(json!(1), Value::Null), None);
     assert_eq!(said(json!(WHY), json!("Which sums?")), None);
     assert_eq!(said(json!(WHY), json!(" ")).as_deref(), Some(WHY));
+    // Some write a word where nothing should be.
+    let both = json!({ "steps": ["Join the sums"], "nothing": "None", "cannot": null });
+    assert_eq!(tidy_up::nothing(&both), None);
     let long = said(json!("ä".repeat(9_000)), Value::Null).expect("words");
     assert_eq!(long.chars().count(), 1_001);
     assert!(long.ends_with('…'));
@@ -227,6 +236,9 @@ async fn an_agent_that_has_tidied_too_much_takes_less() {
     assert!(!jobs[1].instructions.contains(less));
     assert!(jobs[2].instructions.contains(less));
     assert!(!jobs[2].instructions.contains("go on from there"));
+    // It has nothing else to do.
+    assert!(!jobs[2].instructions.contains("Build the whole story"));
+    assert!(jobs[2].instructions.contains("don't use `git stash`"));
 
     // What comes later is about something else.
     team.add_turns([finds_no_mistake(), Turn::fixes("+sums")]);
@@ -281,5 +293,81 @@ async fn only_a_tidy_up_before_its_first_push_is_judged() {
     let (stage, team, id) = judged(Vec::new(), OwnTaskKind::TidyUp, builds()).await;
     team.add_turns([finds_no_mistake(), Turn::fixes("+sums")]);
     send_back(&stage, id).await;
+    assert_eq!(stage.world.truth().judged_tidy_ups, 1);
+}
+
+/// Some programs write a word where nothing should be. A whole plan counts more.
+#[tokio::test(start_paused = true)]
+async fn a_plan_counts_more_than_a_word_beside_it() {
+    let mut plan = finds_a_place();
+    plan.answer.as_mut().expect("an answer")["nothing"] = json!("null");
+    let turns = [plan, Turn::builds("+form")];
+    let (stage, _, id) = office(Some(OwnTaskKind::TidyUp), turns).await;
+    until_opened(&stage, id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_repairs_red_tests_does_not_hear_of_a_large_change_again() {
+    let looks = vec![TidyChange::Small, TidyChange::TooLarge];
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, takes_less()).await;
+    team.add_turns([Turn::builds("+green")]);
+    stage.until_phase(id, Phase::Doing(Step::Inspect)).await;
+    stage.world.truth().plan.tests_want = Some("+green".into());
+    until_opened(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 4);
+    assert!(jobs[2].instructions.contains("is too large"));
+    let red = &jobs[3].instructions;
+    assert!(!red.contains("is too large"), "{red}");
+    // What the one before has left can be half done.
+    assert!(red.contains("go on from there") && red.contains("200 lines"));
+}
+
+/// Nobody has looked at its size.
+#[tokio::test(start_paused = true)]
+async fn a_story_never_hears_that_it_is_too_large() {
+    let builds = ["+a", "+b", "+c", "+green"].map(Turn::builds);
+    let team = Team::new([Turn::plans()].into_iter().chain(builds));
+    let mut plan = draft_tests::with_message("PAY-1 Pay by card");
+    plan.tests_want = Some("+green".into());
+    let mut stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    assert_eq!(stage.until_held(id).await, Hold::Needs(Need::TestsRed));
+    stage.kill();
+    stage.damage("UPDATE works SET work = json_set(work, '$.counts', 'lost')");
+    let _ = stage.works.start().await;
+    stage.until_held(id).await;
+
+    let order = Wish::SendBack("Look at the sums".into());
+    stage.wish(id, order).await;
+    until_opened(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 5);
+    for job in jobs {
+        assert!(!job.instructions.contains("too large"));
+    }
+}
+
+/// The user knows better what they want than a rule about size.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_wants_all_the_same_is_pushed() {
+    let looks = vec![TidyChange::TooLarge];
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, vec![finds_a_place()]).await;
+    stage.until_phase(id, Phase::Doing(Step::Build)).await;
+    stage.wish(id, Wish::Pause).await;
+    let order = Wish::SendBack("Join all sums".into());
+    stage.wish(id, order).await;
+    team.add_turns([Turn::builds("+form"), Turn::builds("+sums")]);
+
+    let why = "the change is too large".into();
+    assert_eq!(stage.until_held(id).await, Hold::Needs(Need::NoTidyUp(why)));
+    let said = team.jobs().last().expect("a build").instructions.clone();
+    assert!(!said.contains("thrown away"), "{said}");
+    stage.wish(id, Wish::Go).await;
+    until_opened(&stage, id).await;
+
     assert_eq!(stage.world.truth().judged_tidy_ups, 1);
 }

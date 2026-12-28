@@ -9,7 +9,7 @@ use super::{
     Tree, Work, Yield,
 };
 use crate::clean::clean;
-use crate::domain::{OwnTaskKind, Sha};
+use crate::domain::Sha;
 
 /// What the newest commit has in it. The user may have the folder by now, so
 /// that is what was there when the commit began.
@@ -85,7 +85,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Build | Step::Fix, Yield::Files { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
-            ..work
+            ..work.without_less()
         },
         (Step::Commit, Yield::Commit(commit)) => Work {
             head: commit.clone().or(work.head),
@@ -129,14 +129,10 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             ..work
         },
         // Whoever has written a story wants what is in it.
-        (Step::Plan, Yield::NothingToTidy(_))
-            if work.story.own_task() == Some(OwnTaskKind::TidyUp) =>
-        {
-            work
-        }
+        (Step::Plan, Yield::NothingToTidy(_)) if work.is_tidy_up() => work,
         // Once it is pushed, people can see it, and they decide about it.
         (Step::Inspect, Yield::TooMuchTidied | Yield::NoTidyUp(_))
-            if work.story.own_task() == Some(OwnTaskKind::TidyUp) && work.pushed.is_none() =>
+            if work.is_tidy_up() && work.pushed.is_none() =>
         {
             work
         }

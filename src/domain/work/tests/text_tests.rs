@@ -86,6 +86,10 @@ fn questions() -> Vec<(Need, &'static str)> {
             "The change was reviewed 8 times without an end. Go on for more reviews, tell the agent what to try, or take over.",
         ),
         (
+            Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+            "This is more than tidying up: \"a dependency is changed: Cargo.toml\". Go on to keep it all the same, tell the agent what to change, or drop the work.",
+        ),
+        (
             Need::MergesUsed,
             "The main branch was merged 5 times and conflicts again. Go on to merge it once more, or take over.",
         ),
