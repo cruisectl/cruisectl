@@ -133,6 +133,7 @@ fn a_text_from_the_editor_is_not_free_before_it_is_saved() {
 
     let kept = || PostAnswer::Kept {
         id: ID,
+        version: SAVED,
         moved: None,
     };
     answer(&mut ui, keeping, kept());
