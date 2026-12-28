@@ -8,7 +8,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use unicode_width::UnicodeWidthChar;
 
 use super::kept::{Kept, MARKS};
-use crate::clean::clean;
+use crate::clean::{clean, clean_draft};
 
 /// Without a picture, something else can turn into a link.
 const PASSES: usize = 5;
@@ -39,15 +39,19 @@ pub(super) fn tidy_beside(markdown: &str, kept: &Kept) -> String {
 }
 
 /// A whole text without the empty lines around it.
-///
-/// The spaces of its first line stay. Without them, code would become words that nobody
-/// has tidied.
 pub(super) fn tidy_text(markdown: &str, kept: &Kept) -> String {
-    let text = tidy_beside(markdown, kept);
+    // Jira gets it like this, and what nobody sees could part a name or a link.
+    let text = tidy_beside(&clean_draft(markdown), kept);
+    without_empty_lines(&text).into()
+}
+
+/// The spaces of the first line stay. Without them, code would become words that nobody
+/// has tidied.
+pub(super) fn without_empty_lines(text: &str) -> &str {
     let lines = text.split_inclusive('\n');
     let empty = lines.take_while(|line| line.trim().is_empty());
     let start: usize = empty.map(str::len).sum();
-    text[start..].trim_end().into()
+    text[start..].trim_end()
 }
 
 /// One line that calls nobody, hides nothing and begins no block of code.

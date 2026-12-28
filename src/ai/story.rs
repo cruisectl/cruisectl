@@ -5,8 +5,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::kept::Kept;
-use super::tidy::{tidy_line, tidy_line_beside, tidy_text};
+use super::tidy::{tidy_line, tidy_line_beside, tidy_text, without_empty_lines};
 use super::{Field, Job, Shape};
+use crate::clean::clean_draft;
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -44,6 +45,9 @@ pub(super) const TEMPLATE: usize = 20_000;
 const QUESTIONS: usize = 5;
 const LONGEST_QUESTION: usize = 300;
 const LONGEST_HEADING: usize = 60;
+
+/// Of an answer without a form.
+const LONGEST_RAW: usize = 20_000;
 const OPEN_QUESTIONS: &str = "Open questions";
 
 /// What an AI gets for a story.
@@ -175,9 +179,19 @@ impl WrittenStory {
     }
 }
 
-/// An answer that has no usable form, for the user to read.
-pub fn read_raw(text: &str) -> String {
-    tidy_text(text, &Kept::default())
+/// The user's note with an answer below it that has no usable form, for the user to read.
+/// The note stays as it is.
+pub fn read_raw(note: &str, said: &str) -> String {
+    let said: String = said.chars().take(LONGEST_RAW).collect();
+    // The note counts too: below a list, for example, code can be a sentence.
+    let seen = clean_draft(note);
+    let all = tidy_text(&format!("{seen}\n\n{said}"), &Kept::of(&seen));
+    if let Some(below) = all.strip_prefix(&seen) {
+        return format!("{note}\n\n{}\n", without_empty_lines(below));
+    }
+    // The answer would change what the note means, such as with an address for its words.
+    let said = tidy_line(&said).replace("]:", "] :");
+    format!("{note}\n\n{said}\n")
 }
 
 fn has_words(text: &str) -> bool {
