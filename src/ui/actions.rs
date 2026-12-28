@@ -89,8 +89,8 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Pane(PaneCmd::PreviousTab), "previous_pane_tab", "Previous tab of panes", "Panes", &["ctrl+w p"]),
     action(Cmd::Pane(PaneCmd::Choose), "choose_pane", "Choose this pane", "Panes", &["ctrl+w a"]),
     action(Cmd::Pane(PaneCmd::TypeTogether), "type_together", "Type in chosen panes", "Panes", &["ctrl+w b"]),
-    action(Cmd::NextChange, "next_change", "Next change", "Search", &["] c"]),
-    action(Cmd::PreviousChange, "previous_change", "Previous change", "Search", &["[ c"]),
+    action(Cmd::NextChange, "next_change", "Next change", "Search", &[")", "] c"]),
+    action(Cmd::PreviousChange, "previous_change", "Previous change", "Search", &["(", "[ c"]),
     action(Cmd::OnlyNew, "only_new", "Show only what is new", "Search", &["d"]),
     action(Cmd::Help, "help", "Show all keys", "General", &["?"]),
     action(Cmd::Mute, "mute", "Mute notifications", "General", &["Q"]),
@@ -118,6 +118,6 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Shell, "shell", "Open a shell", "Actions", &["S"]),
     action(Cmd::Undo, "undo", "Undo the last change", "Actions", &["u"]),
     action(Cmd::Type, "type", "Type in the terminal", "Terminals", &["i"]),
-    action(Cmd::Copy, "copy", "Copy selected text", "Terminals", &["y"]),
+    action(Cmd::Copy, "copy", "Copy text", "Terminals", &["y"]),
     action(Cmd::Story, "story", "Open an agent's story", "Terminals", &["g s"]),
 ];

@@ -2,7 +2,7 @@ use super::*;
 
 /// The day of each page that has something, with how much.
 fn filled(facts: Facts) -> Vec<(Date, usize)> {
-    let pages = report(facts).pages(&zone()).into_iter();
+    let pages = report(facts).pages(&zone(), Date::MAX).into_iter();
     let of_days = pages.filter_map(|page| match page.span {
         Span::Day(day) => {
             let parts = page.stories.iter();
@@ -20,7 +20,7 @@ fn filled(facts: Facts) -> Vec<(Date, usize)> {
 fn a_day_without_work_has_a_page() {
     let facts = items(vec![item("2026-12-08T10:00:00Z", moved("Done"))]);
 
-    let pages = report(facts).pages(&zone());
+    let pages = report(facts).pages(&zone(), Date::MAX);
 
     let spans: Vec<Span> = pages.iter().map(|page| page.span).collect();
     let (first, last) = (date("2026-12-07"), date("2026-12-09"));
@@ -54,7 +54,7 @@ fn the_day_the_clock_changes_is_one_day() {
         assert_eq!(length, SignedDuration::from_hours(hours));
 
         let facts = items(vec![item(last, moved("Done"))]);
-        let pages = Report::new(period, vec![facts]).pages(&zone());
+        let pages = Report::new(period, vec![facts]).pages(&zone(), Date::MAX);
         assert_eq!(pages.len(), 2);
         assert_eq!(pages[1].span, Span::Day(day));
         assert_eq!(pages[1].stories.len(), 1);
@@ -72,7 +72,7 @@ fn an_agents_work_never_stands_under_mine() {
         ),
     ]);
 
-    let parts = report(facts).pages(&zone()).into_iter();
+    let parts = report(facts).pages(&zone(), Date::MAX).into_iter();
     let parts: Vec<StoryPart> = parts.flat_map(|page| page.stories).collect();
     // On the page of the whole and on the one of the day.
     assert_eq!(parts.len(), 2);
@@ -117,7 +117,7 @@ fn hours_count_on_their_day_only() {
         ..Facts::default()
     };
 
-    let pages = report(facts).pages(&zone());
+    let pages = report(facts).pages(&zone(), Date::MAX);
 
     let minutes: Vec<u32> = pages.iter().map(Page::minutes).collect();
     assert_eq!(minutes, [120, 45, 75, 0]);
@@ -200,7 +200,7 @@ fn an_unread_source_is_on_every_page() {
         ..Facts::default()
     };
 
-    let pages = report(facts).pages(&zone());
+    let pages = report(facts).pages(&zone(), Date::MAX);
 
     assert_eq!(pages.len(), 4);
     assert!(pages.iter().all(|page| page.unread == [unread()]));
@@ -219,4 +219,53 @@ fn hours_that_nobody_can_have_worked_break_nothing() {
     assert_eq!(page.minutes(), u32::MAX);
     let text = csv(&page, Detail::All, &zone());
     assert!(text.contains(&u32::MAX.to_string()), "{text}");
+}
+
+#[test]
+fn a_page_knows_whether_its_days_had_come() {
+    let of = |made: &str| {
+        let pages = report(Facts::default()).pages(&zone(), date(made));
+        let come: Vec<bool> = pages.iter().map(|page| page.has_come).collect();
+        let nothing = pages.iter().map(|page| page.nothing(Detail::All));
+        (come, nothing.collect::<Vec<_>>())
+    };
+    let (come, nothing) = of("2026-12-08");
+    assert_eq!(come, [true, false, true, true]);
+    let found = "Nothing was found.";
+    let not_yet = "This day hadn't come yet when the report was made.";
+    assert_eq!(nothing, [found, not_yet, found, found]);
+
+    let (come, nothing) = of("2026-12-06");
+    assert_eq!(come, [false; 4]);
+    assert_eq!(
+        nothing[0],
+        "These days hadn't come yet when the report was made."
+    );
+}
+
+#[test]
+fn days_of_another_zone_are_named_as_a_gap() {
+    let gaps = |zone: &TimeZone| {
+        let pages = report(Facts::default()).pages(zone, Date::MAX);
+        pages
+            .iter()
+            .map(|page| page.unread.len())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(gaps(&zone()), [0; 4]);
+    // The same hours are parts of four days there.
+    assert_eq!(gaps(&TimeZone::UTC), [1; 5]);
+}
+
+#[test]
+fn a_zone_is_found_by_its_name() {
+    for zone in [
+        TimeZone::UTC,
+        zone(),
+        TimeZone::fixed(jiff::tz::Offset::constant(-11)),
+    ] {
+        assert_eq!(Zone::of(&zone).find(), Some(zone));
+    }
+    assert_eq!(Zone(None).find(), None);
+    assert_eq!(Zone(Some("Not/There".into())).find(), None);
 }

@@ -363,6 +363,11 @@ const PLACES: &[Place] = &[
     ("an engine that starts", starting),
     ("a late engine", with_a_late_engine),
     ("an agent in the list", on_running_agent),
+    (
+        "a report",
+        || super::report::showing(super::report::facts()),
+    ),
+    ("a report that isn't here yet", || at(":report", data())),
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
@@ -494,7 +499,7 @@ fn every_entry_does_what_its_key_does() {
 
 #[test]
 fn every_possible_entry_does_what_its_key_does_in_lists() {
-    for place in [1, 4, 6, 7, 8, 10] {
+    for place in [1, 4, 6, 7, 8, 10, PLACES.len() - 2] {
         check_like_the_key(&PLACES[place], false);
     }
 }
@@ -862,7 +867,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("2", None),
             ("R", None),
             ("c", None),
-            ("]c", Some("only in the Changes tab")),
+            (")", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
@@ -1495,11 +1500,19 @@ fn your_own_keys_are_shown() {
 }
 
 #[test]
+fn a_report_that_isnt_here_yet_is_no_first_day() {
+    let all = listed(at(":report", data()));
+    for keys in [":report save", "y", "h", "l", "Tab"] {
+        let entry = all.iter().find(|entry| entry.keys == keys);
+        let why = entry.expect("an entry").why.as_deref();
+        assert_eq!(why, Some("the report isn't here yet"), "{keys}");
+    }
+}
+
+#[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    for keys in [":report", ":demo"] {
-        assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
-    }
+    assert!(all.iter().all(|entry| entry.keys != ":demo"));
     // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }

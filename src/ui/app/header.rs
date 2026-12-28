@@ -70,7 +70,11 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
             let works = view.snapshot.works.iter().flatten();
             works.filter(|work| !work.phase.is_over()).count()
         }
-        ScreenId::Board | ScreenId::Backlog | ScreenId::Pipelines | ScreenId::Log => 0,
+        ScreenId::Board
+        | ScreenId::Backlog
+        | ScreenId::Pipelines
+        | ScreenId::Log
+        | ScreenId::Report => 0,
     };
     (count > 0).then_some(count)
 }
