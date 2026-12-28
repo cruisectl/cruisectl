@@ -386,6 +386,53 @@ async fn changes_that_git_has_put_away_for_an_agent_are_kept() {
     assert!(ids(&rescued.commits).contains(&&kept));
 }
 
+/// The user decides about these commits, so a part of them must not look like all.
+#[tokio::test]
+async fn commits_of_a_damaged_folder_of_an_agent_are_not_named_as_all() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.pushed().await;
+    let agent = world.prepare(&folder).await;
+    fs::create_dir_all(agent.git.join("logs")).expect("folder");
+    fs::write(agent.git.join("logs/HEAD"), "no list\n").expect("write");
+
+    let named = world.folders.only_agent_has(BRANCH).await;
+
+    assert!(matches!(named, Err(GitError::Damaged { .. })), "{named:?}");
+}
+
+#[tokio::test]
+async fn changes_that_git_has_put_away_for_an_agent_are_in_the_question() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.pushed().await;
+    let agent = world.prepare(&folder).await;
+    fs::write(folder.path().join("total.rs"), "hours of work").expect("write");
+    let stash = world.agent_git(&agent, &["stash", "create"]);
+    fs::write(agent.git.join("MERGE_AUTOSTASH"), &stash).expect("write");
+
+    let named = world.folders.only_agent_has(BRANCH).await.expect("a list");
+
+    assert!(ids(&named).iter().any(|id| id.as_str() == stash));
+}
+
+#[tokio::test]
+async fn a_missing_commit_is_named_with_its_file() {
+    let world = World::new().await;
+    let trashed = removed(&world).await;
+    let file = trashed.path.join(".git/MERGE_AUTOSTASH");
+    fs::write(&file, NOWHERE).expect("write");
+
+    let found = world.folders.only_there(&trashed).await;
+
+    let why = "its commit is missing".to_string();
+    assert_eq!(found, Err(GitError::Damaged { path: file, why }));
+}
+
 /// Nobody looks for a repo there, and Git could find one.
 #[tokio::test]
 async fn files_beside_very_deep_folders_are_not_called_fine() {

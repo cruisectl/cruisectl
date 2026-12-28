@@ -23,6 +23,9 @@ const PUT_AWAY: [&str; 3] = [
 const LONGEST_ID: usize = 100;
 /// Far more than the IDs, the author and the time in a line of a list.
 const LONGEST_FACTS: u64 = 4096;
+/// Of the rest of such a line, in bytes. An agent can make a file huge without filling it, and
+/// then reading it would take hours.
+const LONGEST_REST: usize = 1024 * 1024;
 
 /// Fails if there is anything that Git would pass over. Returns the commits that have to be
 /// asked for by their ID, because `--all` and `--reflog` don't find them.
@@ -47,20 +50,30 @@ pub(super) async fn check_leads(stand_in: &StandIn<'_>) -> Result<Vec<Commit>, G
         Some(1) => true,
         _ => return Err(damaged(&answer)),
     };
-    let head = is_detached.then_some("HEAD");
-    for commit in head.into_iter().chain(put_away.iter().map(Commit::as_str)) {
-        let answer = stand_in
-            .answer(&stand_in.call(["cat-file", "-e", commit]))
-            .await?;
-        if answer.code != Some(0) {
-            return Err(damaged(&answer));
+    let head = is_detached.then_some(("HEAD", "HEAD"));
+    let of_files = put_away
+        .iter()
+        .map(|(file, commit)| (*file, commit.as_str()));
+    for (file, commit) in head.into_iter().chain(of_files) {
+        let look = stand_in.call(["cat-file", "-e", commit]);
+        let answer = stand_in.answer(&look).await?;
+        if answer.code == Some(0) {
+            continue;
         }
+        // Git says nothing about an ID that isn't there.
+        let why = if answer.errors.is_empty() {
+            "its commit is missing".to_string()
+        } else {
+            failure(&answer).to_string()
+        };
+        let path = stand_in.data().join(file);
+        return Err(GitError::Damaged { path, why });
     }
-    Ok(put_away)
+    Ok(put_away.into_iter().map(|(_, commit)| commit).collect())
 }
 
-/// Returns the commits of [`PUT_AWAY`].
-fn check_files(data: &Path) -> Result<Vec<Commit>, GitError> {
+/// Returns which of [`PUT_AWAY`] are there, with their commits.
+fn check_files(data: &Path) -> Result<Vec<(&'static str, Commit)>, GitError> {
     let damaged = |path: &Path, why: String| GitError::Damaged {
         path: data.join(path),
         why,
@@ -100,19 +113,21 @@ fn check_files(data: &Path) -> Result<Vec<Commit>, GitError> {
         }
     }
     let mut put_away = Vec::new();
-    for path in PUT_AWAY.map(Path::new) {
+    for name in PUT_AWAY {
+        let path = Path::new(name);
         if !place.has(path) {
             continue;
         }
         let text = place.start_of(path, LONGEST_ID);
         let text = text.map_err(|error| failed(path, &error))?;
         let commit = Commit::parse(String::from_utf8_lossy(&text).trim_end());
-        put_away.push(commit.ok_or_else(|| damaged(path, "it names no commit".to_string()))?);
+        let commit = commit.ok_or_else(|| damaged(path, "it names no commit".to_string()))?;
+        put_away.push((name, commit));
     }
     Ok(put_away)
 }
 
-/// Whether Git reads every line of such a list. An agent can write lines without an end.
+/// Whether Git reads every line of such a list, and none is far too long.
 fn is_list(file: impl Read) -> io::Result<bool> {
     let mut text = BufReader::new(file);
     let mut line = Vec::new();
@@ -130,7 +145,8 @@ fn is_list(file: impl Read) -> io::Result<bool> {
 
 /// Goes to the end of the line. Git leaves out one that was cut off.
 fn has_end(text: &mut impl BufRead) -> io::Result<bool> {
-    loop {
+    let mut rest = 0;
+    while rest <= LONGEST_REST {
         let part = text.fill_buf()?;
         if part.is_empty() {
             return Ok(false);
@@ -141,7 +157,9 @@ fn has_end(text: &mut impl BufRead) -> io::Result<bool> {
         if end.is_some() {
             return Ok(true);
         }
+        rest += length;
     }
+    Ok(false)
 }
 
 /// `<old ID> <new ID> <name> <<address>> <seconds> <zone>`, as Git wants it.
@@ -164,6 +182,15 @@ fn has_facts(line: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Without the limit, this one would never end.
+    #[test]
+    fn a_line_without_an_end_is_not_read_forever() {
+        let id = "1".repeat(40);
+        let start = format!("{id} {id} A <a@example.com> 1798431971 +0100\tcommit: ");
+        let endless = start.as_bytes().chain(io::repeat(0));
+        assert!(!is_list(endless).expect("read"));
+    }
 
     #[test]
     fn only_lines_that_git_reads_count() {
