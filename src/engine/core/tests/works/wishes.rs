@@ -81,7 +81,7 @@ async fn a_decision_about_a_finding_counts_only_for_what_the_user_saw() {
     let point = Open::Finding(FindingId("gone".into()));
     for leave in [None, Some("It is fine.".to_string())] {
         let wish = UserWish::Decide {
-            point: point.clone(),
+            point: Box::new(point.clone()),
             leave,
         };
 

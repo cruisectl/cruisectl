@@ -335,11 +335,11 @@ pub fn work_requests() -> Vec<WorkRequest> {
             reason: "It was a bad test".into(),
         },
         UserWish::Decide {
-            point: Open::Finding(FindingId("f1".into())),
+            point: Box::new(Open::Finding(FindingId("f1".into()))),
             leave: Some("Nobody pays in yen".into()),
         },
         UserWish::Decide {
-            point: Open::Remark(RemarkId("r1".into())),
+            point: Box::new(Open::Remark(RemarkId("r1".into()))),
             leave: None,
         },
         UserWish::Undo,

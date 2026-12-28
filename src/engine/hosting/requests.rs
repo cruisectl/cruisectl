@@ -281,7 +281,7 @@ impl Host {
                     None => Decision::Wants,
                     Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NO_REASON)?),
                 };
-                return self.works.decide(work, point, decision).await;
+                return self.works.decide(work, *point, decision).await;
             }
             UserWish::Undo => Wish::Undo,
             UserWish::AskCopilot => Wish::AskCopilot,

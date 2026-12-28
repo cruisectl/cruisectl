@@ -259,7 +259,7 @@ pub enum UserWish {
     },
     /// About something that the agent has rejected, or that our reviewer has found.
     Decide {
-        point: Open,
+        point: Box<Open>,
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },
