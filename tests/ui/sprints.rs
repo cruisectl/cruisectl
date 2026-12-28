@@ -12,6 +12,7 @@ use insta::assert_snapshot;
 use jiff::Timestamp;
 
 use super::detail_support::*;
+use super::late_questions::an_ai_gets_the_note;
 use super::support::*;
 
 fn at(time: &str) -> Timestamp {
@@ -249,6 +250,28 @@ fn a_sprint_that_changed_is_shown_again_with_the_reason() {
         "{}",
         ui.text()
     );
+}
+
+/// They are about the box, which waited for them.
+#[test]
+fn what_jira_says_about_the_end_comes_before_other_questions() {
+    let (mut ui, late) = an_ai_gets_the_note();
+    let (ask, _) = asked(&ui.command(":sprint close"));
+    late(&mut ui);
+    let end = SprintAnswer::End {
+        report: report(),
+        note: None,
+    };
+    answer(&mut ui, ask, end);
+    assert!(ui.shows("Sprint 42 has 3 stories"), "{}", ui.text());
+
+    ui.keys("y1");
+    ui.keys("Sprint 42");
+    let (ask, _) = asked(&ui.key(ENTER));
+    answer(&mut ui, ask, SprintAnswer::Failed("Jira is closed.".into()));
+
+    assert!(ui.shows("Jira is closed."), "{}", ui.text());
+    assert!(ui.shows("Please confirm (1 more)"), "{}", ui.text());
 }
 
 #[test]

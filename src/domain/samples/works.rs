@@ -7,7 +7,8 @@ use crate::domain::noticed::{
 };
 use crate::domain::work::*;
 use crate::domain::{
-    CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey,
+    CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
+    StoryKey, SuggestedSetup,
 };
 use uuid::Uuid;
 
@@ -374,6 +375,13 @@ fn preparing() -> Preparing {
     }
 }
 
+pub fn suggested() -> SuggestedSetup {
+    SuggestedSetup {
+        file: "package-lock.json".into(),
+        command: "npm ci".into(),
+    }
+}
+
 pub fn work_requests() -> Vec<WorkRequest> {
     let work = WorkId(Uuid::from_u128(1));
     let start = |is_known: bool| {
@@ -398,6 +406,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
             } else {
                 Preparing::default()
             },
+            setup: is_known.then(|| SetupAnswer::Use {
+                setup: suggested(),
+                instead_of: Some("npm install".into()),
+            }),
         }))
     };
     let wishes = [

@@ -45,13 +45,13 @@ impl App {
             (kept @ StoryAnswer::Kept { .. }, _) => self.on_kept(&asked, kept),
             (StoryAnswer::NeedsAgreement(problems), _) if is_awaited => {
                 let text = format!("{}\nCreate the story anyway?", problems.join("\n"));
-                self.ask_yes(&text, Yes::Agree);
+                self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_yes(&text, Yes::Confirm);
+                self.ask_about_form(Question::story(&text, Yes::Confirm));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
-                self.ask_yes(&text, Yes::CreateAnyway(id));
+                self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
             }
             (
                 StoryAnswer::WouldLose { question, yes }
@@ -59,11 +59,11 @@ impl App {
                 _,
             ) => {
                 self.messages.forget_news();
-                self.ask_yes(&question, Yes::Send(yes));
+                self.ask_later(Question::story(&question, Yes::Send(yes)));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Back(id)) => {
                 self.messages.forget_news();
-                self.ask_yes(&text, Yes::TakeBack(id));
+                self.ask_later(Question::story(&text, Yes::TakeBack(id)));
             }
             (
                 answer @ (StoryAnswer::NeedsAiConsent { .. }
@@ -139,8 +139,8 @@ impl App {
         }
     }
 
-    fn ask_yes(&mut self, text: &str, yes: Yes) {
-        self.dialogs.push_front(Question::story(text, yes).into());
+    pub(super) fn ask_about_form(&mut self, question: Question) {
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Story(_)));
     }
 
     /// Jira has some of a change, or something of others was replaced.
@@ -159,7 +159,7 @@ impl App {
                 let text = format!("{}\nGo on with what isn't saved yet?", notice.text);
                 let question =
                     Question::story(&text, Yes::GoOn).with_notice(ToShow::Replaced(notice.id));
-                self.dialogs.push_front(question.into());
+                self.ask_about_form(question);
             }
             return;
         }

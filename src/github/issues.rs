@@ -123,7 +123,7 @@ impl Jira for Issues {
             };
             match project.fetch(ask, is_urgent, &mut kept.plan).await {
                 Ok(fetched) => return Ok(kept.given.answer(fetched, ask.whole)),
-                Err(error) if is_closed_to_us(&error) => problem = Some(about(name, &error)),
+                Err(error) if error.is_closed_to_us() => problem = Some(about(name, &error)),
                 Err(error @ Failed::Refused(_)) => {
                     return Err(PortError::Refused(about(name, &error)));
                 }
@@ -208,15 +208,6 @@ impl Failed {
             other => other,
         }
     }
-}
-
-/// Whether this login surely can't read the Project. After every other error it can work
-/// the next time, and until then the board stays as it is.
-fn is_closed_to_us(error: &Failed) -> bool {
-    matches!(
-        error,
-        Failed::NotFound | Failed::MissingRight { .. } | Failed::Sso { .. }
-    )
 }
 
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.

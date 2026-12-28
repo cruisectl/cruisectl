@@ -112,7 +112,7 @@ impl App {
         let question = Question::new(about_stop(&name, &unsaved), Answer::Stop(id, unsaved));
         // What isn't saved has to be seen.
         let question = question.needs_reading(is_agent);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
         effects
     }
 

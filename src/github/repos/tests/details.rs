@@ -82,6 +82,7 @@ fn robot() -> Value {
 }
 
 mod asked;
+mod away;
 mod issues;
 mod refused;
 mod said;

@@ -17,6 +17,7 @@ use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
+use crate::domain::put_aside::AsideId;
 use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
@@ -166,6 +167,15 @@ pub enum Spot {
     Noticed(NoticedRow),
     /// A story that has a slide or could have one.
     Slide(RowId),
+    Aside(AsideRow),
+}
+
+/// A row in the list of what was put aside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AsideRow {
+    /// Something that nobody could read: its path, and which one with this path it is, from 0.
+    Unread(String, usize),
+    One(AsideId),
 }
 
 /// A row in the list of what agents noticed.

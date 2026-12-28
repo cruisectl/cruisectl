@@ -378,7 +378,7 @@ impl App {
             Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
             Err(why) => self.messages.fail(&why),
         }

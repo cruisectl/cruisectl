@@ -61,6 +61,7 @@ async fn show(office: &Office, pr: &Pr) {
                 right: RepoRight::Write,
                 synced_at: None,
                 knows_prs: true,
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             }],
             runs: Vec::new(),

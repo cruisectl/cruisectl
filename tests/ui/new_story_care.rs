@@ -39,7 +39,7 @@ fn kept_as(id: Uuid, version: Uuid, moved: Option<&str>) -> StoryAnswer {
 }
 
 /// The only card of the backlog's last row.
-fn on_card(stage: UnsavedStage) -> Ui {
+pub fn on_card(stage: UnsavedStage) -> Ui {
     let mut ui = Ui::demo();
     ui.command(":backlog");
     show(&mut ui, &[(7, None, stage)]);

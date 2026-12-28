@@ -452,12 +452,10 @@ impl App {
 
     /// A question about the open form comes before it, and any other waits.
     fn ask_first(&mut self, id: u64, question: Dialog) {
-        let is_its =
-            |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id));
-        match self.dialogs.iter().position(is_its) {
-            Some(index) => self.dialogs.insert(index, question),
-            None => self.dialogs.push_back(question),
-        }
+        self.ask_before(
+            question,
+            |dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id)),
+        );
     }
 
     pub(super) fn on_typed_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
