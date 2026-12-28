@@ -269,6 +269,10 @@ pub enum StoryAnswer {
     /// its text.
     Kept {
         id: Uuid,
+        /// The version with the text that the window sent. It isn't always the one that
+        /// the window named: without a new word, that of before stays, or that of another
+        /// window with the same text.
+        version: Uuid,
         remarks: Vec<String>,
         /// Why the text is a draft of its own now, if it is.
         moved: Option<String>,

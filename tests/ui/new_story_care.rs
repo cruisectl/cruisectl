@@ -1,15 +1,17 @@
 //! What the form does so that no text gets lost and no story is made twice, and
 //! how it says so.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::{
     BoardId, DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer,
-    StoryRequest, Typing, UnsavedStage,
+    StoryKey, StoryRequest, Typing, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
 use uuid::Uuid;
 
+use super::new_story::filled;
 use super::new_story_support::*;
 use super::support::*;
 
@@ -24,8 +26,13 @@ fn typing(effects: &[Effect]) -> Typing {
 }
 
 fn kept(id: Uuid, moved: Option<&str>) -> StoryAnswer {
+    kept_as(id, SAVED, moved)
+}
+
+fn kept_as(id: Uuid, version: Uuid, moved: Option<&str>) -> StoryAnswer {
     StoryAnswer::Kept {
         id,
+        version,
         remarks: Vec::new(),
         moved: moved.map(String::from),
     }
@@ -59,9 +66,32 @@ fn each_save_names_the_versions_that_the_window_knows() {
     ui.keys("P");
     let first = tick(&mut ui, 1);
     let one = typing(&first);
-    answer(&mut ui, asked(&first).0, kept(ID, None));
+    answer(&mut ui, asked(&first).0, kept_as(ID, one.now, None));
     ui.keys("a");
     assert_eq!(typing(&tick(&mut ui, 2)).seen, [one.now]);
+}
+
+/// Without a new word, the engine stays at an older one, for the other windows.
+#[test]
+fn a_window_goes_on_with_the_version_that_the_engine_has() {
+    let mut ui = form();
+    ui.keys("P");
+    let first = tick(&mut ui, 1);
+    let one = typing(&first).now;
+    answer(&mut ui, asked(&first).0, kept_as(ID, one, None));
+    ui.keys("a");
+    ui.key(KeyCode::Backspace);
+    let second = tick(&mut ui, 2);
+    let two = typing(&second).now;
+    answer(&mut ui, asked(&second).0, kept_as(ID, one, None));
+
+    ui.keys("a");
+    let third = tick(&mut ui, 3);
+    assert_eq!(typing(&third).seen, [one, two]);
+    let three = typing(&third).now;
+    answer(&mut ui, asked(&third).0, kept_as(ID, three, None));
+    ui.keys("y");
+    assert_eq!(typing(&tick(&mut ui, 4)).seen, [three]);
 }
 
 #[test]
@@ -449,4 +479,70 @@ fn a_late_question_before_throwing_away_goes_with_its_account() {
     let text = "The Jira account changed, so nothing was changed.";
     assert!(ui.shows(text), "{}", ui.text());
     assert_eq!(ui.keys("y"), []);
+}
+
+/// The engine crashed after the story went out, and finds it in Jira after its restart.
+#[test]
+fn a_form_says_that_its_story_is_in_jira_after_a_crash() {
+    const GONE: &str = "Jira has it, or it was thrown away.";
+    for after in [
+        &[][..],
+        &[(7, None, UnsavedStage::Created(StoryKey("PAY-201".into())))],
+    ] {
+        let mut ui = form();
+        ui.keys("Pay by card");
+        ui.app.on_disconnect();
+        ui.app.on_message(same_version());
+        let (ask, _) = asked(&tick(&mut ui, 5));
+        show(&mut ui, &[(7, None, UnsavedStage::Unclear)]);
+        answer(&mut ui, ask, kept(ID, None));
+        assert!(!ui.shows(GONE), "{}", ui.text());
+
+        show(&mut ui, after);
+        assert!(ui.shows(GONE), "{}", ui.text());
+        assert!(ui.shows("Pay by card"), "it stays open for the user");
+        assert_eq!(ui.key(ESC), []);
+        assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
+    }
+}
+
+#[test]
+fn a_new_story_is_not_called_gone() {
+    const GONE: &str = "thrown away";
+    let begun = || {
+        let mut ui = form();
+        ui.keys("Pay by card");
+        ui
+    };
+    let saved = |ui: &mut Ui| {
+        let (ask, _) = asked(&tick(ui, 5));
+        answer(ui, ask, kept(ID, None));
+    };
+
+    // A snapshot from before its save can come after the answer.
+    let mut ui = begun();
+    saved(&mut ui);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    // The engine says it in the answer that is on its way.
+    let mut ui = filled();
+    asked(&ui.ctrl('s'));
+    show(&mut ui, &[(7, None, UnsavedStage::Saving)]);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    let mut ui = begun();
+    asked(&tick(&mut ui, 5));
+    show(&mut ui, &[(7, None, UnsavedStage::Writing)]);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    // The next save says what became of the new words.
+    let mut ui = begun();
+    saved(&mut ui);
+    show(&mut ui, &[(7, None, UnsavedStage::Writing)]);
+    ui.keys(" or phone");
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
 }

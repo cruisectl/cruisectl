@@ -1,6 +1,6 @@
 //! The works with what this computer has for them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,24 +12,40 @@ use super::{Host, ReadSettings};
 use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Folders, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, Folders, Outside, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
-
-const NOT_YET: &str = "cruisectl can't hand a story to an agent yet.";
 
 impl Host {
     /// Nothing begins by itself: only the works go on that the user has started.
     /// `hidden` has the logins that nobody else may read.
     pub fn of_computer(engine: &Engine, paths: &Paths, hidden: Hidden) -> Self {
-        // One for all steps, since it knows the logins that they had.
         let runner = Arc::new(Runner::new(&paths.data_dir, environment()));
         let (file, flags) = (paths.config_file.clone(), paths.profile.flags());
         let settings = settings_in(file, flags);
         let folders = GitFolders::new(&paths.data_dir, runner.clone(), settings.clone());
+        let parts = Parts {
+            runner,
+            folders,
+            settings,
+            hidden,
+            clock: Arc::new(RealClock),
+        };
+        Self::put_together(engine, &paths.data_dir, parts)
+    }
+
+    /// Everything that the works use, one part connected to the other.
+    fn put_together(engine: &Engine, data_dir: &Path, parts: Parts) -> Self {
+        let Parts {
+            runner,
+            folders,
+            settings,
+            hidden,
+            clock,
+        } = parts;
         let folders = Arc::new(Beside::new(folders));
-        let live = Live::new(folders.clone(), runner.clone(), &paths.data_dir);
+        let live = Live::new(folders.clone(), runner.clone(), data_dir);
         let (aside, merges) = (folders.clone(), folders.clone());
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
@@ -40,7 +56,7 @@ impl Host {
             book: book.clone(),
             github: ports.github.clone(),
             answers: Arc::new(Here::new(engine)),
-            clock: Arc::new(RealClock),
+            clock: clock.clone(),
             hidden,
             reasons: ReasonTurn::default(),
         };
@@ -49,14 +65,24 @@ impl Host {
             folders,
             github: ports.github.clone(),
             hands: Arc::new(FewHands::new(ports.hands.clone())),
-            clock: Arc::new(RealClock),
+            clock,
             script: Arc::new(script),
             book,
         };
         let host = Self::new(outside, runner, settings);
-        let host = host.closed(NOT_YET).with_live(live);
-        host.with_aside(aside).with_merges(merges)
+        let host = host.with_live(live).with_aside(aside);
+        host.with_merges(merges)
     }
+}
+
+/// What depends on the computer.
+struct Parts {
+    /// One for all steps, since it knows the logins that they had.
+    runner: Arc<Runner>,
+    folders: GitFolders,
+    settings: ReadSettings,
+    hidden: Hidden,
+    clock: Arc<dyn Clock>,
 }
 
 /// If settings are gone that were there once, the usual ones must not count: those of the
@@ -91,3 +117,5 @@ fn environment() -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod whole_way;

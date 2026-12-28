@@ -84,6 +84,15 @@ impl Site {
         }
     }
 
+    /// The folders as `real` makes them, but with the Git of these tests.
+    pub fn folders_for(&self, runner: Arc<Runner>, read: ReadSettings) -> GitFolders {
+        GitFolders::new(&self.world.path("works"), runner, read).with_git(self.world.git.clone())
+    }
+
+    pub fn read_settings(&self) -> ReadSettings {
+        reading(&self.world, &self.settings)
+    }
+
     fn set_remote(&self, name: &str) {
         let remote = self.world.path(name).display().to_string();
         let words = ["remote", "set-url", "origin", &remote];
@@ -177,19 +186,31 @@ fn settings(world: &World, more: &str) -> String {
     format!("[[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n{more}\n")
 }
 
-/// In a data folder of its own, so that nothing is linked yet.
-fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
+/// The settings as they are there each time somebody reads them.
+fn reading(world: &World, text: &Arc<Mutex<String>>) -> ReadSettings {
     let text = text.clone();
-    folders_with(world, move || text.lock().expect("no panic").clone())
+    reading_with(world, move || text.lock().expect("no panic").clone())
+}
+
+fn reading_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static) -> ReadSettings {
+    let home = world.path("home");
+    Arc::new(move |_| {
+        let config = Config::parse(&text(), Some(&home));
+        config.map_err(|problems| explain(Path::new("config.toml"), &problems, ""))
+    })
+}
+
+fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
+    folders_in(world, reading(world, text))
 }
 
 /// Reads the settings from there each time.
 fn folders_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static) -> GitFolders {
-    let home = world.path("home");
-    let read = move |_| {
-        let config = Config::parse(&text(), Some(&home));
-        config.map_err(|problems| explain(Path::new("config.toml"), &problems, ""))
-    };
+    folders_in(world, reading_with(world, text))
+}
+
+/// In a data folder of its own, so that nothing is linked yet.
+fn folders_in(world: &World, read: ReadSettings) -> GitFolders {
     let env = environment(&world.root, &[]);
     let text = |part: std::ffi::OsString| part.into_string().expect("text");
     let env = env
@@ -197,7 +218,7 @@ fn folders_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static
         .map(|(name, value)| (text(name), text(value)));
     let data = world.path("works");
     let runner = Runner::new(&data, env.collect());
-    GitFolders::new(&data, Arc::new(runner), Arc::new(read)).with_git(world.git.clone())
+    GitFolders::new(&data, Arc::new(runner), read).with_git(world.git.clone())
 }
 
 fn place() -> WorkPlace {

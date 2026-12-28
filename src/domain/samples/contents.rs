@@ -10,8 +10,8 @@ use crate::domain::half_merge::{
     UndoneMerge, WaitingMerge,
 };
 use crate::domain::proof::{
-    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
-    SeenProof, Target, Why,
+    CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
+    SeenCheck, SeenDispute, SeenProof, SeenWay, Target, Why,
 };
 use crate::domain::put_aside::{
     AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
@@ -475,11 +475,42 @@ fn proof_page() -> ProofPage {
         Why::NotRead,
     ];
     proofs.extend(why.map(|why| proof(None, ProofState::Missing(why), None)));
+    for (proof, check) in proofs.iter_mut().zip(checks()) {
+        proof.check = Some(check);
+    }
     ProofPage {
         criteria: Some(proofs),
         commit: Some(sha()),
         unread: vec!["Some of what the review has said can't be read any more.".into()],
     }
+}
+
+fn checks() -> Vec<SeenCheck> {
+    let test = |path: Option<&str>| SeenWay::Test {
+        shows: "The form takes a Visa card".into(),
+        path: path.map(Into::into),
+    };
+    let run = SeenWay::Run {
+        name: "build".into(),
+    };
+    let look = SeenWay::Look {
+        at: "The logo of Visa".into(),
+    };
+    let planned = |way, by, fit| SeenCheck::Planned { way, by, fit };
+    vec![
+        planned(test(Some("src/pay.rs")), CheckBy::Agents, Some(Fit::Fits)),
+        planned(
+            test(Some("src/card.rs")),
+            CheckBy::User,
+            Some(Fit::OtherFile),
+        ),
+        planned(test(None), CheckBy::AfterAnswer, Some(Fit::OtherKind)),
+        planned(run, CheckBy::AfterObjection, Some(Fit::OtherRun)),
+        planned(look, CheckBy::User, None),
+        SeenCheck::Missing,
+        SeenCheck::Open,
+        SeenCheck::Without,
+    ]
 }
 
 fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> SeenProof {
@@ -497,6 +528,7 @@ fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> See
         words: Some("The form takes one".into()),
         doubt: Some("CI still runs.".into()),
         disputes: vec![dispute(true), dispute(false)],
+        check: None,
         opens,
     }
 }

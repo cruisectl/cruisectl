@@ -42,9 +42,7 @@ impl App {
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
             (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Hint(_)) => {}
-            (StoryAnswer::Kept { id, remarks, moved }, _) => {
-                self.on_kept(&asked, id, remarks, moved);
-            }
+            (kept @ StoryAnswer::Kept { .. }, _) => self.on_kept(&asked, kept),
             (StoryAnswer::NeedsAgreement(problems), _) if is_awaited => {
                 let text = format!("{}\nCreate the story anyway?", problems.join("\n"));
                 self.ask_yes(&text, Yes::Agree);
@@ -220,7 +218,17 @@ impl App {
         }
     }
 
-    fn on_kept(&mut self, asked: &Asked, id: Uuid, remarks: Vec<String>, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept(&mut self, asked: &Asked, answer: StoryAnswer) {
+        let StoryAnswer::Kept {
+            id,
+            version,
+            remarks,
+            moved,
+        } = answer
+        else {
+            return;
+        };
         let is_foreign = self.is_foreign(asked);
         let writing = self.writing();
         let kept = writing.and_then(|writing| {
@@ -239,7 +247,7 @@ impl App {
             self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
             return;
         };
-        writing.note_kept(kept);
+        writing.note_kept(kept, version);
         writing.is_agreed = writing.is_agreed && moved.is_none();
         if let Some(form) = &mut writing.form {
             form.id = id;

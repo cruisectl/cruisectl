@@ -104,6 +104,18 @@ impl Fields {
         }
     }
 
+    /// Takes a choice away, and says what was chosen. If it or one below it had the keys, the
+    /// first field gets them.
+    pub fn take_choice(&mut self, name: &str) -> Option<usize> {
+        let chosen = self.chosen(name)?;
+        let at = self.place(name)?;
+        self.all.remove(at);
+        if self.focus >= at {
+            self.focus = 0;
+        }
+        Some(chosen)
+    }
+
     fn long_text(&mut self) -> Option<&mut Area> {
         self.all
             .iter_mut()

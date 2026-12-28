@@ -265,3 +265,13 @@ async fn what_cant_be_sent_stays_and_says_why() {
     assert_eq!(w.count("create"), 0);
     assert_eq!(w.on_disk()[0].title, TITLE);
 }
+
+/// The screen says "You're offline." all the time, so the same words look like nothing.
+#[tokio::test(start_paused = true)]
+async fn a_new_story_says_why_its_form_does_not_open() {
+    let w = writer().await;
+    w.t.fake.fail_forms(true);
+    let answer = w.ask(StoryRequest::Start { sprint: None }).await;
+    let why = "The form needs Jira, but you're offline. Check your connection and try again.";
+    assert_eq!(answer, StoryAnswer::Failed(why.into()));
+}
