@@ -60,10 +60,9 @@ pub struct Draft {
     /// `None` if it isn't made of what agents noticed.
     #[serde(default)]
     pub noticed: Option<NoticedPart>,
-    /// The mark of its story in Jira, once that lacks nothing but its links. The rest isn't
-    /// done again then, because somebody may have changed it since.
+    /// `None` until there is a story that only its links are left for.
     #[serde(default)]
-    pub only_links: Option<Uuid>,
+    pub only_links: Option<OnlyLinks>,
     /// Goes to Jira with the story, to find it again if the answer gets lost.
     /// Search for [`Draft::marks`], which has the earlier ones too.
     pub mark: Uuid,
@@ -78,6 +77,15 @@ pub struct Draft {
     /// `None` before the first save.
     #[serde(skip)]
     pub(super) last: Option<LastSave>,
+}
+
+/// A story in Jira for which only its links are left to do. The rest isn't done again,
+/// because somebody may have changed it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OnlyLinks {
+    pub mark: Uuid,
+    /// What didn't work before the links, as told to the user.
+    pub lacks: Vec<String>,
 }
 
 /// What this window saved or loaded last.

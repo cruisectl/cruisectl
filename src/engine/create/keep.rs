@@ -11,7 +11,7 @@ use super::desk::{DISK_LIMIT, Entry, at_stage, remarks};
 use super::{Account, Engine, GONE, IS_SENT, NO_DRAFTS, State};
 use crate::domain::StoryAnswer;
 use crate::engine::text::{REPORT, SLOW_DISK, SLOW_DISK_NOW};
-use crate::story_draft::{Draft, DraftError, DraftStage, DraftStore, Removal, Saved};
+use crate::story_draft::{Draft, DraftError, DraftStage, DraftStore, OnlyLinks, Removal, Saved};
 
 /// What a save did: the new state of the draft, or why it wasn't saved and the
 /// draft that has the text now.
@@ -99,17 +99,17 @@ impl Engine {
         .await
     }
 
-    /// Notes that the story with this mark lacks nothing but its links, and returns the
-    /// draft that knows it. The caller has its turn.
+    /// Notes that only the links of a story are left, and returns the draft that knows it.
+    /// The caller has its turn.
     pub(super) async fn note_only_links(
         &self,
         account: &Account,
         draft: &Draft,
-        mark: Uuid,
+        left: &OnlyLinks,
     ) -> Draft {
         // First in memory, in case the disk doesn't take it.
         if let Some(entry) = self.lock().new_stories.find(draft.id, account.as_ref()) {
-            entry.draft.only_links = Some(mark);
+            entry.draft.only_links = Some(left.clone());
         }
         let saved = self.save_if(account, draft.id, |now| Ok(now.clone())).await;
         saved.map_or_else(

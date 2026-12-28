@@ -583,6 +583,34 @@ async fn what_somebody_changed_stays_with_a_slow_disk_too() {
     assert_eq!(w.t.story("PAY-201").sprint, None);
 }
 
+/// No window waited for the first answer, and nothing tries the estimate again.
+#[tokio::test(start_paused = true)]
+async fn what_jira_refused_while_the_link_waited_is_told_at_the_end() {
+    for is_restarted in [false, true] {
+        let w = noticing().await;
+        let mut page = w.story_from(&[1]).await;
+        page.input.estimate = Some(5.0);
+        w.t.fake.on_create(lost(1));
+        w.t.fake
+            .on_estimate(failing(PortError::Refused("No.".into())));
+        w.t.fake.on_relate(failing(PortError::Offline));
+        w.send(&page).await;
+        wait_ms(10_000).await;
+        assert_eq!((w.count("estimate"), w.count("relate")), (1, 1));
+
+        w.t.fake.on_relate(fake::after(0));
+        let w = if is_restarted { w.restarted().await } else { w };
+        w.t.sync_by_hand().await;
+        wait_ms(3_000).await;
+
+        let text = "PAY-201 was created, but not all of it. The estimate wasn't saved: No.";
+        assert_eq!(w.t.now().problems, [text]);
+        let log = &w.t.now().log[0];
+        assert_eq!(log.result, "created, but not all of it");
+        assert_eq!((w.count("estimate"), w.on_disk()), (1, vec![]));
+    }
+}
+
 /// Somebody deleted the first one while its link waited.
 #[tokio::test(start_paused = true)]
 async fn a_story_that_is_created_again_gets_all_of_it() {

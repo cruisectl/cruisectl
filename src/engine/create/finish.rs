@@ -13,7 +13,7 @@ use super::{Account, Engine};
 use crate::domain::noticed::named;
 use crate::domain::{Created, IssueId, StoryAnswer, StoryKey};
 use crate::ports::{Moving, PortError, SprintMove};
-use crate::story_draft::{Draft, Finished, Removal};
+use crate::story_draft::{Draft, Finished, OnlyLinks, Removal};
 
 /// Boards and lists need a moment until they know a new story.
 const PAUSES: [Duration; 3] = [
@@ -36,18 +36,21 @@ impl Engine {
     ) -> StoryAnswer {
         let (id, key) = (created.id.clone(), created.key.clone());
         self.lock().recent.note([id.clone()]);
-        let is_noted = draft.only_links == Some(mark);
-        let mut lacks = if is_noted {
-            Vec::new()
-        } else {
-            self.add_plan(account, draft, &created, is_found).await
+        let left = draft.only_links.clone().filter(|left| left.mark == mark);
+        let is_noted = left.is_some();
+        let left = match left {
+            Some(left) => left,
+            None => OnlyLinks {
+                mark,
+                lacks: self.add_plan(account, draft, &created, is_found).await,
+            },
         };
         let noted = if is_noted || draft.noticed.is_none() {
             draft.clone()
         } else {
-            self.note_only_links(account, draft, mark).await
+            self.note_only_links(account, draft, &left).await
         };
-        let draft = &noted;
+        let (draft, mut lacks) = (&noted, left.lacks);
         let Some(linked) = self.finish_noticed(account, draft, &id, &mut lacks).await else {
             // With its draft, the next look finds the story and does the rest.
             return partly(&key, &lacks);
