@@ -262,3 +262,16 @@ async fn rules_are_read_every_ten_minutes() {
     world.fetch(&next()).await;
     assert_eq!(world.asked("Protection").len(), 2);
 }
+
+/// Such as after somebody changed them.
+#[tokio::test(start_paused = true)]
+async fn a_sync_by_hand_reads_the_rules_at_once() {
+    let world = world(fine()).await;
+    world.fetch(&whole()).await;
+    assert_eq!(world.asked("Protection").len(), 1);
+
+    world.cloud.try_login_again();
+    world.fetch(&next()).await;
+
+    assert_eq!(world.asked("Protection").len(), 2);
+}
