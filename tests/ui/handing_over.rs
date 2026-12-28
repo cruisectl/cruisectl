@@ -798,10 +798,11 @@ fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
     let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
     let most = "qwen3:8b can keep at most 32,768 tokens in mind, and agents need about 64,000. \
                 Better choose another model.";
+    let small = "qwen3:8b is small, so agents with it often need your help, even in a small story.";
     let failed = "The work folder of feat/PAY-155-cache-customer-lookup can't be made: there is \
                   something else at its place. Move it away and try again.";
     for has_loop in [true, false] {
-        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false)] {
+        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false), (small, false)] {
             let mut of_model = note(QWEN, Some(warning));
             of_model.advice = of_model.advice.filter(|_| advice);
             let mut offer = with_models(QWEN, ("opencode", QWEN), vec![of_model]);
