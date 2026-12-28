@@ -637,7 +637,7 @@ fn where_no_note_is_w_writes_an_ordinary_story() {
     let mut ui = showing(NoticedPage::new(four(), &gaps, Vec::new()));
     go_to(&mut ui, "2 more notes");
     assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
-    ui.keys(" ");
+    ui.keys(" story");
     assert!(ui.shows("New story"), "{}", ui.text());
     ui.key(KeyCode::Esc);
 
@@ -651,8 +651,12 @@ fn where_no_note_is_w_writes_an_ordinary_story() {
 fn after_a_story_is_created_anyway_the_list_is_read_again() {
     let mut ui = showing(page(four()));
     ui.command(":backlog");
-    let stage = UnsavedStage::NotFound;
-    new_story_support::show(&mut ui, &[(7, None, stage)]);
+    let stories = [(7, None, UnsavedStage::NotFound)];
+    let data = Snapshot {
+        demo: false,
+        ..new_story_support::unsaved(&stories)
+    };
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
     ui.keys("G");
     ui.key(KeyCode::Enter);
     let (ask, _) = new_story_support::asked(&ui.click("Create it anyway"));
