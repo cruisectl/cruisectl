@@ -47,11 +47,12 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
+    Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
-    WorkFolders,
+    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, PartFolder, PartOfChange,
+    Refused, Taken, WorkFolder, WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -167,6 +168,49 @@ impl Folders for GitFolders {
         match folders.find(&work.branch).await.map_err(failed)? {
             // One with changes isn't the one that was just made.
             Some(folder) => untouched(&folders, &folder).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure> {
+        let folders = self.linked.newest(&work.repo).await?;
+        let main = main_of(&folders).await?;
+        let part = PartOfChange {
+            whole: &commit_of(whole)?,
+            files: &paths_of(files),
+        };
+        let made = match folders.create_part(&work.branch, &main, &part).await {
+            Err(GitError::Taken(Taken::WorkFolder(folder))) => {
+                make_room(&folders, &folder).await?;
+                folders.create_part(&work.branch, &main, &part).await
+            }
+            made => made,
+        };
+        part_start(&folders, made.map_err(failed)?).await
+    }
+
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let folders = self.linked.folders(&work.repo).await?;
+        let Some(folder) = folders.find(&work.branch).await.map_err(failed)? else {
+            return Ok(None);
+        };
+        let part = PartOfChange {
+            whole: &commit_of(whole)?,
+            files: &paths_of(files),
+        };
+        let found = folders.untouched_part(&folder, &part).await;
+        match found.map_err(failed)? {
+            Some(part) => part_start(&folders, part).await.map(Some),
             None => Ok(None),
         }
     }
@@ -446,10 +490,7 @@ impl Folders for GitFolders {
                 tree: tree_of(&done.tree),
             },
             MainMerged::Conflict { files, tree, .. } => Merged::Conflict {
-                files: files
-                    .iter()
-                    .map(|file| clean(&file.to_string_lossy()))
-                    .collect(),
+                files: names_in(&files),
                 tree: tree_of(&tree),
             },
         })
@@ -641,6 +682,26 @@ fn start(newest: &crate::git::Newest) -> Start {
         base: sha(&newest.commit),
         tree: tree_of(&newest.tree),
     }
+}
+
+async fn part_start(folders: &WorkFolders, part: PartFolder) -> Result<PartStart, Failure> {
+    let newest = folders.newest(&part.created.folder).await;
+    Ok(PartStart {
+        start: start(&newest.map_err(failed)?),
+        conflicts: names_in(&part.conflicts),
+        missing: names_in(&part.missing),
+        held_up: names_in(&part.held_up),
+    })
+}
+
+fn paths_of(files: &[String]) -> Vec<PathBuf> {
+    files.iter().map(PathBuf::from).collect()
+}
+
+/// They come from the repo, so they are made safe for the terminal.
+fn names_in(files: &[PathBuf]) -> Vec<String> {
+    let names = files.iter().map(|file| clean(&file.to_string_lossy()));
+    names.collect()
 }
 
 fn sha(commit: &Commit) -> Sha {

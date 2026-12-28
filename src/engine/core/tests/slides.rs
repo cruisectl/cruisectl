@@ -19,6 +19,7 @@ use crate::engine::report::slides;
 use crate::engine::report::tests::*;
 use crate::engine::works::farewell;
 use crate::ports::{ActivePr, MergedPr, MergedPrs};
+use crate::store::PrLink;
 
 const FINISHED: &str = "PAY-130";
 
@@ -792,6 +793,27 @@ async fn after_another_login_nothing_of_the_old_one_is_told() {
 
     let answer = asked.await.expect("an answer");
     assert_eq!(answer.expect_err("nothing"), "The login changed meanwhile.");
+}
+
+/// The link is from the time in which the stories came from Jira.
+#[tokio::test(start_paused = true)]
+async fn slides_of_issues_do_not_follow_a_link_to_a_story_of_jira() {
+    let t = Two::of(account_on_github()).await.t;
+    changed(&t, FINISHED, 0);
+    let pr = merged("shop/other", 7, "patch-1", &[FINISHED]);
+    let id = pr.pr.id.clone();
+    merged_on_github(&t, [pr]);
+    t.engine.change(|state| {
+        state.links.load([PrLink {
+            pr: id.clone(),
+            story: Some(key("PAY-160")),
+        }]);
+    });
+
+    let material = t.days().await;
+
+    let mut prs = of(&material, FINISHED).prs.iter();
+    assert!(prs.any(|line| line.pr == id), "{material:?}");
 }
 
 /// Their pages are elsewhere too, and nobody may be sent to Jira for them.

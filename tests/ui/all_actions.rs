@@ -724,6 +724,7 @@ fn each_impossible_entry_says_why_in_lists() {
             (":ready", None),
             (":ready yes", None),
             (":ready no", Some("you didn't call it ready")),
+            (":hints", Some("open a pull request first")),
             (":ready sprint", None),
             (":ready ask", Some("no open question is known")),
             ("J", Some("only in the backlog")),
@@ -874,6 +875,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("R", None),
             ("c", None),
             (")", Some("only in the Changes tab")),
+            (":hints", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
