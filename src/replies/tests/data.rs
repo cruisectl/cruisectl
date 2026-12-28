@@ -611,6 +611,49 @@ fn a_token_is_hidden_wherever_it_stands() {
     );
 }
 
+/// Nobody can tell where the key ends, so all that follows is hidden, perhaps the question too.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_is_named() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let last = first.replace("BEGIN", "END");
+    let words = format!("The upload refuses a file with {first} in it. Is that on purpose?");
+    let gap = ThreadGap::LongRemark;
+    let gap = ReplyGap::Thread(ThreadId("a".into()), gap);
+
+    let thread = asked("a", ANNA, &words);
+    let sent = data(vec![thread.clone()]);
+    assert_eq!(texts(&sent, 0), ["The upload refuses a file with (hidden)"]);
+    assert_eq!(
+        sent["threads"][0]["left_out"],
+        json!(["the end of a remark"])
+    );
+    assert_eq!(gaps(vec![thread], 1), [gap]);
+
+    let author = person(ME);
+    let talk = talk(vec![asked("a", ANNA, "Why?")]);
+    let left_out = |title: &str, text: &str| {
+        let about = ToAnswer {
+            title,
+            text,
+            author: &author,
+            talk: &talk,
+        };
+        let question = replies_question(&about).expect("a question");
+        question.job.data["left_out"].clone()
+    };
+    assert_eq!(left_out(&words, ""), json!(["the end of the title"]));
+    let text = json!(["the end of the text of the pull request"]);
+    assert_eq!(left_out("", &words), text);
+
+    // Of a whole key, nothing else is lost.
+    let whole = format!(
+        "{first}\n{}\n{last}\nIs that on purpose?",
+        "a1B2".repeat(16)
+    );
+    assert_eq!(gaps(vec![asked("a", ANNA, &whole)], 1), []);
+    assert_eq!(left_out("", &whole), json!([]));
+}
+
 #[test]
 fn lines_that_look_like_a_key_stay_here() {
     let begin = format!("-----BEGIN {}-----", "PRIVATE KEY");
