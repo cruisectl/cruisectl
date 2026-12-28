@@ -226,6 +226,7 @@ fn the_list_of_works_takes_the_keys_for_copilot_too() {
     }
     let mut ui = Ui::showing(s);
     ui.command(":queue");
+    ui.size = (160, 45);
     assert!(hints(&ui).contains("A Skip Copilot"), "{}", hints(&ui));
     ui.keys("A");
     let (_, request) = asked_once(&ui.keys("y"));

@@ -32,7 +32,6 @@ use super::transfer::{pack, unpack};
 use super::walk::Place;
 use super::work_folder::{WorkFolder, WorkFolders, name_of};
 use crate::files::replace;
-use crate::pty::{AgentHome, Limits, Network};
 
 /// Lies in the work folder's Git folder as long as the agent there is one that nobody
 /// watches. That one can't reach it.
@@ -50,29 +49,12 @@ pub struct AgentGit {
     /// The folders of submodules. The sandbox has to show an empty folder in
     /// the place of each, which the agent can't change: Git outside goes into
     /// them, and would obey the settings of a repo that is there. It also has to
-    /// keep the agent from renaming a folder above, see [`Limits::Agent`].
+    /// keep the agent from renaming a folder above.
     pub submodules: Vec<PathBuf>,
     /// Not for the sandbox: commits of the last agent that were on no branch
     /// any more, and what it had only staged. They are only in the last one
     /// of [`WorkFolders::old_agents`] now.
     pub left_behind: LeftBehind,
-}
-
-impl AgentGit {
-    /// For the sandbox of an agent that may change the files. The home and the
-    /// temporary folder are those of [`Limits::Agent`], and so is the network.
-    pub fn limits(&self, home: Option<AgentHome>, temp: PathBuf, network: Network) -> Limits {
-        Limits::Agent {
-            folder: self.folder.clone(),
-            git: self.git.clone(),
-            may_write: true,
-            covered: self.submodules.clone(),
-            reads: self.reads.clone(),
-            home: home.map(Box::new),
-            temp,
-            network,
-        }
-    }
 }
 
 impl WorkFolders {

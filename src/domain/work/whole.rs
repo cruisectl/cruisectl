@@ -3,8 +3,10 @@
 
 use std::iter;
 
+use super::agree;
 use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, LeftWithout, Need, Open, Standstill};
+use crate::clean::cut_after;
 use crate::domain::quote::{in_quotes, without_quotes};
 use crate::domain::{Readiness, ReadyAnswer};
 
@@ -95,6 +97,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
         Need::LinesLost { files, .. } => reasons(files),
+        Need::ChecksOpen(list) => agree::both_sides(list),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -102,6 +105,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Disputed(open) => wishes(open).collect(),
         Need::NotFinished { left, points } => left.texts().chain(wishes(points)).collect(),
         Need::Stalled(_)
+        | Need::ChecksUnread
         | Need::StepLimit { .. }
         | Need::UsageLimit
         | Need::StepUnclear(_)
@@ -225,11 +229,8 @@ pub fn in_few_words(points: &[Open], had_failed_tests: bool) -> Vec<String> {
 }
 
 fn your_words(text: &str) -> String {
-    let text = without_quotes(text);
-    match text.char_indices().nth(LONGEST_WISH) {
-        Some((end, _)) => format!("your words \"{}…\"", &text[..end]),
-        None => format!("your words \"{text}\""),
-    }
+    let text = cut_after(&without_quotes(text), LONGEST_WISH);
+    format!("your words \"{text}\"")
 }
 
 fn check(name: &str) -> String {

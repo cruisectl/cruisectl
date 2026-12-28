@@ -77,7 +77,7 @@ impl AgentPlace {
 
     /// For the sandbox. Without `may_write`, only the temporary folder and the
     /// home can be changed.
-    pub(super) fn limits(
+    pub(crate) fn limits(
         &self,
         home: Option<AgentHome>,
         may_write: bool,
@@ -105,7 +105,8 @@ pub trait StepRunner: Send + Sync {
         None
     }
 
-    /// Ends only when nothing of the agent runs any more, also after `stop`.
+    /// Ends only when nothing of the agent runs any more, also after `stop`. What it says never
+    /// has its login in it.
     async fn run(
         &self,
         work: &WorkId,

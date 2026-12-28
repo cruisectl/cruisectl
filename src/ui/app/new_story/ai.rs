@@ -238,7 +238,7 @@ impl App {
         stories.find(|story| story.key == key)?.epic.clone()
     }
 
-    /// What an AI does right now, for the top of the screen: its card may be out
+    /// What an AI does right now, for the last line: its card may be out
     /// of sight.
     pub(in crate::ui::app) fn ai_at_work(&self) -> Option<String> {
         if let Some(checks) = self.snapshot.as_ref().and_then(|s| s.checks) {

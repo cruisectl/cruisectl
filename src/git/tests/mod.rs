@@ -50,6 +50,7 @@ mod repack;
 mod rescue;
 mod rewritten;
 mod run;
+mod search;
 mod sent;
 mod setup;
 mod sign;

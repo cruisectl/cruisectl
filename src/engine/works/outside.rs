@@ -9,10 +9,12 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::agreed::AboutChecks;
 use super::readiness::Judge;
 use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
+use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
@@ -237,9 +239,18 @@ pub trait Folders: Send + Sync {
     /// The files that are there now.
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure>;
 
+    /// The same after an agent. Fails if its login could be in there, since the next steps
+    /// show the files, commit them and send them.
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure>;
+
+    /// What nobody else may read of the logins that agents of this work had. After an error
+    /// nobody knows it, so nothing of an agent may be sent.
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure>;
+
     /// The files that are there once the user gives the folder back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
-    /// in it, Git is in the middle of something, or `since` isn't part of the branch any more.
+    /// in it, Git is in the middle of something, `since` isn't part of the branch any more, or
+    /// a login of the agents is in there.
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
 
     /// What an agent gets to see, with an empty folder for this step. Give it back with
@@ -310,7 +321,8 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay.
+    /// them. Commits that an agent has made after `since` stay. Fails if a login of the agents
+    /// would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
@@ -326,7 +338,8 @@ pub trait Folders: Send + Sync {
     /// if the branch has another one by now.
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
 
-    /// Pushes this commit, and never over one that somebody else has pushed.
+    /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
+    /// of the agents would get to GitHub with it, also in an earlier commit.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
 
     /// The commit that the branch has on GitHub, if it is there.
@@ -347,9 +360,11 @@ pub trait Folders: Send + Sync {
 pub enum Reading {
     Plan {
         text: String,
-        /// The checks that it names, which are saved together with the end of the step.
-        checks: Option<Note>,
+        /// The checks that it names, if it was asked for any.
+        checks: Option<AboutChecks>,
     },
+    /// What it says about the checks of the plan.
+    Checks(AboutChecks),
     Built(Built),
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
@@ -384,6 +399,10 @@ pub enum NoJob {
     OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
+    /// The step has no job, because of the checks for the criteria: nothing is left for it to
+    /// say about them, or something else has to happen before the story is built. The list says
+    /// what comes next.
+    Checks(AboutChecks),
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.
     Unreachable,
@@ -422,8 +441,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
-    /// The criteria that need a check.
-    Plan(agreed::Agreed),
+    /// The checks for the criteria, as they were when the agent was asked.
+    Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }
@@ -527,6 +546,9 @@ pub trait Book: Send + Sync {
 
     async fn queue(&self) -> Result<Loaded<WorkId>, StoreError>;
 
+    /// How all works went, also those that are forgotten.
+    async fn records(&self) -> Result<Loaded<WorkRecord>, StoreError>;
+
     /// All that is known about the steps of a work, the oldest first.
     async fn steps(&self, work: WorkId) -> Result<Loaded<StepLine>, StoreError>;
 
@@ -558,6 +580,8 @@ pub struct Page {
     pub saved: SavedWork,
     pub lines: Vec<StepLine>,
     pub notes: Vec<(NoteKind, Note)>,
+    /// How it went so far. `None` before its first step.
+    pub record: Option<WorkRecord>,
 }
 
 /// What the user set.

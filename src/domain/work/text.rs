@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use super::agree;
 use super::copilot::unclear_review;
 use super::whole::by_file;
 use super::{
@@ -19,6 +20,8 @@ impl fmt::Display for Step {
             Self::Folder => "making the work folder",
             Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
+            Self::Agree => "judging how the story will be checked",
+            Self::Reply => "answering the second agent",
             Self::Build => "building the story",
             Self::Test => "testing",
             Self::Commit => "committing",
@@ -88,6 +91,9 @@ fn failed(step: Step, why: &str) -> String {
         format!(
             "The review by a second agent failed: {why}. Fix the cause and go on. {OTHER_REVIEWER}"
         )
+    } else if step.is_by_reviewer() {
+        let step = capital(step);
+        format!("{step} failed: {why}. Fix the cause and go on. {OTHER_REVIEWER}")
     } else {
         format!("{} failed: {why}. Fix the cause and go on.", capital(step))
     }
@@ -110,7 +116,7 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
          money that is left. {go_on}, or drop the work.",
         capital(step)
     );
-    if step == Step::Review {
+    if step.is_by_reviewer() {
         format!("{text} {OTHER_REVIEWER}")
     } else {
         text
@@ -122,6 +128,8 @@ fn question(need: &Need) -> String {
     match need {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
+        Need::ChecksOpen(list) => agree::question(list),
+        Need::ChecksUnread => agree::UNREAD.into(),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::PriceUnknown {
             step,

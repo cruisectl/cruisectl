@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use super::find::{Seen, repos_around, walk};
 use super::{FoundRepo, SEARCH_DEPTH, name_in_settings};
-use crate::ai::{Environment, Program};
 use crate::config::Config;
 
 /// Where people keep their code, in the home folder.
@@ -21,13 +20,13 @@ const MOST_REPOS: usize = 50;
 const LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Suggested {
+pub struct Suggested<T> {
     /// Those near the start first. None of them is in the settings.
     pub repos: Vec<SuggestedRepo>,
     /// Why there may be more repos.
     pub gap: Option<Gap>,
-    /// `None` if the disk didn't answer in time.
-    pub installed: Option<Installed>,
+    /// Which programs are there. `None` if the disk didn't answer in time.
+    pub installed: Option<T>,
 }
 
 /// Its texts can hold anything that a folder can be called, so clean them for the screen.
@@ -49,29 +48,24 @@ pub enum Gap {
     Unread,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct Installed {
-    pub gh: bool,
-    pub programs: Vec<Program>,
-}
-
-/// Looks for repos in the folder of the start and in the usual ones, and for programs.
-pub fn suggest(
+/// Looks for repos in the folder of the start and in the usual ones. The look for programs
+/// comes from the caller, and has to end in the same time.
+pub fn suggest<T: Send + 'static>(
     started_in: Option<PathBuf>,
     home: Option<PathBuf>,
     settings: &Config,
-    environment: Environment,
-) -> Suggested {
-    suggest_within(LIMIT, started_in, home, settings, environment)
+    look_for_programs: impl FnOnce() -> T + Send + 'static,
+) -> Suggested<T> {
+    suggest_within(LIMIT, started_in, home, settings, look_for_programs)
 }
 
-fn suggest_within(
+fn suggest_within<T: Send + 'static>(
     limit: Duration,
     started_in: Option<PathBuf>,
     home: Option<PathBuf>,
     settings: &Config,
-    environment: Environment,
-) -> Suggested {
+    look_for_programs: impl FnOnce() -> T + Send + 'static,
+) -> Suggested<T> {
     let latest = Instant::now() + limit;
     let known = settings.repos.iter().map(|repo| repo.path.clone());
     let search = Search {
@@ -84,7 +78,7 @@ fn suggest_within(
     // Nothing can end a thread that hangs. It goes on without us then.
     let steps = in_thread(move |steps| search.run(steps));
     let installed = in_thread(move |answer| {
-        let _ = answer.send(look_for_programs(&environment));
+        let _ = answer.send(look_for_programs());
     });
     let (repos, gap) = collect(&steps, latest);
     Suggested {
@@ -105,14 +99,6 @@ fn in_thread<T: Send + 'static>(work: impl FnOnce(&Sender<T>) + Send + 'static) 
 fn next<T>(answers: &Receiver<T>, latest: Instant) -> Option<T> {
     let left = latest.saturating_duration_since(Instant::now());
     answers.recv_timeout(left).ok()
-}
-
-fn look_for_programs(environment: &Environment) -> Installed {
-    let is_there = |program: &Program| environment.find(program.command()).is_some();
-    Installed {
-        gh: environment.find("gh").is_some(),
-        programs: Program::ALL.into_iter().filter(is_there).collect(),
-    }
 }
 
 /// What the search tells while it goes on.

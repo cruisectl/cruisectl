@@ -100,6 +100,33 @@ async fn whoever_writes_new_words_may_only_read_and_knows_the_old_ones() {
     }
 }
 
+/// They go out in the same way as the first ones. What is on GitHub can't be taken back.
+#[tokio::test(start_paused = true)]
+async fn new_words_never_bring_the_login_of_an_agent_to_github() {
+    const VALUE: &str = "xmade-up-value-0123456789";
+    for way in [
+        VALUE.to_string(),
+        VALUE.replace("made", "**made**"),
+        VALUE.replace("made", "&#109;ade"),
+        VALUE.replace("made", "ma\u{200b}de"),
+    ] {
+        let words = rewords(&format!("Refunds need {way} for now."));
+        let turns = [finds_wrong_words(), words, says("gone")];
+        let plan = Plan {
+            agents_login: Some(VALUE),
+            ..plan()
+        };
+        let (stage, id) = office_in(plan, turns).await;
+        stage.until_phase(id, Phase::Clean).await;
+
+        let body = body(&stage);
+        let is_sent = ["Refunds need", "left its words out"].map(|text| body.contains(text));
+        assert!(is_sent.contains(&true), "{way}: {body}");
+        let letters: String = body.chars().filter(|c| c.is_alphanumeric()).collect();
+        assert!(!letters.contains("xmadeupvalue0123456789"), "{way}: {body}");
+    }
+}
+
 /// Otherwise two agents that don't agree would cost money without an end.
 #[tokio::test(start_paused = true)]
 async fn an_agent_writes_the_words_of_a_commit_anew_only_once() {

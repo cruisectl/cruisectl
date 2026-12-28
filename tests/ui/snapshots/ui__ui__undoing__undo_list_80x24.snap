@@ -2,9 +2,7 @@
 source: tests/ui/undoing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]┌ PAY-155 ─────────────────────────────────────────────────┐
           │  1  Card right (L)                                       │
@@ -17,11 +15,14 @@ expression: ui.text()
    ○ PAY-1│  8  Log time (T)                                         │    2 pts
           │  9  Start an agent (s)                                   │
           │     Undo: PAY-158 to In Progress (u)                     │
+          │     Move to a column (m)                                 │
           │     Open a pull request (:pr)                            │
-          │     Type a command (:)                                   │
-          │     All keys (?)                                         │
+          │     Menu (Space)                                         │
+          │     Keys (?)                                             │
           │     Let an AI improve it (:improve)                      │
           │     Check if it's ready (:ready)                         │
           │     Call it ready (:ready yes)                           │
           │ 1-9 Choose   j Down   k Up   Esc Close                   │
-          └────────────────────────────────────────────── 1-16 of 17 ┘
+          └────────────────────────────────────────────── 1-17 of 18 ┘
+
+                                                                synced just now

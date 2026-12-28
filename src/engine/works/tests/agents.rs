@@ -35,6 +35,10 @@ impl StepRunner for World {
                 ..Act::ending(StepEnd::Failed { why, again: false }).end
             };
         }
+        if self.takes(|plan| &mut plan.has_no_start) {
+            let why = "there is no such model".into();
+            return AgentEnd::only(StepEnd::Failed { why, again: false });
+        }
         let is_endless = self.truth().plan.is_endless;
         tokio::select! {
             () = sleep(LONG), if !is_endless => {}
@@ -181,7 +185,8 @@ impl Script for World {
         })
     }
 
-    async fn renew(&self, _: &SavedWork, _: Step, job: StepJob) -> Result<StepJob, NoJob> {
+    async fn renew(&self, _: &SavedWork, _: Step, mut job: StepJob) -> Result<StepJob, NoJob> {
+        job.choice.model = self.truth().plan.model.clone();
         Ok(job)
     }
 

@@ -26,7 +26,8 @@ use crate::ports::PrTexts;
 use crate::store::{SavedHints, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone.";
+const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
+                             you are logged in, ask again.";
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
                          again.";
@@ -210,8 +211,9 @@ impl Engine {
     ) -> Result<First, String> {
         let pr = wanted.pr;
         let named = self.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } =
-            named.ok_or_else(|| format!("{pr} isn't among the open pull requests."))?;
+        let NamedByPr { story, keys } = named.ok_or_else(|| {
+            format!("{pr} isn't among the open pull requests. Look at it on GitHub.")
+        })?;
         let changes = self.changes_now(logins, wanted).await?;
         let (github, asked) = (self.ports().github.clone(), pr.clone());
         let texts = async move { github.pr_texts(&asked).await };
