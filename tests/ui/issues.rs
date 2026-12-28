@@ -621,7 +621,7 @@ fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
 
     let mut strange = data.clone();
     for sprint in &mut strange.sprints {
-        sprint.name = "Sprint \u{202e}42".into();
+        sprint.name = "Sprint\n42".into();
     }
     says(&open(":board", strange), "Sprint 42 is empty.");
 
