@@ -177,7 +177,14 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 The hints then stand above the files: what the pull request does, which criteria of the story seem done or missing, and where to look closely. `Enter` or a double click on such a place goes to its line, and the same words stand below that line in the changes. Nothing goes to GitHub, and only you see the hints.
 
-They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `:hints` then looks again.
+On such a place, or on its words below the line:
+
+- `c` turns the hint into a note on that line. The form opens with the words of the AI, so change them until they say what you mean. A hint without a line, for example about a whole file, goes into the text of your review instead. There you choose the verdict yourself.
+- `x` puts the hint away, and one row stays above the files. `x` on that row brings it back. Beside a hint, `x` asks for changes as always.
+
+GitHub gets your words only with your review, like every other note, and nothing there says that they began as a hint.
+
+They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `c` still turns one into a note if cruisectl finds its line in the new changes, and says so if it can't. `:hints` looks again.
 
 ## Comments on a pull request
 
@@ -365,6 +372,8 @@ If the repo has a `setup` or `copy_files` in your settings, the form names them,
 The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. Gemini CLI asks for every command and every change of a file, each time. It gets no settings, hooks, MCP servers, skills or variables of the repo, and no search on the web. It doesn't start either if it wouldn't ask. What an agent can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
 
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
+
+In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
 
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 

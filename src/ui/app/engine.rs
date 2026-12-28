@@ -214,7 +214,7 @@ impl App {
         self.lose_works();
         self.lose_deeds();
         self.undo = None;
-        self.lose_panes();
+        self.panes.lose(&mut self.messages);
         let details = self.way.stories_mut().chain(&mut self.detail);
         details.for_each(Detail::forget_questions);
         for shelved in self.panes.stories.values_mut() {

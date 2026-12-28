@@ -392,7 +392,10 @@ fn nothing_hidden_gets_into_an_order() {
     let hidden = "a\u{202e}b\u{1b}[31m\u{200b}c";
     let data = with_everywhere(hidden).data();
 
-    assert_eq!(count(&data, "ab[31mc"), PLACES, "{data}");
+    // The agent looks for these lines in a file, and has to see why it doesn't find them.
+    let named = count(&data, "a<U+202E>b<U+001B>[31m<U+200B>c");
+    assert_eq!(named, 2, "{data}");
+    assert_eq!(count(&data, "ab[31mc"), PLACES - named, "{data}");
     let all = data.to_string();
     // JSON writes the code of a terminal as text.
     let is_hidden = |sign: &str| all.contains(sign);
@@ -474,6 +477,7 @@ fn with_everywhere(text: &str) -> Case {
                 elsewhere: vec![(text.into(), 1)],
                 ..lost
             }],
+            agreed: Vec::new(),
         },
     }
 }

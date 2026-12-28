@@ -4,15 +4,15 @@ use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use super::doc::{About, Doc};
-use super::hints::{self, Hints};
+use super::hints::Hints;
 use super::pager::Pager;
 use super::review::{self, Folds};
 use super::since::Shown;
 use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
 use crate::domain::{
-    ChangeBody, Changes, FileChange, HintLine, LineRemark, PrId, Remark, Row, Side, Snapshot, Talk,
-    Thread, ThreadId,
+    ChangeBody, Changes, FileChange, HintLine, LineRemark, PrId, PutAway, Remark, Row, Side,
+    Snapshot, Talk, Thread, ThreadId,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -210,7 +210,7 @@ impl Detail {
             self.notice = Some(why.into());
             return;
         };
-        let found = known.and_then(|line| hints::find_line(file, line));
+        let found = known.and_then(|line| line.find_in(file));
         if is_new && line.is_some() && found.is_none() {
             self.notice = Some(LINE_IS_OLD.into());
             return;
@@ -389,9 +389,48 @@ impl Detail {
     pub(super) fn seen_at_cursor(&self, s: &Snapshot) -> Option<Seen> {
         let subject = Subject::find(&self.item, s)?;
         let changes = self.changes().filter(|_| self.tab == Tab::Changes)?;
+        let hint = self
+            .hints_here()
+            .zip(self.hint_at_cursor(&subject))
+            .and_then(|(hints, index)| hints.seen(index, changes));
+        let (lines, hint) = match hint {
+            Some((lines, hint)) => (lines, Some(hint)),
+            None => (self.note_at_cursor(changes, &subject), None),
+        };
         Some(Seen {
             head: changes.head.clone(),
-            lines: self.note_at_cursor(changes, &subject),
+            lines,
+            hint,
+        })
+    }
+
+    fn hints_here(&self) -> Option<Hints<'_>> {
+        Hints::of(&self.looks, self.pr.as_ref()?)
+    }
+
+    /// In the list above the files or between the code. Selected lines count more.
+    fn hint_at_cursor(&self, subject: &Subject) -> Option<usize> {
+        if self.tab != Tab::Changes || self.picked.has_selection() {
+            return None;
+        }
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        match row.about {
+            Some(About::Hint(index)) => Some(index),
+            _ => row.hint,
+        }
+    }
+
+    /// What the key to reject does with the hint under the cursor: it goes away, or comes
+    /// back.
+    pub(in crate::ui) fn hint_to_turn(&self, s: &Snapshot) -> Option<PutAway> {
+        let index = self.hint_at_cursor(&Subject::find(&self.item, s)?)?;
+        let (head, place) = self.hints_here()?.risky(index)?;
+        Some(PutAway {
+            pr: self.pr.clone()?,
+            head: head.clone(),
+            place: place.clone(),
+            is_away: !place.is_away,
         })
     }
 
@@ -423,6 +462,13 @@ impl Detail {
 
     /// What this key does to the code in front of the user, for a hint.
     pub fn name_in_code(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
+        if let (Cmd::Stop, Some(wish)) = (cmd, self.hint_to_turn(s)) {
+            return Some(if wish.is_away {
+                "Put away"
+            } else {
+                "Bring back"
+            });
+        }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
         let Wanted::Review(id, wish, Some(seen)) = wanted else {
             return None;
@@ -430,6 +476,7 @@ impl Detail {
         let pr = s.prs.iter().find(|pr| pr.id == id && pr.is_open())?;
         let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
         match wish {
+            Wish::Note if seen.hint.is_some_and(|hint| hint.is_for_text) => Some("Into the review"),
             Wish::Note => seen.lines.is_ok().then_some("Note"),
             Wish::Approve => Some(if is_mine { "Review" } else { "Approve" }),
             Wish::RequestChanges => (!is_mine).then_some("Request changes"),

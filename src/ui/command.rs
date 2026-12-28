@@ -19,6 +19,8 @@ pub enum ScreenId {
     Report,
     /// The slides for the demo of a sprint.
     Slides,
+    /// What agents noticed outside of their stories.
+    Noticed,
     /// Work folders and commits of agents that were put aside.
     PutAside,
 }
@@ -297,6 +299,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
@@ -478,6 +481,7 @@ mod tests {
             (":pipelines", Cmd::Show(ScreenId::Pipelines)),
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
+            (":noticed", Cmd::Show(ScreenId::Noticed)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":link", Cmd::Link),
@@ -689,6 +693,7 @@ mod tests {
                 "merge",
                 "mute",
                 "new",
+                "noticed",
                 "pipelines",
                 "pr",
                 "q",

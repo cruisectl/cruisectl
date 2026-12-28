@@ -1,5 +1,6 @@
 //! What a work can ask the user to settle, with every variant.
 
+use super::works::lost_file;
 use super::{refused_notes, sha};
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
@@ -11,8 +12,8 @@ use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Open, PersonsAnswer,
-    PersonsAnswers, Unsettled, WeakId,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
+    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, Unsettled, WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
@@ -22,6 +23,7 @@ pub fn to_settle() -> Vec<Unsettled> {
             Unsettled::Weakened(_)
             | Unsettled::Disputed(_)
             | Unsettled::WrongWords(_)
+            | Unsettled::Lost(_)
             | Unsettled::Notes(_) => {}
         }
         match change {
@@ -90,8 +92,46 @@ pub fn to_settle() -> Vec<Unsettled> {
     let words = Unsettled::WrongWords(dispute(None));
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
-    all.chain([words, Unsettled::Notes(refused_notes())])
-        .collect()
+    let asked = [Unsettled::Notes(refused_notes()), Unsettled::Lost(losses())];
+    all.chain([words]).chain(asked).collect()
+}
+
+fn losses() -> Vec<AskedLoss> {
+    let all = [
+        LostWhat::Lines,
+        LostWhat::Deletion,
+        LostWhat::LineEnds,
+        LostWhat::Kind,
+        LostWhat::Content,
+        LostWhat::TooLong,
+        LostWhat::Besides,
+    ];
+    let lacks = all.map(|what| {
+        LossNow::Lacks(LostChange {
+            file: lost_file(),
+            seal: LostSeal("s1".into()),
+            what,
+            places: vec![LostPlace {
+                line: 4,
+                was_in_conflict: true,
+                missing: vec!["  tax(2);".into()],
+                still_there: vec!["  tax(1);".into()],
+            }],
+            more: 2,
+            elsewhere: vec![("src/tax.rs".into(), 9)],
+            is_gone: what == LostWhat::Content,
+        })
+    });
+    let unread = LossNow::Unread("the disk takes too long".into());
+    let all = lacks
+        .into_iter()
+        .chain([LossNow::Nothing, LossNow::Agreed, unread]);
+    all.map(|now| AskedLoss {
+        file: lost_file(),
+        now,
+        reason: Some("It is meant so.".into()),
+    })
+    .collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {

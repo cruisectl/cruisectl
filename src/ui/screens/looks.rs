@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
 use crate::domain::report::Report;
@@ -334,6 +335,13 @@ impl Looks {
     pub fn report(&self, at: &Subject) -> Option<&Report> {
         match self.content(at)? {
             Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    pub fn noticed(&self) -> Option<&NoticedPage> {
+        match self.content(&Subject::Noticed)? {
+            Content::Noticed(page) => Some(page),
             _ => None,
         }
     }

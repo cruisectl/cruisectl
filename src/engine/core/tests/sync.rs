@@ -224,12 +224,30 @@ async fn a_start_shows_the_last_data() {
     again.sync().await;
     let now = again.subscribe().borrow().clone();
     assert_eq!(now.stories, before.stories);
-    let problems = [
-        "No connection to Jira yet.",
-        "No connection to GitHub yet.",
-        "No connection to any agent yet.",
-    ];
+    let problems = ["No connection to Jira yet.", "No connection to GitHub yet."];
     assert_eq!(now.problems, problems);
+}
+
+/// Most people never allow an agent, so the message would stay for ever.
+#[tokio::test(start_paused = true)]
+async fn agents_that_are_not_set_up_are_no_problem() {
+    let t = synced_engine().await;
+    let sessions = t.now().sessions.clone();
+    assert!(!sessions.is_empty());
+    t.fake
+        .on_agents(failing(PortError::Other("They are gone.".into())));
+    t.engine.sync().await;
+    assert_eq!(t.now().problems, ["They are gone."]);
+
+    let not_there = PortError::NotConnected {
+        service: "any agent",
+        next: String::new(),
+    };
+    t.fake.on_agents(failing(not_there));
+    t.engine.sync().await;
+
+    assert!(t.now().problems.is_empty());
+    assert_eq!(t.now().sessions, sessions);
 }
 
 #[tokio::test(start_paused = true)]

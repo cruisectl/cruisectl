@@ -1,7 +1,7 @@
 //! What the merge lacks of the main branch.
 
 use super::*;
-use crate::domain::work::{Answer, LostFile, LostId, Settled};
+use crate::domain::work::{Answer, LostFile, LostId, LostSeal, Settled};
 
 fn file(name: &str) -> LostFile {
     LostFile {
@@ -13,6 +13,7 @@ fn file(name: &str) -> LostFile {
 pub fn change(name: &str, what: LostWhat) -> LostChange {
     LostChange {
         file: file(name),
+        seal: LostSeal("as it is".into()),
         what,
         places: vec![LostPlace {
             line: 7,
@@ -22,6 +23,7 @@ pub fn change(name: &str, what: LostWhat) -> LostChange {
         }],
         more: 3,
         elsewhere: vec![("src/b.rs".into(), 9)],
+        is_gone: false,
     }
 }
 
@@ -31,6 +33,7 @@ fn case(told: &[&str], lost: Vec<LostChange>) -> Case {
         lost: LostInMerge {
             main: Some(Sha("e5f6".into())),
             changes: lost,
+            agreed: Vec::new(),
         },
         ..Case::new()
     }
@@ -56,12 +59,12 @@ fn the_agent_gets_the_lines_with_their_place() {
     assert_eq!(order.data["lost_in_merge"], expected);
     assert_eq!(order.asked, [Open::Lost(file("src/a.rs"))]);
     assert_eq!(order.not_told, []);
-    // Copied from here, a line of a Makefile would have lost its tab.
+    // Copied from here, a line could have the name of a sign in it, or lack its end.
     for part in [
         "- `lost_in_merge`: ",
         "`more_lines`",
         "`git show <main_commit>:<file>`",
-        "a tab is one space",
+        "never copy them from here",
     ] {
         assert!(order.explains.contains(part), "{}", order.explains);
     }
@@ -252,4 +255,64 @@ fn lines_that_neither_side_has_are_not_called_deleted() {
         "{}",
         order.task
     );
+}
+
+/// The agent would find exactly this line in its solution.
+#[test]
+fn a_sign_that_nobody_sees_has_a_name_for_the_agent() {
+    let mut change = change("src/a.rs", LostWhat::Lines);
+    let split = TOKEN.replacen('_', "_\u{200b}", 1);
+    change.places[0].missing = vec!["\ttax\u{200b}(2)".into(), format!("\t{split}")];
+    let order = case(&["src/a.rs"], vec![change]).order();
+
+    let place = &order.data["lost_in_merge"]["files"][0]["places"][0];
+
+    // A secret stays one, whatever is in the middle of it.
+    assert_eq!(place["missing"], json!(["\ttax<U+200B>(2)", "\t***"]));
+    // Or the agent would write the name into the file.
+    let named = "a name such as `<U+200B>`, which isn't in the file";
+    assert!(order.explains.contains(named), "{}", order.explains);
+}
+
+#[test]
+fn a_file_that_the_merge_does_not_have_is_called_so() {
+    for (what, said) in [
+        (
+            LostWhat::Content,
+            "the main branch has this file, but it isn't there",
+        ),
+        (
+            LostWhat::Lines,
+            "the main branch has this file, but it isn't there",
+        ),
+        (
+            LostWhat::Besides,
+            "Git had this file in the merge, but it isn't there any more",
+        ),
+        (
+            LostWhat::TooLong,
+            "it took too long to compare this file, so it may lack nothing",
+        ),
+    ] {
+        let gone = LostChange {
+            is_gone: true,
+            ..change("src/a.rs", what)
+        };
+        let order = case(&["src/a.rs"], vec![gone]).order();
+        assert_eq!(order.data["lost_in_merge"]["files"][0]["what"], said);
+    }
+}
+
+#[test]
+fn an_order_has_only_so_many_lines_of_all_files() {
+    let long = |name: &str| {
+        let mut change = change(name, LostWhat::Lines);
+        change.places[0].missing = vec!["a line".into(); 150];
+        change
+    };
+    let order = case(&["a.rs", "b.rs"], vec![long("a.rs"), long("b.rs")]).order();
+
+    let files = &order.data["lost_in_merge"]["files"];
+    let lines = files[1]["places"][0]["missing"].as_array().map(Vec::len);
+    assert_eq!((lines, &files[1]["more_lines"]), (Some(49), &json!(105)));
 }

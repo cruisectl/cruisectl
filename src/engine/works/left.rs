@@ -41,6 +41,7 @@ pub(super) fn about(saved: &SavedWork, notes: Option<&Loaded<Note>>) -> AboutWor
             .iter()
             .filter_map(accepted)
             .collect(),
+        left_out: saved.work.left_out.clone(),
         unread: unread.map(|(_, what)| what.into()).collect(),
         ..AboutWork::default()
     };

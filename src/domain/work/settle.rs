@@ -6,7 +6,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{Open, RefusedNote, WeakId};
+use super::{LostChange, LostFile, Open, RefusedNote, WeakId};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 use crate::domain::weakened::WeakChange;
 
@@ -27,6 +27,29 @@ pub enum Unsettled {
     WrongWords(Dispute),
     /// All notes that the question names, in its order.
     Notes(Vec<RefusedNote>),
+    /// All files that the question names, in its order.
+    Lost(Vec<AskedLoss>),
+}
+
+/// A file that may lack something of the main branch.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedLoss {
+    pub file: LostFile,
+    pub now: LossNow,
+    /// Why the agent has left it so, if it says so.
+    pub reason: Option<String>,
+}
+
+/// What a look into the work folder finds about it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LossNow {
+    Lacks(LostChange),
+    /// It lacks nothing any more.
+    Nothing,
+    /// The user has agreed to it as it is now.
+    Agreed,
+    /// Nobody could look, for this reason.
+    Unread(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +181,7 @@ impl fmt::Debug for ToSettle {
             Unsettled::Disputed(dispute) => ("disputed", dispute.points.len()),
             Unsettled::Notes(notes) => ("notes", notes.len()),
             Unsettled::WrongWords(dispute) => ("wrong_words", dispute.points.len()),
+            Unsettled::Lost(losses) => ("lost", losses.len()),
         };
         f.debug_struct("ToSettle")
             .field("since", &self.since)

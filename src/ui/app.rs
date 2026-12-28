@@ -34,6 +34,7 @@ mod new_story;
 mod news;
 mod next_need;
 mod next_step;
+mod noticed;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -109,7 +110,6 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
-use names::Names;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -226,7 +226,6 @@ pub struct App {
     detail: Option<Detail>,
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
-    names: Names,
     /// Where `Esc` leads.
     way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
@@ -343,7 +342,6 @@ impl App {
             open: 0,
             detail: None,
             panes,
-            names: Names::default(),
             way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
@@ -485,7 +483,7 @@ impl App {
                 }
                 self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
-                self.names.follow(&snapshot);
+                self.panes.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
                 self.settle_report();
                 self.snapshots += 1;
@@ -501,8 +499,8 @@ impl App {
                 self.tell_unsent();
                 self.tell_works();
                 self.offer_when_idle();
-                self.leave_missing_panes();
-                self.follow_notes();
+                self.panes.leave_missing_panes(&mut self.messages);
+                self.panes.follow_notes(self.snapshot.as_ref());
                 self.follow_story_held();
                 self.follow_session_held();
                 self.close_old_stops();

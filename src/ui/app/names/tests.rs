@@ -7,7 +7,7 @@ const FOLDERS: [&str; 6] = ["api", "api 1", "api 1 1", "api 2", "web", "web 1"];
 
 fn whole_names(names: &Names, snapshot: &Snapshot) -> BTreeMap<Uuid, String> {
     let shells = snapshot.shells.iter();
-    let name = |shell: &Shell| names.with_number(shell.id, &of_shell(shell));
+    let name = |shell: &Shell| names.named(shell.id).expect("a name").0;
     shells.map(|shell| (shell.id, name(shell))).collect()
 }
 
@@ -46,4 +46,21 @@ fn no_two_sessions_have_the_same_name_and_a_number_stays() {
             before = numbers;
         }
     }
+}
+
+/// Its name is the same, so only the state tells that it has ended.
+#[test]
+fn the_state_of_a_session_is_the_one_of_the_last_snapshot() {
+    let mut snapshot = fixtures::snapshot();
+    snapshot.shells = vec![samples::shell()];
+    let mut names = Names::default();
+    names.follow(&snapshot);
+    let shell = &mut snapshot.shells[0];
+    let (id, ended) = (shell.id, SessionState::Finished);
+    assert_ne!(shell.state, ended);
+    shell.state = ended.clone();
+
+    names.follow(&snapshot);
+
+    assert_eq!(names.named(id).map(|(_, state)| state), Some(&ended));
 }

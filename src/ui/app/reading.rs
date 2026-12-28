@@ -237,11 +237,13 @@ impl App {
     }
 
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
-        self.messages.inform(if self.is_on(ScreenId::PutAside) {
-            "Reading the saved work again."
-        } else {
-            "Reading GitHub again."
-        });
+        let text = match self.list_of_noticed() {
+            // Both are on this computer.
+            Some(_) => "Reading the notes again.",
+            None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
+            None => "Reading GitHub again.",
+        };
+        self.messages.inform(text);
         self.sync()
     }
 

@@ -161,7 +161,7 @@ impl Change<'_> {
         // Whoever sends it to the team hears only of the points that they didn't know.
         let is_with_team = matches!(before, Hold::Needs(Need::NotCleanWithTeam(_)));
         let is_part = match wish {
-            Wish::Accept(_) | Wish::Decide { .. } => true,
+            Wish::Accept(_) | Wish::Decide { .. } | Wish::DecideLoss { .. } => true,
             Wish::Sent(_) => is_with_team,
             _ => false,
         };
