@@ -56,6 +56,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 
 After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
 
+A question lies below what it is about. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once. The cursor never starts on a yes, and `Esc` never says one. If the text is longer than the window, `Down` reads on first, and a yes counts only after the end.
+
 `gn` opens the first story, pull request or run under **Needs you** in My work and says why it is there. Press it again for the next one. `Esc` leads back to where you began. In a pane with a program, the program goes on without its pane, and `Esc` leads to the list of agents.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.

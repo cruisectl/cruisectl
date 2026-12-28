@@ -11,6 +11,7 @@ use cruisectl::ui::keymap::KeyMap;
 
 use super::lists::receive;
 use super::support::*;
+use super::works_support::question;
 
 #[test]
 fn every_screen_opens_with_its_command() {
@@ -203,9 +204,8 @@ fn shutdown_names_the_stories_that_agents_go_on_with_later() {
     let mut ui = Ui::showing(with_works(quiet_snapshot()));
 
     assert_eq!(ui.command(":shutdown"), []);
-    let expected = "Agents work on PAY-151, PAY-155. They stop now";
-    assert!(ui.shows(expected), "{}", ui.text());
-    assert!(ui.shows("after the next start."), "{}", ui.text());
+    let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start.";
+    assert!(question(&ui).contains(expected), "{}", ui.text());
     assert!(!ui.shows("will end"), "{}", ui.text());
     assert_eq!(ui.keys("y"), [Effect::Send(ToEngine::Shutdown)]);
 

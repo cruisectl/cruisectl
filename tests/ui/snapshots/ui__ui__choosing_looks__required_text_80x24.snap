@@ -11,18 +11,18 @@ expression: ui.text()
 
    ! PAY-157  Improve errors                                              5 pts
               unclear
-          ┌ Fill in (1 of 2) ────────────────────────────────────────┐
-   ○ PAY-1│ Jira needs this field: Reason                            │    2 pts
-          │                                                          │
-          │ > Only names changed                                     │
-          │                                                          │
-          │ Enter Go on   Esc Cancel                                 │
-          └──────────────────────────────────────────────────────────┘
+
+   ○ PAY-158  Update API docs                                             2 pts
+              nobody has it
 
 
 
 
+━ Fill in (1 of 2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Jira needs this field: Reason
 
+ > Only names changed
 
+ Enter Go on   Esc Cancel
 
                                                                 synced just now
