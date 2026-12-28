@@ -68,6 +68,11 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
     }
 }
 
+/// For a text that goes out as it is, or not at all. The path of a home is no secret here.
+pub(crate) fn shows_secret(text: &str) -> bool {
+    code_without_secrets(text) != clean_but_tabs(text)
+}
+
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and
 /// passwords themselves.
 pub(super) fn without_tokens(text: &str) -> String {

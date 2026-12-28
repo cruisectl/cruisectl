@@ -275,6 +275,7 @@ fn target() -> AiTarget {
         program: "opencode".into(),
         provider: Some("ollama".into()),
         services: vec!["https://ai.example.com (from baseURL)".into()],
+        secrets: vec!["0a1b".into()],
     }
 }
 

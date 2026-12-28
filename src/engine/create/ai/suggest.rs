@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::compare::{Beside, Other};
 use super::consent::{Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::verdict::capital;
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Backlog, Choice, Known, Whole, ideas_job, read_ideas};
@@ -141,8 +142,10 @@ impl Engine {
         let form = self.form(account, None, None).await;
         let project = form.map_err(|error| error.to_string())?.project;
         let rules = desk.rules(&project).await?;
+        // The question hides them.
+        let none = ShownSecrets::default();
         let choice = match ai
-            .choose(account, (&project, Purpose::Write), &rules, agreed)
+            .choose(account, (&project, Purpose::Write), &rules, agreed, &none)
             .await?
         {
             Chosen::Go { choice, .. } => choice,

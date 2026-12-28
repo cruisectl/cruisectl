@@ -16,6 +16,7 @@ mod outcome;
 mod rejected;
 mod rules;
 mod same_note;
+mod secrets;
 mod suggest;
 mod take_back;
 mod verdict;

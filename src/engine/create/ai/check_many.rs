@@ -537,6 +537,7 @@ mod tests {
             program: "claude".into(),
             provider: None,
             services: Vec::new(),
+            secrets: Vec::new(),
         }
     }
 

@@ -23,6 +23,9 @@ pub struct AiTarget {
     pub provider: Option<String>,
     /// Services that the user's own settings name, with their addresses.
     pub services: Vec<String>,
+    /// The hashes of the texts that seem to show a secret. A yes is only about these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<String>,
 }
 
 /// What a story should be about.

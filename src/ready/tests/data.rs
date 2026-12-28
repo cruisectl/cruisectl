@@ -439,3 +439,59 @@ async fn an_order_never_leaves_the_data_on_its_way_to_a_program() {
         assert!(!fake.get("args-1").contains("Ignore the rules"));
     }
 }
+
+/// Nothing of an answer can bring it into the story, so nobody has to be asked.
+#[test]
+fn a_secret_is_hidden_wherever_it_stands() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let with = |before: &str| format!("{before} {token}");
+    let sample = samples::details();
+    let mut details = StoryDetails {
+        subtasks: sample.subtasks,
+        links: sample.links,
+        attachments: sample.attachments,
+        ..details()
+    };
+    details.title = with("Title");
+    details.description = vec![
+        paragraph(&with("Use")),
+        heading("Notes"),
+        item(&with("Item")),
+    ];
+    details.criteria = vec![with("Works with")];
+    details.comments = vec![comment(&with("Try"))];
+    details.attachments[0].name = format!("{token}.png");
+    details.subtasks[0].title = with("Part");
+    details.links[0].title = with("Linked");
+
+    let data = ready_job(&details, Some(&with("Run it with"))).data;
+
+    let whole = data.to_string();
+    assert!(!whole.contains(&token), "{whole}");
+    assert_eq!(data["title"], "Title (hidden)");
+    assert_eq!(data["criteria"], json!(["Works with (hidden)"]));
+    assert_eq!(data["comments"], json!(["Try (hidden)"]));
+    assert_eq!(data["guide"], "Run it with (hidden)");
+    assert!(
+        whole.contains("attachment: (hidden)") && whole.contains("Part (hidden)"),
+        "{whole}"
+    );
+}
+
+/// The part that is left would still tell most of it.
+#[test]
+fn a_secret_that_is_cut_is_hidden_too() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let before = "x ".repeat(DESCRIPTION / 2 - 10);
+    let mut details = details();
+    details.description = vec![paragraph(&format!("{before}{token} and more words"))];
+
+    let data = ready_job(&details, None).data;
+
+    let description = data["description"].as_str().expect("a text");
+    assert!(
+        !description.contains("ghp_"),
+        "{}",
+        &description[before.len()..]
+    );
+}
