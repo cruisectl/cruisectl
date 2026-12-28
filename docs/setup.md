@@ -85,6 +85,25 @@ Without `read:org`, cruisectl can't name a team that has to review. If you add a
 
 `cruisectl logout github` removes the token, and the saved pull requests with it. A login of gh ends only with `gh auth logout`.
 
+## Issues on GitHub instead of Jira
+
+The stories can also come from issues on GitHub. A profile shows one board, so remove `[jira]` from your settings if you have it, or use another profile with `--profile`. Then name the repos whose issues you want to see:
+
+```toml
+[issues]
+repos = ["shop/pay", "shop/web"]
+project = "shop/7" # if you use a Project: its owner and number, as in its address
+```
+
+`cruisectl setup` then says which of them it can't read. It asks nothing about Jira. The login is the one of [Connect GitHub](#connect-github).
+
+- **With a Project**, the board has its columns, sprints, estimates and order, and shows all its issues, also those of other repos. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right for Projects: for that of gh, run `gh auth refresh -s project`. If it can't read the Project, you see the issues of `repos`.
+- **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.
+
+Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
+
+So far, cruisectl shows issues and writes comments. What doesn't work yet is in the [guide](guide.md#issues-on-github).
+
 ## Proxies
 
 Requests to Jira and GitHub use the proxy in `HTTPS_PROXY` or `ALL_PROXY`. For a SOCKS proxy that should also look up names, write `socks5h://` instead of `socks5://`.

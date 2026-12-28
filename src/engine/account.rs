@@ -61,8 +61,7 @@ impl Access {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         let config = self.settings.read(look, identity)?;
         Ok(config.and_then(|config| {
-            let github = self.github.as_ref();
-            if config.issues.is_some() && github.is_some_and(|x| x.can_have_stories()) {
+            if config.issues.is_some() {
                 // The login of GitHub still has older settings. This isn't the same as a
                 // profile without stories, whose board would go.
                 return Err(PortError::NotSent(ON_GITHUB.into()));

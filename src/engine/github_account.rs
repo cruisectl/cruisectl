@@ -46,8 +46,6 @@ pub struct GitHubAccess {
     pub env: Env,
     pub connect: Connect,
     pub hidden: Hidden,
-    /// Whether the settings may name issues as the stories. There is no screen for them yet.
-    pub with_issues: bool,
 }
 
 /// What the settings say about GitHub.
@@ -159,7 +157,7 @@ impl GitHubAccess {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         Ok(self.config(look)?.and_then(|config| {
             let repos = names(&config);
-            let issues = config.issues.filter(|_| self.with_issues);
+            let issues = config.issues;
             if repos.is_empty() && issues.is_none() {
                 let next = "Add a repo that is on GitHub to your settings.";
                 return Err(not_connected(next.into()));
