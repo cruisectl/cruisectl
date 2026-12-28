@@ -15,6 +15,7 @@ pub(super) mod frame;
 mod hints;
 mod look;
 mod mouse;
+mod need_round;
 mod notes;
 mod overview;
 pub(super) mod pager;
@@ -57,6 +58,7 @@ use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
@@ -106,6 +108,8 @@ pub struct Detail {
     prepared: Prepared,
     /// That data, without the whole story.
     facts: Option<Facts>,
+    /// It ends with this page, and stays with it in a pane or on another screen.
+    pub(in crate::ui) need_round: Option<NeedRound>,
 }
 
 impl Detail {
@@ -133,6 +137,7 @@ impl Detail {
             new: New::default(),
             prepared: Prepared::default(),
             facts: None,
+            need_round: None,
         };
         if let ItemRef::Run(id) = item {
             detail.pagers[Tab::Checks.index()] = Pager::at_part(checks::part(*id));
