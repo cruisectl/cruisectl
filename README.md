@@ -21,7 +21,7 @@ Use cruisectl to:
 
 The picture shows the demo, which has made-up data and agents.
 
-cruisectl is in early development. It works with Jira Cloud and GitHub. Most changes on GitHub and in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look is still changing. The [roadmap](#roadmap) shows what is planned.
+cruisectl is in early development. It works with Jira Cloud and GitHub. Some changes on GitHub and in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look is still changing. The [roadmap](#roadmap) shows what is planned.
 
 ## Agent harness
 
@@ -29,7 +29,7 @@ cruisectl is in early development. It works with Jira Cloud and GitHub. Most cha
 
 1. cruisectl checks whether an issue is clear enough, and asks you if something is missing.
 2. An agent plans the change, writes the code and tests it. Several agents can work at once, each on its own branch and in its own folder.
-3. cruisectl runs the tests itself and opens a draft pull request.
+3. cruisectl runs your test command itself and opens a draft pull request.
 4. The pipelines run, and a second agent that didn't write the code reviews it. The first agent fixes what they find. After a few rounds, cruisectl asks you.
 5. You check the result and decide whether it goes to your team. Agents never merge.
 
