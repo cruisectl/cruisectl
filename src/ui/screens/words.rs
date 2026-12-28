@@ -438,7 +438,7 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
-    if s.service == StoryService::GitHub && right != Right::Move {
+    if right != Right::Move && !s.can_plan() {
         return Some(IssueGap::Plan.why().into());
     }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
