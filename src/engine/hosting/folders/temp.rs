@@ -5,7 +5,9 @@ use std::fs::{self, DirBuilder};
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::quiet::is_quiet;
@@ -21,6 +23,9 @@ const BETWEEN: char = '~';
 /// How long each of the two is. A test can make a socket in the folder, and the whole path
 /// of one can only have 107 characters.
 const NAME: usize = 8;
+/// Git gets some seconds to end by itself.
+const MOST_TRIES: usize = 50;
+const PAUSE: Duration = Duration::from_millis(100);
 
 pub(super) struct Temps {
     root: PathBuf,
@@ -80,6 +85,20 @@ impl Temps {
     pub async fn delete_all(&self, folders: &[PathBuf]) {
         for folder in folders {
             self.delete(folder).await;
+        }
+    }
+
+    /// The same after a step that was cut off. What it had begun can go on for a moment and still
+    /// write something.
+    pub async fn delete_cut_off(&self, folders: &[PathBuf]) {
+        for _ in 0..MOST_TRIES {
+            self.delete_all(folders).await;
+            sleep(PAUSE).await;
+            let left = folders.to_vec();
+            let is_left = on_disk(move || left.iter().any(|folder| folder.exists())).await;
+            if is_left == Ok(false) {
+                return;
+            }
         }
     }
 

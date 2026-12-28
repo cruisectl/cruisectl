@@ -267,7 +267,7 @@ async fn a_work_folder_apart_leaves_no_trace_in_the_others() {
     let (data, aside) = (names(), world.path("aside"));
     fs::create_dir(&aside).expect("folder");
 
-    let folders = world.folders.apart(&aside);
+    let folders = world.folders.apart(&aside, "a-check");
     // The same branch isn't in the way there.
     let made = folders.create(BRANCH, &base).await.expect("create").folder;
 

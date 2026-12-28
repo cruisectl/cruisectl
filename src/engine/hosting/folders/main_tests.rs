@@ -6,21 +6,23 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 use super::beside::Beside;
-use super::failure::{failed, question};
+use super::failure::{failed, question, without_work};
 use super::{GitFolders, main_of, sha, tools_of};
 use crate::config::{Config, RepoConfig};
 use crate::domain::Sha;
 use crate::engine::create::on_disk;
 use crate::engine::works::{Cut, Failure, TestRun};
-use crate::git::{GitError, WorkFolders};
+use crate::git::{AgentGit, Commit, GitError, WorkFolder, WorkFolders};
 use crate::pty::sandbox_works;
 
-/// The branch in the copy. No remote ever gets it.
+/// The start of the branch in the copy, which no remote ever gets. With an end of its own, since
+/// anybody can have a branch with this name.
 const BRANCH: &str = "cruisectl-check";
 
-pub(super) const NO_COMMAND: &str =
+pub const NO_COMMAND: &str =
     "Name the command that runs all tests as \"test\" in your settings first, then try again";
 
 /// How the main branch did.
@@ -54,6 +56,24 @@ impl MainTests for GitFolders {
     }
 
     async fn run_main(&self, repo: &str, stop: CancellationToken) -> Result<Cut<MainRan>, Failure> {
+        let ran = self.run_once(repo, stop).await;
+        // There is only the check.
+        ran.map_err(without_work)
+    }
+}
+
+/// A copy of the main branch in which nothing ran yet.
+pub(super) struct MainCopy {
+    folders: WorkFolders,
+    folder: WorkFolder,
+    git: AgentGit,
+    commit: Commit,
+    config: Config,
+    repo: RepoConfig,
+}
+
+impl GitFolders {
+    async fn run_once(&self, repo: &str, stop: CancellationToken) -> Result<Cut<MainRan>, Failure> {
         let (_, of) = self.linked.settings_for(repo).await?;
         // Both are said before the copy, which can take minutes.
         if of.test.is_none() {
@@ -63,43 +83,71 @@ impl MainTests for GitFolders {
         // As the settings write it, like a work, or it would get a second store.
         let repo = of.github.as_deref().unwrap_or(repo);
         let temps = self.temps.several().await?;
-        let ran = async {
+        let made = async {
             let folders = self.linked.newest(repo).await?;
-            self.run_on_main((&folders, repo), &temps, stop).await
+            self.copy_main((&folders, repo), &temps).await
         };
-        let ran = ran.await;
+        let made = tokio::select! {
+            biased;
+            // Git ends once nobody waits for it any more.
+            () = stop.cancelled() => None,
+            made = made => Some(made),
+        };
+        let Some(made) = made else {
+            self.temps.delete_cut_off(&temps).await;
+            return Ok(Cut::Stopped);
+        };
+        let ran = match made {
+            Ok(copy) => self.run_on_main(copy, &temps, stop).await,
+            Err(failure) => Err(failure),
+        };
         self.temps.delete_all(&temps).await;
         ran
     }
-}
 
-impl GitFolders {
     /// With the newest work folders of the repo.
-    pub(super) async fn run_on_main(
+    pub(super) async fn copy_main(
         &self,
         (folders, repo): (&WorkFolders, &str),
-        [apart, copy, git, temp]: &[PathBuf; 4],
-        stop: CancellationToken,
-    ) -> Result<Cut<MainRan>, Failure> {
+        [apart, copy, git, _]: &[PathBuf; 4],
+    ) -> Result<MainCopy, Failure> {
         if !folders.store().has_sandbox() {
             return Err(failed(GitError::NoSandbox));
         }
-        let main = main_of(folders).await?;
-        let folders = folders.apart(apart);
-        let made = folders.create(BRANCH, &main).await.map_err(failed)?;
+        let commit = main_of(folders).await?;
+        let folders = folders.apart(apart, BRANCH);
+        let branch = format!("{BRANCH}-{}", Uuid::new_v4().simple());
+        let made = folders.create(&branch, &commit).await.map_err(failed)?;
         let folder = made.folder;
         let copied = folders.copy(&folder, copy, git).await.map_err(failed)?;
         // Only now, as for a work: the user may have changed something meanwhile.
-        let (config, of) = self.linked.settings_for(repo).await?;
-        if of.test.is_none() {
+        let (config, repo) = self.linked.settings_for(repo).await?;
+        if repo.test.is_none() {
             return Err(question(NO_COMMAND));
         }
-        let place = (&folders, &folder, &copied.git, &**temp);
-        let ran = self.run_in_copy(place, (&config, &of), stop).await?;
-        Ok(ran.map(|ran| MainRan {
-            commit: sha(&main),
+        Ok(MainCopy {
+            folders,
+            folder,
+            git: copied.git,
+            commit,
             config,
-            repo: of,
+            repo,
+        })
+    }
+
+    async fn run_on_main(
+        &self,
+        copy: MainCopy,
+        [.., temp]: &[PathBuf; 4],
+        stop: CancellationToken,
+    ) -> Result<Cut<MainRan>, Failure> {
+        let place = (&copy.folders, &copy.folder, &copy.git, &**temp);
+        let settings = (&copy.config, &copy.repo);
+        let ran = self.run_in_copy(place, settings, stop).await?;
+        Ok(ran.map(|ran| MainRan {
+            commit: sha(&copy.commit),
+            config: copy.config,
+            repo: copy.repo,
             setup: ran.setup,
             tests: ran.tests,
         }))

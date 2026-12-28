@@ -32,7 +32,7 @@ use self::failure::{failed, question};
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
-pub(super) use self::main_tests::{MainRan, MainTests};
+pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
 use self::temp::Temps;
 use super::ReadSettings;

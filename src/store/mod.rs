@@ -277,6 +277,8 @@ pub enum StoreError {
     OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
+    #[error("The last run of these tests can't be read any more.")]
+    DamagedMainRun,
     #[error("Something went wrong while saving. Restart cruisectl.")]
     Interrupted,
 }

@@ -64,6 +64,8 @@ pub struct Fake {
     jobs: Mutex<Vec<LiveJob>>,
     /// The repos whose files GitHub was asked for.
     pub asked: Mutex<Vec<String>>,
+    /// The branches whose rules it was asked for.
+    pub asked_rules: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -167,6 +169,7 @@ impl Fake {
             agreed: Mutex::default(),
             jobs: Mutex::default(),
             asked: Mutex::default(),
+            asked_rules: Mutex::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -420,6 +423,8 @@ impl GitHub for WithFiles {
     }
 
     async fn branch_rules(&self, _: &str, branch: &str) -> Result<BranchRules, PortError> {
+        let asked = &self.fake.asked_rules;
+        asked.lock().expect("no panic").push(branch.into());
         let rules = self.fake.now().rules.clone();
         rules.map(|rules| BranchRules {
             branch: branch.into(),

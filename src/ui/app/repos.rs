@@ -47,9 +47,6 @@ impl App {
         | RepoRequest::LookAgain(repo)) = &request;
         self.last_id += 1;
         self.repos.0.push((self.last_id, repo.clone()));
-        if matches!(request, RepoRequest::LookAgain(_)) {
-            self.messages.inform("Checking the repo again.");
-        }
         let id = self.last_id;
         vec![Effect::Send(ToEngine::Repo { id, request })]
     }
@@ -60,7 +57,6 @@ impl App {
         };
         let (_, repo) = self.repos.0.remove(index);
         match outcome {
-            ActionOutcome::Done(text) if text.is_empty() => {}
             ActionOutcome::Done(text) => self.messages.inform(&text),
             ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => self.messages.fail(&text),
             // The engine asks nothing back about a repo.

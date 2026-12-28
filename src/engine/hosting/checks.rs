@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use serde_json::json;
@@ -13,13 +13,14 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use super::Host;
-use super::folders::{MainRan, MainTests};
+use super::folders::{MainRan, MainTests, NO_COMMAND};
 use super::requests::{is_missing, name_of, repos_of};
 use crate::clean::clean;
+use crate::clock::{Clock, Moment, since_start};
 use crate::config::{Config, RepoConfig};
 use crate::domain::repo_check::{
     BranchRules, LastRun, MainRun, RanPart, RepoCommands, RepoFacts, RepoGuides, RepoPage,
-    RepoRequest, RepoRuns, RunsNow, check,
+    RepoRequest, RepoRuns, RunsNow, UnsureRun, check,
 };
 use crate::domain::{RepoHead, Sha};
 use crate::engine::Engine;
@@ -31,15 +32,18 @@ use crate::store::SavedMainRun;
 
 /// A page asks again and again, and each look at GitHub costs several questions.
 const FRESH: Duration = Duration::from_secs(5 * 60);
+/// The same for an answer that lacks something. Often that never comes, such as rules that this
+/// login may not see, but it can also be there soon.
+const FRESH_WITH_GAPS: Duration = Duration::from_secs(60);
 
 const NOT_HERE: &str = "Repos can't be checked here.";
 const NOT_IN_DEMO: &str = "In the demo, no tests run.";
 const NO_COMMITS: &str = "This repo has no commits on GitHub yet.";
-const UNREAD_RUN: &str = "The last run can't be read any more. Run the tests again.";
 const CLOSING: &str = "cruisectl is about to stop, so nothing ran.";
 
 pub(super) struct RepoChecks {
     tests: Arc<dyn MainTests>,
+    clock: Clock,
     now: Mutex<Now>,
     tasks: TaskTracker,
 }
@@ -62,11 +66,43 @@ struct Running {
     stop: CancellationToken,
 }
 
+/// Each part by itself: one that never comes doesn't make the other one be asked for again.
 struct Told {
-    at: Instant,
     /// Another login may not see it.
     login: u64,
-    facts: OnGitHub,
+    root: Option<Said<RootOnGitHub>>,
+    /// With the branch that they are for.
+    rules: Option<(String, Said<BranchRules>)>,
+}
+
+/// An `Err` says in whole sentences why it isn't known.
+#[derive(Clone)]
+struct Said<T> {
+    /// Before the question.
+    at: Moment,
+    answer: Result<T, String>,
+    is_whole: bool,
+}
+
+impl<T: Clone> Said<T> {
+    /// The answer, as long as it counts.
+    fn now(&self, now: Moment) -> Option<Result<T, String>> {
+        let time = if self.is_whole {
+            FRESH
+        } else {
+            FRESH_WITH_GAPS
+        };
+        (now.since(self.at) < time).then(|| self.answer.clone())
+    }
+}
+
+/// The top folder of the main branch.
+#[derive(Clone)]
+struct RootOnGitHub {
+    guides: RepoGuides,
+    lock_files: Vec<String>,
+    /// `None` without any commit.
+    head: Option<RepoHead>,
 }
 
 /// Lets the next run begin, however this one ended.
@@ -81,7 +117,6 @@ impl Drop for Ends<'_> {
 }
 
 /// An `Err` says in whole sentences why something isn't known.
-#[derive(Clone)]
 struct OnGitHub {
     guides: Result<RepoGuides, String>,
     lock_files: Result<Vec<String>, String>,
@@ -98,19 +133,21 @@ impl OnGitHub {
             rules: Err(why.into()),
         }
     }
-
-    fn is_whole(&self) -> bool {
-        self.guides.is_ok() && self.rules.is_ok()
-    }
 }
 
 impl RepoChecks {
     pub fn new(tests: Arc<dyn MainTests>) -> Self {
         Self {
             tests,
+            clock: Box::new(since_start),
             now: Mutex::default(),
             tasks: TaskTracker::new(),
         }
+    }
+
+    #[cfg(test)]
+    fn with_clock(self, clock: Clock) -> Self {
+        Self { clock, ..self }
     }
 
     fn lock(&self) -> MutexGuard<'_, Now> {
@@ -136,25 +173,43 @@ impl RepoChecks {
         })
     }
 
-    fn told(&self, repo: &str, login: u64) -> Option<OnGitHub> {
+    /// What GitHub has said to this login and still counts.
+    fn told<T>(
+        &self,
+        repo: &str,
+        login: u64,
+        part: impl Fn(&Told, Moment) -> Option<T>,
+    ) -> Option<T> {
+        let time = Moment::now(&self.clock);
         let now = self.lock();
         let told = now.told.get(&repo.to_ascii_lowercase())?;
-        let is_fresh = told.login == login && told.at.elapsed() < FRESH;
-        is_fresh.then(|| told.facts.clone())
+        part(told, time).filter(|_| told.login == login)
     }
 
     /// `outdated` is from before the question.
-    fn keep(&self, repo: &str, outdated: u64, login: u64, facts: &OnGitHub) {
+    fn keep(&self, repo: &str, outdated: u64, login: u64, part: impl FnOnce(&mut Told)) {
         let mut now = self.lock();
-        // Whatever is missing is asked for again the next time.
-        if now.outdated == outdated && facts.is_whole() {
-            let told = Told {
-                at: Instant::now(),
-                login,
-                facts: facts.clone(),
-            };
-            now.told.insert(repo.to_ascii_lowercase(), told);
+        if now.outdated != outdated {
+            return;
         }
+        let none = || Told {
+            login,
+            root: None,
+            rules: None,
+        };
+        let told = now.told.entry(repo.to_ascii_lowercase());
+        let told = told.or_insert_with(none);
+        if told.login != login {
+            *told = none();
+        }
+        part(told);
+    }
+
+    /// Whatever GitHub is asked for next has to be new.
+    fn forget(&self, repo: &str) {
+        let mut now = self.lock();
+        now.told.remove(&repo.to_ascii_lowercase());
+        now.outdated += 1;
     }
 }
 
@@ -249,23 +304,23 @@ impl Engine {
             RepoRequest::RunTests(_) | RepoRequest::StopTests(_) if self.has_made_up_repos() => {
                 Err(NOT_IN_DEMO.into())
             }
-            RepoRequest::LookAgain(repo) => {
-                self.forget_told(&repo);
-                Ok(String::new())
-            }
             RepoRequest::RunTests(repo) => self.run_main_tests(&repo).await,
             RepoRequest::StopTests(repo) => self.stop_main_tests(&repo),
+            RepoRequest::LookAgain(repo) => self.look_at_repo_again(&repo),
         };
         done.map_or_else(ActionOutcome::Failed, ActionOutcome::Done)
     }
 
-    fn forget_told(&self, repo: &str) {
-        let host = self.host();
-        if let Some(checks) = host.as_ref().and_then(|host| host.checks.as_ref()) {
-            let mut now = checks.lock();
-            now.told.remove(&repo.to_ascii_lowercase());
-            now.outdated += 1;
+    fn look_at_repo_again(&self, repo: &str) -> Result<String, String> {
+        // What the demo makes up is always new.
+        if !self.has_made_up_repos() {
+            let host = self.host().ok_or(NOT_HERE)?;
+            host.checks.as_ref().ok_or(NOT_HERE)?.forget(repo);
         }
+        Ok(format!(
+            "cruisectl asks GitHub again about {}.",
+            clean(repo)
+        ))
     }
 
     fn stop_main_tests(&self, repo: &str) -> Result<String, String> {
@@ -283,7 +338,14 @@ impl Engine {
         let host = self.host().ok_or(NOT_HERE)?;
         let checks = host.checks.as_ref().ok_or(NOT_HERE)?;
         let (config, _) = host.settings.read(true).await?;
-        repo_of(&config, repo)??;
+        if repo_of(&config, repo)??.test.is_none() {
+            return Err(format!("{NO_COMMAND}."));
+        }
+        // Before the way to the remote, which can take minutes.
+        checks.tests.sandbox().await.map_err(|why| {
+            let why = clean(&why);
+            format!("The tests can only run in the sandbox, which doesn't work here: {why}")
+        })?;
         let name = name_of(&config, repo).to_owned();
         let stop = host.ending.child_token();
         let counted = {
@@ -308,9 +370,10 @@ impl Engine {
         };
         let text = format!("The tests of {} run now, on its main branch.", clean(&name));
         let (engine, login) = (self.clone(), *self.github_logins().borrow());
-        let of_task = host.clone();
+        let (of_task, at_work) = (host.clone(), self.begin_work());
         tokio::spawn(async move {
-            let _counted = counted;
+            // Whoever wants to restart the engine sees that something goes on.
+            let (_counted, _at_work) = (counted, at_work);
             let Some(checks) = &of_task.checks else {
                 return;
             };
@@ -322,12 +385,11 @@ impl Engine {
                 Ok(Cut::Stopped) => Ok(()),
                 Err(failure) => Err(format!("{}.", failure.why.trim_end_matches('.'))),
             };
-            let (name, mut now) = (name.to_ascii_lowercase(), checks.lock());
             // The run can have found a commit that is newer than what GitHub said before it.
-            now.told.remove(&name);
-            now.outdated += 1;
+            checks.forget(&name);
             if let Err(why) = kept {
-                now.problems.insert(name, why);
+                let mut now = checks.lock();
+                now.problems.insert(name.to_ascii_lowercase(), clean(&why));
             }
         });
         Ok(text)
@@ -362,50 +424,90 @@ impl Engine {
     }
 
     async fn last_run(&self, repo: &str) -> Result<Option<SavedMainRun>, String> {
-        let store = self.lock().store.shared();
+        let (store, repo) = (self.lock().store.shared(), repo.to_owned());
         let load = move || {
             let store = store.lock().unwrap_or_else(PoisonError::into_inner);
-            store.load::<SavedMainRun>()
+            store.load_main_run(&repo)
         };
-        let loaded = on_disk(load).await?.map_err(|error| error.to_string())?;
-        let mut runs = loaded.items.into_iter();
-        match runs.find(|run| run.is_about(repo)) {
-            None if !loaded.problems.is_empty() => Err(UNREAD_RUN.into()),
-            run => Ok(run),
-        }
+        on_disk(load).await?.map_err(|error| error.to_string())
     }
 
     async fn on_github(&self, checks: &RepoChecks, repo: &str) -> OnGitHub {
         let login = *self.github_logins().borrow();
-        if let Some(told) = checks.told(repo, login) {
-            return told;
-        }
-        let outdated = checks.lock().outdated;
-        let facts = self.ask_about_repo(login, repo).await;
-        checks.keep(repo, outdated, login, &facts);
-        facts
-    }
-
-    async fn ask_about_repo(&self, login: u64, repo: &str) -> OnGitHub {
-        let (github, name) = (self.ports().github.clone(), repo.to_owned());
-        let root = async move { github.repo_root(&name).await };
-        let root = match self.ask_github_for_user(login, root).await {
+        let root = match self.root_on_github(checks, login, repo).await {
             Ok(root) => root,
             Err(why) => return OnGitHub::unknown(&why),
         };
-        let lock_files = root.lock_files();
         let Some(head) = root.head else {
             return OnGitHub::unknown(NO_COMMITS);
         };
-        let (github, name) = (self.ports().github.clone(), repo.to_owned());
-        let branch = head.branch.clone();
-        let rules = async move { github.branch_rules(&name, &branch).await };
+        let rules = self.rules_on_github(checks, login, (repo, &head.branch));
         OnGitHub {
+            rules: rules.await,
             guides: Ok(root.guides),
-            lock_files: Ok(lock_files),
+            lock_files: Ok(root.lock_files),
             head: Ok(head),
-            rules: self.ask_github_for_user(login, rules).await,
         }
+    }
+
+    async fn root_on_github(
+        &self,
+        checks: &RepoChecks,
+        login: u64,
+        repo: &str,
+    ) -> Result<RootOnGitHub, String> {
+        let known = |told: &Told, now| told.root.as_ref()?.now(now);
+        if let Some(known) = checks.told(repo, login, known) {
+            return known;
+        }
+        let (outdated, at) = (checks.lock().outdated, Moment::now(&checks.clock));
+        let (github, name) = (self.ports().github.clone(), repo.to_owned());
+        let root = async move { github.repo_root(&name).await };
+        let root = self.ask_github_for_user(login, root).await;
+        let answer = root.map(|root| RootOnGitHub {
+            lock_files: root.lock_files(),
+            guides: root.guides,
+            head: root.head,
+        });
+        let is_whole = answer.as_ref().is_ok_and(|root| root.head.is_some());
+        let said = Said {
+            at,
+            answer: answer.clone(),
+            is_whole,
+        };
+        checks.keep(repo, outdated, login, |told| told.root = Some(said));
+        answer
+    }
+
+    async fn rules_on_github(
+        &self,
+        checks: &RepoChecks,
+        login: u64,
+        (repo, branch): (&str, &str),
+    ) -> Result<BranchRules, String> {
+        let known = |told: &Told, now| {
+            let of_branch = told.rules.as_ref().filter(|(of, _)| of == branch);
+            of_branch?.1.now(now)
+        };
+        if let Some(known) = checks.told(repo, login, known) {
+            return known;
+        }
+        let (outdated, at) = (checks.lock().outdated, Moment::now(&checks.clock));
+        let (github, name, of) = (
+            self.ports().github.clone(),
+            repo.to_owned(),
+            branch.to_owned(),
+        );
+        let rules = async move { github.branch_rules(&name, &of).await };
+        let answer = self.ask_github_for_user(login, rules).await;
+        let said = Said {
+            at,
+            answer: answer.clone(),
+            is_whole: answer.is_ok(),
+        };
+        let rules = Some((branch.to_owned(), said));
+        checks.keep(repo, outdated, login, |told| told.rules = rules);
+        answer
     }
 }
 
@@ -453,8 +555,9 @@ fn main_run(
     last: &Result<Option<SavedMainRun>, String>,
     settings: Option<&str>,
     head: &Result<RepoHead, String>,
-) -> Result<Option<MainRun>, String> {
-    let Some(last) = last.as_ref().map_err(Clone::clone)? else {
+) -> Result<Option<MainRun>, UnsureRun> {
+    let lost = |why: &String| UnsureRun::Lost(why.clone());
+    let Some(last) = last.as_ref().map_err(lost)? else {
         return Ok(None);
     };
     let has_other_settings = settings.is_some_and(|now| now != last.settings);
@@ -462,9 +565,9 @@ fn main_run(
     match newest {
         _ if has_other_settings => Ok(Some(last.run.in_short(true))),
         Ok(newest) => Ok(Some(last.run.in_short(*newest != last.run.commit))),
-        Err(why) => Err(format!(
+        Err(why) => Err(UnsureRun::MaybeOld(format!(
             "The tests have run, but nobody knows whether the main branch is still the same. {why}"
-        )),
+        ))),
     }
 }
 

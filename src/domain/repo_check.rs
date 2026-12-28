@@ -23,6 +23,7 @@ use crate::clean::{clean_start, cut_after};
 
 /// Letters of a reason that somebody else has written.
 const LONGEST_REASON: usize = 300;
+const FOR_GEMINI: &str = "GEMINI.md";
 /// Names or reasons in one sentence.
 const MOST_NAMES: usize = 3;
 /// Whoever has only this lock file installs its packages with [`NPM_CI`].
@@ -43,7 +44,16 @@ pub struct RepoFacts {
     pub lock_files: Result<Vec<String>, String>,
     pub rules: Result<BranchRules, String>,
     /// The last run of the tests on the main branch. `None` if there was none.
-    pub main_run: Result<Option<MainRun>, String>,
+    pub main_run: Result<Option<MainRun>, UnsureRun>,
+}
+
+/// Why the last run doesn't say how the main branch is, in a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnsureRun {
+    /// It can't be read any more.
+    Lost(String),
+    /// The main branch can have changed since. Another run doesn't tell that either.
+    MaybeOld(String),
 }
 
 /// Which commands the settings name for a repo.
@@ -53,11 +63,13 @@ pub struct RepoCommands {
     pub has_test: bool,
 }
 
-/// The files that tell an agent how to work in a repo: `AGENTS.md` and `CLAUDE.md`.
+/// The files that tell an agent how to work in a repo.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RepoGuides {
-    /// The text of each.
+    /// The text of `AGENTS.md` and `CLAUDE.md`.
     pub texts: Vec<String>,
+    /// That of `GEMINI.md`, which not every agent reads.
+    pub for_gemini: Option<String>,
     /// Those that are there but can't be read.
     pub left_out: Vec<UnreadGuide>,
 }
@@ -276,6 +288,14 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             Says::Nothing => {}
         }
     }
+    let for_gemini = guides.for_gemini.as_deref().map_or(Says::Nothing, says);
+    if other.as_deref() == Some(FOR_GEMINI) {
+        match &for_gemini {
+            Says::Something => return FINE,
+            Says::LookAt(file) => other = Some(file.clone()),
+            Says::Nothing => {}
+        }
+    }
     if !guides.left_out.is_empty() {
         let sentence = |file: &UnreadGuide| format!("{}, since {}", file.name, file.why);
         let all: Vec<String> = guides.left_out.iter().map(sentence).collect();
@@ -294,6 +314,13 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             in_quotes(&file)
         );
         return (RepoPointState::NotRead(why), None, None);
+    }
+    if for_gemini != Says::Nothing {
+        return hint(
+            "This repo has only a `GEMINI.md`, and not every agent reads that. Write an `AGENTS.md` \
+                that says the same.",
+            Some(RepoWay::NewFile("AGENTS.md".into())),
+        );
     }
     gap(
         "Write a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
@@ -391,7 +418,19 @@ fn main_run(facts: &RepoFacts) -> RepoPoint {
         (Ok(commands), _) if !commands.has_test => {
             not_run("Name a command for the tests first.", None)
         }
-        (Err(why), _) | (Ok(_), Err(why)) => not_read(why),
+        (Err(why), _) => not_read(why),
+        (Ok(_), Err(UnsureRun::Lost(why))) => {
+            let state = RepoPointState::NotRead(reason(why));
+            another_run(state, "Run the tests again.", facts.sandbox.is_ok())
+        }
+        (Ok(_), Err(UnsureRun::MaybeOld(why))) => {
+            let help = "Look again once GitHub answers.";
+            (
+                RepoPointState::NotRead(reason(why)),
+                Some(help.into()),
+                None,
+            )
+        }
         (Ok(_), Ok(None)) if facts.sandbox.is_err() => not_run(
             "Get the sandbox to work first. The tests can only run in it.",
             None,
@@ -416,6 +455,10 @@ fn after_run(run: &MainRun, can_run: bool) -> Finding {
             Some(failed) => failed,
         }
     };
+    another_run(state, help, can_run)
+}
+
+fn another_run(state: RepoPointState, help: &str, can_run: bool) -> Finding {
     if can_run {
         return (state, Some(help.into()), Some(RepoWay::RunTests));
     }
@@ -554,6 +597,7 @@ impl fmt::Debug for RepoGuides {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RepoGuides")
             .field("texts", &self.texts.len())
+            .field("for_gemini", &self.for_gemini.is_some())
             .field("left_out", &self.left_out)
             .finish()
     }
