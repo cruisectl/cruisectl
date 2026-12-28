@@ -338,13 +338,12 @@ fn a_foreign_commit_is_a_question_once_a_push_has_begun() {
     assert!(pushing.is_pushing());
     let asked = foreign(&pushing);
     assert_eq!(need(&asked), &Need::ForeignCommit);
-    assert!(!asked.asks_nobody());
+    // No push is under way any more, and it still counts.
+    assert!(!asked.is_pushing() && !asked.asks_nobody());
 
-    // It is looked for once more after a pause, and then no push is under way.
     let paused = wish(&pushing, Wish::Pause).work;
-    let again = foreign(&wish(&paused, Wish::Go).work);
-    assert!(!again.is_pushing());
-    assert_eq!(need(&foreign(&again)), &Need::ForeignCommit);
+    let gone_on = foreign(&wish(&paused, Wish::Go).work);
+    assert_eq!(need(&gone_on), &Need::ForeignCommit);
 }
 
 /// It is a wish of the user and no trouble, and all of it is paid for.
