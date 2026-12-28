@@ -23,6 +23,8 @@ const ENTER: &str = "\r";
 const ESC: &str = "\x1b";
 const DOWN: &str = "\t";
 const UP: &str = "\x0b";
+/// Ctrl+C at a question.
+const STOP_THERE: &str = "\x04";
 /// These two are pressed while the setup is at work.
 const STOP: &str = "\x03";
 const LEAVE: &str = "\x18";
@@ -71,7 +73,7 @@ impl GuideWindow for Screen {
         let code = match key {
             '\r' => KeyCode::Enter,
             '\x1b' | '\x18' => KeyCode::Esc,
-            '\x03' => {
+            '\x03' | '\x04' => {
                 let stop = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
                 return Ok(Some(Event::Key(stop)));
             }
@@ -504,7 +506,7 @@ fn only_the_steps_that_are_missing_are_shown() {
 #[test]
 fn a_stop_says_what_is_saved() {
     let world = new_user();
-    let shown = on_screen(&world, &[&LOGIN[..], &[STOP]].concat(), set_up);
+    let shown = on_screen(&world, &[&LOGIN[..], &[STOP_THERE]].concat(), set_up);
     let error = failure(shown.outcome);
     let saved = "Setup was cancelled. Your Jira account is saved, but not your board.";
     assert!(error.starts_with(saved), "{error}");

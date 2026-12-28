@@ -195,6 +195,11 @@ impl Person {
         }
     }
 
+    /// Goes on with this after everything so far.
+    pub fn then(&self, act: Act) {
+        self.desk.borrow_mut().acts.push_back(act);
+    }
+
     pub fn guide(&self) -> Guide<'static> {
         let desk = self.desk.clone();
         Guide::new(move || {

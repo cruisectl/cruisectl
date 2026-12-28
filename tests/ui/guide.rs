@@ -875,13 +875,39 @@ fn a_row_that_was_left_out_was_not_seen() {
 
 #[test]
 fn the_next_question_shows_a_text_from_its_start() {
+    // More than there is room for, even without a question.
+    let long: Vec<_> = (100..140).map(|n| format!("row {n}")).collect();
     let person = Person::new((40, 12), [key(KeyCode::PageDown), key(ENTER), key(ENTER)]);
     let mut guide = person.guide();
-    guide.say(REJECTED).expect("said");
+    guide.say(&long.join("\n")).expect("said");
     guide.ask(SITE, None).expect("answered");
     guide.ask("Your Jira email", None).expect("answered");
     let frame = person.frame_with("Your Jira email");
-    assert!(frame.contains("Jira didn't accept"), "{frame}");
+    assert!(frame.contains("row 100"), "{frame}");
+}
+
+/// Also if the user has scrolled in the older one while something was at work.
+#[test]
+fn a_new_text_is_shown_wherever_the_last_one_was() {
+    let long: Vec<_> = (100..140).map(|n| format!("row {n}")).collect();
+    let person = Person::new((40, 12), [key(ENTER), key(KeyCode::PageDown)]);
+    let mut guide = person.guide();
+    guide.say(&long.join("\n")).expect("said");
+    guide.ask(SITE, None).expect("answered");
+    // Until the key was pressed.
+    let work = std::future::poll_fn(|_| {
+        if person.is_done() {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    });
+    wait_for(&mut guide, &runtime(), Wait::Keyring, work).expect("done");
+    person.then(key(ENTER));
+    guide.say("Please type your email.").expect("said");
+    guide.ask("Your Jira email", None).expect("answered");
+    let frame = person.frame_with("Your Jira email");
+    assert!(frame.contains("Please type your email."), "{frame}");
 }
 
 #[test]
