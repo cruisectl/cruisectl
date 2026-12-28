@@ -3,6 +3,7 @@
 
 use std::iter;
 
+use super::agree;
 use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
 use crate::clean::cut_after;
@@ -89,6 +90,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
+        Need::ChecksOpen(list) => agree::both_sides(list),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
         | Need::NoProgress { open, .. }
@@ -96,6 +98,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Disputed(open) => wishes(open).collect(),
         Need::NotFinished { left, points } => left.texts().chain(wishes(points)).collect(),
         Need::Stalled(_)
+        | Need::ChecksUnread
         | Need::StepLimit { .. }
         | Need::UsageLimit
         | Need::StepUnclear(_)

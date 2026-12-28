@@ -583,6 +583,10 @@ fn lines_that_look_like_a_key_stay_here() {
         of("app/.env", "PORT=1"),
         of("a.txt", &begin),
         of("a.rs", &format!("let key = \"{begin}")),
+        of("a.txt", &begin.replace(' ', "\u{ad} ")),
+        of("a.txt", &begin.replace(' ', "\u{202f}")),
+        // The line that a remark is about can be the last one of a key.
+        of("a.txt", &begin.replace("BEGIN", "END")),
     ] {
         let data = data(vec![thread.clone()]);
         assert_eq!(data["threads"][0]["lines"], json!([]));

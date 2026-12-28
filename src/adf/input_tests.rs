@@ -1,9 +1,9 @@
 use serde_json::{Value, json};
 
 use super::{doc, node, one, para, plain_block, shown, span, text};
+use crate::adf::read;
 use crate::domain::samples;
 use crate::domain::{Block, Span};
-use crate::jira::adf::read;
 use crate::protocol::{ToUi, read_frame, write_frame};
 
 #[test]

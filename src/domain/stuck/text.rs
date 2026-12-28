@@ -213,6 +213,7 @@ fn stopped(kind: StopKind) -> &'static str {
     match kind {
         StopKind::StoryNotReady => "asks about the story first",
         StopKind::StoryNotChecked => "couldn't check whether the story is ready",
+        StopKind::ChecksNotAgreed => "asks how to check the story",
         StopKind::GaveUp => "gave up",
         StopKind::NothingBuilt => "changed nothing",
         StopKind::NoProgress => "makes no progress",

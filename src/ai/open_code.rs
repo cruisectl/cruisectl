@@ -59,13 +59,23 @@ pub(super) const ABOUT: About = About {
 const FALLBACK: &str = "Falling back to default agent";
 /// Version 1 finds no settings of the user in there. The login is not in this
 /// folder.
-const NO_SETTINGS_OF_1: (&str, &str, RunFile) = ("XDG_CONFIG_HOME", "config", RunFile::EmptyFolder);
+///
+/// It gets a package for plugins from npm, more than 100 MB in newer versions, for each folder
+/// with settings that it can write to. It has no setting against that.
+const NO_SETTINGS_OF_1: (&str, &str, RunFile) = (
+    "XDG_CONFIG_HOME",
+    "config",
+    RunFile::ClosedFolder("opencode"),
+);
+/// Otherwise `~/.opencode` would be another such folder. Only `OpenCode` itself reads this
+/// variable, so what else needs the user's home still finds it.
+const NO_HOME_OF_1: (&str, &str, RunFile) = ("OPENCODE_TEST_HOME", "home", RunFile::EmptyFolder);
 /// The same for version 2.
 const NO_SETTINGS_OF_2: (&str, &str, RunFile) =
     ("OPENCODE_CONFIG_DIR", "settings", RunFile::EmptyFolder);
-/// Before it, there was no `--pure`, which leaves out plugins from outside. It only printed
-/// its help.
-const FIRST_OF_1: Version = Version(1, 3, 4);
+/// The first that waits for its own output. Those before it end when the model is done, often
+/// without having printed its answer, and call that a success.
+const FIRST_OF_1: Version = Version(1, 17, 0);
 /// Before it, `websearch.use` was not a policy, and so ignored. `tool.use` and
 /// `mcp.use` are older.
 const FIRST_OF_2: Version = Version(2, 2, 6);
@@ -90,7 +100,7 @@ pub(super) fn release(output: &Output) -> Result<Release, AiError> {
     match version {
         Some(version @ Version(1, ..)) if version >= FIRST_OF_1 => Ok(Release::One),
         Some(version @ Version(2, ..)) if version >= FIRST_OF_2 => Ok(Release::Two),
-        Some(Version(1, ..)) => Err(refuse("Update it to 1.3.4 or newer and try again.")),
+        Some(Version(1, ..)) => Err(refuse("Update it to 1.17.0 or newer and try again.")),
         Some(Version(2, ..)) => Err(refuse("Update it to 2.2.6 or newer and try again.")),
         _ => Err(refuse("cruisectl knows OpenCode 1 and 2.")),
     }
@@ -433,6 +443,7 @@ fn launch(release: Release, settings: &Value) -> Launch {
         Release::One => launch.run_files.extend([
             ("OPENCODE_DB", "opencode.db", RunFile::New),
             NO_SETTINGS_OF_1,
+            NO_HOME_OF_1,
         ]),
         Release::Two => launch.run_files.push(NO_SETTINGS_OF_2),
     }

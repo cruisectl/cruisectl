@@ -863,7 +863,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("2", None),
             ("R", None),
             ("c", None),
-            ("]c", Some("only in the Changes tab")),
+            (")", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (

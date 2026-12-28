@@ -1,6 +1,7 @@
 //! Commands: what a key or a `:` command asks the UI to do.
 
 use super::layout::{Arrangement, Direction, Flow};
+use super::suggest::meant_by;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenId {
@@ -355,7 +356,21 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
         .iter()
         .find(|command| command.names.contains(&name.as_str()))
         .map(|command| command.cmd)
-        .ok_or_else(|| format!("Unknown command \"{name}\". Press ? for help."))
+        .ok_or_else(|| unknown(&name))
+}
+
+/// The command that a mistyped one is close to.
+pub fn meant(input: &str) -> Option<&'static str> {
+    let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    meant_by(&name_in(input), names)
+}
+
+fn unknown(name: &str) -> String {
+    let help = match meant(name) {
+        Some(meant) => format!("Did you mean \":{meant}\"?"),
+        None => "Press ? for help.".to_string(),
+    };
+    format!("Unknown command \"{name}\". {help}")
 }
 
 /// The usable commands that start with what was typed, sorted by name. Those of
@@ -472,6 +487,84 @@ mod tests {
         );
         assert!(parse(":board now").is_err());
         assert!(parse(":Board").is_err());
+    }
+
+    #[test]
+    fn a_mistyped_command_gets_the_closest_one_suggested() {
+        for (typed, meant) in [
+            (":pipelne", "pipelines"),
+            (":Board", "board"),
+            (":boadr", "board"),
+            (":qiut", "quit"),
+            (":Q", "q"),
+            (":logtime", "log-time"),
+            (": sprint   satrt", "sprint start"),
+            (":sprintstart", "sprint start"),
+            (":log time", "log-time"),
+            (":emrge", "merge"),
+            (":improev", "improve"),
+            // Two swapped letters are one slip, also at the beginning.
+            (":shlel", "shell"),
+            (":ready eys", "ready yes"),
+        ] {
+            let name = name_in(typed);
+            assert_eq!(
+                parse(typed),
+                Err(format!(
+                    "Unknown command \"{name}\". Did you mean \":{meant}\"?"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_like_no_command_gets_no_suggestion() {
+        for typed in [":foo", ":z", ":", ":board now", ":dmeo"] {
+            let message = parse(typed).expect_err(typed);
+            assert!(message.ends_with("Press ? for help."), "{message}");
+        }
+    }
+
+    #[test]
+    fn another_word_gets_no_suggestion() {
+        for typed in [
+            ":edit",
+            ":approve",
+            ":send",
+            ":sent",
+            ":sort",
+            ":look",
+            ":lock",
+            ":card",
+            ":purge",
+            ":vi",
+            ":hi",
+            ":at",
+            ":reply",
+            ":retry",
+            ":spent",
+            ":split",
+            ":sprint state",
+            ":shelve",
+            ":reader",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+    }
+
+    /// `:ready no` counts at once, and it's the opposite of what somebody may have meant.
+    #[test]
+    fn no_is_never_suggested_for_another_word() {
+        for typed in [
+            ":ready now",
+            ":ready to",
+            ":ready on",
+            ":ready y",
+            ":ready n",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+        assert_eq!(meant(":erady no"), Some("ready no"));
     }
 
     #[test]
