@@ -142,8 +142,7 @@ impl App {
             // Who asks for the list again wants to see it.
             return self.show_in_pane(LIST);
         }
-        self.leave_screen();
-        self.remember_screen(index);
+        self.leave_for(index);
         self.enter_screen(index);
     }
 

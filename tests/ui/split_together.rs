@@ -128,7 +128,6 @@ fn another_tab_turns_it_off() {
     assert!(!split.ui.shows("CHOSEN"));
 }
 
-/// Keys must not go where the user can't see them.
 /// From the list beside them, Esc leads to the screen from before.
 #[test]
 fn another_screen_turns_it_off() {
@@ -150,6 +149,7 @@ fn another_screen_turns_it_off() {
     }
 }
 
+/// Keys must not go where the user can't see them.
 #[test]
 fn it_ends_when_a_chosen_pane_is_out_of_view() {
     let mut split = together();

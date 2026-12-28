@@ -222,6 +222,58 @@ fn your_own_keys_are_shown() {
 }
 
 #[test]
+fn all_your_own_keys_that_can_follow_are_shown() {
+    let own: &[(&str, &[&str])] = &[
+        ("comment", &["g c"]),
+        ("approve", &["g y"]),
+        ("go_to_log", &["z o"]),
+        ("edit", &["z e"]),
+    ];
+    let mut ui = with_keys(own);
+    ui.size = (160, 30);
+    ui.command(":backlog");
+    ui.keys("g");
+    let hints = ui.hints();
+    assert!(hints.contains("w My work"), "{hints}");
+    assert!(hints.contains("c Comment"), "{hints}");
+    // There is no pull request to approve.
+    assert!(!hints.contains("y Approve"), "{hints}");
+    ui.key(ESC);
+    ui.keys("z");
+    let hints = ui.hints();
+    assert!(hints.contains("o Log"), "{hints}");
+    assert!(hints.contains("e Edit"), "{hints}");
+    ui.click("e Edit");
+    assert!(ui.shows("Edit PAY-"), "{}", ui.text());
+}
+
+/// What is chosen behind the help is out of sight.
+#[test]
+fn in_the_help_only_what_works_there_can_follow() {
+    let mut ui = with_keys(&[("comment", &["g c"]), ("mute", &["g x"])]);
+    ui.size = (160, 30);
+    ui.command(":agents");
+    ui.keys("?");
+    ui.keys("g");
+    let hints = ui.hints();
+    assert!(hints.contains("w My work"), "{hints}");
+    assert!(!hints.contains("s Story"), "{hints}");
+    assert!(!hints.contains("c Comment"), "{hints}");
+}
+
+/// Its numbers are for what was clicked, and who knows them doesn't look again.
+#[test]
+fn the_way_back_is_not_in_the_list_of_a_right_click() {
+    let list = |mut ui: Ui| {
+        ui.keys("gb");
+        ui.right_click("PAY-155");
+        assert!(ui.shows("Card right"), "{}", ui.text());
+        ui.lines()[1..28].to_vec()
+    };
+    assert_eq!(list(story()), list(ui()));
+}
+
+#[test]
 fn esc_leads_back_to_where_i_was() {
     for (letter, _, tab) in SCREENS.into_iter().filter(|(x, ..)| *x != "l") {
         let mut ui = ui();
@@ -341,9 +393,23 @@ fn esc_leads_back_to_the_panes_as_they_were() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     let before = split.ui.lines()[1..40].to_vec();
     split.ui.keys("gb");
+    assert!(split.ui.hints().contains("Esc Back"));
     split.ui.key(ESC);
     split.tick();
     assert_eq!(split.ui.lines()[1..40], before);
+}
+
+#[test]
+fn esc_leads_back_to_a_story_beside_the_agents() {
+    let mut ui = ui();
+    ui.command(":agents");
+    ui.keys("gs");
+    let before = ui.lines()[..28].to_vec();
+    assert!(body(&ui)[0].starts_with(" PAY-"), "{}", ui.text());
+    ui.keys("gb");
+    assert!(ui.hints().contains("Esc Back"), "{}", ui.hints());
+    ui.key(ESC);
+    assert_eq!(ui.lines()[..28], before);
 }
 
 /// The new account can have a story with the same key.
@@ -429,7 +495,58 @@ fn a_story_that_is_gone_leaves_its_screen() {
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
     ui.key(ESC);
     assert!(is_on(&ui, "[Backlog"), "{}", ui.text());
-    assert!(!ui.shows("PAY-142"), "{}", ui.text());
+    assert!(!has_story(&ui), "{}", ui.text());
+    assert_eq!(ui.bottom(), " PAY-142 isn't there any more.");
+}
+
+/// The list is open already, so Esc goes on to the screen before it.
+#[test]
+fn a_story_that_is_gone_from_the_open_screen_is_no_step() {
+    let mut ui = story();
+    ui.keys("gl");
+    let mut data = with_works(snapshot());
+    data.stories.retain(|story| story.key.0 != "PAY-142");
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    ui.key(ESC);
+    assert!(is_on(&ui, "[My work"), "{}", ui.text());
+    assert_eq!(ui.bottom(), " PAY-142 isn't there any more.");
+}
+
+#[test]
+fn several_stories_of_another_account_are_no_steps() {
+    let of = |site: &str| {
+        let mut data = with_works(snapshot());
+        data.account = Some(accounts::account(site));
+        ToUi::Snapshot(Box::new(data))
+    };
+    let open_three = |ui: &mut Ui, back: &str| {
+        for number in [142, 151, 155] {
+            ui.double_click(&format!("PAY-{number}"));
+            assert!(body(ui)[0].starts_with(" PAY-"), "{}", ui.text());
+            ui.keys(back);
+        }
+    };
+    let mut on_backlog = ui();
+    on_backlog.app.on_message(of("one.example"));
+    on_backlog.command(":backlog");
+    open_three(&mut on_backlog, "gl");
+    on_backlog.app.on_message(of("two.example"));
+    assert!(!on_backlog.hints().contains("Esc Back"));
+    on_backlog.key(ESC);
+    assert!(is_on(&on_backlog, "[My work"), "{}", on_backlog.text());
+
+    // Without another screen there is no way back at all.
+    let mut on_board = ui();
+    on_board.app.on_message(of("one.example"));
+    open_three(&mut on_board, "gw");
+    on_board.app.on_message(of("two.example"));
+    on_board.keys(" ");
+    on_board.keys("back");
+    assert!(
+        on_board.shows("there is nothing to close"),
+        "{}",
+        on_board.text()
+    );
 }
 
 #[test]

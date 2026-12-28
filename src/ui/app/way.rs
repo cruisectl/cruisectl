@@ -1,4 +1,4 @@
-//! The way from one story to the next through links, and back again.
+//! The way from one screen or linked story to the next, and back again.
 
 use super::App;
 use super::next_need::NeedVisit;
@@ -27,9 +27,16 @@ struct ScreenStep {
     page: usize,
     /// What was open on it, and before that the stories that led there.
     stories: Vec<Detail>,
+    /// Whether something was open on the list. The panes beside the agents keep theirs.
+    had_open: bool,
 }
 
 impl ScreenStep {
+    /// Whether it leads away from the bare list of this page.
+    fn leads_from(&self, page: usize) -> bool {
+        self.page != page || self.had_open
+    }
+
     fn item(&self) -> Option<ItemRef> {
         Some(self.stories.last()?.place().0)
     }
@@ -48,6 +55,7 @@ impl WayBack {
         self.stories.clear();
         for step in &mut self.screens {
             step.stories.clear();
+            step.had_open = false;
         }
     }
 }
@@ -113,7 +121,9 @@ impl App {
     }
 
     /// Before another screen opens: `Esc` leads back to this one and to what is open on it.
-    pub(super) fn remember_screen(&mut self, next: usize) {
+    pub(super) fn leave_for(&mut self, next: usize) {
+        let had_open = self.detail.is_some() || self.panes.open().is_some();
+        self.leave_screen();
         if self.open == next && self.detail.is_none() {
             return;
         }
@@ -125,6 +135,7 @@ impl App {
         let step = ScreenStep {
             page: self.open,
             stories,
+            had_open,
         };
         // Who goes to and fro between two screens doesn't have to go all of it back.
         let is_same = |old: &ScreenStep| old.page == step.page && old.item() == step.item();
@@ -137,7 +148,13 @@ impl App {
     pub(super) fn leads_to_screen(&self) -> bool {
         let page = self.page_in_front();
         let has_nothing_to_end = page.is_some_and(|page| !page.screen.ends_something());
-        has_nothing_to_end && !self.way.screens.is_empty()
+        has_nothing_to_end && self.step_before().is_some()
+    }
+
+    /// Stories that are gone can leave steps that lead nowhere.
+    fn step_before(&self) -> Option<&ScreenStep> {
+        let mut steps = self.way.screens.iter();
+        steps.rfind(|step| step.leads_from(self.open))
     }
 
     /// The open screen, if nothing lies on top of it.
@@ -155,20 +172,29 @@ impl App {
 
     /// Whether something was open there. The tabs at the top don't tell.
     pub(super) fn leads_to_item(&self) -> bool {
-        let last = self.way.screens.last();
-        self.leads_to_screen() && last.is_some_and(|step| !step.stories.is_empty())
+        self.leads_to_screen() && self.step_before().is_some_and(|step| step.had_open)
     }
 
     pub(super) fn go_back_to_screen(&mut self) {
-        let Some(step) = self.way.screens.pop() else {
-            return;
-        };
-        self.leave_screen();
-        self.enter_screen(step.page);
-        // Beside the agents, the stories are in their panes.
-        if !step.stories.is_empty() {
-            self.way.stories = step.stories;
-            self.go_back();
+        let from = self.open;
+        let mut gone = None;
+        while let Some(mut step) = self.way.screens.pop() {
+            let last = step.stories.last_mut().zip(self.snapshot.as_ref());
+            let lost = last.and_then(|(detail, snapshot)| detail.follow(snapshot).err());
+            gone = gone.or(lost);
+            self.leave_screen();
+            self.enter_screen(step.page);
+            // Beside the agents, the stories are in their panes.
+            if !step.stories.is_empty() {
+                self.way.stories = step.stories;
+                self.go_back();
+            }
+            if self.open != from || self.page_in_front().is_none() {
+                break;
+            }
+        }
+        if let Some(gone) = gone {
+            self.messages.inform(&gone);
         }
     }
 }

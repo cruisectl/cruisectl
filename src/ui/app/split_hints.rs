@@ -2,6 +2,7 @@
 
 use super::App;
 use super::hints::Hint;
+use super::possible::is_for_no_item;
 use crate::ui::hits::Target;
 use crate::ui::key::{Key, display};
 use crate::ui::layout::{Arrangement, Direction, Flow};
@@ -61,8 +62,9 @@ impl App {
         } else {
             Vec::new()
         };
-        let all = for_panes.into_iter().chain(self.places_to_go());
-        let hints = all.filter_map(|(cmds, what)| {
+        let known: Vec<_> = for_panes.into_iter().chain(self.places_to_go()).collect();
+        let others = self.others_that_follow(&known);
+        let hints = known.into_iter().filter_map(|(cmds, what)| {
             let keys: Vec<_> = cmds.iter().filter_map(|cmd| self.rest_of(*cmd)).collect();
             let target = match cmds[..] {
                 [cmd] => Some(Target::Cmd(cmd)),
@@ -71,8 +73,25 @@ impl App {
             let keys = keys.concat();
             (!keys.is_empty()).then_some(Hint { keys, what, target })
         });
-        let hints: Vec<_> = hints.collect();
+        let hints: Vec<_> = hints.chain(others).collect();
         (!hints.is_empty()).then_some(hints)
+    }
+
+    /// The user can give any action a key that begins like this.
+    fn others_that_follow(&self, known: &[(Vec<Cmd>, &'static str)]) -> Vec<Hint> {
+        let is_known = |cmd: Cmd| known.iter().any(|(cmds, _)| cmds.contains(&cmd));
+        // What is chosen behind the help is out of sight.
+        let is_meant = |cmd: Cmd| self.help.is_none() || is_for_no_item(cmd);
+        let offers = self.offers();
+        let cmds = self.keymap.bindings().iter().map(|x| x.action.cmd);
+        let cmds = cmds.filter(|cmd| !is_known(*cmd) && is_meant(*cmd));
+        let hints = cmds.filter_map(|cmd| {
+            let keys = self.rest_of(cmd)?;
+            let is_possible = self.why_not(cmd, &offers).is_none();
+            let hint = self.key_hints(&[cmd]).pop().filter(|_| is_possible)?;
+            Some(Hint { keys, ..hint })
+        });
+        hints.collect()
     }
 
     fn places_to_go(&self) -> Vec<(Vec<Cmd>, &'static str)> {
