@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Mutex;
 
-use self::issues::Board;
+use self::issues::LinkIssues;
 use super::blocking::NoAnswer;
 use super::log::Hidden;
 use super::settings_file::{Look, SettingsFile, too_slow};
@@ -262,7 +262,7 @@ impl GitHubAccount {
 struct Link {
     cloud: GitHubCloud,
     connected: Connected,
-    board: Board,
+    issues: LinkIssues,
 }
 
 /// One login, from the question to `gh` or the keyring to the end of its use.
@@ -462,7 +462,7 @@ impl Login {
         Ok(Link {
             cloud,
             connected,
-            board: Board::default(),
+            issues: LinkIssues::default(),
         })
     }
 

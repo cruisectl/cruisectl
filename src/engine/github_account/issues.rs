@@ -29,11 +29,11 @@ use crate::ports::{
 /// The issues of one connection. They stay until the settings name others, since they know
 /// what was read before.
 #[derive(Default)]
-pub(super) struct Board(StdMutex<Option<(IssuesConfig, Arc<Issues>)>>);
+pub(super) struct LinkIssues(StdMutex<Option<(IssuesConfig, Arc<Issues>)>>);
 
 impl Link {
-    fn issues(&self, config: &IssuesConfig) -> Arc<Issues> {
-        let mut known = self.board.0.lock().unwrap_or_else(PoisonError::into_inner);
+    fn issues_of(&self, config: &IssuesConfig) -> Arc<Issues> {
+        let mut known = self.issues.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((of, issues)) = &*known
             && of == config
         {
@@ -62,7 +62,7 @@ impl GitHubAccount {
         let login = self.login_now();
         let settings = login.settings().ok()?;
         let config = settings.issues?;
-        Some(Arc::new(OnGitHub {
+        Some(Arc::new(GitHubStories {
             site: settings.github.host,
             user: settings.github.user,
             link: login.link_now(),
@@ -73,7 +73,7 @@ impl GitHubAccount {
 }
 
 /// One login, which never becomes that of another account.
-struct OnGitHub {
+struct GitHubStories {
     login: Arc<Login>,
     config: IssuesConfig,
     site: String,
@@ -82,7 +82,7 @@ struct OnGitHub {
     link: Option<Arc<Link>>,
 }
 
-impl OnGitHub {
+impl GitHubStories {
     /// Without a connection, nobody knows whose login it will be. So nothing is sent, and
     /// nothing is read that would be shown as the board.
     async fn ask<T, E: From<PortError>>(
@@ -92,7 +92,7 @@ impl OnGitHub {
         let Some(link) = &self.link else {
             return Err(self.login.why_not_connected().into());
         };
-        ask(&link.issues(&self.config)).await
+        ask(&link.issues_of(&self.config)).await
     }
 
     /// For a user who waits for one story, which is the same for every login. This connects
@@ -106,7 +106,7 @@ impl OnGitHub {
             None => self.login.connected().await,
         };
         let result = match link {
-            Ok(link) => ask(&link.issues(&self.config)).await,
+            Ok(link) => ask(&link.issues_of(&self.config)).await,
             Err(error) => Err(error),
         };
         self.login.noted(result)
@@ -122,7 +122,7 @@ impl OnGitHub {
 }
 
 #[async_trait]
-impl Jira for OnGitHub {
+impl Jira for GitHubStories {
     async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
         self.call(async |issues| issues.fetch(ask).await).await
     }
@@ -304,7 +304,7 @@ impl Jira for OnGitHub {
     /// The same as above, but the lists are read again soon.
     fn try_login_again(&self) {
         if let Some(link) = &self.link {
-            link.issues(&self.config).try_login_again();
+            link.issues_of(&self.config).try_login_again();
         }
     }
 }
