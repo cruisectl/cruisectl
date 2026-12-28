@@ -1,0 +1,512 @@
+//! The list of all that holds up a story or a pull request, below the content.
+
+use std::cell::Cell;
+
+use crossterm::event::{KeyCode, KeyEvent};
+use jiff::Timestamp;
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+
+use super::dialogs::Dialog;
+use super::hints::{Hint, place};
+use super::shown::Shown;
+use super::{App, Effect};
+use crate::domain::stuck::{
+    StuckAgent, StuckBy, StuckPlace, StuckReason, StuckTurn, StuckUnread, WhyStuck,
+};
+use crate::domain::{ItemRef, PrId, StoryKey};
+use crate::ui::below;
+use crate::ui::forms::start::list::scrolled;
+use crate::ui::hits::{Hits, Pane, Target};
+use crate::ui::screens::detail::{home, pr_of_run};
+use crate::ui::screens::words::{age, run_mark};
+use crate::ui::signs::{ASKS, AT_WORK, CURSOR, FAILED, LOOK, UNSURE, WAITS};
+use crate::ui::text::{clean, fit, pad, width, wrap};
+use crate::ui::theme::{Theme, Tone};
+use crate::ui::unsaved::is_unsaved;
+
+const NOTHING: &str = "Nothing holds it up.";
+const NOT_ALL_READ: &str = "No reason found, but not everything could be read.";
+const NO_DATA: &str = "The data isn't here yet.";
+const NO_ITEM: &str = "Go to a story or a pull request first.";
+const ONLY_ONE: &str = "This works for one story at a time.";
+/// The cursor and the sign, each with a gap behind.
+const BEFORE: usize = 4;
+const GAP: usize = 2;
+
+/// What the question can be about.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum WhyItem {
+    Story(StoryKey),
+    Pr(PrId),
+}
+
+impl WhyItem {
+    fn name(&self) -> String {
+        match self {
+            Self::Story(key) => clean(&key.0),
+            Self::Pr(id) => clean(&id.to_string()),
+        }
+    }
+
+    fn item(&self) -> ItemRef {
+        match self {
+            Self::Story(key) => ItemRef::Story(key.clone()),
+            Self::Pr(id) => ItemRef::Pr(id.clone()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct WhyBox {
+    item: WhyItem,
+    why: WhyStuck,
+    /// Among the reasons and what is unread behind them.
+    cursor: usize,
+    /// The first visible row of the last frame.
+    top: Cell<usize>,
+    shown: Shown,
+}
+
+/// What a key did to it.
+pub(super) enum WhyStep {
+    Nothing,
+    Closed,
+    /// The user wants to see the cause.
+    Opens(WhyItem, Box<StuckReason>),
+}
+
+enum Row<'a> {
+    Reason(&'a StuckReason),
+    Unread(&'a StuckUnread),
+}
+
+impl Row<'_> {
+    /// For the mouse. By the time of a click its place can be another one.
+    fn id(&self) -> String {
+        match self {
+            Self::Reason(reason) => {
+                format!("{:?} {:?} {:?}", reason.why, reason.pr, reason.opens)
+            }
+            Self::Unread(unread) => format!("{unread:?}"),
+        }
+    }
+
+    fn short(&self) -> String {
+        match self {
+            Self::Reason(reason) => reason.headline(),
+            Self::Unread(unread) => unread.to_string(),
+        }
+    }
+
+    fn whole(&self) -> String {
+        match self {
+            Self::Reason(reason) => reason.to_string(),
+            Self::Unread(unread) => unread.to_string(),
+        }
+    }
+
+    fn sign(&self, theme: Theme) -> Span<'static> {
+        let Self::Reason(reason) = self else {
+            return Span::styled(UNSURE, theme.sign(Tone::Quiet));
+        };
+        let (sign, tone) = match (&reason.why, &reason.turn) {
+            (
+                StuckBy::Check {
+                    state: Some(state), ..
+                },
+                _,
+            ) => {
+                let mark = run_mark(*state, theme);
+                return Span::styled(mark.symbol, mark.style);
+            }
+            (
+                StuckBy::Agent {
+                    stands: StuckAgent::Failed,
+                    ..
+                },
+                _,
+            ) => (FAILED, Tone::Bad),
+            (
+                StuckBy::Agent {
+                    stands: StuckAgent::Asks(_),
+                    ..
+                },
+                _,
+            ) => (ASKS, Tone::Ask),
+            (_, StuckTurn::You) => (LOOK, Tone::Ask),
+            (_, StuckTurn::Agent(_)) => (AT_WORK, Tone::Busy),
+            (_, StuckTurn::Person(_) | StuckTurn::Somebody | StuckTurn::Nobody) => {
+                (WAITS, Tone::Quiet)
+            }
+        };
+        Span::styled(sign, theme.sign(tone))
+    }
+
+    /// Its number, unless the title names the pull request already.
+    fn number(&self, item: &WhyItem) -> String {
+        match (self, item) {
+            (Self::Reason(reason), WhyItem::Story(_)) => {
+                let pr = reason.pr.as_ref();
+                pr.map(|pr| format!("#{}", pr.number)).unwrap_or_default()
+            }
+            _ => String::new(),
+        }
+    }
+
+    fn since(&self, now: Timestamp) -> String {
+        match self {
+            Self::Reason(reason) => reason.since.map(|since| age(now, since)),
+            Self::Unread(_) => None,
+        }
+        .unwrap_or_default()
+    }
+}
+
+/// For the texts in a window of this width, which keeps a column free on both sides.
+fn text_columns(width: u16) -> usize {
+    usize::from(width).saturating_sub(2 + BEFORE)
+}
+
+/// All that a row has to say, in rows of so many columns.
+fn whole(row: &Row, columns: usize) -> Vec<String> {
+    wrap(&row.whole(), columns)
+}
+
+/// How wide the columns on the right are.
+struct Widths {
+    number: usize,
+    since: usize,
+}
+
+impl WhyBox {
+    fn new(item: WhyItem, why: WhyStuck) -> Self {
+        Self {
+            item,
+            why,
+            cursor: 0,
+            top: Cell::new(0),
+            shown: Shown::default(),
+        }
+    }
+
+    pub fn takes_answers(&self, now: Timestamp) -> bool {
+        self.shown.takes_answers(now)
+    }
+
+    fn rows(&self) -> Vec<Row<'_>> {
+        let reasons = self.why.reasons.iter().map(Row::Reason);
+        let unread = self.why.unread.iter().map(Row::Unread);
+        reasons.chain(unread).collect()
+    }
+
+    pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> WhyStep {
+        let last = self.rows().len().saturating_sub(1);
+        self.cursor = match event.code {
+            KeyCode::Esc => return WhyStep::Closed,
+            KeyCode::Enter => return self.open(now),
+            KeyCode::Down | KeyCode::Char('j') => (self.cursor + 1).min(last),
+            KeyCode::Up | KeyCode::Char('k') => self.cursor.saturating_sub(1),
+            KeyCode::Home | KeyCode::Char('g') => 0,
+            KeyCode::End | KeyCode::Char('G') => last,
+            _ => self.cursor,
+        };
+        WhyStep::Nothing
+    }
+
+    fn open(&self, now: Timestamp) -> WhyStep {
+        match self.why.reasons.get(self.cursor) {
+            Some(reason) if self.takes_answers(now) => {
+                WhyStep::Opens(self.item.clone(), Box::new(reason.clone()))
+            }
+            _ => WhyStep::Nothing,
+        }
+    }
+
+    /// Chooses the row with this ID. `false` if it isn't there any more.
+    pub fn select(&mut self, id: &str) -> bool {
+        let at = self.rows().iter().position(|row| row.id() == id);
+        self.cursor = at.unwrap_or(self.cursor);
+        at.is_some()
+    }
+
+    /// Takes the newest answer. What was chosen stays so, wherever it is now.
+    fn renew(&mut self, why: WhyStuck) {
+        let chosen = self.rows().get(self.cursor).map(Row::id);
+        self.why = why;
+        if !chosen.is_some_and(|id| self.select(&id)) {
+            self.cursor = 0;
+        }
+    }
+
+    /// How high it is drawn at this width, whatever is chosen, so that it doesn't jump.
+    pub fn height(&self, width: u16) -> u16 {
+        let columns = text_columns(width);
+        let rows = self.rows();
+        let texts = rows.iter().map(|row| self::whole(row, columns).len());
+        let text = texts.max().map_or(0, |highest| highest + 1);
+        // The title above, and an empty row and the keys below.
+        let height = 1 + self.note_rows() + rows.len() + text + 2;
+        u16::try_from(height).unwrap_or(u16::MAX)
+    }
+
+    fn note(&self) -> Option<&'static str> {
+        match (&self.why.reasons[..], &self.why.unread[..]) {
+            ([], []) => Some(NOTHING),
+            ([], _) => Some(NOT_ALL_READ),
+            _ => None,
+        }
+    }
+
+    /// With an empty row before what follows.
+    fn note_rows(&self) -> usize {
+        self.note()
+            .map_or(0, |_| 1 + usize::from(!self.why.unread.is_empty()))
+    }
+
+    pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
+        self.shown.note(now);
+        let title = if self.why.reasons.is_empty() {
+            format!("What holds up {}", self.item.name())
+        } else {
+            format!("Why {} is stuck", self.item.name())
+        };
+        let inside = below::draw(frame, area, &title, theme.here());
+        hits.add(area, Target::Pane(Pane::Dialog));
+        let rows = self.rows();
+        let chosen = rows.get(self.cursor);
+        let whole = chosen.map(|row| whole(row, text_columns(area.width)));
+        let whole = whole.unwrap_or_default();
+        let length = |rows: usize| Constraint::Length(u16::try_from(rows).unwrap_or(u16::MAX));
+        let parts = [
+            length(self.note_rows()),
+            Constraint::Fill(1),
+            length(whole.len() + 1),
+            length(1),
+        ];
+        let [above, list, text, keys] = Layout::vertical(parts).areas(inside);
+        if let Some(note) = self.note() {
+            let indent = " ".repeat(BEFORE);
+            frame.render_widget(Line::raw(format!("{indent}{note}")), above);
+        }
+        // The text stands directly below a short list.
+        let listed = u16::try_from(rows.len()).unwrap_or(u16::MAX);
+        let up = list.height.saturating_sub(listed);
+        let text = Rect {
+            y: text.y - up,
+            ..text
+        };
+        self.draw_rows(frame, list, &rows, theme, now, hits);
+        for (line, row) in whole.into_iter().zip(text.rows().skip(1)) {
+            let indent = " ".repeat(BEFORE);
+            frame.render_widget(Line::raw(indent + &line), row);
+        }
+        let hints = self.hints();
+        place(hits, keys, &hints);
+        let line: Line = hints.iter().flat_map(|hint| hint.draw(theme)).collect();
+        frame.render_widget(line, keys);
+    }
+
+    fn draw_rows(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        rows: &[Row],
+        theme: Theme,
+        now: Timestamp,
+        hits: &Hits,
+    ) {
+        let widest = |text: &dyn Fn(&Row) -> String| rows.iter().map(|row| width(&text(row))).max();
+        let widths = Widths {
+            number: widest(&|row| row.number(&self.item)).unwrap_or(0),
+            since: widest(&|row| row.since(now)).unwrap_or(0),
+        };
+        let top = scrolled(&self.top, self.cursor, rows.len(), area.height);
+        for ((at, row), area) in rows.iter().enumerate().skip(top).zip(area.rows()) {
+            let has_cursor = at == self.cursor;
+            frame.render_widget(
+                self.line(row, has_cursor, &widths, area.width, theme, now),
+                area,
+            );
+            hits.add(area, Target::Choice(row.id()));
+            if has_cursor {
+                hits.choose(area);
+            }
+        }
+    }
+
+    fn line(
+        &self,
+        row: &Row,
+        has_cursor: bool,
+        widths: &Widths,
+        columns: u16,
+        theme: Theme,
+        now: Timestamp,
+    ) -> Line<'static> {
+        let right = [
+            (row.number(&self.item), widths.number),
+            (row.since(now), widths.since),
+        ];
+        let right = right.into_iter().filter(|(_, columns)| *columns > 0);
+        let right: String = right
+            .map(|(text, columns)| {
+                let missing = columns.saturating_sub(width(&text));
+                " ".repeat(GAP + missing) + &text
+            })
+            .collect();
+        let room = usize::from(columns).saturating_sub(BEFORE + width(&right));
+        let style = if has_cursor {
+            theme.selected()
+        } else {
+            Style::new()
+        };
+        let mark = if has_cursor {
+            Span::styled(CURSOR, theme.here())
+        } else {
+            Span::raw(" ")
+        };
+        Line::from(vec![
+            mark,
+            Span::raw(" "),
+            row.sign(theme),
+            Span::raw(" "),
+            Span::styled(pad(&fit(&row.short(), room), room), style),
+            Span::styled(right, theme.dim()),
+        ])
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let has_more = self.rows().len() > 1;
+        let has_cause = self.cursor < self.why.reasons.len();
+        let hints = [
+            (has_more, key("j", "Down", KeyCode::Char('j'))),
+            (has_more, key("k", "Up", KeyCode::Char('k'))),
+            (has_cause, key("Enter", "Open it", KeyCode::Enter)),
+            (true, key("Esc", "Close", KeyCode::Esc)),
+        ];
+        let hints = hints.into_iter().filter(|(is_useful, _)| *is_useful);
+        hints.map(|(_, hint)| hint).collect()
+    }
+}
+
+impl App {
+    /// What the user has in front of them, or under the cursor of a list. Runs and agents
+    /// stand for what they work on.
+    pub(super) fn why_item(&self) -> Option<WhyItem> {
+        let s = self.snapshot.as_ref()?;
+        if self.detail.is_none() && self.subject().is_several() {
+            return None;
+        }
+        if let Some(id) = self.current_session() {
+            return Some(WhyItem::Story(self.agent(id)?.story.clone()));
+        }
+        if self.shows_no_item() {
+            return None;
+        }
+        let item = match self.form_place().item? {
+            ItemRef::Run(id) => ItemRef::Pr(pr_of_run(id, s)?),
+            work @ ItemRef::Work(_) => home(&work, s),
+            item => item,
+        };
+        match item {
+            ItemRef::Story(key) if !is_unsaved(&key) => Some(WhyItem::Story(key)),
+            ItemRef::Pr(id) => Some(WhyItem::Pr(id)),
+            _ => None,
+        }
+    }
+
+    fn why_stuck(&self, item: &WhyItem) -> Option<WhyStuck> {
+        let s = self.snapshot.as_ref()?;
+        let mut why = match item {
+            WhyItem::Story(key) => WhyStuck::of_story(key, s),
+            WhyItem::Pr(id) => WhyStuck::of_pr(id, s),
+        };
+        // A mistake in the settings keeps nothing from being read.
+        let is_of_settings = |problem| self.warnings.contains(problem);
+        if s.problems.iter().all(is_of_settings) {
+            why.unread.retain(|unread| *unread != StuckUnread::Trouble);
+        }
+        Some(why)
+    }
+
+    /// Whether the hints should name the list.
+    pub(super) fn is_stuck_here(&self) -> bool {
+        let why = self.why_item().and_then(|item| self.why_stuck(&item));
+        why.is_some_and(|why| !why.reasons.is_empty())
+    }
+
+    pub(super) fn open_why(&mut self) {
+        let found = self.why_item();
+        let found = found.and_then(|item| Some((self.why_stuck(&item)?, item)));
+        let Some((why, item)) = found else {
+            let text = match &self.snapshot {
+                None => NO_DATA,
+                Some(_) if self.subject().is_several() => ONLY_ONE,
+                Some(_) => NO_ITEM,
+            };
+            return self.messages.inform(text);
+        };
+        self.dialogs
+            .push_front(Dialog::Why(Box::new(WhyBox::new(item, why))));
+    }
+
+    /// Call this after new data. Old reasons would lead to what isn't there any more.
+    pub(super) fn follow_why(&mut self) {
+        let is_it = |dialog: &Dialog| matches!(dialog, Dialog::Why(_));
+        let Some(at) = self.dialogs.iter().position(is_it) else {
+            return;
+        };
+        let item = match &self.dialogs[at] {
+            Dialog::Why(open) => open.item.clone(),
+            _ => return,
+        };
+        let new = self.why_stuck(&item);
+        if let (Some(Dialog::Why(open)), Some(new)) = (self.dialogs.get_mut(at), new) {
+            open.renew(new);
+        }
+    }
+
+    pub(super) fn on_why_step(&mut self, step: WhyStep) -> Vec<Effect> {
+        match step {
+            WhyStep::Nothing => Vec::new(),
+            WhyStep::Closed => {
+                self.dialogs.pop_front();
+                Vec::new()
+            }
+            WhyStep::Opens(item, reason) => {
+                self.dialogs.pop_front();
+                self.open_cause(&item, &reason)
+            }
+        }
+    }
+
+    fn open_cause(&mut self, item: &WhyItem, reason: &StuckReason) -> Vec<Effect> {
+        let Some(s) = &self.snapshot else {
+            return Vec::new();
+        };
+        // Only the page of the pull request itself is one that we know.
+        if let StuckPlace::Web(address) = &reason.opens
+            && let Some(pr) = s.prs.iter().find(|pr| pr.url == *address)
+        {
+            let (number, page) = (pr.id.number, crate::ui::browser::page_of_pr(pr, false));
+            return self.open_pull_request(number, page);
+        }
+        let at = match (&reason.opens, &reason.pr) {
+            (StuckPlace::Story | StuckPlace::Session(_) | StuckPlace::Work(_), _) | (_, None) => {
+                item.item()
+            }
+            (_, Some(pr)) => ItemRef::Pr(pr.clone()),
+        };
+        // The open page is already the one of the story.
+        let at = home(&at, s);
+        self.open_made(&at);
+        if let (Some(detail), Some(s)) = (&mut self.detail, &self.snapshot) {
+            detail.show_cause(reason, s);
+        }
+        Vec::new()
+    }
+}

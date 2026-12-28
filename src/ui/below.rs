@@ -26,6 +26,16 @@ pub fn area(window: Rect, body: Rect, bottom: Rect) -> Rect {
     }
 }
 
+/// The last `height` rows of it, for what needs no more.
+pub fn lowest(area: Rect, height: u16) -> Rect {
+    let height = height.min(area.height);
+    Rect {
+        y: area.bottom() - height,
+        height,
+        ..area
+    }
+}
+
 /// Draws the line with the title and nothing below it. `tone` says whether it asks
 /// something. Returns the room for the rest.
 pub fn draw(frame: &mut Frame, area: Rect, title: &str, tone: Style) -> Rect {

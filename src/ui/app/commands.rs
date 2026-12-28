@@ -63,6 +63,7 @@ impl App {
                 self.help = None;
                 self.show_unsent();
             }
+            Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => return self.open_sprints(),
             Cmd::Sprint(cmd) => {
                 self.help = None;

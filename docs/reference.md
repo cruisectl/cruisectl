@@ -30,6 +30,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `T` | Log time |
 | `B` | Start or end a sprint |
 | `S` | Open a shell |
+| `W` | See why it is stuck |
 | `s` | Start an agent |
 | `a` | Approve or accept |
 | `x` | Stop or reject |
@@ -77,6 +78,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:pipelines` | Runs of GitHub Actions |
 | `:agents` | Coding agents and shells |
 | `:queue` | Stories that agents build by themselves |
+| `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
 | `:new` | Write a new story |

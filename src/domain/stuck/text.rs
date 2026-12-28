@@ -11,6 +11,8 @@ use crate::domain::{How, MergeBlock, Need, RunState, Wants};
 /// So many characters of a name of a person, a program or a project.
 const LONGEST_NAME: usize = 40;
 
+const OWN_REVIEW: &str = "Your review is missing";
+
 impl StuckBy {
     /// Without the time, which only the UI can tell in the time zone of the user.
     pub fn short(&self) -> String {
@@ -53,6 +55,20 @@ impl StuckBy {
         }
     }
 
+    /// The same with a capital. The names of agents and people stay as they are.
+    fn headline(&self) -> String {
+        let short = self.short();
+        if matches!(
+            self,
+            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_)
+        ) {
+            return short;
+        }
+        let mut rest = short.chars();
+        let first = rest.next().into_iter().flat_map(char::to_uppercase);
+        first.chain(rest.clone()).collect()
+    }
+
     /// What it is, as a sentence without its end.
     fn sentence(&self) -> String {
         if let Self::Merge(block) = self {
@@ -61,21 +77,7 @@ impl StuckBy {
             let end = text.find(". ").unwrap_or(text.len());
             return text[..end].into();
         }
-        let short = self.short();
-        // The names of agents and people stay as they are.
-        if matches!(
-            self,
-            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_)
-        ) {
-            return short;
-        }
-        let mut rest = short.chars();
-        let first: String = rest
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .collect();
-        first + rest.as_str()
+        self.headline()
     }
 
     /// What the user can do about it if it is their turn.
@@ -104,9 +106,31 @@ impl StuckBy {
     }
 }
 
+impl StuckReason {
+    fn is_own_review(&self) -> bool {
+        matches!(
+            (&self.why, &self.turn),
+            (StuckBy::ReviewOf(_), StuckTurn::You)
+        )
+    }
+
+    /// What it is, for a row.
+    pub fn headline(&self) -> String {
+        if self.is_own_review() {
+            OWN_REVIEW.into()
+        } else {
+            self.why.headline()
+        }
+    }
+}
+
 impl fmt::Display for StuckReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let what = self.why.sentence();
+        let what = if self.is_own_review() {
+            OWN_REVIEW.into()
+        } else {
+            self.why.sentence()
+        };
         let is_review = matches!(self.why, StuckBy::ReviewOf(_));
         let next = match &self.turn {
             StuckTurn::You => match &self.why {

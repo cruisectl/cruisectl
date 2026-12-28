@@ -332,6 +332,12 @@ impl App {
                 }
                 Vec::new()
             }
+            (Target::Choice(id), Some(Dialog::Why(why))) => {
+                if why.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);

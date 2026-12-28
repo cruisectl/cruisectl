@@ -187,7 +187,7 @@ fn sentences_begin_as_sentences_do() {
     let text = "\"test\" hasn't started. Find out what it waits for.";
     assert_eq!(sentence(check, StuckTurn::You), text);
     let review = StuckBy::ReviewOf("lena".into());
-    let text = "The review by lena is missing. Give it.";
+    let text = "Your review is missing. Give it.";
     assert_eq!(sentence(review, StuckTurn::You), text);
     let wants = StuckBy::ChangesWanted("lena".into());
     let text = "lena wants changes. Make them and ask again.";

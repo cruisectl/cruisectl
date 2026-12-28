@@ -20,6 +20,7 @@ use super::questions::{Answer, Question, ToShow};
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
+use super::why::WhyBox;
 use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -47,6 +48,8 @@ pub(super) enum Dialog {
     Menu(Menu),
     /// Everything that can be done, to search in.
     All(Box<AllActions>),
+    /// What holds up a story or a pull request.
+    Why(Box<WhyBox>),
     /// A new story that is being written.
     Story(Box<Writing>),
     /// A comment that is being written, or time.
@@ -111,6 +114,7 @@ impl Dialog {
             Self::Address(address) => address.draw(frame, body, theme, now, waiting, hits),
             Self::Menu(menu) => menu.draw(frame, body, theme, now, hits),
             Self::All(all) => all.draw(frame, body, theme, now, hits),
+            Self::Why(why) => why.draw(frame, body, theme, now, hits),
             Self::Story(writing) => writing.draw(frame, body, theme, now, waiting, hits),
             Self::Post(posting) => posting.draw(frame, body, theme, now, hits),
             Self::Ideas(ideas) => ideas.draw(frame, body, theme, now, hits),
@@ -130,6 +134,7 @@ impl Dialog {
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
             Self::All(all) => all.takes_answers(now),
+            Self::Why(why) => why.takes_answers(now),
             Self::Story(writing) => writing.takes_answers(now),
             Self::Post(posting) => posting.takes_answers(now),
             Self::Ideas(ideas) => ideas.takes_answers(now),
@@ -194,6 +199,7 @@ impl Dialog {
             | Self::Address(_)
             | Self::Menu(_)
             | Self::All(_)
+            | Self::Why(_)
             | Self::Ideas(_)
             | Self::Sprint(_)
             | Self::Agent(_) => true,
@@ -312,6 +318,10 @@ impl App {
                     self.on_action(*chosen)
                 }
             },
+            Some(Dialog::Why(why)) => {
+                let step = why.on_key(event, now);
+                self.on_why_step(step)
+            }
             Some(Dialog::Story(_)) => self.on_story_key(event),
             Some(Dialog::Post(_)) => self.on_post_key(event),
             Some(Dialog::Ideas(ideas)) => {

@@ -314,6 +314,7 @@ impl App {
             Cmd::Pane(PaneCmd::Close) => self.panes.is_shown && !self.is_list(self.panes.focused()),
             Cmd::Edit => self.code_at_cursor().is_none() && self.has_story_here(),
             Cmd::Reload => self.detail.as_ref().is_some_and(|x| x.reading().is_some()),
+            Cmd::Why => self.why_item().is_some(),
             Cmd::Sprints | Cmd::Sprint(SprintCmd::Create) => self.can_change_sprints(),
             Cmd::Sprint(SprintCmd::Start) => self.has_sprint(false),
             Cmd::Sprint(SprintCmd::Close) => self.has_sprint(true),
@@ -356,6 +357,8 @@ impl App {
             Cmd::Open | Cmd::Type if is_in_pane => "this program has ended",
             Cmd::Open => "there is nothing to open",
             Cmd::Back => "there is nothing to close",
+            Cmd::Why if self.is_for_several() => ONLY_ONE,
+            Cmd::Why => NO_STORY,
             Cmd::Comment
             | Cmd::LogTime
             | Cmd::StartAgent

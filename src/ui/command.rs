@@ -114,6 +114,8 @@ pub enum Cmd {
     LogTime,
     /// The comments and the time that Jira doesn't have yet.
     Unsent,
+    /// Lists what holds up the story or the pull request.
+    Why,
     Edit,
     Status,
     Rerun,
@@ -213,6 +215,7 @@ impl Cmd {
                 | Cmd::NewStory
                 | Cmd::Edit
                 | Cmd::Unsent
+                | Cmd::Why
                 | Cmd::Redraw
                 | Cmd::Show(_)
                 | Cmd::Sprints
@@ -265,6 +268,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -397,6 +401,7 @@ mod tests {
             (":new", Cmd::NewStory),
             (":log-time", Cmd::LogTime),
             (":unsent", Cmd::Unsent),
+            (":why", Cmd::Why),
             (":sprint", Cmd::Sprints),
             (":sprint create", Cmd::Sprint(SprintCmd::Create)),
             (":sprint start", Cmd::Sprint(SprintCmd::Start)),
@@ -528,6 +533,7 @@ mod tests {
                 "sprint",
                 "sync",
                 "unsent",
+                "why",
                 "work"
             ]
         );
