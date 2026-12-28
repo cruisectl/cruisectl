@@ -9,8 +9,8 @@
 //! These functions read or write files, so they block. Async code runs them in
 //! `spawn_blocking`: [`Template::load`], [`DraftStore::save`],
 //! [`DraftStore::all`], [`DraftStore::created`], [`DraftStore::remove`],
-//! [`DraftStore::discard_unreadable`], [`DraftStore::finished`] and
-//! [`DraftStore::remember`], and those of [`EditStore`], [`PostStore`] and [`Texts`].
+//! [`DraftStore::finished`] and [`DraftStore::remember`], and those of
+//! [`EditStore`], [`PostStore`] and [`Texts`].
 //! The rest only computes.
 //!
 //! Drafts hold what the user typed, letter by letter. Clean it before showing.

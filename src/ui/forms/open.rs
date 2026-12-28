@@ -8,7 +8,9 @@ use super::fields::{EDIT, Fields, SEND};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
-use crate::domain::{Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes};
+use crate::domain::{
+    Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes, issues_in_branch,
+};
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -63,15 +65,19 @@ fn branch_of(key: &StoryKey, s: &Snapshot) -> Option<(String, String)> {
         s.prs.iter().any(|pr| is_its(&pr))
     };
     let runs = s.runs.iter().filter(|run| {
-        names(&run.branch, &key.0) && run.pr.is_none() && !is_open(&run.repo, &run.branch)
+        names(&run.branch, &run.repo, key) && run.pr.is_none() && !is_open(&run.repo, &run.branch)
     });
     let newest = runs.max_by_key(|run| run.at)?;
     Some((newest.repo.clone(), newest.branch.clone()))
 }
 
 /// Whether the key stands in the name as a whole: `PAY-15` isn't in `PAY-151-limit`.
-fn names(branch: &str, key: &str) -> bool {
-    let (branch, key) = (branch.to_ascii_lowercase(), key.to_ascii_lowercase());
+fn names(branch: &str, repo: &str, key: &StoryKey) -> bool {
+    if key.issue().is_some() {
+        let mut named = issues_in_branch(branch, repo).into_iter();
+        return named.any(|(named, _)| named.0.eq_ignore_ascii_case(&key.0));
+    }
+    let (branch, key) = (branch.to_ascii_lowercase(), key.0.to_ascii_lowercase());
     branch.match_indices(&key).any(|(at, _)| {
         let is_free = |end: Option<char>| !end.is_some_and(char::is_alphanumeric);
         is_free(branch[..at].chars().next_back())
@@ -390,5 +396,31 @@ impl Form for OpenPrForm {
             return true;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_branch_names_a_story_only_as_a_whole() {
+        let is_in = |branch: &str, story: &str| names(branch, "shop/pay", &StoryKey(story.into()));
+        for (branch, story) in [
+            ("feat/pay-15-limit", "PAY-15"),
+            ("feat/15-limit", "shop/pay#15"),
+            ("feat/15-limit", "Shop/Pay#15"),
+            ("feat/shop.web_15-limit", "shop/web#15"),
+        ] {
+            assert!(is_in(branch, story), "{branch} {story}");
+        }
+        for (branch, story) in [
+            ("feat/pay-151-limit", "PAY-15"),
+            ("feat/151-limit", "shop/pay#15"),
+            ("feat/15-limit", "shop/web#15"),
+            ("feat/shop.web_15-limit", "shop/pay#15"),
+        ] {
+            assert!(!is_in(branch, story), "{branch} {story}");
+        }
     }
 }

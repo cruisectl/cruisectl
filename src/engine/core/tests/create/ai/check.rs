@@ -239,11 +239,13 @@ async fn a_stopped_check_says_nothing_about_the_story() {
     let a = checker().await;
     a.ai.take(60);
     let checking = a.start(check(WHOLE)).await;
+    assert!(a.w.t.now().is_at_work);
 
     done(a.ask(AiRequest::Stop { id: CHECK }).await);
 
     let why = failed(checking.await.expect("no panic"));
     assert_eq!(why, "You stopped the AI.");
+    assert!(!a.w.t.now().is_at_work);
     assert_eq!(a.w.t.story(WHOLE).mark, None);
 }
 
