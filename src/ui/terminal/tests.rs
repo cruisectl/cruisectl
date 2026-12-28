@@ -124,6 +124,16 @@ fn whoever_opened_the_ui_hears_that_the_setup_is_wanted() {
 }
 
 #[test]
+fn a_signal_right_behind_the_command_goes_before_the_setup() {
+    let (result, ..) = run_with(|_, inputs| {
+        type_command(inputs, ":connect");
+        inputs.send(Input::Ended).expect("still open");
+    });
+
+    assert_eq!(result.expect("no error"), Leaving::ForGood);
+}
+
+#[test]
 fn many_inputs_are_drawn_at_once() {
     let (_, _, frames) = run_with(|_, inputs| {
         inputs

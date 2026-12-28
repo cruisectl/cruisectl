@@ -4,6 +4,8 @@
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
 
 use cruisectl::paths::Profile;
 use rustix::fs::{CWD, Mode, mkfifoat};
@@ -161,6 +163,68 @@ fn a_signal_ends_the_setup_that_the_ui_has_opened() {
     ui.ended();
     ui.assert_normal_terminal();
     assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
+/// Giving the terminal back can take a while. Whoever ends the program then wants no setup.
+#[test]
+fn a_signal_while_the_ui_closes_opens_no_setup() {
+    for signal in [Signal::INT, Signal::TERM, Signal::HUP] {
+        let home = Home::new();
+        let mut ui = home.open(&["--demo"]);
+        ui.wait_for(&["DEMO", "PAY-155"]);
+        ui.press(":connect");
+        ui.wait_for(&[":connect"]);
+        ui.pause_output();
+        ui.press("\r");
+        // If the UI is too slow to close by then, the test still passes, but proves less.
+        thread::sleep(Duration::from_millis(300));
+        ui.signal(signal);
+        thread::sleep(Duration::from_millis(300));
+        ui.resume_output();
+
+        assert_eq!(ui.ended(), 0, "{signal:?}");
+        ui.assert_normal_terminal();
+        assert!(home.run(&["stop", "--demo"]).status.success());
+    }
+}
+
+/// Nothing of the first UI is left that could end the program before the second one has
+/// cleaned up.
+#[test]
+fn the_ui_after_the_setup_ends_like_any_other() {
+    let home = Home::new().with_token("made-up-one");
+    let jira = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\nboard = 7\n";
+    home.write_settings("default", jira);
+    let mut ui = home.open(&[]);
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.command(":connect");
+    ui.wait_for(&["Folder to search"]);
+    ui.press(ESC);
+    ui.wait_for(&["Open your work now?"]);
+    ui.press("\r");
+    ui.wait_for(&["My work", "Space Menu"]);
+    ui.signal(Signal::TERM);
+
+    assert_eq!(ui.ended(), 0);
+    ui.assert_normal_terminal();
+}
+
+/// An update puts another program in the place of the one that runs.
+#[test]
+fn after_an_update_the_command_of_the_setup_is_named() {
+    let home = Home::new();
+    let program = home.path().join("cruisectl");
+    std::fs::copy(home.program(), &program).expect("copy");
+    let home = home.with_program(program.clone());
+    let mut ui = home.open(&["--demo"]);
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    std::fs::remove_file(&program).expect("remove");
+    ui.command(":connect");
+
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["cruisectl was updated or removed. Run: cruisectl setup"]);
+    home.kill_engine();
 }
 
 /// The same choice for whoever has no more than lines of text.

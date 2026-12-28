@@ -211,7 +211,8 @@ fn event_loop(
         };
         loop {
             // Everything that waits already is handled before the next drawing.
-            for input in iter::once(first).chain(inputs.try_iter()) {
+            let mut waiting = iter::once(first).chain(inputs.try_iter());
+            while let Some(input) = waiting.next() {
                 if is_for_editor(&input, away.as_ref()) {
                     continue;
                 }
@@ -220,6 +221,9 @@ fn event_loop(
                     match lend(app, effect, &mut edit)? {
                         Lent::Over(when) => away = Some(when),
                         Lent::Not(Effect::Quit) => return Ok(Leaving::ForGood),
+                        Lent::Not(Effect::SetUp) if tell_to_end(&mut waiting) => {
+                            return Ok(Leaving::ForGood);
+                        }
                         Lent::Not(Effect::SetUp) => return Ok(Leaving::ForSetup),
                         Lent::Not(effect) => on_effect(effect),
                     }
@@ -233,6 +237,13 @@ fn event_loop(
             }
         }
     }
+}
+
+/// Whether the program was asked to end by one of them. Whoever goes on after the UI has to
+/// look for that in all that the UI left unread.
+pub fn tell_to_end(inputs: impl IntoIterator<Item = Input>) -> bool {
+    let mut inputs = inputs.into_iter();
+    inputs.any(|input| matches!(input, Input::Ended))
 }
 
 enum Lent {
