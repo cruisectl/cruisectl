@@ -126,14 +126,21 @@ impl WorkFolders {
     /// The part of [`WorkFolders::enter`] after the lock.
     pub(super) async fn look_after(&self, folder: &WorkFolder) -> Result<(), GitError> {
         self.check(folder).await?;
-        let (put_away, git) = (in_trash(&folder.path), self.agent_of(&folder.branch));
-        if put_away.exists() && !git.exists() {
-            rename(&put_away, &git).await?;
-        }
+        self.take_out(folder).await?;
         self.leave_unattended(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         recover(&own, folder).await?;
         guard(folder, &own, false).await?;
+        Ok(())
+    }
+
+    /// The Git folder of the agent goes to the trash inside of the work folder, and comes back
+    /// with it. Nobody looks for it there.
+    pub(super) async fn take_out(&self, folder: &WorkFolder) -> Result<(), GitError> {
+        let (put_away, git) = (in_trash(&folder.path), self.agent_of(&folder.branch));
+        if put_away.exists() && !git.exists() {
+            rename(&put_away, &git).await?;
+        }
         Ok(())
     }
 
@@ -239,7 +246,7 @@ pub(super) fn is_shared(repo: &Repo, branch: &str) -> bool {
     shared.iter().any(|name| name.eq_ignore_ascii_case(branch))
 }
 
-fn check(path: &Path) -> Result<(), GitError> {
+pub(super) fn check(path: &Path) -> Result<(), GitError> {
     if fs::symlink_metadata(path).is_err() {
         return Err(GitError::Missing(path.to_path_buf()));
     }

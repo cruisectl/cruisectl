@@ -3,6 +3,7 @@
 use tempfile::TempDir;
 
 use super::*;
+use crate::secrets::Hidden;
 
 /// Longer than anything here takes.
 const FOREVER: Duration = Duration::from_secs(100 * 60 * 60);
@@ -192,7 +193,7 @@ impl Stage {
         let store = Arc::new(Mutex::new(store));
         let world = Arc::new(World::new(plan));
         let book = Arc::new(Fused {
-            book: StoreBook::new(store.clone()),
+            book: StoreBook::new(store.clone(), Hidden::default()),
             world: world.clone(),
             is_full: AtomicBool::new(false),
             is_without_texts: AtomicBool::new(false),
