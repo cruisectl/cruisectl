@@ -268,6 +268,17 @@ fn the_end_is_noticed_although_something_else_was_left_out() {
     assert_shows(&ui, &[HAS_ENDED]);
 }
 
+#[test]
+fn the_end_is_noticed_if_no_sprint_is_left() {
+    let mut ui = showing(material());
+    let over = Snapshot {
+        sprints: Vec::new(),
+        ..after_the_end(None)
+    };
+    receive(&mut ui, over);
+    assert_shows(&ui, &[HAS_ENDED]);
+}
+
 /// Jira can open a sprint again. When it ends then, more can be finished than was read.
 #[test]
 fn a_sprint_that_runs_again_can_end_once_more() {
