@@ -2,9 +2,7 @@
 source: tests/ui/kanban.rs
 expression: ui.text()
 ---
-  DEMO                                                                                                                       6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- b Board or backlog   J Rank down   / Filter   Enter Open   w New story   e Edit   c Comment   T Log time   s Start an agent   : Type a command   ? All keys
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                                                      DEMO
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Board  12 stories, 36 points
    PAY-155    Cache customer lookup    Alex     ready          3 pts
@@ -23,3 +21,29 @@ expression: ui.text()
  Backlog  2 stories, 11 points
    PAY-160    Refund webhook event              ready          3 pts
    PAY-161    Invoice PDF is slow               too big        8 pts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ s Start an agent   b Board or backlog   J Rank down   / Filter   Enter Open   w New story   e Edit   c Comment   T Log time   Space Menu   ? Keys

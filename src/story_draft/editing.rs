@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use super::aside::delete;
 use crate::domain::{JiraAccount, PostInput, PostKind, StoryInput, StoryKey};
+use crate::files::remove_folder_if_there;
 use crate::paths::{Paths, create_private_dir};
 
 /// More than Jira would ever take.
@@ -203,10 +204,7 @@ impl EditorFiles {
 
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// A new file with this text, which only the user can read.

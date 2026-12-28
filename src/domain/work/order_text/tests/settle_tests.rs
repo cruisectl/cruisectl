@@ -1,7 +1,7 @@
 //! What becomes of a finding after the writer has answered.
 
 use super::*;
-use crate::domain::review::{Asked as Reviewed, read_review};
+use crate::domain::review::{AskedReview, read_review};
 use crate::domain::work::{Answer, Rejection, Settled};
 
 fn says(id: &str, how: Settled) -> FixAnswers {
@@ -149,7 +149,7 @@ fn what_the_user_wants_is_done_once_a_review_says_so() {
     // The user has repaired it by hand.
     let after = after(&wanted, &against_user(), None);
     let commit = next_commit();
-    let asked = Reviewed {
+    let asked = AskedReview {
         commit: &commit,
         criteria: &[],
         has_description: false,

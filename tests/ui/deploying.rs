@@ -1053,7 +1053,8 @@ fn a_doubt_about_what_is_there_is_told() {
                 let text = in_one_line(&ui);
                 assert!(text.contains(expected), "{expected}\n{}", ui.text());
                 assert!(text.contains(why), "{why}\n{}", ui.text());
-                assert!(!text.contains(" now"), "{}", ui.text());
+                let says = text.replace("synced just now", "");
+                assert!(!says.contains(" now"), "{}", ui.text());
             }
         }
     }

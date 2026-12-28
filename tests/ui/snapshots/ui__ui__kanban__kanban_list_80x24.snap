@@ -2,9 +2,7 @@
 source: tests/ui/kanban.rs
 expression: ui.text()
 ---
-  DEMO                                       6 need you   2 working   1 waiting
- My work  Board  Stories  Pipelines  Agents  Log                 synced 20s ago
- J Rank down   / Filter   Enter Open   …   : Type a command   ? All keys
+ My work 6  Board [Stories] Pipelines  Agents 2  Log                      DEMO
 ────────────────────────────────────────────────────────────────────────────────
  All stories  14 stories, 47 points
    PAY-155  Cache customer lookup  Alex   ready        3 pts
@@ -21,3 +19,10 @@ expression: ui.text()
    PAY-133  Audit log endpoint     Alex   In Review    5 pts
    PAY-129  Token refresh          Lena   In Review    3 pts
    PAY-130  Clean up old jobs      Jonas  Released     1 pt
+
+
+
+
+
+
+ s Start an agent   J Rank down   / Filter   Enter Open   Space Menu   ? Keys

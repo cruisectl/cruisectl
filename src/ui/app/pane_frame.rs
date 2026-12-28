@@ -152,7 +152,7 @@ impl App {
         let is_agent = id.is_some_and(|id| self.has_story(id));
         let all = [
             (Cmd::Type, "Type", runs),
-            (Cmd::Back, "Back", true),
+            (Cmd::Back, pane.name_of_back().unwrap_or("Back"), true),
             (Cmd::Rerun, "Go on", goes_on),
             (Cmd::Filter, "Search", true),
             (Cmd::Select, "Select", true),
