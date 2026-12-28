@@ -605,7 +605,9 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
     make_repo(&world, "pay");
     let keys = [
         &LOGIN[..],
-        &[token, ENTER, "MADEUPTOKENOFATEST", ENTER, "pay", ENTER],
+        &[token, ENTER, "MADEUPTOKENOFATEST", ENTER],
+        // What stays would stand before the next text.
+        &["no-key", ENTER, "pay", ENTER],
         &[token, ENTER, "~/work", ENTER, DOWN, DOWN, ENTER],
         &[token, ENTER, DOWN, DOWN, ENTER, "~/work", ENTER, ESC],
     ]
