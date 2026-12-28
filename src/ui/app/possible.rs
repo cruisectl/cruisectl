@@ -72,6 +72,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         cmd,
         Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -276,6 +277,7 @@ impl App {
             }
             Cmd::Show(_)
             | Cmd::Help
+            | Cmd::Connect
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
