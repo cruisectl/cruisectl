@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::cache::{parse, problems};
@@ -85,6 +85,7 @@ impl Store {
 
 /// Adds what it names by now. What it named before still counts.
 pub(super) fn note(conn: &Connection, read: &CommentsOfPr) -> Result<(), StoreError> {
+    still_read(conn, read)?;
     let Some(named) = &read.named else {
         return Ok(());
     };
@@ -101,6 +102,17 @@ pub(super) fn note(conn: &Connection, read: &CommentsOfPr) -> Result<(), StoreEr
         Some(None) => return Ok(()),
     };
     save(conn, &read.whose, &now, read.read_at)
+}
+
+/// One that is still read isn't old, whether or not it names something new. That is saved only
+/// once a day.
+fn still_read(conn: &Connection, read: &CommentsOfPr) -> Result<(), StoreError> {
+    let sql = "UPDATE commented_prs SET read = ?3 WHERE repo = ?1 AND number = ?2 AND read < ?4";
+    let day_ago = read.read_at - SignedDuration::from_hours(24);
+    let (repo, now) = (read.pr.repo.to_lowercase(), read.read_at.as_second());
+    let row = params![repo, read.pr.number, now, day_ago.as_second()];
+    conn.execute(sql, row)?;
+    Ok(())
 }
 
 /// Deletes those without a comment that nobody has read since then.
@@ -274,10 +286,77 @@ pub(super) mod tests {
         assert_eq!((known.items.len(), known.problems.len()), (0, 1));
     }
 
+    /// Its promise has to be there when somebody writes the first comment.
+    #[test]
+    fn one_that_is_still_read_stays() {
+        let hours = SignedDuration::from_hours;
+        let year = hours(365 * 24);
+        let unlisted = CommentsOfPr {
+            named: None,
+            ..read(&[])
+        };
+        for (again, is_damaged) in [
+            (naming(&["PAY-1"]), false),
+            (unlisted.clone(), false),
+            (unlisted, true),
+        ] {
+            let (_dir, mut store) = temp_store();
+            store.keep_comments(&naming(&["PAY-1"])).expect("save");
+            store
+                .keep_promise(&key("PAY-1"), Some(&pr_id()), Some(ME), at(60))
+                .expect("keep");
+            if is_damaged {
+                let damage = "UPDATE commented_prs SET json = 'x'";
+                store.conn.execute(damage, []).expect("damage");
+            }
+            let read_at = at(60) + year;
+
+            let again = CommentsOfPr { read_at, ..again };
+            store.keep_comments(&again).expect("save");
+            store.forget_old_comments(read_at + year).expect("forget");
+
+            let known = store.commented_prs(ME, &pr_id().repo).expect("load");
+            assert_eq!(known.damaged.len(), usize::from(is_damaged));
+            let promised = known.items.iter().map(|known| known.stays_here.len());
+            assert_eq!(promised.sum::<usize>(), usize::from(!is_damaged));
+
+            store
+                .forget_old_comments(read_at + year + hours(1))
+                .expect("forget");
+            let known = store.commented_prs(ME, &pr_id().repo).expect("load");
+            assert_eq!((known.items.len(), known.damaged.len()), (0, 0));
+        }
+    }
+
+    /// cruisectl reads a pull request every few minutes.
+    #[test]
+    fn that_one_was_read_is_noted_once_a_day() {
+        let (_dir, mut store) = temp_store();
+        let hours = SignedDuration::from_hours;
+        let first = naming(&["PAY-1"]);
+        store.keep_comments(&first).expect("save");
+        let mut noted = |after| {
+            let read_at = first.read_at + hours(after);
+            let again = CommentsOfPr {
+                read_at,
+                ..first.clone()
+            };
+            store.keep_comments(&again).expect("save");
+            let sql = "SELECT read FROM commented_prs";
+            let read: i64 = store
+                .conn
+                .query_row(sql, [], |row| row.get(0))
+                .expect("one");
+            read == read_at.as_second()
+        };
+
+        assert_eq!([23, 25, 48, 50].map(&mut noted), [false, true, false, true]);
+    }
+
     #[test]
     fn one_without_comments_goes_after_a_year() {
         let (_dir, mut store) = temp_store();
-        let year = jiff::SignedDuration::from_hours(365 * 24);
+        let year = SignedDuration::from_hours(365 * 24);
         store.keep_comments(&naming(&["PAY-1"])).expect("save");
         store
             .forget_old_comments(at(50) + year)
