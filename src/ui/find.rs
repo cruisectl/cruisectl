@@ -27,9 +27,8 @@ const SAME: &[&[&str]] = &[
     &["full screen", "fullscreen", "zoom"],
     &["key", "shortcut"],
     &["quit", "exit"],
-    &[
-        "connect", "setup", "set up", "settings", "log in", "login", "account", "github",
-    ],
+    &["connect", "setup", "set up", "settings", "log in", "login"],
+    &["account", "jira", "github"],
 ];
 
 /// They say nothing about what is meant.
