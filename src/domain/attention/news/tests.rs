@@ -2,8 +2,8 @@ use crate::domain::checks::tests::check;
 use crate::domain::fixtures::*;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    AiReview, CheckState, Cleanliness, Gap, Pr, PrState, RemarkHead, Repo, Review, Run, RunState,
-    SessionState, Sha, Snapshot, StoryKey, Verdict, calls,
+    AiReview, Caller, Cause, CheckState, Cleanliness, Gap, Pr, PrState, Reason, RemarkHead, Repo,
+    Review, Run, RunState, SessionState, Sha, Snapshot, StoryKey, Verdict, calls, still_calls,
 };
 
 fn with_pr(pr: Pr) -> Snapshot {
@@ -194,6 +194,43 @@ fn the_comments_of_a_review_are_no_call_of_their_own() {
     // GitHub publishes them one after another.
     assert_eq!(told(&with(9)).len(), 1);
     assert_eq!(told(&with(60)).len(), 2);
+}
+
+#[test]
+fn a_call_is_over_when_its_reason_is_gone() {
+    let pr = |remarks| Pr {
+        reviewers: vec![given(Verdict::ChangesRequested, 7)],
+        remarks: Some(remarks),
+        ..mine()
+    };
+    let cause = |why| Cause {
+        from: Caller::Pr(mine().id),
+        why,
+    };
+    // The window doesn't hear that it was sent long after the review.
+    let commented = with_pr(pr(vec![remark(jonas(), 5)]));
+    let still = still_calls(&commented);
+    assert!(still(Some(&cause(Reason::Changes))));
+    assert!(still(Some(&cause(Reason::Comment))));
+    assert!(still(None));
+    assert!(!still(Some(&cause(Reason::Pipeline))));
+    assert!(!still(Some(&cause(Reason::Approved))));
+
+    let still_after = |s: &Snapshot, why| still_calls(s)(Some(&cause(why)));
+    let answered = with_pr(pr(Vec::new()));
+    assert!(!still_after(&answered, Reason::Comment));
+    assert!(still_after(&answered, Reason::Changes));
+
+    let nothing = with_pr(mine());
+    assert!(!still_after(&nothing, Reason::Changes));
+    assert!(!still_calls(&nothing)(None));
+
+    let red = Snapshot {
+        runs: vec![on_pr(1, RunState::Failed, 5)],
+        ..nothing
+    };
+    assert!(still_after(&red, Reason::Pipeline));
+    assert!(still_calls(&red)(None));
 }
 
 /// They were written before somebody else said yes, and nobody could see them then.
