@@ -18,7 +18,7 @@ const NO: usize = 1;
 
 /// What follows from a key or a click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Then {
+pub(super) enum GuideThen {
     Stay,
     GoOn,
     Skip,
@@ -79,17 +79,17 @@ impl OneOf {
         self.at == YES
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> Then {
+    fn on_key(&mut self, key: KeyEvent) -> GuideThen {
         match key.code {
             KeyCode::Up => self.at = self.at.saturating_sub(1),
             KeyCode::Down => self.at = (self.at + 1).min(self.options.len().saturating_sub(1)),
             KeyCode::Char('y' | 'Y') if self.is_yes_or_no => self.at = YES,
             KeyCode::Char('n' | 'N') if self.is_yes_or_no => self.at = NO,
-            KeyCode::Enter => return Then::GoOn,
-            KeyCode::Esc => return Then::Skip,
+            KeyCode::Enter => return GuideThen::GoOn,
+            KeyCode::Esc => return GuideThen::Skip,
             _ => {}
         }
-        Then::Stay
+        GuideThen::Stay
     }
 }
 
@@ -128,7 +128,7 @@ impl Several {
         (!typed.is_empty()).then(|| typed.into())
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> Then {
+    fn on_key(&mut self, key: KeyEvent) -> GuideThen {
         if self.is_typing {
             match key.code {
                 KeyCode::Esc => {
@@ -140,21 +140,21 @@ impl Several {
                     self.at = self.at.saturating_sub(1);
                 }
                 KeyCode::Enter if self.named().is_none() => self.is_typing = false,
-                KeyCode::Enter => return Then::GoOn,
+                KeyCode::Enter => return GuideThen::GoOn,
                 _ => self.field.on_key(key),
             }
-            return Then::Stay;
+            return GuideThen::Stay;
         }
         match key.code {
             KeyCode::Up => self.at = self.at.saturating_sub(1),
             KeyCode::Down => self.at = (self.at + 1).min(self.rows().saturating_sub(1)),
             KeyCode::Enter | KeyCode::Char(' ') if self.is_at_other() => self.is_typing = true,
             KeyCode::Char(' ') => self.tick(),
-            KeyCode::Enter => return Then::GoOn,
-            KeyCode::Esc => return Then::Skip,
+            KeyCode::Enter => return GuideThen::GoOn,
+            KeyCode::Esc => return GuideThen::Skip,
             _ => {}
         }
-        Then::Stay
+        GuideThen::Stay
     }
 
     fn tick(&mut self) {
@@ -171,32 +171,32 @@ impl Several {
 }
 
 impl GuideQuestion {
-    pub fn on_key(&mut self, key: KeyEvent) -> Then {
+    pub fn on_key(&mut self, key: KeyEvent) -> GuideThen {
         match &mut self.answer {
             GuideAnswer::One(one) => return one.on_key(key),
             GuideAnswer::Several(several) => return several.on_key(key),
-            _ if key.code == KeyCode::Enter => return Then::GoOn,
-            _ if key.code == KeyCode::Esc => return Then::Skip,
+            _ if key.code == KeyCode::Enter => return GuideThen::GoOn,
+            _ if key.code == KeyCode::Esc => return GuideThen::Skip,
             GuideAnswer::Line(input) => input.on_key(key),
             GuideAnswer::Hidden(field) => field.on_key(key),
         }
-        Then::Stay
+        GuideThen::Stay
     }
 
     /// `id` names the way on or an answer.
-    pub fn on_choice(&mut self, id: &str) -> Then {
+    pub fn on_choice(&mut self, id: &str) -> GuideThen {
         if id == GO_ON {
-            return Then::GoOn;
+            return GuideThen::GoOn;
         }
         let Ok(at) = id.parse() else {
-            return Then::Stay;
+            return GuideThen::Stay;
         };
         match &mut self.answer {
             GuideAnswer::One(one) => one.at = at,
             GuideAnswer::Several(several) => several.on_row(at),
             GuideAnswer::Line(_) | GuideAnswer::Hidden(_) => {}
         }
-        Then::Stay
+        GuideThen::Stay
     }
 
     pub fn on_paste(&mut self, text: &str) {

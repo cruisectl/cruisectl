@@ -7,10 +7,10 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
-use super::progress::Progress;
+use super::progress::SetupProgress;
 use super::question::{GO_ON, GuideAnswer, GuideQuestion, OneOf, SKIP, Several};
-use super::room::Rooms;
-use super::said::Said;
+use super::room::GuideRooms;
+use super::said::{GuideSayings, SaidRow};
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::detail::shorten::fit_path;
@@ -35,7 +35,7 @@ const LEAST_NOTE: usize = 10;
 pub(super) const STOP: KeyEvent = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
 
 /// What stands below the steps.
-pub(super) enum Below<'a> {
+pub(super) enum GuideBelow<'a> {
     Question(&'a GuideQuestion),
     /// The user waits for this and can leave it.
     Waiting(&'static str),
@@ -45,9 +45,9 @@ pub(super) enum Below<'a> {
 
 /// All that is on the screen.
 pub(super) struct GuideView<'a> {
-    pub progress: &'a Progress,
-    pub said: &'a Said,
-    pub below: Below<'a>,
+    pub progress: &'a SetupProgress,
+    pub said: &'a GuideSayings,
+    pub below: GuideBelow<'a>,
     pub theme: Theme,
     pub hits: &'a Hits,
     /// How many rows of what was said go on with one key.
@@ -56,7 +56,7 @@ pub(super) struct GuideView<'a> {
 
 /// One row of the screen.
 #[derive(Default)]
-struct Row {
+struct GuideRow {
     line: Line<'static>,
     /// What a click anywhere in it does.
     whole: Vec<Target>,
@@ -67,7 +67,7 @@ struct Row {
     cursor: Option<usize>,
 }
 
-impl Row {
+impl GuideRow {
     fn of(line: impl Into<Line<'static>>) -> Self {
         Self {
             line: line.into(),
@@ -88,13 +88,14 @@ impl GuideView<'_> {
         self.hits.clear();
         let window = frame.area();
         let columns = usize::from(window.width);
-        let said = self.said_lines(columns.saturating_sub(2));
+        let said_limit = columns.saturating_sub(2);
+        let said = self.said.rows(said_limit);
         let (question, meaning) = self.question_lines(columns.saturating_sub(2));
         let answers = self.answers(columns);
         let ways = self.ways(columns);
-        let has_saved = self.progress.has_done() && !matches!(self.below, Below::Busy);
+        let has_saved = self.progress.has_done() && !matches!(self.below, GuideBelow::Busy);
         let steps = self.progress.count();
-        let mut rooms = Rooms {
+        let mut rooms = GuideRooms {
             head: 1,
             line: 1,
             // The heading counts too.
@@ -118,14 +119,14 @@ impl GuideView<'_> {
         rooms.gaps = parts.iter().filter(|rows| **rows > 0).count();
         let rooms = rooms.fitted(window.height.into());
 
-        let mut rows: Vec<Row> = Vec::new();
+        let mut rows: Vec<GuideRow> = Vec::new();
         let mut gaps = rooms.gaps;
-        let mut add = |part: Vec<Row>, has_gap: bool| {
+        let mut add = |part: Vec<GuideRow>, has_gap: bool| {
             let is_empty = part.is_empty();
             rows.extend(part);
             if has_gap && !is_empty && gaps > 0 {
                 gaps -= 1;
-                rows.push(Row::default());
+                rows.push(GuideRow::default());
             }
         };
         add(
@@ -134,21 +135,24 @@ impl GuideView<'_> {
         );
         let line = Line::styled("─".repeat(columns), self.theme.line());
         add(
-            [Row::of(line)].into_iter().take(rooms.line).collect(),
+            [GuideRow::of(line)].into_iter().take(rooms.line).collect(),
             false,
         );
         add(self.steps(rooms.steps, columns), true);
-        add(self.said_rows(said, rooms.said), true);
+        add(self.said_rows(&said, said_limit, rooms.said), true);
         let list = question.into_iter().take(rooms.question);
-        let mut list: Vec<_> = list.map(Row::of).collect();
+        let mut list: Vec<_> = list.map(GuideRow::of).collect();
         self.add_count(&mut list, answers.len(), rooms.answers, columns);
-        list.extend(meaning.into_iter().take(rooms.meaning).map(Row::of));
+        list.extend(meaning.into_iter().take(rooms.meaning).map(GuideRow::of));
         add(list, true);
         add(self.visible(answers, rooms.answers), true);
         add(ways.into_iter().take(rooms.ways).collect(), true);
         let saved = Line::styled(format!(" {SAVED}"), self.theme.dim());
         add(
-            [Row::of(saved)].into_iter().take(rooms.saved).collect(),
+            [GuideRow::of(saved)]
+                .into_iter()
+                .take(rooms.saved)
+                .collect(),
             false,
         );
 
@@ -165,7 +169,7 @@ impl GuideView<'_> {
         self.hits.chosen().map(Rect::as_position)
     }
 
-    fn draw_row(&self, frame: &mut Frame, row: Row, area: Rect) {
+    fn draw_row(&self, frame: &mut Frame, row: GuideRow, area: Rect) {
         frame.render_widget(row.line, area);
         for target in row.whole {
             self.hits.add(area, target);
@@ -181,12 +185,12 @@ impl GuideView<'_> {
         }
     }
 
-    fn head(&self, columns: usize) -> Vec<Row> {
+    fn head(&self, columns: usize) -> Vec<GuideRow> {
         let place = self.progress.place();
         let title = format!("  {}", self.progress.title);
         let left = 1 + width(NAME) + width(&title);
         let gap = columns.saturating_sub(left + width(&place) + 1);
-        vec![Row::of(vec![
+        vec![GuideRow::of(vec![
             Span::raw(" "),
             Span::styled(NAME, self.theme.title()),
             Span::raw(title),
@@ -195,47 +199,45 @@ impl GuideView<'_> {
         ])]
     }
 
-    fn steps(&self, rows: usize, columns: usize) -> Vec<Row> {
+    fn steps(&self, rows: usize, columns: usize) -> Vec<GuideRow> {
         match rows {
             0 => Vec::new(),
-            1 => vec![Row::of(self.progress.in_one_line())],
+            1 => vec![GuideRow::of(self.progress.in_one_line())],
             _ => {
-                let is_waiting = !matches!(self.below, Below::Question(_));
+                let is_waiting = !matches!(self.below, GuideBelow::Question(_));
                 let heading = Line::styled(STEPS, self.theme.title());
                 let lines = self.progress.lines(is_waiting, columns, self.theme);
-                [heading].into_iter().chain(lines).map(Row::of).collect()
+                [heading]
+                    .into_iter()
+                    .chain(lines)
+                    .map(GuideRow::of)
+                    .collect()
             }
         }
     }
 
-    fn said_lines(&self, limit: usize) -> Vec<String> {
-        let lines = self.said.texts().flat_map(str::lines);
-        lines.flat_map(|line| wrap(&clean(line), limit)).collect()
-    }
-
     /// As many of them as have room. If there are more, the last row says how to get there.
-    fn said_rows(&self, lines: Vec<String>, rows: usize) -> Vec<Row> {
-        let count = lines.len();
+    fn said_rows(&self, all: &[SaidRow], limit: usize, rows: usize) -> Vec<GuideRow> {
+        let count = all.len();
         let is_all = count <= rows;
         let page = if is_all { rows } else { rows.saturating_sub(1) };
-        let first = self.said.first.get().min(count.saturating_sub(page));
-        self.said.first.set(first);
+        let first = self.said.first(all, page);
         let is_at_end = first + page >= count;
+        let shown = &all[first..count.min(first + page)];
         self.page.set(page);
-        if is_at_end && matches!(self.below, Below::Question(_)) {
-            self.said.has_shown_end.set(true);
+        // Everything else can be gone in a moment.
+        if matches!(self.below, GuideBelow::Question(_)) {
+            self.said.on_shown(all, shown, limit);
         }
-        let scrolls = |row: Row| {
+        let scrolls = |row: GuideRow| {
             if is_all {
                 row
             } else {
                 row.with(Target::Pane(Pane::Text))
             }
         };
-        let shown = lines.into_iter().skip(first).take(page);
-        let mut shown: Vec<_> = shown
-            .map(|line| scrolls(Row::of(format!(" {line}"))))
-            .collect();
+        let row = |row: &SaidRow| scrolls(GuideRow::of(format!(" {}", row.text)));
+        let mut shown: Vec<_> = shown.iter().map(row).collect();
         if !is_all && rows > 0 {
             let (code, key, what) = if is_at_end {
                 (KeyCode::PageUp, "PgUp", "Back")
@@ -245,16 +247,16 @@ impl GuideView<'_> {
             let hint = Hint::new(key, what, Target::key(code));
             let mut spans = vec![Span::raw(" ")];
             spans.extend(hint.draw(self.theme));
-            shown.push(scrolls(Row::of(spans)).with(Target::key(code)));
+            shown.push(scrolls(GuideRow::of(spans)).with(Target::key(code)));
         }
         shown
     }
 
     fn question_lines(&self, limit: usize) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
         let (text, meaning) = match &self.below {
-            Below::Question(question) => (&*question.text, &*question.meaning),
-            Below::Waiting(what) => (*what, ""),
-            Below::Busy => ("One moment...", ""),
+            GuideBelow::Question(question) => (&*question.text, &*question.meaning),
+            GuideBelow::Waiting(what) => (*what, ""),
+            GuideBelow::Busy => ("One moment...", ""),
         };
         let bold = self.theme.title();
         let text = wrap(&clean(text), limit).into_iter();
@@ -267,8 +269,8 @@ impl GuideView<'_> {
     }
 
     /// Which of the answers are on the screen, if that aren't all.
-    fn add_count(&self, question: &mut [Row], answers: usize, rows: usize, columns: usize) {
-        let Below::Question(GuideQuestion { first, .. }) = &self.below else {
+    fn add_count(&self, question: &mut [GuideRow], answers: usize, rows: usize, columns: usize) {
+        let GuideBelow::Question(GuideQuestion { first, .. }) = &self.below else {
             return;
         };
         if answers <= rows {
@@ -288,12 +290,12 @@ impl GuideView<'_> {
     /// The first answer on the screen, so that the one with the cursor is there too.
     fn first(&self, first: &Cell<usize>, answers: usize, rows: usize) -> usize {
         let at = match &self.below {
-            Below::Question(question) => match &question.answer {
+            GuideBelow::Question(question) => match &question.answer {
                 GuideAnswer::One(one) => one.at,
                 GuideAnswer::Several(several) => several.at,
                 GuideAnswer::Line(_) | GuideAnswer::Hidden(_) => 0,
             },
-            Below::Waiting(_) | Below::Busy => 0,
+            GuideBelow::Waiting(_) | GuideBelow::Busy => 0,
         };
         let least = (at + 1).saturating_sub(rows);
         let most = at.min(answers.saturating_sub(rows));
@@ -301,16 +303,16 @@ impl GuideView<'_> {
         first.get()
     }
 
-    fn visible(&self, answers: Vec<Row>, rows: usize) -> Vec<Row> {
-        let Below::Question(question) = &self.below else {
+    fn visible(&self, answers: Vec<GuideRow>, rows: usize) -> Vec<GuideRow> {
+        let GuideBelow::Question(question) = &self.below else {
             return answers;
         };
         let first = self.first(&question.first, answers.len(), rows);
         answers.into_iter().skip(first).take(rows).collect()
     }
 
-    fn answers(&self, columns: usize) -> Vec<Row> {
-        let Below::Question(question) = &self.below else {
+    fn answers(&self, columns: usize) -> Vec<GuideRow> {
+        let GuideBelow::Question(question) = &self.below else {
             return Vec::new();
         };
         match &question.answer {
@@ -319,9 +321,9 @@ impl GuideView<'_> {
                 // The cursor needs a column too.
                 let room = columns.saturating_sub(EDGE + 1);
                 let dots = field.count().min(room);
-                vec![Row {
+                vec![GuideRow {
                     cursor: Some(EDGE + dots),
-                    ..Row::of(vec![self.edge(true), Span::raw(DOT.repeat(dots))])
+                    ..GuideRow::of(vec![self.edge(true), Span::raw(DOT.repeat(dots))])
                 }]
             }
             GuideAnswer::One(one) => self.one(one, columns),
@@ -338,7 +340,7 @@ impl GuideView<'_> {
         }
     }
 
-    fn field(&self, before: Vec<Span<'static>>, input: &Input, columns: usize) -> Row {
+    fn field(&self, before: Vec<Span<'static>>, input: &Input, columns: usize) -> GuideRow {
         let mut spans = vec![self.edge(true)];
         spans.extend(before);
         let used: usize = spans.iter().map(Span::width).sum();
@@ -348,28 +350,28 @@ impl GuideView<'_> {
         spans.push(Span::raw(format!("{left}{right}")));
         let text = input.text().into();
         let target = Target::Input { text, limit };
-        Row {
+        GuideRow {
             targets: vec![(used, None), (limit + 1, Some(target))],
             cursor: Some(cursor),
-            ..Row::of(spans)
+            ..GuideRow::of(spans)
         }
     }
 
-    fn one(&self, one: &OneOf, columns: usize) -> Vec<Row> {
+    fn one(&self, one: &OneOf, columns: usize) -> Vec<GuideRow> {
         let options = one.options.iter().enumerate();
         let row = |(at, option): (usize, &String)| {
             let is_chosen = at == one.at;
             let text = fit(&clean(option), columns.saturating_sub(EDGE + 1));
-            let row = Row {
+            let row = GuideRow {
                 is_chosen,
-                ..Row::of(vec![self.edge(is_chosen), Span::raw(text)])
+                ..GuideRow::of(vec![self.edge(is_chosen), Span::raw(text)])
             };
             row.with(Target::Choice(at.to_string()))
         };
         options.map(row).collect()
     }
 
-    fn several(&self, several: &Several, columns: usize) -> Vec<Row> {
+    fn several(&self, several: &Several, columns: usize) -> Vec<GuideRow> {
         let room = columns.saturating_sub(EDGE + BOX + 1);
         let texts: Vec<_> = several.options.iter().map(|it| clean(&it.text)).collect();
         let notes: Vec<_> = several.options.iter().map(|it| clean(&it.note)).collect();
@@ -395,9 +397,9 @@ impl GuideView<'_> {
                 let note = fit(&notes[at], notes_have);
                 spans.push(Span::styled(note, self.theme.dim()));
             }
-            let row = Row {
+            let row = GuideRow {
                 is_chosen,
-                ..Row::of(spans)
+                ..GuideRow::of(spans)
             };
             rows.push(row.with(Target::Choice(at.to_string())));
         }
@@ -408,7 +410,7 @@ impl GuideView<'_> {
     }
 
     /// The row for one that isn't in the list.
-    fn other(&self, several: &Several, columns: usize) -> Row {
+    fn other(&self, several: &Several, columns: usize) -> GuideRow {
         let name = format!("{}{}", " ".repeat(BOX), several.other);
         if several.is_typing {
             let before = vec![Span::raw(format!("{name}  "))];
@@ -419,9 +421,9 @@ impl GuideView<'_> {
             &format!("{name}  {}", several.field.text()),
             columns.saturating_sub(EDGE),
         );
-        let row = Row {
+        let row = GuideRow {
             is_chosen,
-            ..Row::of(vec![
+            ..GuideRow::of(vec![
                 self.edge(is_chosen),
                 Span::raw(typed.trim_end().to_string()),
             ])
@@ -430,12 +432,12 @@ impl GuideView<'_> {
     }
 
     /// The last rows: how to go on, each with its key.
-    fn ways(&self, columns: usize) -> Vec<Row> {
+    fn ways(&self, columns: usize) -> Vec<GuideRow> {
         let skip = |text: &str| (text.to_string(), "Esc", Target::key(KeyCode::Esc));
         let (indent, ways) = match &self.below {
-            Below::Busy => return Vec::new(),
-            Below::Waiting(_) => (EDGE, vec![skip(SKIP)]),
-            Below::Question(question) => {
+            GuideBelow::Busy => return Vec::new(),
+            GuideBelow::Waiting(_) => (EDGE, vec![skip(SKIP)]),
+            GuideBelow::Question(question) => {
                 let go_on = Target::Choice(GO_ON.into());
                 match &question.answer {
                     GuideAnswer::Several(several) if several.is_typing => {
@@ -479,7 +481,7 @@ impl GuideView<'_> {
                 Span::raw(" ".repeat(gap)),
                 Span::styled(key, self.theme.key()),
             ]);
-            Row::of(line).with(target)
+            GuideRow::of(line).with(target)
         };
         ways.into_iter().map(row).collect()
     }
@@ -504,13 +506,13 @@ impl GuideView<'_> {
         let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
         let ticks = matches!(
             &self.below,
-            Below::Question(GuideQuestion { answer: GuideAnswer::Several(several), .. })
+            GuideBelow::Question(GuideQuestion { answer: GuideAnswer::Several(several), .. })
                 if !several.is_typing && !several.is_at_other()
         );
         let mut hints = match &self.below {
-            Below::Busy => return Vec::new(),
-            Below::Waiting(_) => vec![key("Esc", "Skip", KeyCode::Esc)],
-            Below::Question(question) => match &question.answer {
+            GuideBelow::Busy => return Vec::new(),
+            GuideBelow::Waiting(_) => vec![key("Esc", "Skip", KeyCode::Esc)],
+            GuideBelow::Question(question) => match &question.answer {
                 GuideAnswer::Several(several) if several.is_typing => vec![
                     key("Enter", "Add it", KeyCode::Enter),
                     key("Esc", "Back", KeyCode::Esc),

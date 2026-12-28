@@ -342,7 +342,7 @@ fn the_token_is_on_no_screen() {
                 .expect("answered")
                 .expect("a token");
             assert_eq!(typed.expose(), token);
-            let left = guide.leave();
+            let left = guide.leave().unseen;
             assert!(left.is_empty(), "{left:?}");
             for frame in &person.desk.borrow().frames {
                 for part in ["ATA", "s3c", "ret", "token-", "more"] {
@@ -437,7 +437,7 @@ fn names_from_jira_are_cleaned() {
     drop(desk);
     guide.say(odd).expect("said");
     // Whoever writes it cleans it.
-    assert_eq!(guide.leave(), [odd]);
+    assert_eq!(guide.leave().unseen, [odd]);
 }
 
 #[test]
@@ -673,6 +673,57 @@ fn what_was_typed_can_be_corrected() {
     assert_eq!(guide.ask("Project", None).expect("answered"), "");
 }
 
+/// The answer of the last try is older.
+#[test]
+fn what_was_typed_goes_before_an_older_answer() {
+    let person = Person::new(SMALL, [Act::Type("x.com"), key(ENTER), key(ENTER)]);
+    let mut guide = person.guide();
+    guide.explain(AboutQuestion {
+        typed: "alex@".into(),
+        ..AboutQuestion::default()
+    });
+    let before = Some("old@x.com");
+    assert_eq!(guide.ask("Email", before).expect("answered"), "alex@x.com");
+    assert_eq!(guide.ask("Email", before).expect("answered"), "old@x.com");
+}
+
+/// The terminal shows its cursor there, and a screen reader follows it.
+#[test]
+fn the_cursor_stands_where_the_user_types() {
+    type Ask = fn(&mut Guide);
+    let asks: [(&[Act], &str, u16, Ask); 4] = [
+        (&[Act::Type("abc")], "abc", 3, |guide| {
+            guide.ask("Site", None).expect_err("stopped");
+        }),
+        (&[Act::Type("abc"), key(KeyCode::Left)], "abc", 2, |guide| {
+            guide.ask("Site", None).expect_err("stopped");
+        }),
+        (&[Act::Type("abc")], "•••", 3, |guide| {
+            guide.secret("Token").expect_err("stopped");
+        }),
+        (
+            &[Act::Click("Another folder"), Act::Type("~/x")],
+            "~/x",
+            3,
+            |guide| {
+                guide.tick_or_name(&ticks(&repos())).expect_err("stopped");
+            },
+        ),
+    ];
+    for (acts, text, behind, ask) in asks {
+        let person = Person::new(SMALL, [acts, &[ctrl('c')]].concat());
+        ask(&mut person.guide());
+        let desk = person.desk.borrow();
+        let start = desk.place_of(text);
+        assert_eq!(
+            desk.typing_at,
+            (start.x + behind, start.y).into(),
+            "{}",
+            desk.text()
+        );
+    }
+}
+
 /// Not every question stands for its whole step.
 #[test]
 fn a_question_says_what_leaving_it_means() {
@@ -722,8 +773,115 @@ fn a_long_message_can_be_read_to_the_end() {
         for part in ["didn't accept", "wrong or expired", "try again here."] {
             assert!(person.was_shown(part), "{part}");
         }
-        assert!(guide.leave().is_empty(), "all of it was seen");
+        assert!(guide.leave().unseen.is_empty(), "all of it was seen");
     }
+}
+
+/// Else it looks as if Enter had only thrown the answer away.
+#[test]
+fn what_is_new_can_be_seen_in_every_window() {
+    const WELCOME: &str = "This connects your Jira account. To look around first: \
+        cruisectl --demo\nYou need an API token from \
+        https://id.atlassian.com/manage-profile/security/api-tokens\n";
+    const WRONG: &str = "Please type your email, like alex@example.com.";
+    let runtime = runtime();
+    for height in 12..=30 {
+        for columns in [40, 60, 80] {
+            for (before, end) in [(WELCOME, "api-token"), (REJECTED, "try again here.")] {
+                let person = Person::new((columns, height), [key(ENTER), key(ENTER)]);
+                let mut guide = person.guide();
+                guide.plan("First start", &ALL_STEPS);
+                guide.begin(SetupStep::Jira);
+                wait_for(&mut guide, &runtime, Wait::JiraLogin, async {}).expect("done");
+                guide.say(before).expect("said");
+                guide.ask(SITE, None).expect("answered");
+                guide.say(WRONG).expect("said");
+                guide.ask("Your Jira email", None).expect("answered");
+
+                let frame = person.frame_with("Your Jira email");
+                let words = frame.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(words.contains(WRONG), "{columns}x{height}:\n{frame}");
+                // What had no room above it isn't called seen.
+                if !person.was_shown(end) {
+                    assert_eq!(guide.leave().unseen, [before], "{columns}x{height}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn what_is_new_stays_when_the_window_gets_smaller() {
+    let acts = [
+        key(ENTER),
+        Act::Resize(40, 12),
+        key(KeyCode::PageUp),
+        key(ENTER),
+    ];
+    let person = Person::new(SMALL, acts);
+    let mut guide = person.guide();
+    guide.say(REJECTED).expect("said");
+    guide.ask(SITE, None).expect("answered");
+    guide.say("Please type your email.").expect("said");
+    guide.ask("Your Jira email", None).expect("answered");
+    let desk = person.desk.borrow();
+    let [.., small, back, _] = &desk.frames[..] else {
+        panic!("too few frames");
+    };
+    assert!(small.contains("Please type your email."), "{small}");
+    // The older text is still there.
+    assert!(!back.contains("Please type your email."), "{back}");
+}
+
+/// In a small window the wheel is faster than there are rows.
+#[test]
+fn the_wheel_leaves_out_no_row() {
+    let wheel = Act::Wheel("1", MouseEventKind::ScrollDown);
+    let long: Vec<_> = (100..120).map(|n| format!("row {n}")).collect();
+    for size in [(40, 12), (49, 12), (80, 24)] {
+        let person = Person::new(
+            size,
+            std::iter::repeat_n(wheel.clone(), 20).chain([key(ENTER)]),
+        );
+        let mut guide = person.guide();
+        guide.say(&long.join("\n")).expect("said");
+        guide.tick_or_name(&ticks(&repos())).expect("answered");
+        for row in &long {
+            assert!(person.was_shown(row), "{row} {size:?}");
+        }
+        assert!(guide.leave().unseen.is_empty(), "{size:?}");
+    }
+}
+
+/// Whoever jumps to the end hasn't seen what is between.
+#[test]
+fn a_row_that_was_left_out_was_not_seen() {
+    let person = Person::new(
+        (40, 12),
+        [
+            key(KeyCode::PageDown),
+            Act::Resize(40, 40),
+            Act::Resize(40, 12),
+            key(ENTER),
+            key(ENTER),
+        ],
+    );
+    let mut guide = person.guide();
+    let long: Vec<_> = (100..180).map(|n| format!("row {n}")).collect();
+    guide.say(&long.join("\n")).expect("said");
+    guide.ask(SITE, None).expect("answered");
+    assert_eq!(guide.leave().unseen, [long.join("\n")]);
+}
+
+#[test]
+fn the_next_question_shows_a_text_from_its_start() {
+    let person = Person::new((40, 12), [key(KeyCode::PageDown), key(ENTER), key(ENTER)]);
+    let mut guide = person.guide();
+    guide.say(REJECTED).expect("said");
+    guide.ask(SITE, None).expect("answered");
+    guide.ask("Your Jira email", None).expect("answered");
+    let frame = person.frame_with("Your Jira email");
+    assert!(frame.contains("Jira didn't accept"), "{frame}");
 }
 
 #[test]
@@ -737,8 +895,8 @@ fn what_nobody_could_see_comes_back_at_the_end() {
     guide.ask(SITE, None).expect("answered");
     guide.say("Saved your board.").expect("said");
 
-    assert_eq!(guide.leave(), [REJECTED, "Saved your board."]);
-    assert!(guide.leave().is_empty(), "only once");
+    assert_eq!(guide.leave().unseen, [REJECTED, "Saved your board."]);
+    assert!(guide.leave().unseen.is_empty(), "only once");
 }
 
 /// After the last row, one key back shows what was before.
@@ -771,7 +929,7 @@ fn what_only_flashed_by_was_not_seen() {
     let busy = person.frame_with("One moment...");
     assert!(busy.contains("try again here."), "{busy}");
     guide.tick_or_name(&ticks(&repos())).expect("answered");
-    assert_eq!(guide.leave(), [REJECTED]);
+    assert_eq!(guide.leave().unseen, [REJECTED]);
 }
 
 /// A reason stays until the user has tried again, other words until the next answer.
@@ -794,7 +952,7 @@ fn a_reason_stays_until_the_next_try() {
     wait_for(&mut guide, &runtime, Wait::JiraLogin, async {}).expect("done");
     guide.ask("Project", None).expect("answered");
     assert!(!person.frame_with("Project").contains("Jira said no."));
-    assert!(guide.leave().is_empty());
+    assert!(guide.leave().unseen.is_empty());
 }
 
 #[test]
@@ -827,6 +985,19 @@ fn waiting_can_be_left() {
     }
 }
 
+/// While the setup saves something, nobody asks for keys.
+#[test]
+fn a_stop_that_came_meanwhile_is_not_lost() {
+    for (last, is_stopped) in [(ctrl('c'), true), (key(ESC), false)] {
+        let acts = [key(ENTER), key(ENTER), last];
+        let person = Person::new(SMALL, acts);
+        let mut guide = person.guide();
+        guide.ask("Site", None).expect("answered");
+        assert_eq!(guide.leave().is_stopped, is_stopped);
+        assert!(!guide.leave().is_stopped, "only once");
+    }
+}
+
 #[test]
 fn work_that_takes_a_moment_gets_done() {
     let person = Person::new(SMALL, []);
@@ -847,7 +1018,7 @@ fn the_terminal_is_taken_only_for_a_question() {
     let mut guide = person.guide();
     guide.plan("Set up", &ALL_STEPS);
     guide.say("Hello.").expect("said");
-    assert_eq!(guide.leave(), ["Hello."]);
+    assert_eq!(guide.leave().unseen, ["Hello."]);
     assert_eq!(person.desk.borrow().opened, 0);
 
     guide.ask("Site", None).expect("answered");

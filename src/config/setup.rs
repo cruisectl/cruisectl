@@ -6,12 +6,14 @@ mod talk;
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use find::find_repos_while;
 pub use find::{FoundRepo, find_repos, github_remote};
 pub use suggest::{Gap, Installed, Suggested, SuggestedRepo, suggest};
 pub use talk::{
-    AboutQuestion, Lines, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait, wait_for,
+    AboutQuestion, LeftTalk, Lines, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait,
+    wait_for, wait_for_thread,
 };
 
 use super::edit::{Added, EditError, add_repo, has_repo};
@@ -180,8 +182,11 @@ fn tick_repos(
             repos.retain(|repo| repo.is_wanted);
             break;
         };
-        typed = match search(&folder, home)? {
-            Ok(found) => {
+        typed = match search(talk, &folder, home) {
+            // The list is still there to go on with.
+            Err(SetupError::Skipped) => kept_folder(folder),
+            Err(error) => return Err(error),
+            Ok(Ok(found)) => {
                 let is_known = |repo: &FoundRepo| {
                     has_repo(settings, &repo.path)
                         || repos.iter().any(|known| known.found.path == repo.path)
@@ -193,9 +198,9 @@ fn tick_repos(
                 repos.extend(more.into_iter().map(|repo| NewRepo::new(repo, home)));
                 String::new()
             }
-            Err(why) => {
+            Ok(Err(why)) => {
                 talk.say(why)?;
-                folder
+                kept_folder(folder)
             }
         };
     }
@@ -270,14 +275,15 @@ fn ask_repos(
             answer => answer?,
         };
         if answer.is_empty() {
-            talk.say("You can add [[repos]] to the file later.")?;
-            return Ok(Vec::new());
+            return left_out(talk);
         }
-        match search(&answer, home)? {
-            Ok(found) => break found,
-            Err(why) => talk.say(why)?,
+        match search(talk, &answer, home) {
+            Err(SetupError::Skipped) => return left_out(talk),
+            Err(error) => return Err(error),
+            Ok(Ok(found)) => break found,
+            Ok(Err(why)) => talk.say(why)?,
         }
-        typed = answer;
+        typed = kept_folder(answer);
     };
     if found.is_empty() {
         talk.say("No GitHub repos found there. You can add [[repos]] to the file later.")?;
@@ -285,9 +291,32 @@ fn ask_repos(
     Ok(found)
 }
 
-/// The repos in the folder that was typed, or why it can't be searched.
-fn search(typed: &str, home: Option<&Path>) -> io::Result<Result<Vec<FoundRepo>, &'static str>> {
+fn left_out(talk: &mut dyn Talk) -> Result<Vec<FoundRepo>, SetupError> {
+    talk.say("You can add [[repos]] to the file later.")?;
+    Ok(Vec::new())
+}
+
+/// What was typed for a folder, if it looks like one. The token was asked for just before,
+/// so it could have been pasted again.
+fn kept_folder(typed: String) -> String {
+    if typed.starts_with(['/', '~', '.']) {
+        typed
+    } else {
+        String::new()
+    }
+}
+
+type Search = Result<Vec<FoundRepo>, &'static str>;
+
+/// The repos in the folder that was typed, or why it can't be searched. A folder on another
+/// computer can take long, or never answer.
+fn search(talk: &mut dyn Talk, typed: &str, home: Option<&Path>) -> Result<Search, SetupError> {
     let folder = expand_home(typed, home);
+    let searching = move |is_wanted: &dyn Fn() -> bool| search_in(folder, is_wanted);
+    Ok(wait_for_thread(talk, Wait::Folders, searching)??)
+}
+
+fn search_in(folder: PathBuf, is_wanted: &dyn Fn() -> bool) -> io::Result<Search> {
     if !folder.is_dir() {
         return Ok(Err("That is not a folder. Try another one."));
     }
@@ -297,7 +326,7 @@ fn search(typed: &str, home: Option<&Path>) -> io::Result<Result<Vec<FoundRepo>,
         ));
     }
     let folder = std::path::absolute(folder)?;
-    Ok(Ok(find_repos(&folder, SEARCH_DEPTH)))
+    Ok(Ok(find_repos_while(&folder, SEARCH_DEPTH, is_wanted)))
 }
 
 /// `None` if the settings can't hold this path, as they are UTF-8.

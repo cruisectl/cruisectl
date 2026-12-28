@@ -58,6 +58,8 @@ pub struct Desk {
     pub frames: Vec<String>,
     /// Where the hidden cursor was in each of them.
     pub cursors: Vec<Option<Position>>,
+    /// Where the terminal has its cursor, which stands where the user types.
+    pub typing_at: Position,
     /// How often the terminal was taken, and whether it is taken now.
     pub opened: usize,
     pub is_open: bool,
@@ -138,6 +140,7 @@ impl GuideWindow for Window {
         });
         desk.frames.push(rows.collect::<Vec<_>>().join("\n"));
         desk.cursors.push(chosen);
+        desk.typing_at = desk.terminal.backend().cursor_position();
         Ok(())
     }
 
@@ -183,6 +186,7 @@ impl Person {
             typed: VecDeque::new(),
             frames: Vec::new(),
             cursors: Vec::new(),
+            typing_at: Position::ORIGIN,
             opened: 0,
             is_open: false,
         };

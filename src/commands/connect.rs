@@ -544,8 +544,10 @@ fn connect(
             None => context.talk(|talk| ask_account(talk, before.as_ref()))?,
         };
         let found = if tries == 1 {
-            let found = found.take();
-            let found = found.unwrap_or_else(|| token::look(context, runtime, &jira));
+            let found = match found.take() {
+                Some(found) => found,
+                None => token::look_or_stop(context, runtime, &jira)?,
+            };
             token::choose(context, &jira, found, known.is_some())?
         } else {
             None

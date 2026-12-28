@@ -15,7 +15,7 @@ use std::time::Duration;
 use crate::clean::clean_lines;
 use crate::cli::{Cli, Command, Service};
 use crate::config::Config;
-use crate::config::setup::{Lines, Talk};
+use crate::config::setup::{Lines, SetupError, Talk};
 use crate::files::is_missing;
 use crate::github::{Connecting, Wanted, connect as connect_to_github};
 use crate::jira::Web;
@@ -74,12 +74,17 @@ impl Context<'_> {
     }
 
     /// Gives the terminal back if something else than lines of text had it, and writes
-    /// there what the user may not have seen.
+    /// there what the user may not have seen. It is an error if the user wanted to stop
+    /// after the last answer.
     fn end_talk(&mut self) -> Result<(), String> {
-        let unseen = self.other_talk.as_mut().map(|talk| talk.leave());
-        for text in unseen.unwrap_or_default() {
+        let left = self.other_talk.as_mut().map(|talk| talk.leave());
+        let left = left.unwrap_or_default();
+        for text in left.unseen {
             let written = writeln!(self.output, "{}", clean_lines(&text));
             written.map_err(|error| cannot_write(&error))?;
+        }
+        if left.is_stopped {
+            return Err(SetupError::Cancelled.to_string());
         }
         Ok(())
     }

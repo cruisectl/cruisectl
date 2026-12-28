@@ -3,8 +3,10 @@
 
 use std::io::{self, BufRead, Write};
 use std::pin::{Pin, pin};
+use std::thread;
 
-use tokio::runtime::Runtime;
+use tokio::runtime::{Builder, Runtime};
+use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
 use super::SetupError;
@@ -31,10 +33,9 @@ pub trait Talk {
     /// Belongs to the next question only.
     fn explain(&mut self, _about: AboutQuestion) {}
 
-    /// Gives the terminal back. Returns what was said and may not have been seen, so
-    /// that it can be written there.
-    fn leave(&mut self) -> Vec<String> {
-        Vec::new()
+    /// Gives the terminal back.
+    fn leave(&mut self) -> LeftTalk {
+        LeftTalk::default()
     }
 
     fn say(&mut self, text: &str) -> io::Result<()>;
@@ -77,6 +78,15 @@ pub trait Talk {
         wait: Wait,
         work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError>;
+}
+
+/// What is left when nothing more is asked.
+#[derive(Debug, Default)]
+pub struct LeftTalk {
+    /// What was said and may not have been seen, so that it can be written elsewhere.
+    pub unseen: Vec<String>,
+    /// Whether the user wanted to stop after the last answer.
+    pub is_stopped: bool,
 }
 
 /// The steps in their order.
@@ -171,15 +181,19 @@ pub struct Ticked {
 /// What the user waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
+    Keyring,
     JiraLogin,
     JiraBoards,
     GitHubLogin,
     GitHubRepo,
+    Folders,
 }
 
 impl Wait {
     pub fn text(self) -> &'static str {
         match self {
+            Self::Keyring => "Asking your keyring...",
+            Self::Folders => "Looking for repos...",
             Self::JiraLogin | Self::JiraBoards => "Asking Jira...",
             Self::GitHubLogin | Self::GitHubRepo => "Asking GitHub...",
         }
@@ -199,6 +213,24 @@ pub fn wait_for<T>(
         talk.run(runtime, wait, work)?;
     }
     result.ok_or(SetupError::Cancelled)
+}
+
+/// The same for work that blocks its thread, such as a look at a slow disk. If the user
+/// stops waiting, it goes on by itself, but can ask whether somebody still wants it.
+pub fn wait_for_thread<T: Send + 'static>(
+    talk: &mut dyn Talk,
+    wait: Wait,
+    work: impl FnOnce(&dyn Fn() -> bool) -> T + Send + 'static,
+) -> Result<T, SetupError> {
+    let (sender, result) = oneshot::channel();
+    thread::Builder::new().spawn(move || {
+        let done = work(&|| !sender.is_closed());
+        // Nobody listens any more if the user went on.
+        let _ = sender.send(done);
+    })?;
+    let runtime = Builder::new_current_thread().enable_time().build()?;
+    let done = wait_for(talk, &runtime, wait, result)?;
+    done.map_err(|_| io::Error::other("a part of it ended by itself").into())
 }
 
 /// Questions and answers as lines of text. None of them can be skipped by itself: Enter

@@ -30,14 +30,14 @@ use super::screens::prompt::input::Input;
 use super::text::clean;
 use super::theme::Theme;
 use crate::config::setup::{
-    AboutQuestion, SetupError, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait,
+    AboutQuestion, LeftTalk, SetupError, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait,
 };
 use crate::secrets::Secret;
-use frame::{Below, GuideView};
+use frame::{GuideBelow, GuideView};
 use hidden::HiddenField;
-use progress::Progress;
-use question::{GuideAnswer, GuideQuestion, OneOf, SKIP, Several, Then};
-use said::Said;
+use progress::SetupProgress;
+use question::{GuideAnswer, GuideQuestion, GuideThen, OneOf, SKIP, Several};
+use said::GuideSayings;
 
 /// How often to look for keys while something else goes on.
 const LOOK: Duration = Duration::from_millis(50);
@@ -62,8 +62,8 @@ type Window<'a> = Box<dyn GuideWindow + 'a>;
 pub struct Guide<'a> {
     open: Box<dyn FnMut() -> io::Result<Window<'a>> + 'a>,
     window: Option<Window<'a>>,
-    progress: Progress,
-    said: Said,
+    progress: SetupProgress,
+    said: GuideSayings,
     /// What helps with the next question.
     about: AboutQuestion,
     /// What the last frame showed.
@@ -77,15 +77,15 @@ impl<'a> Guide<'a> {
         Self {
             open: Box::new(open),
             window: None,
-            progress: Progress::default(),
-            said: Said::new(),
+            progress: SetupProgress::default(),
+            said: GuideSayings::new(),
             about: AboutQuestion::default(),
             hits: Hits::default(),
             page: Cell::default(),
         }
     }
 
-    fn draw(&mut self, below: Below) -> io::Result<()> {
+    fn draw(&mut self, below: GuideBelow) -> io::Result<()> {
         let window = match &mut self.window {
             Some(window) => window,
             closed => closed.insert((self.open)()?),
@@ -119,21 +119,21 @@ impl<'a> Guide<'a> {
             first: Cell::new(0),
         };
         let then = loop {
-            self.draw(Below::Question(&question))?;
+            self.draw(GuideBelow::Question(&question))?;
             let Some(event) = self.next(LONG)? else {
                 continue;
             };
             match self.on_event(event, Some(&mut question))? {
-                Then::Stay => {}
+                GuideThen::Stay => {}
                 then => break then,
             }
         };
         self.said.on_answer();
         // The keyring and the disk can take a moment, and nobody can answer meanwhile.
-        self.draw(Below::Busy)?;
+        self.draw(GuideBelow::Busy)?;
         match then {
-            Then::Skip => Err(SetupError::Skipped),
-            Then::Stay | Then::GoOn => Ok(question.answer),
+            GuideThen::Skip => Err(SetupError::Skipped),
+            GuideThen::Stay | GuideThen::GoOn => Ok(question.answer),
         }
     }
 
@@ -143,7 +143,7 @@ impl<'a> Guide<'a> {
         &mut self,
         event: Event,
         question: Option<&mut GuideQuestion>,
-    ) -> Result<Then, SetupError> {
+    ) -> Result<GuideThen, SetupError> {
         match event {
             Event::Key(key) if key.kind != KeyEventKind::Release => self.on_key(key, question),
             Event::Mouse(event) => self.on_mouse(event, question),
@@ -153,9 +153,9 @@ impl<'a> Guide<'a> {
                 if let Some(question) = question {
                     question.on_paste(&text);
                 }
-                Ok(Then::Stay)
+                Ok(GuideThen::Stay)
             }
-            _ => Ok(Then::Stay),
+            _ => Ok(GuideThen::Stay),
         }
     }
 
@@ -163,58 +163,49 @@ impl<'a> Guide<'a> {
         &mut self,
         key: KeyEvent,
         question: Option<&mut GuideQuestion>,
-    ) -> Result<Then, SetupError> {
+    ) -> Result<GuideThen, SetupError> {
         let is_ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Char('c' | 'C') if is_ctrl => return Err(SetupError::Cancelled),
-            KeyCode::PageDown => self.scroll(self.page.get()),
-            KeyCode::PageUp => self.scroll_back(self.page.get()),
+            KeyCode::PageDown => self.said.scroll(self.page.get()),
+            KeyCode::PageUp => self.said.scroll_back(self.page.get()),
             code => {
                 return Ok(match question {
                     Some(question) => question.on_key(key),
-                    None if code == KeyCode::Esc => Then::Skip,
-                    None => Then::Stay,
+                    None if code == KeyCode::Esc => GuideThen::Skip,
+                    None => GuideThen::Stay,
                 });
             }
         }
-        Ok(Then::Stay)
-    }
-
-    /// The next frame stops at the end.
-    fn scroll(&self, rows: usize) {
-        self.said.first.set(self.said.first.get() + rows);
-    }
-
-    fn scroll_back(&self, rows: usize) {
-        self.said
-            .first
-            .set(self.said.first.get().saturating_sub(rows));
+        Ok(GuideThen::Stay)
     }
 
     fn on_mouse(
         &mut self,
         event: MouseEvent,
         question: Option<&mut GuideQuestion>,
-    ) -> Result<Then, SetupError> {
+    ) -> Result<GuideThen, SetupError> {
         let place = Position::new(event.column, event.row);
         let is_down = event.kind == MouseEventKind::ScrollDown;
         if is_down || event.kind == MouseEventKind::ScrollUp {
             if self.hits.pane_at(place) == Some(Pane::Text) {
+                // Else a row could go by unseen.
+                let rows = WHEEL.min(self.page.get());
                 if is_down {
-                    self.scroll(WHEEL);
+                    self.said.scroll(rows);
                 } else {
-                    self.scroll_back(WHEEL);
+                    self.said.scroll_back(rows);
                 }
-                return Ok(Then::Stay);
+                return Ok(GuideThen::Stay);
             }
             let code = if is_down { KeyCode::Down } else { KeyCode::Up };
             return self.on_key(code.into(), question);
         }
         if event.kind != MouseEventKind::Down(MouseButton::Left) {
-            return Ok(Then::Stay);
+            return Ok(GuideThen::Stay);
         }
         let Some(hit) = self.hits.at(place) else {
-            return Ok(Then::Stay);
+            return Ok(GuideThen::Stay);
         };
         match (hit.target, question) {
             (Target::Key(key), question) => return self.on_key(key, question),
@@ -224,13 +215,13 @@ impl<'a> Guide<'a> {
             }
             _ => {}
         }
-        Ok(Then::Stay)
+        Ok(GuideThen::Stay)
     }
 }
 
 impl Talk for Guide<'_> {
     fn plan(&mut self, title: &'static str, steps: &[SetupStep]) {
-        self.progress = Progress::new(title, steps);
+        self.progress = SetupProgress::new(title, steps);
     }
 
     fn begin(&mut self, step: SetupStep) {
@@ -245,9 +236,18 @@ impl Talk for Guide<'_> {
         self.about = about;
     }
 
-    fn leave(&mut self) -> Vec<String> {
+    fn leave(&mut self) -> LeftTalk {
+        let mut is_stopped = false;
+        // While something is saved nobody looks for keys. If the terminal is gone, there
+        // are none.
+        while let Ok(Some(event)) = self.next(Duration::ZERO) {
+            is_stopped |= self.on_event(event, None).is_err();
+        }
         self.window = None;
-        self.said.take_unseen()
+        LeftTalk {
+            unseen: self.said.take_unseen(),
+            is_stopped,
+        }
     }
 
     fn say(&mut self, text: &str) -> io::Result<()> {
@@ -258,7 +258,9 @@ impl Talk for Guide<'_> {
     fn ask(&mut self, question: &str, before: Option<&str>) -> Result<String, SetupError> {
         let mut input = Input::default();
         // Every other text gets in through its own keys, which clean it.
-        input.set(clean(before.unwrap_or(&self.about.typed)));
+        // What was typed last is newer than the answer of the last try.
+        let typed = Some(&*self.about.typed).filter(|typed| !typed.is_empty());
+        input.set(clean(typed.or(before).unwrap_or_default()));
         match self.answer(question, GuideAnswer::Line(input))? {
             GuideAnswer::Line(input) => Ok(input.text().trim().into()),
             _ => Err(SetupError::Cancelled),
@@ -326,15 +328,18 @@ impl Talk for Guide<'_> {
         wait: Wait,
         mut work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError> {
-        self.said.on_try();
+        // Without an answer of the keyring, nothing was tried yet.
+        if wait != Wait::Keyring {
+            self.said.on_try();
+        }
         loop {
-            self.draw(Below::Waiting(wait.text()))?;
+            self.draw(GuideBelow::Waiting(wait.text()))?;
             let step = async { timeout(LOOK, work.as_mut()).await };
             if runtime.block_on(step).is_ok() {
                 return Ok(());
             }
             while let Some(event) = self.next(Duration::ZERO)? {
-                if self.on_event(event, None)? == Then::Skip {
+                if self.on_event(event, None)? == GuideThen::Skip {
                     return Err(SetupError::Skipped);
                 }
             }

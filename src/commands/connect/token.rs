@@ -9,7 +9,7 @@ use super::super::{Context, name_of, say};
 use super::{MOST_TRIES, Stop};
 use crate::cli::Service;
 use crate::config::JiraConfig;
-use crate::config::setup::{AboutQuestion, SetupError};
+use crate::config::setup::{AboutQuestion, SetupError, Wait, wait_for};
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Reading, Secret, SecretError, from_env, or_variable, variable, within};
 
@@ -45,6 +45,18 @@ pub(super) fn look(
     let reading = Reading::start(context.store.clone(), Service::Jira);
     let stored = runtime.block_on(reading.answer());
     token_for(jira, stored, context.env)
+}
+
+/// The same between two questions, where the user can stop waiting.
+pub(super) fn look_or_stop(
+    context: &mut Context,
+    runtime: &Runtime,
+    jira: &JiraConfig,
+) -> Result<Result<JiraToken, SecretError>, SetupError> {
+    let reading = Reading::start(context.store.clone(), Service::Jira);
+    let answer = reading.answer();
+    let stored = context.talk(|talk| wait_for(talk, runtime, Wait::Keyring, answer))?;
+    Ok(token_for(jira, stored, context.env))
 }
 
 /// The token that was found, if the setup may use it, and otherwise why not.

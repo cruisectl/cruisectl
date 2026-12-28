@@ -5,21 +5,26 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crossterm::event::{Event, KeyCode, KeyEvent};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Cell;
 use ratatui::layout::Position;
 use ratatui::{Frame, Terminal};
+use rustix::fs::{CWD, Mode, mkfifoat};
 
 use super::steps::make_repo;
 use super::*;
 use crate::config::setup::Talk;
+use crate::secrets::SecretStore;
 use crate::ui::guide::{Guide, GuideWindow};
 use crate::ui::theme::Theme;
 
 const ENTER: &str = "\r";
 const ESC: &str = "\x1b";
 const DOWN: &str = "\t";
+/// These two are pressed while the setup is at work.
+const STOP: &str = "\x03";
+const LEAVE: &str = "\x18";
 const LOGIN: [&str; 6] = [
     "example.atlassian.net",
     ENTER,
@@ -54,7 +59,8 @@ impl GuideWindow for Screen {
     }
 
     fn next(&mut self, limit: Duration) -> io::Result<Option<Event>> {
-        if limit.is_zero() {
+        let is_meanwhile = |key: &char| [STOP, LEAVE].concat().contains(*key);
+        if limit.is_zero() && !self.keys.front().is_some_and(is_meanwhile) {
             return Ok(None);
         }
         let Some(key) = self.keys.pop_front() else {
@@ -63,7 +69,11 @@ impl GuideWindow for Screen {
         };
         let code = match key {
             '\r' => KeyCode::Enter,
-            '\x1b' => KeyCode::Esc,
+            '\x1b' | '\x18' => KeyCode::Esc,
+            '\x03' => {
+                let stop = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+                return Ok(Some(Event::Key(stop)));
+            }
             '\t' => KeyCode::Down,
             c => KeyCode::Char(c),
         };
@@ -492,40 +502,138 @@ fn only_the_steps_that_are_missing_are_shown() {
 #[test]
 fn a_stop_says_what_is_saved() {
     let world = new_user();
-    let keys = LOGIN.concat();
-    let frames = Rc::<RefCell<Vec<String>>>::default();
-    let all = frames.clone();
-    let mut guide = Guide::new(move || {
-        let screen = Stopping(Screen {
-            terminal: Terminal::new(TestBackend::new(250, 60)).expect("a terminal"),
-            keys: keys.chars().collect(),
-            frames: all.clone(),
-        });
-        Ok(Box::new(screen) as Box<dyn GuideWindow>)
-    });
-    let outcome = world.with_talk(Some(&mut guide), String::new(), "", set_up);
-    let error = failure(outcome);
+    let shown = on_screen(&world, &[&LOGIN[..], &[STOP]].concat(), set_up);
+    let error = failure(shown.outcome);
     let saved = "Setup was cancelled. Your Jira account is saved, but not your board.";
     assert!(error.starts_with(saved), "{error}");
 }
 
-/// Presses Ctrl+C after everything else.
-struct Stopping(Screen);
+/// A folder on a disk that doesn't answer.
+fn hang(world: &World, folder: &str) {
+    let git = world.temp.path().join(folder).join("repo/.git");
+    std::fs::create_dir_all(&git).expect("create");
+    // Nobody ever writes into it, so whoever opens it waits.
+    mkfifoat(CWD, git.join("config"), Mode::RUSR | Mode::WUSR).expect("a pipe");
+}
 
-impl GuideWindow for Stopping {
-    fn theme(&self) -> Theme {
-        self.0.theme()
-    }
+#[test]
+fn a_search_that_hangs_can_be_stopped() {
+    let world = with_a_repo();
+    hang(&world, "slow");
+    let shown = on_screen(&world, &["~/slow", ENTER, STOP], set_up);
+    let waiting = shown.frame("Looking for repos...");
+    assert!(waiting.contains("Ctrl+c Stop"), "{waiting}");
+    let error = failure(shown.outcome);
+    let saved = "Setup was cancelled. Your Jira account, your board and 1 repo are saved.";
+    assert!(error.starts_with(saved), "{error}");
+}
 
-    fn draw(&mut self, draw: &mut dyn FnMut(&mut Frame) -> Option<Position>) -> io::Result<()> {
-        self.0.draw(draw)
-    }
+#[test]
+fn a_search_that_hangs_can_be_left() {
+    let world = with_a_repo();
+    hang(&world, "slow");
+    let shown = on_screen(&world, &["~/slow", ENTER, LEAVE], set_up);
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(shown.has("You can add [[repos]] to the file later."));
 
-    fn next(&mut self, limit: Duration) -> io::Result<Option<Event>> {
-        if self.0.keys.is_empty() && !limit.is_zero() {
-            let stop = KeyEvent::new(KeyCode::Char('c'), crossterm::event::KeyModifiers::CONTROL);
-            return Ok(Some(Event::Key(stop)));
+    // The list is still there.
+    let world = new_user();
+    hang(&world, "slow");
+    let keys = [
+        ESC, "~/work", ENTER, DOWN, DOWN, ENTER, "~/slow", ENTER, LEAVE, ESC, ENTER, ENTER, ENTER,
+    ];
+    let shown = on_screen(&world, &keys, set_up);
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert_eq!(world.settings().matches("[[repos]]").count(), 2);
+}
+
+/// Such as one that waits for its password in a window that nobody sees.
+struct StuckKeyring;
+
+impl SecretStore for StuckKeyring {
+    fn get(&self, _: Service) -> Result<Option<Secret>, SecretError> {
+        loop {
+            std::thread::park();
         }
-        self.0.next(limit)
     }
+
+    fn set(&self, _: Service, _: &Secret) -> Result<(), SecretError> {
+        Err(SecretError::Unreachable)
+    }
+
+    fn delete(&self, _: Service) -> Result<bool, SecretError> {
+        Err(SecretError::Unreachable)
+    }
+}
+
+#[test]
+fn a_keyring_that_hangs_can_be_stopped() {
+    let mut world = new_user();
+    world.keyring = Some(Arc::new(StuckKeyring));
+    let began = std::time::Instant::now();
+    let keys = [&LOGIN[..4], &[STOP]].concat();
+    let shown = on_screen(&world, &keys, set_up);
+    assert!(shown.has("Asking your keyring..."));
+    assert!(failure(shown.outcome).starts_with("Setup was cancelled."));
+    assert!(began.elapsed() < Duration::from_secs(8));
+}
+
+/// The UI doesn't open then.
+#[test]
+fn a_stop_after_the_last_answer_counts() {
+    let world = new_user();
+    let shown = on_screen(&world, &["n", ENTER, STOP], |context| {
+        offer(context, &Config::default())
+    });
+    assert_eq!(failure(shown.outcome), "Setup was cancelled.");
+}
+
+/// Whoever pastes the token twice puts it into the next field.
+#[test]
+fn what_could_be_a_token_does_not_stay_in_a_field() {
+    let token = "made-up_token=of-a-test";
+    // The second one could be a key, and only Jira knows that it isn't.
+    let world = known();
+    offer_boards(&world, &[]);
+    offer_boards(&world, &["Payments"]);
+    make_repo(&world, "api");
+    make_repo(&world, "pay");
+    let keys = [
+        &LOGIN[..],
+        &[
+            token,
+            ENTER,
+            "MADEUPTOKENOFATEST",
+            ENTER,
+            "pay",
+            ENTER,
+        ],
+        &[token, ENTER, "~/work", ENTER, DOWN, DOWN, ENTER],
+        &[token, ENTER, "~/work", ENTER, ESC],
+    ]
+    .concat();
+    let shown = on_screen(&world, &keys, set_up);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    let after = |text: &str| {
+        let frame = shown.frames.iter().find(|frame| frame.contains(text));
+        frame
+            .unwrap_or_else(|| panic!("never {text}"))
+            .to_uppercase()
+    };
+    for text in [
+        "Please type the key of a project, such as PAY.",
+        "That is not a folder. Try another one.",
+    ] {
+        assert!(!after(text).contains("ATATT"), "{}", after(text));
+    }
+    let list = shown
+        .frames
+        .iter()
+        .find(|frame| frame.contains("That is not a folder.") && frame.contains("Which repos"));
+    assert!(!list.expect("asked again").contains("ATATT"));
+    assert!(!after("has no board").contains("▌ ATATT"));
+    // Nor does it get to Jira as the name of a project.
+    let asked = world.jira.paths().concat().to_uppercase();
+    assert!(!asked.contains("GF0_S3CR3T"), "{asked}");
 }

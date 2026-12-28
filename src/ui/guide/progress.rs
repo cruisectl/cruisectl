@@ -12,33 +12,33 @@ const GAP: usize = 3;
 /// The sign with the spaces around it.
 const BEFORE: usize = 5;
 
-enum State {
+enum StepState {
     Later,
     Open,
     Over(StepEnd),
 }
 
 #[derive(Default)]
-pub(super) struct Progress {
+pub(super) struct SetupProgress {
     pub title: &'static str,
-    steps: Vec<(SetupStep, State)>,
+    steps: Vec<(SetupStep, StepState)>,
 }
 
-impl Progress {
+impl SetupProgress {
     pub fn new(title: &'static str, steps: &[SetupStep]) -> Self {
-        let steps = steps.iter().map(|step| (*step, State::Later)).collect();
+        let steps = steps.iter().map(|step| (*step, StepState::Later)).collect();
         Self { title, steps }
     }
 
     pub fn begin(&mut self, step: SetupStep) {
-        self.set(step, State::Open);
+        self.set(step, StepState::Open);
     }
 
     pub fn end(&mut self, step: SetupStep, end: StepEnd) {
-        self.set(step, State::Over(end));
+        self.set(step, StepState::Over(end));
     }
 
-    fn set(&mut self, step: SetupStep, state: State) {
+    fn set(&mut self, step: SetupStep, state: StepState) {
         if let Some((_, old)) = self.steps.iter_mut().find(|(other, _)| *other == step) {
             *old = state;
         }
@@ -50,7 +50,7 @@ impl Progress {
 
     /// Such as "step 3 of 6". Empty before the first one.
     pub fn place(&self) -> String {
-        let open = |(_, state): &(SetupStep, State)| matches!(state, State::Open);
+        let open = |(_, state): &(SetupStep, StepState)| matches!(state, StepState::Open);
         match self.steps.iter().position(open) {
             Some(at) => format!("step {} of {}", at + 1, self.count()),
             None => String::new(),
@@ -58,8 +58,9 @@ impl Progress {
     }
 
     fn done(&self) -> usize {
-        let is_done =
-            |(_, state): &&(SetupStep, State)| matches!(state, State::Over(StepEnd::Done(_)));
+        let is_done = |(_, state): &&(SetupStep, StepState)| {
+            matches!(state, StepState::Over(StepEnd::Done(_)))
+        };
         self.steps.iter().filter(is_done).count()
     }
 
@@ -76,14 +77,14 @@ impl Progress {
         let names = self.steps.iter().map(|(step, _)| width(step.name()));
         let names = names.max().unwrap_or(0) + GAP;
         let room = columns.saturating_sub(BEFORE + names + 1);
-        let line = |(step, state): &(SetupStep, State)| {
+        let line = |(step, state): &(SetupStep, StepState)| {
             let (sign, tone, said) = match state {
-                State::Later => (signs::WAITS, Tone::Quiet, "later"),
-                State::Open if is_waiting => (signs::AT_WORK, Tone::Busy, "at work"),
-                State::Open => (signs::ASKS, Tone::Ask, "you choose now"),
-                State::Over(StepEnd::Done(said)) => (signs::DONE, Tone::Good, &**said),
-                State::Over(StepEnd::Partly(said)) => (signs::LOOK, Tone::Ask, &**said),
-                State::Over(StepEnd::LeftOut(said)) => (signs::OVER, Tone::Quiet, &**said),
+                StepState::Later => (signs::WAITS, Tone::Quiet, "later"),
+                StepState::Open if is_waiting => (signs::AT_WORK, Tone::Busy, "at work"),
+                StepState::Open => (signs::ASKS, Tone::Ask, "you choose now"),
+                StepState::Over(StepEnd::Done(said)) => (signs::DONE, Tone::Good, &**said),
+                StepState::Over(StepEnd::Partly(said)) => (signs::LOOK, Tone::Ask, &**said),
+                StepState::Over(StepEnd::LeftOut(said)) => (signs::OVER, Tone::Quiet, &**said),
             };
             Line::from(vec![
                 Span::raw("   "),
