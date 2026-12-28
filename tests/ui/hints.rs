@@ -102,6 +102,7 @@ fn needs_yes() -> (AiTarget, StoryAnswer) {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = StoryAnswer::NeedsAiConsent {
         question: "May Claude Code see these changes?".into(),
