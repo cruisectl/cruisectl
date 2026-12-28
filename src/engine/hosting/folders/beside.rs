@@ -122,6 +122,12 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.reading_place(&work).await })
+            .await
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.review_place(&work, &commit).await })
@@ -179,9 +185,20 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         note(cleaned.await);
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        let (work, known_secrets) = (work.clone(), known_secrets.to_vec());
+        self.run(|inner| async move { inner.prepare(&work, &known_secrets, stop).await })
+            .await
+    }
+
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
         let work = work.clone();
-        self.run(|inner| async move { inner.prepare(&work, stop).await })
+        self.run(|inner| async move { inner.told_of_lost(&work).await })
             .await
     }
 

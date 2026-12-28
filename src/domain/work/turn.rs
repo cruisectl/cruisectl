@@ -270,7 +270,9 @@ impl Turn<'_> {
     pub fn repair(self, work: Work) -> Next {
         let step = match work.phase {
             _ if work.pushed.is_some() => Step::Fix,
-            Phase::Doing(step @ (Step::Folder | Step::Readiness | Step::Plan)) => step,
+            Phase::Doing(step @ (Step::Folder | Step::Prepare | Step::Readiness | Step::Plan)) => {
+                step
+            }
             // Whoever reads or defends the checks can't change the plan.
             Phase::Doing(Step::Agree | Step::Reply) => Step::Plan,
             _ => Step::Build,

@@ -152,7 +152,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         {
             work
         }
-        (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
+        (Step::Prepare, Yield::Prepared { .. })
+        | (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::PlanWithChecks(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })

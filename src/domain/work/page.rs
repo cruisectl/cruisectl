@@ -25,6 +25,8 @@ pub struct WorkPage {
     /// If it asks for more than a yes to go on.
     pub to_settle: Option<ToSettle>,
     pub plan: Option<SeenPlan>,
+    /// The last setup of its work folder.
+    pub setup: Option<SeenTests>,
     pub tests: Option<SeenTests>,
     /// Its work folder, if it is there.
     pub folder: Option<String>,
