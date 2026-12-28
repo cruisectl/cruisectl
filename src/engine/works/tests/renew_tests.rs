@@ -123,24 +123,49 @@ async fn an_agent_without_new_words_changes_none() {
     }
 }
 
+/// In the way of the first text: what is on GitHub can't be taken back.
 #[tokio::test(start_paused = true)]
 async fn renewed_words_tell_nothing_private() {
     const VALUE: &str = "xmade-up-value-0123456789";
-    for words in [format!("Tried with {VALUE}."), "Pay by card works.".into()] {
+    for words in [
+        VALUE.to_string(),
+        VALUE.replace("made", "**made**"),
+        VALUE.replace("made", "&#109;ade"),
+        VALUE.replace("made", "ma\u{200b}de"),
+        "Pay by card works.".into(),
+        "Pay **by** ca<b></b>rd works.".into(),
+        // Together with the heading below it.
+        "Pay by".into(),
+    ] {
         let plan = Plan {
             is_public: true,
             agents_login: Some(VALUE),
             message: Some("Take cards".into()),
-            ..with_template()
+            template: Some("## What\n\n## Test plan\n\n## Card\n".into()),
+            ..plan()
         };
         let (stage, id) = repaired(plan, &json!([section("Test plan", &words)])).await;
         stage.until_phase(id, Phase::Clean).await;
         let after = body(&stage);
-        for private in [VALUE, "Pay by card"] {
-            assert!(!after.contains(private), "{after}");
+        let letters = after.chars().filter(|c| c.is_alphanumeric());
+        let letters: String = letters.flat_map(char::to_lowercase).collect();
+        for private in ["xmadeupvalue0123456789", "paybycard"] {
+            assert!(!letters.contains(private), "{words}: {after}");
         }
         assert!(after.contains("It takes cards."), "{after}");
     }
+}
+
+/// Without the template, nobody knows where the words belong.
+#[tokio::test(start_paused = true)]
+async fn words_stay_if_the_template_is_gone() {
+    let (stage, id) = repaired(with_template(), &json!([section("Test plan", NEW)])).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.world.truth().plan.template = None;
+    stage.until_phase(id, Phase::Clean).await;
+    let after = body(&stage);
+    assert!(after.contains(OLD) && !after.contains(NEW), "{after}");
+    assert!(after.contains("It adds +yen."), "{after}");
 }
 
 /// Nobody has kept what we wrote there, so it could be from a person.
