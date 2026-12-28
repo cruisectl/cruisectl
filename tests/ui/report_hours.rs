@@ -647,7 +647,7 @@ fn another_account_without_hours_hears_nothing_of_them() {
     assert!(!ui.shows("your hours"), "{}", ui.text());
     // The answer is for the account from before.
     answer(&mut ui, ask, PostAnswer::Done("Logged.".into()));
-    ui.key(ESC);
+    ui.command(":report");
     let (ask, at) = ui.looks_for(now()).expect("a question");
     let answer = Ok(Box::new(Content::Report(Box::new(report(facts())))));
     ui.app.on_message(ToUi::Look { ask, at, answer });
