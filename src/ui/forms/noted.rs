@@ -153,7 +153,7 @@ impl NoteList {
             let lines = match since {
                 None => "",
                 Some(LinesSince::Same(_)) => ", lines the same",
-                Some(LinesSince::Changed) => ", lines changed",
+                Some(LinesSince::MayHaveChanged) => ", lines may have changed",
                 Some(LinesSince::NotInChange) => ", lines not in the change",
                 Some(LinesSince::FileNotInChange) => ", file not in the change",
             };

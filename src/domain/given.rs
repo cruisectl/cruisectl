@@ -38,8 +38,9 @@ pub struct GivenNote {
 pub enum LinesSince {
     /// They read the same. The note comes with the place where they are now.
     Same(Box<LineRemark>),
-    /// Something else stands between the lines around them.
-    Changed,
+    /// Something else stands between the lines around them. These lines can also be around
+    /// another place, such as the next `try`.
+    MayHaveChanged,
     NotInChange,
     FileNotInChange,
 }
@@ -72,7 +73,7 @@ impl GivenNote {
         if note.is_somewhere_in(file) {
             None
         } else if note.has_both_ends_in(file) {
-            Some(LinesSince::Changed)
+            Some(LinesSince::MayHaveChanged)
         } else {
             is_whole.then_some(LinesSince::NotInChange)
         }

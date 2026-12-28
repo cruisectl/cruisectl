@@ -204,7 +204,11 @@ fn lines_have_only_changed_if_the_change_shows_it() {
         &["let a = 1;", "refund();", "let b = 2;"][..],
         &["let a = 1;", "let b = 2;"],
     ] {
-        assert_eq!(since(changed), Some(LinesSince::Changed), "{changed:?}");
+        assert_eq!(
+            since(changed),
+            Some(LinesSince::MayHaveChanged),
+            "{changed:?}"
+        );
     }
     // The part ends before the place, or begins behind it, or is about something else.
     for elsewhere in [

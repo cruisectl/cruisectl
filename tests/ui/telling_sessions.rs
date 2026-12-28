@@ -584,7 +584,10 @@ fn a_given_note_says_no_more_about_its_lines_than_the_change_shows() {
         changes
     };
     let changed = says_about_given(rows("done();"));
-    shows(&changed, &["src/pay.rs:12 (given, lines changed) Why?"]);
+    shows(
+        &changed,
+        &["src/pay.rs:12 (given, lines may have changed) Why?"],
+    );
     let elsewhere = says_about_given(rows("other();"));
     shows(&elsewhere, &["(given, lines not in the change) Why?"]);
 
