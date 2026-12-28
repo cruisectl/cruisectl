@@ -106,6 +106,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>) -> Row {
         old,
         new,
         text,
+        named: None,
     }
 }
 

@@ -579,6 +579,7 @@ fn a_given_note_says_no_more_about_its_lines_than_the_change_shows() {
                 old: None,
                 new: Some(42),
                 text: last.into(),
+                named: None,
             });
         }
         changes
@@ -690,6 +691,7 @@ fn only_the_first_line() -> Changes {
         old: None,
         new: Some(new),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
         header: "@@".into(),

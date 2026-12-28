@@ -23,6 +23,7 @@ fn rows(from: u32, lines: &[&str]) -> Vec<Row> {
             old,
             new,
             text: text.into(),
+            named: None,
         }
     });
     rows.collect()

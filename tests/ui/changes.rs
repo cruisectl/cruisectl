@@ -524,6 +524,7 @@ fn ten_thousand_lines_scroll() {
         old: None,
         new: Some(number),
         text: format!("let x{number} = {number};"),
+        named: None,
     };
     let long = files(|files| {
         let lines = (1..=10_000).map(line).collect();
@@ -557,4 +558,80 @@ fn ten_thousand_lines_scroll() {
     );
     ui.keys("gg");
     assert!(cursor(&ui).contains("3 files"), "{}", ui.text());
+}
+
+/// The changes of #88, where the added line with [`INSIDE`] has hidden characters.
+fn with_hidden() -> Ui {
+    tab_with(snapshot(), story(142), "4", |content| {
+        let Content::Changes(changes) = content else {
+            return;
+        };
+        let ChangeBody::Rows(hunks) = &mut changes.files[0].body else {
+            return;
+        };
+        let mut rows = hunks.iter_mut().flat_map(|hunk| &mut hunk.lines);
+        let row = rows
+            .find(|row| row.text.contains(INSIDE))
+            .expect("the line");
+        row.text = "\tpay(cba)".into();
+        // The last two look like names, but are the code itself.
+        row.named = Some("\tpay(<U+202E>cba)<U+0007> <U+> <U+1)".into());
+    })
+}
+
+/// Whoever approves a line has to see that it isn't what it looks like.
+#[test]
+fn a_line_shows_where_something_is_hidden() {
+    let ui = with_hidden();
+
+    assert!(
+        ui.shows("+     pay(<U+202E>cba)<U+0007> <U+> <U+1"),
+        "{}",
+        ui.text()
+    );
+    let (buffer, lines) = (ui.buffer(), ui.lines());
+    let colors = ["<U+202E>", "<U+0007>", "pay(", "<U+> ", "<U+1"].map(|text| {
+        let mut found = (0..).zip(&lines);
+        let place = found.find_map(|(y, line)| Some((line.find(text)?, y)));
+        let (at, y) = place.expect("the text");
+        let x = lines[usize::from(y)][..at].chars().count();
+        buffer[(u16::try_from(x).expect("a column"), y)].fg
+    });
+    assert_eq!(colors[0], colors[1]);
+    assert_ne!(colors[0], colors[2], "it stands out");
+    assert_eq!(colors[2..], [colors[2]; 3]);
+}
+
+/// The line can be folded, or longer than the window is wide.
+#[test]
+fn a_file_says_that_lines_have_hidden_characters() {
+    let mut ui = with_hidden();
+    let name = |ui: &Ui, sign: &str| {
+        let lines = ui.lines();
+        let start = format!("{sign} {FIRST}");
+        let line = lines.into_iter().find(|line| line.contains(&start));
+        line.expect("the file")
+    };
+
+    let says = "1 line with hidden characters";
+    assert!(name(&ui, "▾").ends_with(says), "{}", ui.text());
+    ui.double_click(&format!("▾ {FIRST}"));
+    assert!(name(&ui, "▸").ends_with(says), "{}", ui.text());
+    assert_eq!(ui.text().matches("hidden characters").count(), 1);
+}
+
+#[test]
+fn a_file_says_that_its_name_is_not_shown_as_it_is() {
+    assert!(!changes().shows("odd signs"));
+    let ui = tab_with(snapshot(), story(142), "4", |content| {
+        if let Content::Changes(changes) = content {
+            changes.files[0].has_odd_path = true;
+        }
+    });
+
+    assert!(
+        ui.shows(&format!("▾ {FIRST}   odd signs in the name")),
+        "{}",
+        ui.text()
+    );
 }

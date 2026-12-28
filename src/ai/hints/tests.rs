@@ -18,6 +18,7 @@ fn row(kind: RowKind, old: u32, new: u32, text: &str) -> Row {
         old: (!matches!(kind, RowKind::Added | RowKind::Cut)).then_some(old),
         new: (!matches!(kind, RowKind::Removed | RowKind::Cut)).then_some(new),
         text: text.into(),
+        named: None,
     }
 }
 

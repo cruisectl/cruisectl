@@ -41,6 +41,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 

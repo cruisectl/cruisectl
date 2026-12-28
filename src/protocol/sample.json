@@ -11536,6 +11536,7 @@
                             },
                             {
                               "kind": "Added",
+                              "named": "let card<U+200B> = 1;",
                               "new": 3,
                               "old": 2,
                               "text": "let card = 1;"
@@ -11650,6 +11651,7 @@
                               },
                               {
                                 "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
                                 "new": 3,
                                 "old": 2,
                                 "text": "let card = 1;"
@@ -11813,6 +11815,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -11979,6 +11982,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12145,6 +12149,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"

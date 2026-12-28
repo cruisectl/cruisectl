@@ -138,6 +138,37 @@ fn a_huge_patch_is_cut_and_says_so() {
     assert!(text.len() < 5_000 && text.ends_with("[cut]"));
 }
 
+/// Whoever approves a line has to learn that it isn't what it looks like.
+#[test]
+fn a_line_names_what_is_hidden_in_it() {
+    let named = |line: &str| {
+        let hunks = patch(&format!("@@ -0,0 +1 @@\n+{line}")).expect("a good patch");
+        hunks[0].lines[0].named.clone()
+    };
+    for (line, expected) in [
+        (
+            "\u{1b}[31mpay\u{7}(\u{202e}cba",
+            "<U+001B>[31mpay<U+0007>(<U+202E>cba",
+        ),
+        ("\u{1b}]0;title\u{7}a", "<U+001B>]0;title<U+0007>a"),
+        (
+            "\u{feff}a\u{200b}\t\u{2028}b",
+            "<U+FEFF>a<U+200B>\t<U+2028>b",
+        ),
+        ("a\rb", "a<U+000D>b"),
+        ("a\r\r", "a<U+000D>"),
+    ] {
+        assert_eq!(named(line).as_deref(), Some(expected), "{line:?}");
+    }
+    for plain in ["", "\tlet a = 1;", "a\r", "❤️ 👩\u{200d}👧 é", "<U+202E>"] {
+        assert_eq!(named(plain), None, "{plain:?}");
+    }
+
+    let long = named(&"\u{200b}".repeat(50_000)).expect("names");
+    assert!(long.starts_with("<U+200B><U+200B>") && long.ends_with("[cut]"));
+    assert!(long.len() < 5_000, "{}", long.len());
+}
+
 /// Somebody copies them, and a Makefile without its tabs doesn't work.
 #[test]
 fn code_keeps_its_tabs() {

@@ -11,7 +11,7 @@ use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
 use super::reader::Reader;
-use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Sha, Since};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Row, Sha, Since};
 use crate::http::aside::aside;
 
 /// GitHub lists no more.
@@ -311,7 +311,8 @@ impl Room {
         let rows = hunks.iter().map(|hunk| hunk.lines.len() + 1);
         let rows = self.rows + rows.sum::<usize>();
         let of_hunk = |hunk: &Hunk| {
-            let lines = hunk.lines.iter().map(|row| row.text.len());
+            let named = |row: &Row| row.named.as_ref().map_or(0, String::len);
+            let lines = hunk.lines.iter().map(|row| row.text.len() + named(row));
             hunk.header.len() + lines.sum::<usize>()
         };
         let text = self.text + hunks.iter().map(of_hunk).sum::<usize>();
@@ -323,6 +324,6 @@ impl Room {
     }
 
     fn size(&self) -> usize {
-        self.text + self.rows * size_of::<crate::domain::Row>()
+        self.text + self.rows * size_of::<Row>()
     }
 }

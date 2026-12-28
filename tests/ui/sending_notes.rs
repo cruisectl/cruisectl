@@ -208,6 +208,7 @@ fn new_changes() -> Changes {
         old: None,
         new: Some(new),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
         header: "@@".into(),

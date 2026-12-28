@@ -16,6 +16,7 @@ fn file(path: &str, lines: u32, text: &str) -> FileChange {
         old: None,
         new: Some(number),
         text: text.into(),
+        named: None,
     };
     FileChange {
         path: path.into(),

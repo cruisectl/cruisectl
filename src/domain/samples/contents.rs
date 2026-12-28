@@ -543,6 +543,7 @@ fn rows() -> Vec<Row> {
         old: Some(2),
         new: Some(3),
         text: "let card = 1;".into(),
+        named: (kind == RowKind::Added).then(|| "let card<U+200B> = 1;".into()),
     };
     kinds.map(row).into()
 }

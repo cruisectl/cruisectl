@@ -175,6 +175,7 @@ fn since(rows: &[&str]) -> Option<LinesSince> {
         old: None,
         new: Some(number),
         text: (*text).into(),
+        named: None,
     });
     let hunk = Hunk {
         header: "@@".into(),
@@ -255,6 +256,7 @@ fn lines_that_were_gone_can_not_have_changed() {
         old: Some(number),
         new: Some(number),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
         header: "@@".into(),
@@ -281,6 +283,7 @@ fn what_could_not_be_read_says_nothing_about_the_lines() {
         old: None,
         new: None,
         text: "More lines were left out.".into(),
+        named: None,
     };
     let cut = Hunk {
         header: "@@".into(),

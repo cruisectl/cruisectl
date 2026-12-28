@@ -23,6 +23,7 @@ fn large() -> Ui {
         old: None,
         new: Some(number),
         text: format!("let x{number} = {number};"),
+        named: None,
     };
     let change = files(move |files| {
         files[0].added = 401;
@@ -96,6 +97,7 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
             old: Some(39),
             new: Some(39),
             text: "nothing".into(),
+            named: None,
         };
         let note = LineRemark::about("web/yarn.lock", &[&row], "Why?").expect("a note");
         s.reviews = vec![ReviewDraft {

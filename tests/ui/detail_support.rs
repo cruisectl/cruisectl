@@ -298,6 +298,7 @@ pub fn rows(rows: &[(RowKind, Option<u32>, &str)]) -> ChangeBody {
         old: line.filter(|_| *kind != RowKind::Added),
         new: line.filter(|_| *kind != RowKind::Removed),
         text: (*text).into(),
+        named: None,
     };
     ChangeBody::Rows(vec![Hunk {
         header: "@@ -1 +1 @@".into(),

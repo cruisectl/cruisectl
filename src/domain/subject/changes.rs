@@ -27,6 +27,17 @@ pub struct FileChange {
     pub body: ChangeBody,
 }
 
+impl FileChange {
+    /// How many of its lines have hidden characters, added or not.
+    pub fn lines_with_hidden(&self) -> usize {
+        let ChangeBody::Rows(hunks) = &self.body else {
+            return 0;
+        };
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        rows.filter(|row| row.named.is_some()).count()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChangeKind {
     Added,

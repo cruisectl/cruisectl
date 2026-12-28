@@ -5,7 +5,7 @@ use std::str::Split;
 
 use thiserror::Error;
 
-use super::log_text::{tidy, tidy_code};
+use super::log_text::{named_code, tidy, tidy_code};
 use crate::domain::{Hunk, Row, RowKind};
 
 #[cfg(test)]
@@ -110,11 +110,13 @@ impl Open {
             let next = is_in.then(|| side(self).next().ok_or(BadPatch::TooMany(at)));
             next.transpose()
         };
+        let line = text.strip_suffix('\r').unwrap_or(text);
         Ok(Row {
             kind,
             old: number(in_old, |open| &mut open.old)?,
             new: number(in_new, |open| &mut open.new)?,
-            text: tidy_code(text.strip_suffix('\r').unwrap_or(text)),
+            text: tidy_code(line),
+            named: named_code(line),
         })
     }
 }
@@ -159,5 +161,6 @@ fn note(kind: RowKind, text: &str) -> Row {
         old: None,
         new: None,
         text: text.into(),
+        named: None,
     }
 }

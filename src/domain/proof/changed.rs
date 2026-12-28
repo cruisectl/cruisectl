@@ -89,6 +89,7 @@ pub(super) fn change(file: &FilePair, longest: Duration) -> FileChange {
                     old: None,
                     new,
                     text: line.value().trim_end_matches(['\n', '\r']).into(),
+                    named: None,
                 });
             }
         }

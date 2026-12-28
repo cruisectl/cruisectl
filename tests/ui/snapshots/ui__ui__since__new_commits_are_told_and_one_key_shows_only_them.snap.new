@@ -1,0 +1,95 @@
+---
+source: tests/ui/since.rs
+assertion_line: 364
+expression: ui.text()
+---
+[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ PAY-142  Retry failed webhooks                                                         In Progress
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ #88 Retry failed webhooks   draft
+
+❯Only what is new since you last looked, 2h ago.
+
+ 1 other file changed that the pull request doesn't change, for example because of a merge.
+
+ 1 file   +1 -1
+
+ 1 comment is about files that aren't in this list. The Review tab shows all comments.
+
+ ▾ src/webhook/retry.rs   odd signs in the name
+     4 comments are settled, about lines that aren't shown here.
+ @@ -44,2 +45,2 @@
+   44      -         self.log(&hook);
+        45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
+     Copilot (AI)   resolved   Raise the alert only once.
+   45   46           Err(Error::RetriesExhausted)
+        47 +     // Moved.
+       200 +     // Only here.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ p Send to the team   Esc Back   a Review   o Browser   d All changes   Space Menu   ? Keys
