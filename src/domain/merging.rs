@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::checks::{Outcome, Presence, Weighed, has_open, has_read_all, in_order, weigh};
-use super::clean::maybe_replaced;
+use super::cleanliness::maybe_replaced;
 use super::{Check, Gap, Need, Required};
 
 /// What GitHub and the rules of the repo say about a merge.

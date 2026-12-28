@@ -703,7 +703,12 @@ fn each_impossible_entry_says_why_for_works() {
         || work_held(Hold::TakenOver),
         &[("P", Some("it waits already")), ("t", None), ("S", None)],
     );
-    check_reasons(&[none, doing, queued, clean, over, paused, taken]);
+    let noticed: Reasons = (
+        "nothing that agents noticed",
+        || at(":noticed", data()),
+        &[("x", Some("there is nothing to put away"))],
+    );
+    check_reasons(&[none, doing, queued, clean, over, paused, taken, noticed]);
 }
 
 #[test]

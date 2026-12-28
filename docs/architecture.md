@@ -102,7 +102,8 @@ The code uses short, plain words, and many types have the same name in different
 | Run | A run of a pipeline on GitHub | `src/domain/run.rs` |
 | Finding | Why a job of a run failed. `AiFinding` is something else: what an AI noticed in a review | `src/domain/finding.rs`, `src/domain/review` |
 | Remark | A comment on a pull request. Those in one place are a thread, and all of them the talk | `src/domain/subject/talk.rs` |
-| Clean | In `src/clean.rs`, a text that can't harm the terminal. In `src/domain/clean.rs`, a pull request without failed checks, open comments of an AI or conflicts | |
+| Clean | Of a text: it can't harm the terminal. Of a pull request, see the next word | `src/clean.rs` |
+| Cleanliness | Whether a pull request is clean, so without failed checks, open comments of an AI or conflicts | `src/domain/cleanliness.rs` |
 | Session | An agent in a terminal. The user's own shell is a `Shell`, in the same file | `src/domain/session.rs` |
 | Work | A story that an agent builds by itself, with how far it is | `src/domain/work/state.rs` |
 | Step | For a work, one thing that is done, such as writing code or opening the pull request. In the way of an action above, one change of the board, which is one call to Jira | `src/domain/work/step.rs`, `src/engine/board.rs` |
