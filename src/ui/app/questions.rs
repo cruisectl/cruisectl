@@ -793,36 +793,56 @@ impl Running {
 mod tests {
     use super::*;
 
+    /// The screen with this question at this time, in a window of these columns.
+    fn drawn(question: &Question, columns: u16, now: Timestamp) -> String {
+        let backend = ratatui::backend::TestBackend::new(columns, 20);
+        let mut terminal = ratatui::Terminal::new(backend).expect("a terminal");
+        let draw = |frame: &mut Frame| {
+            let hits = Hits::default();
+            question.draw(frame, frame.area(), Theme::default(), now, 0, &hits);
+        };
+        terminal.draw(draw).expect("a drawing");
+        terminal.backend().to_string()
+    }
+
     /// Otherwise the end of the new words counts as read, although nobody saw how
     /// they begin.
     #[test]
     fn new_words_begin_at_the_top_whatever_came_before_they_were_drawn() {
         let lines = |count| vec!["A line about this.".to_string(); count];
-        let draw = |question: &Question| {
-            let backend = ratatui::backend::TestBackend::new(80, 20);
-            let mut terminal = ratatui::Terminal::new(backend).expect("a terminal");
-            let draw = |frame: &mut Frame| {
-                let hits = Hits::default();
-                question.draw(
-                    frame,
-                    frame.area(),
-                    Theme::default(),
-                    Timestamp::UNIX_EPOCH,
-                    0,
-                    &hits,
-                );
-            };
-            terminal.draw(draw).expect("a drawing");
-        };
+        let start = Timestamp::UNIX_EPOCH;
         let mut question = Question::new(lines(60), Answer::Leave(Leaving::ForGood));
-        draw(&question);
+        drawn(&question, 80, start);
         question.say(lines(20));
         question.show_again();
         for _ in 0..30 {
-            question.on_other_key(KeyCode::Down.into(), Timestamp::UNIX_EPOCH);
+            question.on_other_key(KeyCode::Down.into(), start);
             question.on_wheel(true);
         }
-        draw(&question);
+        drawn(&question, 80, start);
         assert!(!question.was_read());
+    }
+
+    /// The user has chosen a yes to something else.
+    #[test]
+    fn new_words_start_at_the_harmless_answer_again() {
+        let words = |text: &str| vec![text.to_string()];
+        let start = Timestamp::UNIX_EPOCH;
+        let mut question = Question::new(words("Stop one?"), Answer::Leave(Leaving::ForGood));
+        drawn(&question, 80, start);
+        question.on_other_key(KeyCode::Down.into(), start);
+        assert!(drawn(&question, 80, start).contains("❯ Yes"));
+        question.say(words("Stop two?"));
+        question.show_again();
+        assert!(drawn(&question, 80, start).contains("❯ No"));
+    }
+
+    #[test]
+    fn a_narrower_window_cuts_nothing_from_the_text() {
+        let text = format!("{}end.", "A word and one more. ".repeat(4));
+        let question = Question::new(vec![text], Answer::Leave(Leaving::ForGood));
+        let start = Timestamp::UNIX_EPOCH;
+        assert!(drawn(&question, 120, start).contains("end."));
+        assert!(drawn(&question, 80, start).contains("end."));
     }
 }
