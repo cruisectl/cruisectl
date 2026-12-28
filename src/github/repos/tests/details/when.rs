@@ -82,11 +82,11 @@ async fn a_new_commit_is_not_clean_for_a_minute() {
     let pushed = new();
     let world = world(pushed.clone()).await;
     let first = only(world.fetch(&whole()).await);
-    assert_eq!(unproven(&first), [Gap::NotReadYet]);
+    assert_eq!(unproven(&first), [Gap::JustChanged]);
 
     after(20).await;
     let second = only(world.fetch(&on_screen(7)).await);
-    assert_eq!(unproven(&second), [Gap::NotReadYet]);
+    assert_eq!(unproven(&second), [Gap::JustChanged]);
 
     // What began only after the first look has to show now.
     let mut late = with_checks(&[check("Test", "SUCCESS")]);
@@ -119,7 +119,7 @@ async fn one_that_is_ready_or_has_a_new_target_is_not_clean_for_a_minute() {
         world.put(PAY, new);
 
         let early = only(world.fetch(&next()).await);
-        assert_eq!(unproven(&early), [Gap::NotReadYet], "{field}");
+        assert_eq!(unproven(&early), [Gap::JustChanged], "{field}");
 
         after(65).await;
         let later = only(world.fetch(&next()).await);
@@ -194,7 +194,7 @@ async fn a_push_between_two_pages_makes_a_clean_one_doubtful() {
     after(65).await;
 
     let pushed = only(world.fetch(&on_screen(7)).await);
-    assert_eq!(unproven(&pushed), [Gap::NotReadYet]);
+    assert_eq!(unproven(&pushed), [Gap::JustChanged]);
 
     world.edit(|shop| shop.pushes_after_a_page = false);
     after(65).await;

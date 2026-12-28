@@ -4096,6 +4096,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -4191,6 +4192,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -5224,6 +5226,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -5319,6 +5322,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -5623,6 +5627,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -5718,6 +5723,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -6134,6 +6140,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -6517,6 +6524,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -6612,6 +6620,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"
@@ -7149,6 +7158,7 @@
                 ],
                 "gaps": [
                   "NotReadYet",
+                  "JustChanged",
                   "ChecksNotReadable",
                   {
                     "SourceFailed": "the rules of shop/pay"

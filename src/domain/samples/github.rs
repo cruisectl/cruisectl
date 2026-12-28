@@ -109,6 +109,7 @@ fn flaws() -> Vec<Flaw> {
 fn gaps() -> Vec<Gap> {
     vec![
         Gap::NotReadYet,
+        Gap::JustChanged,
         Gap::ChecksNotReadable,
         Gap::SourceFailed("the rules of shop/pay".into()),
         Gap::MoreThanWeRead("comments".into()),
