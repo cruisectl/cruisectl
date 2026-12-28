@@ -94,10 +94,20 @@ pub fn to_team() -> ToTeam {
         point,
         what: Some(what.into()),
         reason: reason.map(Into::into),
+        is_needless: false,
     };
     let check = Open::Weakened(WeakId("w1".into()));
     let comment = Open::Remark(RemarkId("r1".into()));
     let finding = Open::Finding(FindingId("f1".into()));
+    let export = Left {
+        is_needless: true,
+        ..left(
+            Open::Finding(FindingId("f3".into())),
+            "An export of all payments",
+            None,
+        )
+    };
+    let tidy = Open::Finding(FindingId("f2".into()));
     let (wrong, once) = ("The old test was wrong.", "It is used only once.");
     ToTeam {
         owners: Owners {
@@ -120,7 +130,9 @@ pub fn to_team() -> ToTeam {
         work: Some(AboutWork {
             accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
             rejected: vec![left(comment, "Use a constant here.", Some(once))],
-            findings: vec![left(finding, "The amount can be negative.", None)],
+            disputed: vec![left(tidy, "The names differ.", Some("They have to."))],
+            findings: vec![left(finding, "The amount can be negative.", None), export],
+            more_needless: 2,
             unproven: vec![Unproven {
                 criterion: "Visa works".into(),
                 state: ProofState::Missing(Why::NotSeen),

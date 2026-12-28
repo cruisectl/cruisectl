@@ -257,25 +257,32 @@ async fn comments_go_to_no_ai_service_after_a_promise() {
     }
 }
 
+/// The pull request names this issue of a repo that no entry in the settings names, and one
+/// of them allows only models on this computer.
+async fn author_beside_a_local_repo(issue: &StoryKey, link: Link) -> Author {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    let a = author_with_comment(&settings).await;
+    a.agree_to("Replies");
+    a.ai.say(Ok(answer()));
+    let mut data = of_demo(&a.w.t).await;
+    let mut prs = data.prs.iter_mut();
+    let its = prs.find(|known| known.id == pr()).expect("it");
+    (its.branch, its.title) = ("feat/refresh".into(), "Token refresh".into());
+    its.also.clear();
+    its.issues.named = vec![(issue.clone(), link)];
+    tell(&a.w.t, data);
+    a.w.t.engine.sync().await;
+    a
+}
+
 /// Everybody can mention an issue of a repo that isn't theirs, but the one that the pull
 /// request is about counts.
 #[tokio::test(start_paused = true)]
 async fn comments_follow_the_limit_of_the_issue_of_the_pull_request() {
-    let settings = repo("/nowhere", "\"claude\"")
-        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
     for (link, is_its_issue) in [(Link::Guess, false), (Link::Closes, true)] {
-        let a = author_with_comment(&settings).await;
-        a.agree_to("Replies");
-        a.ai.say(Ok(answer()));
         let issue = StoryKey("shop/pay#1".into());
-        let mut data = of_demo(&a.w.t).await;
-        let mut prs = data.prs.iter_mut();
-        let its = prs.find(|known| known.id == pr()).expect("it");
-        (its.branch, its.title) = ("feat/refresh".into(), "Token refresh".into());
-        its.also.clear();
-        its.issues.named = vec![(issue.clone(), link)];
-        tell(&a.w.t, data);
-        a.w.t.engine.sync().await;
+        let a = author_beside_a_local_repo(&issue, link).await;
         if is_its_issue {
             a.w.t.engine.change(|state| {
                 let mut stories = state.board.stories.iter_mut();
@@ -293,6 +300,20 @@ async fn comments_follow_the_limit_of_the_issue_of_the_pull_request() {
             assert!(matches!(answer, StoryAnswer::Done(_)), "{answer:?}");
         }
         assert_eq!(a.sent().is_empty(), is_its_issue);
+    }
+}
+
+/// Nobody can tell yet which one it is about.
+#[tokio::test(start_paused = true)]
+async fn before_the_board_is_read_the_limits_of_all_named_issues_count() {
+    for link in [Link::Guess, Link::Closes] {
+        let a = author_beside_a_local_repo(&StoryKey("shop/pay#1".into()), link).await;
+        a.w.t.engine.change(State::empty_board);
+
+        let why = failed(a.prepares().await);
+
+        assert!(why.contains("don't say which repo is shop/pay"), "{why}");
+        assert!(a.sent().is_empty());
     }
 }
 
