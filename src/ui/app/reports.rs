@@ -10,7 +10,7 @@ use super::menu::Menu;
 use super::questions::Question;
 use super::{App, Effect, Engine, NewFile, Note, SavedFile};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
-use crate::domain::{Person, Subject};
+use crate::domain::{Person, StoryService, Subject};
 use crate::ui::browser;
 use crate::ui::command::{DaysCommand, ReportCmd};
 use crate::ui::hits::Target;
@@ -124,10 +124,12 @@ impl App {
     }
 
     /// The active sprint, or the last days. `None` as long as nobody knows the sprints.
+    /// GitHub can't be asked for one sprint of a Project.
     pub(super) fn usual_report(&self) -> Option<ReportOf> {
         let snapshot = self.snapshot.as_ref()?;
+        let is_askable = snapshot.service == StoryService::Jira;
         let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
-        if let Some(sprint) = sprint {
+        if let Some(sprint) = sprint.filter(|_| is_askable) {
             let zone = Zone::of(&self.time_zone);
             return Some(ReportOf::Sprint(sprint.id, zone));
         }

@@ -8,16 +8,18 @@ use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
 use crate::domain::noticed::StepNoticed;
+use crate::domain::samples::account_on_github;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrState, ReviewHints, Sha, StoryKey, Subject,
+    PrIssues, PrState, ReviewHints, Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
-use crate::ports::PrTexts;
+use crate::ports::{AccountNow, PrTexts};
 use crate::store::wipe_tests::open_next;
-use crate::store::{Said, SavedSaid, SavedWork, saved_works};
+use crate::store::{PrLink, Said, SavedSaid, SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);
 const REPO: &str = "shop/billing-api";
@@ -37,6 +39,10 @@ fn pr() -> PrId {
         repo: REPO.into(),
         number: NUMBER,
     }
+}
+
+fn issue(key: &str) -> StoryKey {
+    StoryKey(key.into())
 }
 
 fn answer() -> Answer {
@@ -1224,6 +1230,104 @@ async fn a_story_beside_the_board_is_read_too() {
     assert_ne!(a.sent()[0]["story"], Value::Null);
 }
 
+/// Issues are named in other ways than stories of Jira, and what a pull request closes too.
+#[tokio::test(start_paused = true)]
+async fn the_issues_of_a_pull_request_are_among_what_it_names() {
+    let a = reviewer().await;
+    let named = async |issues: &[(&str, Link)]| {
+        let named = issues.iter().map(|(key, link)| (issue(key), *link));
+        a.turns(|pr| {
+            (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+            pr.also.clear();
+            pr.issues = PrIssues {
+                named: named.collect(),
+                knows_closed: true,
+            };
+        })
+        .await;
+        let mut state = a.w.t.engine.lock();
+        state.board.stories[0].key = issue("shop/pay#1");
+        let NamedByPr { story, keys } = state.named_by_pr(&pr()).expect("it is open");
+        (story, keys.into_iter().map(|key| key.0).collect::<Vec<_>>())
+    };
+    let keys = |keys: &[&str]| keys.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    let both = [("shop/web#7", Link::Guess), ("shop/pay#1", Link::Closes)];
+    let known = StoryOfPr::Known(issue("shop/pay#1"));
+    let expected = (known.clone(), keys(&["shop/web#7", "shop/pay#1"]));
+    assert_eq!(named(&both).await, expected);
+    // What cruisectl promised for the issue is saved with the name that the board has.
+    let expected = (known, keys(&["Shop/Pay#1", "shop/pay#1"]));
+    assert_eq!(named(&[("Shop/Pay#1", Link::Title)]).await, expected);
+
+    let closed_long_ago = StoryOfPr::Elsewhere(issue("Shop/Pay#9"));
+    let expected = (closed_long_ago, keys(&["Shop/Pay#9"]));
+    assert_eq!(named(&[("Shop/Pay#9", Link::Closes)]).await, expected);
+
+    // Such a number can be a pull request, a year or nothing at all.
+    for guess in [Link::Number, Link::Guess] {
+        let expected = (StoryOfPr::Unsure, keys(&["shop/pay#2024"]));
+        assert_eq!(named(&[("shop/pay#2024", guess)]).await, expected);
+    }
+    assert_eq!(named(&[]).await, (StoryOfPr::None, Vec::new()));
+}
+
+/// It's from the time in which the stories came from there, and may count again one day.
+#[tokio::test(start_paused = true)]
+async fn on_a_board_of_issues_a_link_to_a_story_of_jira_does_not_count() {
+    let a = reviewer().await;
+    let (by_hand, closed) = (issue(STORY), issue("shop/pay#1"));
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues = PrIssues {
+            named: vec![(closed.clone(), Link::Closes)],
+            knows_closed: true,
+        };
+    })
+    .await;
+    let mut state = a.w.t.engine.lock();
+    state.board.stories[0].key = closed.clone();
+    state.links.load([PrLink {
+        pr: pr(),
+        story: Some(by_hand.clone()),
+    }]);
+    let shown = |state: &State| {
+        let named = state.named_by_pr(&pr()).expect("it is open");
+        let stories = state.shown_stories();
+        let mut prs = state.linked_prs(&stories).into_iter();
+        let shown = prs.find(|shown| shown.id == pr()).expect("it is shown");
+        (named.story, named.keys, shown.link, shown.story)
+    };
+
+    let expected = (
+        StoryOfPr::Known(by_hand.clone()),
+        vec![closed.clone(), by_hand.clone()],
+        Link::Manual,
+        Some(by_hand),
+    );
+    assert_eq!(shown(&state), expected);
+
+    state.note_service(&AccountNow::Known(account_on_github()));
+    let expected = (
+        StoryOfPr::Known(closed.clone()),
+        vec![closed.clone()],
+        Link::Closes,
+        Some(closed.clone()),
+    );
+    assert_eq!(shown(&state), expected);
+
+    // The closed one has left the board since.
+    state.board.stories[0].key = issue("shop/pay#2");
+    let expected = (
+        StoryOfPr::Elsewhere(closed.clone()),
+        vec![closed],
+        Link::None,
+        None,
+    );
+    assert_eq!(shown(&state), expected);
+}
+
 /// The order in the database is another one.
 #[tokio::test(start_paused = true)]
 async fn after_a_restart_the_oldest_hints_still_go_first() {
@@ -1383,6 +1487,66 @@ async fn a_promise_counts_also_for_a_story_that_the_board_lacks() {
         assert!(why.contains("When you handed over PAY-129"), "{why}");
         assert!(a.sent().is_empty());
     }
+}
+
+/// The settings don't know its repo, but cruisectl knows what it promised.
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_also_for_an_issue_that_is_only_mentioned() {
+    for is_promised in [false, true] {
+        let settings = repo("/nowhere", "\"claude\"")
+            + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+        let a = reviewer_with(&settings).await;
+        a.agree_to("Hints");
+        a.hands_over("rust-lang/rust#123", |saved| {
+            saved.work.repo = "shop/other".into();
+            saved.work.branch = "x".into();
+            saved.work.pr = None;
+            saved.beside.only_here = is_promised;
+        });
+        a.turns(|pr| {
+            pr.issues.named = vec![(issue("rust-lang/rust#123"), Link::Guess)];
+        })
+        .await;
+        a.ai.say(Ok(answer()));
+
+        let answer = a.asks().await;
+
+        if is_promised {
+            let why = failed(answer);
+            let promise = "When you handed over rust-lang/rust#123";
+            assert!(why.contains(promise), "{why}");
+            assert!(a.sent().is_empty());
+        } else {
+            assert_eq!(answer, done(LOOKED));
+        }
+    }
+}
+
+/// The settings have to allow the program for it, since the AI gets its text.
+#[tokio::test(start_paused = true)]
+async fn the_story_of_a_pull_request_counts_also_if_nobody_knows_its_repo() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    let a = reviewer_with(&settings).await;
+    a.agree_to("Hints");
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues.named = vec![(issue("shop/pay#1"), Link::Closes)];
+    })
+    .await;
+    a.w.t.engine.change(|state| {
+        let mut stories = state.board.stories.iter_mut();
+        let story = stories.find(|story| story.key.0 == STORY);
+        story.expect("it").key = issue("shop/pay#1");
+    });
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue("shop/pay#1"), issue(STORY)));
+    a.ai.say(Ok(answer()));
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("don't say which repo is shop/pay"), "{why}");
+    assert!(a.sent().is_empty());
 }
 
 /// Its code can be in there as well.

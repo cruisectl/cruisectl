@@ -13,7 +13,7 @@ mod replies;
 mod same_note;
 mod stops;
 mod suggest;
-mod support;
+pub mod support;
 mod take_back;
 
 use self::support::*;
