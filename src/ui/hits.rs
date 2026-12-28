@@ -35,6 +35,8 @@ pub enum Target {
     Suggested(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
+    /// Ends the muting of notifications, also if the key would begin it by now.
+    Unmute,
     /// Restarts a stopped engine, whatever its key is.
     Restart,
     /// The same as this key, in the prompt or in a dialog.

@@ -1,8 +1,8 @@
-//! That an agent has fixed what an AI wrote, as an answer that the user can post on GitHub.
-//! It stays on this computer until they do that.
+//! That an agent has fixed what an AI wrote, or why it hasn't, as an answer that the user can
+//! post on GitHub. It stays on this computer until they do that.
 //!
-//! The reasons of an agent aren't offered. It wrote them for the user, and they can tell
-//! something about the story or this computer.
+//! A reason can tell something about the story or this computer. So it is only offered as the
+//! engine has written it for others, and never as the user has it.
 
 use std::collections::HashMap;
 
@@ -52,6 +52,14 @@ fn general_ones(talk: &Talk) -> impl Iterator<Item = &Remark> {
     general.flat_map(|thread| &thread.remarks)
 }
 
+/// An answer that the user can post.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToPost {
+    pub text: String,
+    /// Whether it has words of an agent.
+    pub is_reason: bool,
+}
+
 /// What there is on GitHub, and whose answers count.
 #[derive(Clone, Copy)]
 pub struct Posted<'a> {
@@ -61,17 +69,31 @@ pub struct Posted<'a> {
 }
 
 impl Posted<'_> {
-    /// The answer to this remark as GitHub would get it. `None` if no agent has fixed it, or
-    /// if the user may have answered already.
-    pub fn answer_to(&self, remark: &Remark, thread: &Thread) -> Option<String> {
-        let fixed = fixed_by_agent(remark)?;
+    /// The answer to this remark as GitHub would get it. `None` if no agent has settled it, if
+    /// others may not read why, or if the user may have answered already.
+    pub fn answer_to(&self, remark: &Remark, thread: &Thread) -> Option<ToPost> {
+        let (text, is_reason) = match fixed_by_agent(remark) {
+            Some(fixed) => (fixed, false),
+            None => (self.reason_of_agent(remark)?, true),
+        };
         if self.may_be_answered(remark, thread) {
             return None;
         }
-        if thread.kind == ThreadKind::Lines {
-            return Some(fixed);
-        }
-        Some(format!("{}:\n\n{fixed}", self.names.name(remark)?))
+        let text = if thread.kind == ThreadKind::Lines {
+            text
+        } else {
+            format!("{}:\n\n{text}", self.names.name(remark)?)
+        };
+        Some(ToPost { text, is_reason })
+    }
+
+    fn reason_of_agent(&self, remark: &Remark) -> Option<String> {
+        let is_rejected = matches!(remark.answer, Some(Answered::Rejected(_)));
+        let mut reasons = self.talk.for_others.iter();
+        let (_, reason) = reasons
+            .find(|(id, _)| *id == remark.id)
+            .filter(|_| remark.by_agent && is_rejected)?;
+        Some(format!("This stays as it is.\n\n{reason}"))
     }
 
     /// Whether the user has written something on GitHub since that can be an answer, also if

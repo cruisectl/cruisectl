@@ -328,6 +328,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         pr_template,
         public_story,
         review_column,
+        most_lines,
         templates,
         network: Network {
             hosts,
@@ -355,6 +356,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
         (review_column.is_some(), "a status or column for reviews"),
+        (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
     ];

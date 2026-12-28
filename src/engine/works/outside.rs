@@ -353,6 +353,11 @@ pub enum Reading {
     /// What it says about the checks of the plan.
     Checks(AboutChecks),
     Built(Built),
+    /// The writer was only asked about the words of the pull request. With the new ones, if it
+    /// has any.
+    Reworded(Built, Option<Note>),
+    /// It has found no other words for these, and may say why.
+    NoWords(Vec<Open>, Option<String>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -398,7 +403,7 @@ pub enum NoJob {
         not_told: Vec<Open>,
     },
     /// The same, but these points are about the title or the description of the pull request,
-    /// which no agent can change.
+    /// and an agent has already tried to find other words, or they could never arrive.
     OnlyWords {
         tree: Tree,
         points: Vec<Open>,
@@ -472,6 +477,10 @@ pub trait Script: Judge {
 
     /// The criteria that the story has now. An error is for the user.
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
+
+    /// What others may read of these reasons of the writer, or `None` for each that has to stay
+    /// here. Everybody can read the pull request if nobody knows better.
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>>;
 
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;

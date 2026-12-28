@@ -85,6 +85,14 @@ impl Case {
     }
 
     fn order(&self) -> FixOrder {
+        self.with(fix_order)
+    }
+
+    fn words_order(&self) -> FixOrder {
+        self.with(words_order)
+    }
+
+    fn with(&self, write: impl Fn(&[Open], &PointFacts) -> FixOrder) -> FixOrder {
         let (failures, mut logs) = as_read(&self.failures);
         if !self.are_logs_read {
             logs.clear();
@@ -100,7 +108,7 @@ impl Case {
             criteria: &self.criteria,
             hide: &|text| text.replace(TOKEN, "***"),
         };
-        fix_order(&self.told, &known)
+        write(&self.told, &known)
     }
 
     fn data(&self) -> Value {
@@ -226,6 +234,7 @@ fn talk(threads: Vec<Thread>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
