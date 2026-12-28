@@ -165,14 +165,18 @@ pub fn clean_draft(text: &str) -> String {
 /// so that a user can judge it. Tabs and line breaks stay.
 pub fn show_hidden(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    each_until(text, has_name, |part, fate| {
-        if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
-            out.push_str(part);
-        } else {
-            push_names(&mut out, part);
-        }
-        ControlFlow::Continue(())
-    });
+    each_until(
+        text,
+        |_| NAMED,
+        |part, fate| {
+            if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
+                out.push_str(part);
+            } else {
+                push_names(&mut out, part);
+            }
+            ControlFlow::Continue(())
+        },
+    );
     out
 }
 
@@ -183,22 +187,26 @@ pub fn show_hidden(text: &str) -> String {
 pub fn name_hidden(line: &str, chars: usize) -> Option<String> {
     let mut out = String::new();
     let (mut count, mut has_hidden) = (0, false);
-    each_until(line, has_name, |part, fate| {
-        let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
-        has_hidden |= !stays;
-        if count < chars {
-            let start = out.len();
-            if stays {
-                out.push_str(part);
-            } else {
-                push_names(&mut out, part);
+    each_until(
+        line,
+        |_| NAMED,
+        |part, fate| {
+            let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
+            has_hidden |= !stays;
+            if count < chars {
+                let start = out.len();
+                if stays {
+                    out.push_str(part);
+                } else {
+                    push_names(&mut out, part);
+                }
+                count += out[start..].chars().count();
+            } else if has_hidden {
+                return ControlFlow::Break(());
             }
-            count += out[start..].chars().count();
-        } else if has_hidden {
-            return ControlFlow::Break(());
-        }
-        ControlFlow::Continue(())
-    });
+            ControlFlow::Continue(())
+        },
+    );
     has_hidden.then_some(out)
 }
 
@@ -208,7 +216,7 @@ pub fn name_misleading(line: &str, is_code: impl Fn(usize) -> bool) -> Option<St
     let mut out = String::with_capacity(line.len());
     let mut has_names = false;
     let mut start = 0;
-    let instead = |at: usize| has_name(at).filter(|_| is_code(at) || misleads(line, at));
+    let instead = |at: usize| NAMED.filter(|_| is_code(at) || misleads(line, at));
     each_until(line, instead, |part, fate| {
         let at = start;
         start += part.len();
@@ -299,10 +307,8 @@ fn stays_away(_: usize) -> Option<char> {
     None
 }
 
-/// Its name stands there, which ends like this.
-fn has_name(_: usize) -> Option<char> {
-    Some('>')
-}
+/// The end of a name, which stands there instead of what goes.
+const NAMED: Option<char> = Some('>');
 
 /// Ends early if `take` breaks. `instead` is the last character of what `take` puts where
 /// something goes, by its place, since the next one depends on it.
