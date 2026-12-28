@@ -551,10 +551,7 @@ impl App {
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
             ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
-            ToUi::DeleteAside { ask, answer } => {
-                self.last_click = None;
-                self.on_aside_deletion(ask, answer);
-            }
+            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
             ToUi::News {
                 text,
                 account,

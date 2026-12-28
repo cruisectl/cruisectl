@@ -151,6 +151,8 @@ impl App {
         let Some(wish) = self.saved_work.take(ask) else {
             return;
         };
+        // The question can come up under the mouse.
+        self.last_click = None;
         self.messages.take_back(LOOKS);
         self.messages.take_back(DELETES);
         self.looks.read_again(&Subject::PutAside);
@@ -258,7 +260,8 @@ fn in_new_folder(rescued: &RescuedWork) -> String {
         .collect();
     if !left.is_empty() {
         let left = left.join(" and ");
-        text += &format!(" Not in it: {left}. Those are only in what was put aside, which stays.");
+        text =
+            format!("{text} Not in it: {left}. Those are only in what was put aside, which stays.");
     }
     text
 }
