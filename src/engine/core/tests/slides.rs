@@ -354,9 +354,13 @@ async fn a_dropped_work_only_counts_if_it_was_merged() {
     // The board knows of it for longer than the sprint.
     merged_on_github(&t, []);
     on_board.id = pr_of(REPO);
-    on_board.state = PrState::Merged(Timestamp::now());
+    on_board.state = PrState::Open;
     t.engine
         .change(|state| state.github.data.prs.push(on_board));
+    assert!(!of(&t.material().await, STORY).by_agent);
+    let merged = PrState::Merged(Timestamp::now());
+    t.engine
+        .change(|state| state.github.data.prs[0].state = merged);
     assert!(of(&t.material().await, STORY).by_agent);
 }
 
