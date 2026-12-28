@@ -30,6 +30,8 @@ pub enum Target {
     Change(Cmd, Box<Plan>),
     /// The same as typing this command.
     Typed(&'static str),
+    /// Writes this command into the command line, for whoever mistyped it.
+    Suggested(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
     /// Restarts a stopped engine, whatever its key is.
