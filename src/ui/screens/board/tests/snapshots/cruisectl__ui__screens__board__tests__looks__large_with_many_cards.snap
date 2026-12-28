@@ -13,14 +13,14 @@ expression: ui.text()
    ! PAY-157                     5 pts │   ○ PAY-205                      3 pts │                                       │
      Improve errors                    │     Follow-up 205 for the export of    │   ○ PAY-133                #83  5 pts │
      unclear                           │     long invoices                      │     Audit log endpoint                │
-                                       │                                        │     waits too long: 5d                │
+                                       │                                        │     late: 5d · waiting for Lena       │
    ○ PAY-158                     2 pts │   ○ PAY-206                      3 pts │     not proven: checks missing        │
-     Update API docs                   │     Follow-up 206 for the export of    │     waiting for Lena                  │
-     nobody has it                     │     long invoices                      │                                       │
-                                       │                                        │   ! PAY-129                #91  3 pts │
-                                       │   ○ PAY-207                      3 pts │     Token refresh                     │
-                                       │     Follow-up 207 for the export of    │     Lena · your review, 2h            │
-                                       │     long invoices                      │     not proven: checks missing        │
+     Update API docs                   │     Follow-up 206 for the export of    │                                       │
+     nobody has it                     │     long invoices                      │   ! PAY-129                #91  3 pts │
+                                       │                                        │     Token refresh                     │
+                                       │   ○ PAY-207                      3 pts │     Lena · your review, 2h            │
+                                       │     Follow-up 207 for the export of    │     not proven: checks missing        │
+                                       │     long invoices                      │                                       │
                                        │                                        │                                       │
                                        │   ○ PAY-208                      3 pts │                                       │
                                        │     Follow-up 208 for the export of    │                                       │

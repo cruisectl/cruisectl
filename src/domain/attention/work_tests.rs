@@ -133,7 +133,10 @@ fn a_work_of_another_site_is_not_shown_as_a_story_of_this_one() {
         account: account("Other.atlassian.net"),
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 5)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 5).of(WorkReason::Question)]
+    );
 }
 
 /// Somebody can move the card while an agent still works on it.
@@ -151,7 +154,10 @@ fn a_question_of_a_work_is_shown_also_if_its_story_is_done() {
         stories: vec![done],
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 5)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 5).of(WorkReason::Question)]
+    );
 }
 
 /// It stands still until then, and nothing else says so.
@@ -175,7 +181,10 @@ fn the_question_of_a_work_comes_before_what_colleagues_say() {
         prs: vec![pr],
         ..with(held)
     });
-    assert_eq!(list.needs_you, [row("PAY-1", LOOK, 1_000)]);
+    assert_eq!(
+        list.needs_you,
+        [row("PAY-1", LOOK, 1_000).of(WorkReason::Question)]
+    );
 }
 
 /// The agent answers them itself. Once it has handed over, they are for the user.

@@ -380,7 +380,7 @@ fn the_sign_and_the_brackets_have_their_colors() {
         assert_eq!(shown, look(theme.sign(tone)), "{text}");
     }
     assert_eq!(look_of(&ui, "[", "To Do"), look(theme.here()));
-    let late = look_of(&ui, "w", "aits too long");
+    let late = look_of(&ui, "l", "ate: 5d");
     assert_eq!(late, look(Style::new()), "it is no failure");
 }
 
