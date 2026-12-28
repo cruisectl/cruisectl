@@ -264,7 +264,7 @@ async fn cut_off_undo(
     prepare: impl AsyncFn(&Site),
     is_right: impl Fn(&Site, &Path) -> bool,
 ) -> (Site, Sha) {
-    let (mut early, mut late) = (0, 256);
+    let (mut early, mut late) = (0_usize, 256);
     while late - early > 1 {
         let after = early.midpoint(late);
         let (site, head) = in_conflict().await;
