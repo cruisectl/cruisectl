@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::local::add_local_notes;
+use super::notes::add_notes;
 use super::offer::{agent_now, program};
 use super::prepare::agreed;
 use super::{Claim, Live};
@@ -83,7 +83,7 @@ impl Engine {
         }
         let known = agent.zip(program(&start.agent));
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
-            add_local_notes(&live.agents, &mut shown).await;
+            add_notes(&live.agents, &mut shown).await;
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
         let conversation = Conversation {

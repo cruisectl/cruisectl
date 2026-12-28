@@ -18,7 +18,7 @@ use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
     SprintFacts, SprintItem, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, Subject,
+    StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
@@ -141,6 +141,8 @@ pub struct Fake {
     github: Mutex<Reply>,
     /// How long a look takes.
     look: Mutex<Duration>,
+    /// What was said about each pull request, if it isn't what the demo has.
+    pub talk: Mutex<Option<Talk>>,
     /// What the user did in Jira and on GitHub, after this time.
     pub jira_did: Mutex<(Duration, Result<Facts, PortError>)>,
     /// The stories that somebody has read.
@@ -246,6 +248,7 @@ impl Fake {
             stories: Mutex::default(),
             github: Mutex::default(),
             look: Mutex::default(),
+            talk: Mutex::default(),
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
@@ -1077,9 +1080,11 @@ impl GitHub for Fake {
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         let takes = *self.look.lock().expect("lock");
         sleep(takes).await;
+        let talk = self.talk.lock().expect("lock").clone();
         let changes = self.pr_changes.lock().expect("lock").clone();
-        match (at, changes) {
-            (Subject::Changes(_), Some(changes)) => Ok(Content::Changes(changes)),
+        match (at, talk, changes) {
+            (Subject::Talk(_), Some(talk), _) => Ok(Content::Talk(talk)),
+            (Subject::Changes(_), _, Some(changes)) => Ok(Content::Changes(changes)),
             _ => self.world.github.look(at).await,
         }
     }

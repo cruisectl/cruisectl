@@ -116,8 +116,8 @@ pub use hint::{
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
-    AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    CopiedFile, LocalNote, OpenWork, Preparing, Reviewer,
+    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone,
+    ByItself, CopiedFile, LocalNote, OpenWork, Preparing, Price, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -145,8 +145,8 @@ pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
-    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
-    Sprint, Stage, list_name,
+    Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
+    Snapshot, Sprint, Stage, list_name,
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{

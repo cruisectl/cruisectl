@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
@@ -89,6 +90,7 @@ pub struct Now {
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
+    pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -132,6 +134,7 @@ impl Fake {
             takes_over: Ok(None),
             about_login: None,
             models: HashMap::new(),
+            lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -322,6 +325,11 @@ impl LiveAgents for Arc<Fake> {
             Some(found) => found,
             None => std::future::pending().await,
         }
+    }
+
+    fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
+        let lacks = self.now().lacks_login == Some(program);
+        lacks.then(|| format!("{} needs a key.", program.name()))
     }
 }
 

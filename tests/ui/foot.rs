@@ -121,7 +121,7 @@ fn the_key_of_the_menu_is_on_every_screen() {
             assert!(ui.hints().contains("Space Menu"), "{}", ui.text());
             ui.keys("?");
             assert!(ui.hints().contains("Space Menu"), "{}", ui.text());
-            assert!(!ui.text().contains("Type a command   "), "{}", ui.text());
+            assert!(!ui.text().contains(": Type a command   "), "{}", ui.text());
         }
     }
     // Before any data and without an engine it helps as well.

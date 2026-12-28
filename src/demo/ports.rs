@@ -1,6 +1,7 @@
 //! The ports of the demo: the made-up sprint, kept in memory.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -13,16 +14,17 @@ use super::edit::Issues;
 use super::posts::Posts;
 use super::sprints::Sprints;
 use super::{create, data, github};
+use crate::domain::report::{Day, Facts};
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
     NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
     Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
-    Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubAsk, GitHubFetched, GitHubHands, Jira,
-    JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place, PortError, Ports,
-    Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned, other_login,
+    Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
+    GitHubHands, Jira, JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place,
+    PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart,
+    StatusMove, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -156,6 +158,17 @@ impl Demo {
     }
 }
 
+fn within(mut facts: Facts, time: &Range<Timestamp>) -> Facts {
+    let is_in = |at: Option<Timestamp>| at.is_some_and(|at| time.contains(&at));
+    facts.items.retain(|item| is_in(item.at));
+    facts.agent_time.retain(|ran| is_in(Some(ran.at)));
+    facts.hours.retain(|hours| match hours.day {
+        Day::At(at) => is_in(Some(at)),
+        Day::On(_) => true,
+    });
+    facts
+}
+
 #[async_trait]
 impl Jira for Demo {
     async fn fetch(&self, _: &Ask) -> Result<Fetched, PortError> {
@@ -278,6 +291,14 @@ impl Jira for Demo {
         self.issues().find(&data, change)
     }
 
+    async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
+        // In the same order as everywhere else.
+        let posts = self.posts();
+        let mut facts = data::activity(self.now, &self.lock().stories);
+        facts.hours.extend(posts.hours().iter().cloned());
+        Ok(within(facts, &time))
+    }
+
     async fn sprints(&self) -> Result<Vec<SprintFacts>, PortError> {
         let board = self.lock();
         Ok(self.sprints().all(&board))
@@ -340,6 +361,14 @@ impl GitHub for Demo {
 
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         github::look(at, &self.github())
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        let all = github::activity(self.now);
+        Ok(GitHubActivity {
+            facts: within(all.facts, &time),
+            ..all
+        })
     }
 
     async fn pr_texts(&self, _: &PrId) -> Result<PrTexts, PortError> {

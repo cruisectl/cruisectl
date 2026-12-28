@@ -1,6 +1,7 @@
 //! Questions that need a yes or a no.
 
 use std::cell::{Cell, OnceCell};
+use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
@@ -26,6 +27,7 @@ use super::unheard;
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
+use crate::ui::saving::NewFile;
 use crate::ui::text::{clean, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
 
@@ -72,6 +74,8 @@ pub(super) enum Answer {
     Command(String),
     /// Close the program, though a text is on its way.
     Quit,
+    /// Write this file in the place of the one that is there.
+    ReplaceFile(Box<NewFile>),
     /// Go on with this login on GitHub, and send this.
     OtherLogin(Box<(Person, Errand)>),
     /// Forget the text of the open form for GitHub, and close it.
@@ -197,9 +201,30 @@ impl Question {
         }
     }
 
-    pub fn quit() -> Self {
-        let text = "Your text is still on its way. Quit anyway?";
-        Self::new(vec![text.into()], Answer::Quit)
+    pub fn quit(why: &str) -> Self {
+        let text = format!("{why} Quit anyway?");
+        Self::new(vec![text], Answer::Quit)
+    }
+
+    /// A file with this name is there already.
+    /// `behind` is the file that a link of this name leads to. That one gets the text, and
+    /// the link stays.
+    pub fn replace_file(file: NewFile, behind: Option<PathBuf>) -> Self {
+        let path = file.path.to_string_lossy();
+        let paragraphs = match &behind {
+            None => vec![format!("{path} is there already."), "Replace it?".into()],
+            Some(behind) => {
+                let behind = behind.to_string_lossy();
+                let is_link = format!("{path} is a link to {behind}.");
+                vec![is_link, "Replace that file?".into()]
+            }
+        };
+        let yes = Answer::ReplaceFile(Box::new(NewFile {
+            replaces: true,
+            path: behind.unwrap_or(file.path),
+            ..file
+        }));
+        Self::new(paragraphs, yes).after_no("The file stays as it was.")
     }
 
     /// About the new story that is open.

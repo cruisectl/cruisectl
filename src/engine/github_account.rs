@@ -4,19 +4,22 @@
 // The port would give a default answer for a method that is forgotten here.
 #![deny(clippy::missing_trait_methods)]
 
+pub(super) mod issues;
+
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use jiff::Timestamp;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
+use self::issues::LinkIssues;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
-use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
+use crate::config::{Config, GitHubConfig, IssuesConfig, RepoConfig, TokenFrom};
 use crate::domain::repo_check::BranchRules;
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
@@ -43,6 +46,8 @@ pub struct GitHubAccess {
     pub env: Env,
     pub connect: Connect,
     pub hidden: Hidden,
+    /// Whether the settings may name issues as the stories. There is no screen for them yet.
+    pub with_issues: bool,
 }
 
 /// What the settings say about GitHub.
@@ -50,6 +55,8 @@ pub struct GitHubAccess {
 struct Settled {
     github: GitHubConfig,
     repos: Vec<String>,
+    /// If the stories are issues.
+    issues: Option<IssuesConfig>,
 }
 
 /// Whether the same login is meant.
@@ -152,12 +159,17 @@ impl GitHubAccess {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         Ok(self.config(look)?.and_then(|config| {
             let repos = names(&config);
-            if repos.is_empty() {
+            let issues = config.issues.filter(|_| self.with_issues);
+            if repos.is_empty() && issues.is_none() {
                 let next = "Add a repo that is on GitHub to your settings.";
                 return Err(not_connected(next.into()));
             }
             let github = config.github;
-            Ok(Settled { github, repos })
+            Ok(Settled {
+                github,
+                repos,
+                issues,
+            })
         }))
     }
 
@@ -264,6 +276,7 @@ impl GitHubAccount {
 struct Link {
     cloud: GitHubCloud,
     connected: Connected,
+    issues: LinkIssues,
 }
 
 /// One login, from the question to `gh` or the keyring to the end of its use.
@@ -275,13 +288,18 @@ struct Login {
     reading: StdMutex<Option<Arc<Reading>>>,
     /// The connection, or why GitHub doesn't take this login.
     link: Mutex<Option<Result<Arc<Link>, PortError>>>,
+    /// The try to connect that goes on without those who wait for it. It is over once its
+    /// other end is gone.
+    trying: StdMutex<Option<watch::Receiver<()>>>,
+    /// The connection again, for those who can't wait for the lock.
+    made: OnceLock<Arc<Link>>,
     /// The connection before this one. It is there for the user until it's clear
     /// what becomes of it.
     old: StdMutex<Option<Arc<Link>>>,
     /// Whether GitHub took the login once and doesn't any more.
     is_refused: AtomicBool,
     /// Why the last try to connect failed.
-    problem: StdMutex<Option<String>>,
+    problem: StdMutex<Option<PortError>>,
 }
 
 impl Login {
@@ -295,6 +313,8 @@ impl Login {
             settings: StdMutex::new(settings),
             reading: StdMutex::default(),
             link: Mutex::default(),
+            trying: StdMutex::default(),
+            made: OnceLock::new(),
             old: StdMutex::new(old),
             is_refused: AtomicBool::default(),
             problem: StdMutex::default(),
@@ -310,12 +330,20 @@ impl Login {
         self.reading.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn problem(&self) -> MutexGuard<'_, Option<String>> {
+    fn problem(&self) -> MutexGuard<'_, Option<PortError>> {
         self.problem.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn old(&self) -> MutexGuard<'_, Option<Arc<Link>>> {
         self.old.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// For a caller that can't wait for the connection.
+    fn why_not_connected(&self) -> PortError {
+        let soon =
+            || PortError::NotSent("GitHub isn't connected yet. Try again in a moment.".into());
+        let why = self.problem().clone().unwrap_or_else(soon);
+        why.in_profile(&self.access.flags)
     }
 
     /// Whether GitHub answered this login, or is asked just now.
@@ -325,8 +353,7 @@ impl Login {
 
     /// The connection, if there is one already.
     fn link(&self) -> Option<Arc<Link>> {
-        let link = self.link.try_lock().ok()?;
-        link.as_ref()?.as_ref().ok().cloned()
+        self.made.get().cloned()
     }
 
     /// The same, or the one before it as long as nobody knows more.
@@ -353,7 +380,9 @@ impl Login {
         let (Ok(new), Ok(old), Some(link)) = (new, old, self.link()) else {
             return false;
         };
-        if !is_same_login(&new.github, &old.github) {
+        // The connection knows whether pull requests are about issues.
+        let is_same_source = new.issues.is_some() == old.issues.is_some();
+        if !is_same_login(&new.github, &old.github) || !is_same_source {
             return false;
         }
         link.cloud
@@ -392,9 +421,11 @@ impl Login {
             return known.clone();
         }
         let link = self.connect().await.map(Arc::new);
-        let problem = link.as_ref().err().cloned();
-        let problem = problem.map(|error| error.in_profile(&self.access.flags).to_string());
-        *self.problem() = problem;
+        *self.problem() = link.as_ref().err().cloned();
+        if let Ok(link) = &link {
+            // Nobody else can have set it: whoever connects holds the lock.
+            let _ = self.made.set(link.clone());
+        }
         // Everything else can be better the next time.
         if matches!(link, Ok(_) | Err(PortError::Login { .. })) {
             *known = Some(link.clone());
@@ -404,8 +435,34 @@ impl Login {
         link
     }
 
+    /// Whoever waits here can give up before it is connected. The pull requests wait for the
+    /// same connection, so it goes on without them. Whoever comes meanwhile waits for the
+    /// same try.
+    async fn try_to_connect(self: &Arc<Self>) {
+        let mut end = {
+            let mut trying = self.trying.lock().unwrap_or_else(PoisonError::into_inner);
+            let current = trying.take().filter(|end| end.has_changed().is_ok());
+            let end = current.unwrap_or_else(|| {
+                let (goes_on, end) = watch::channel(());
+                let login = self.clone();
+                tokio::spawn(async move {
+                    let _ = login.connected().await;
+                    drop(goes_on);
+                });
+                end
+            });
+            trying.insert(end).clone()
+        };
+        // Nothing is ever sent, so this is the end of the try.
+        let _ = end.changed().await;
+    }
+
     async fn connect(&self) -> Result<Link, PortError> {
-        let Settled { github, repos } = self.settings()?;
+        let Settled {
+            github,
+            repos,
+            issues,
+        } = self.settings()?;
         let stored = match github.token {
             TokenFrom::Gh => None,
             TokenFrom::Any | TokenFrom::Own => Some(self.stored().await),
@@ -438,11 +495,15 @@ impl Login {
             ai_reviewers: github.ai_reviewers,
             teams: connected.abilities.teams,
             notifications: connected.abilities.notifications,
-            // All stories are from Jira so far.
-            issues: false,
+            // Only then a pull request can be about one of them.
+            issues: issues.is_some(),
         };
         let cloud = GitHubCloud::new(connected.client.clone(), watched);
-        Ok(Link { cloud, connected })
+        Ok(Link {
+            cloud,
+            connected,
+            issues: LinkIssues::default(),
+        })
     }
 
     /// What the keyring has, which is asked only once.
@@ -582,9 +643,7 @@ impl GitHubHands for GitHubAccount {
     async fn make(&self, me: &str, deed: &Deed) -> Result<Made, PortError> {
         let login = self.login_now();
         let Some(link) = login.link_now() else {
-            let soon = || "GitHub isn't connected yet. Try again in a moment.".into();
-            let why = login.problem().clone().unwrap_or_else(soon);
-            return Err(PortError::NotSent(why));
+            return Err(PortError::NotSent(login.why_not_connected().to_string()));
         };
         login.noted(link.cloud.make(me, deed).await)
     }

@@ -10,6 +10,8 @@ use crate::ui::screens::View;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 
+/// Before the sprint, if it is there.
+pub(super) const MUTED: &str = "muted";
 const DEMO: &str = " DEMO ";
 const GAP: &str = "  ";
 const COMMA: &str = ", ";
@@ -18,9 +20,23 @@ const LEAST_NAME: usize = 12;
 /// Jira is asked much more often.
 const OLD: SignedDuration = SignedDuration::from_mins(10);
 
+/// All for the right edge, in `room` columns, and whether it begins with [`MUTED`]. Whoever
+/// waits for a notification has to see that, so it counts more than the sprint.
+pub(super) fn right_side(view: &View, room: usize) -> (Line<'static>, bool) {
+    if view.snapshot.is_muted() {
+        let mut line = sprint_in(view, room.saturating_sub(MUTED.len() + GAP.len()));
+        let gap = if line.width() > 0 { GAP } else { "" };
+        line.spans.splice(0..0, [Span::raw(MUTED), Span::raw(gap)]);
+        if line.width() <= room {
+            return (line, true);
+        }
+    }
+    (sprint_in(view, room), false)
+}
+
 /// The sprint for the right edge, in `room` columns. How long it still goes counts more
 /// than its name, and nobody may take the demo for real data.
-pub(super) fn sprint_in(view: &View, room: usize) -> Line<'static> {
+fn sprint_in(view: &View, room: usize) -> Line<'static> {
     let mut spans = Vec::new();
     let mut left = room;
     if view.snapshot.demo {
@@ -54,7 +70,11 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
             let works = view.snapshot.works.iter().flatten();
             works.filter(|work| !work.phase.is_over()).count()
         }
-        ScreenId::Board | ScreenId::Backlog | ScreenId::Pipelines | ScreenId::Log => 0,
+        ScreenId::Board
+        | ScreenId::Backlog
+        | ScreenId::Pipelines
+        | ScreenId::Log
+        | ScreenId::Report => 0,
     };
     (count > 0).then_some(count)
 }

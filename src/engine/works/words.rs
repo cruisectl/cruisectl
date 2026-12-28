@@ -18,7 +18,7 @@ use super::outside::{
 };
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
-use super::texts::PrMeans;
+use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
@@ -90,6 +90,7 @@ pub struct Words {
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -678,6 +679,10 @@ impl Script for Words {
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
         self.sources.criteria(saved).await
+    }
+
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {
