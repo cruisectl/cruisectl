@@ -130,6 +130,18 @@ The board shows the open pull requests of a story, and `:work` those that wait f
 
 A pull request belongs to the story whose key is in its branch, or else in its title. A key that is only in its text is a guess, marked with `~`. If that is wrong, select the pull request in `:work` or open it, and type `:link`. It offers the stories of your board, "No story", and later also to let the branch and the title decide again. This changes nothing on GitHub.
 
+## Issues on GitHub
+
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
+
+- moving, editing and creating issues, and changing sprints. Do that on GitHub: `o` opens the issue there.
+- starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
+- logging time, because GitHub has no place for it
+- your issues in `:report`
+- asking about one sprint of a Project. `:report` and `:demo` take the last 14 days instead, or the days that you name.
+
+A pull request belongs to the issue that it closes, as GitHub says. Otherwise a branch such as `issue-12-refunds` or `gh-12-refunds` names its issue, or a title with `#12` or `shop/web#12`. A number alone, as in the branch `12-refunds`, and an issue that is only in the text are guesses, marked with `~`. `:link` works as above.
+
 ## The changes of a pull request
 
 The Changes tab lists the files and shows their lines. `)` and `(` go to the next and to the previous change, and so do `]c` and `[c`. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.

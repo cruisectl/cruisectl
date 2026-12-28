@@ -902,3 +902,58 @@ async fn a_repo_can_not_hide_something_in_a_key() {
     world.edit(|repo| repo.broken = Some(one_list("shop/p\u{202e}ay")));
     assert_eq!(keys(&world.all().await), ["shop/pay#1"]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_check_of_a_repo_asks_for_one_issue() {
+    for issues in [Vec::new(), (1..=60).map(issue).collect()] {
+        let world = World::pay(issues).await;
+        assert_eq!(world.issues.check_repo("shop/pay").await, Ok(()));
+        let asked = questions(&world.fake);
+        let [question] = &asked[..] else {
+            panic!("one question, not {}", asked.len());
+        };
+        assert_eq!(question.json()["variables"]["first"], 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_says_why_the_issues_of_a_repo_can_not_be_read() {
+    let nothing = json!({"repository": null});
+    let not_there = Reply::graph(&nothing, &[("NOT_FOUND", "repository")]);
+    let world = World::pay(vec![issue(1)]).await;
+    world.edit(|repo| repo.broken = Some(not_there));
+    assert_eq!(
+        world.issues.check_repo("shop/pay").await,
+        Err(Failed::NotFound)
+    );
+
+    world.edit(|repo| {
+        repo.broken = None;
+        repo.has_issues = false;
+    });
+    assert_eq!(
+        world.issues.check_repo("shop/pay").await,
+        Err(Failed::Refused(SWITCHED_OFF.into()))
+    );
+
+    assert_eq!(
+        world.issues.check_repo("pay").await,
+        Err(Failed::Refused(NO_OWNER.into()))
+    );
+}
+
+/// A token can have the right to see the repo, but not its issues.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_github_refuses_fails_the_check() {
+    let repo = Repo {
+        errors: vec![("FORBIDDEN", "repository.issues.nodes.0")],
+        left_out: vec![1],
+        ..Repo::of(vec![issue(1)])
+    };
+    let world = World::new(vec![("shop/pay", repo)]).await;
+    let error = world.issues.check_repo("shop/pay").await;
+    assert!(
+        matches!(error, Err(Failed::MissingRight { .. })),
+        "{error:?}"
+    );
+}

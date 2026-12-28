@@ -147,6 +147,8 @@ pub struct Fake {
     pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// An issue, and the story of the demo that it looks like.
+    pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
     /// Changes when a sprint was.
     pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
     /// The stories whose criteria were asked for, one entry for each question.
@@ -263,6 +265,7 @@ impl Fake {
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
+            issue: Mutex::default(),
             sprint_dates: Mutex::new(|_| ()),
             criteria_of: Mutex::default(),
             hidden: Mutex::default(),
@@ -780,7 +783,16 @@ impl Jira for Fake {
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);
-        let mut details = self.world.jira.details(key, known).await?;
+        let issue = self.issue.lock().expect("lock").clone();
+        let like = issue
+            .filter(|(issue, _)| issue == key)
+            .map(|(_, like)| like);
+        let mut details = (self.world.jira)
+            .details(like.as_ref().unwrap_or(key), known)
+            .await?;
+        if like.is_some() {
+            details.key = key.clone();
+        }
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();

@@ -75,7 +75,8 @@ impl Wish for ForReviewer {
     ) -> Result<Question<ReviewHints>, String> {
         let pr = &self.pr;
         let named = engine.lock().named_by_pr(pr);
-        let NamedByPr { story, keys } = named.ok_or_else(|| not_open(pr))?;
+        let named = named.ok_or_else(|| not_open(pr))?;
+        let NamedByPr { story, keys } = named.clone();
         let changes = engine.changes_now(logins, self).await?;
         let texts = engine.texts_of_pr(logins, pr).await?;
         let story = match story {
@@ -91,7 +92,7 @@ impl Wish for ForReviewer {
         let material = Material {
             texts,
             story,
-            keys: keys.clone(),
+            keys,
             changes,
         };
         let asked = in_background(move || {
@@ -102,7 +103,7 @@ impl Wish for ForReviewer {
             Some(Asked::new(job, read))
         });
         Ok(Question {
-            keys,
+            named,
             head: self.head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
         })

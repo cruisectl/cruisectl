@@ -288,9 +288,19 @@ impl Project<'_> {
         Ok(fetched)
     }
 
+    /// Whether it can be read.
+    pub async fn check(&self) -> Result<(), Failed> {
+        let (owner, number) = self.address()?;
+        let fields = self.fields(self.on, owner, number).await;
+        fields.map(drop).map_err(in_our_words)
+    }
+
+    fn address(&self) -> Result<(&str, i32), Failed> {
+        github_project(self.name).ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))
+    }
+
     async fn read(&self, on: &Reader, ends: Instant, pages: &mut u32) -> Result<Plan, Failed> {
-        let address = github_project(self.name);
-        let (owner, number) = address.ok_or_else(|| Failed::Refused(NO_ADDRESS.into()))?;
+        let (owner, number) = self.address()?;
         *pages += 1;
         let (fields, statuses) = self.fields(on, owner, number).await?;
         let read = self

@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 
+use super::create::ai::support::{FakeAi, NOTE, ended, write_all};
 use super::create::drafts;
 use super::fake::{Reply as FakeReply, after, failing};
 use super::login::Two;
@@ -10,8 +11,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryAnswer, StoryDetails,
-    StoryRequest, StoryService, Subject,
+    AiRequest, BoardId, Content, IssueGap, LogEntry, PostAnswer, PostKind, PostRequest,
+    StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -739,6 +740,41 @@ async fn a_report_has_the_pages_of_issues_and_says_what_it_lacks() {
     let answers = "Answered comments in issues: Not yet.";
     assert!(lines.contains(&answers.into()), "{lines:?}");
     assert!(!lines.join("\n").contains("Jira"), "{lines:?}");
+}
+
+/// A draft from before GitHub has said who the user is would belong to nobody after that.
+#[tokio::test]
+async fn a_note_for_the_ai_stays_in_the_window() {
+    for is_connected in [false, true] {
+        let profile = Profile::new(ISSUES);
+        if !is_connected {
+            profile.both.world.fake.disappear();
+        }
+        let engine = profile.synced().await;
+        let account = engine.lock().whose.account.clone();
+        assert_eq!(account.is_some(), is_connected);
+        let (ai, file) = (FakeAi::new(), |name| Some(profile.dir.path().join(name)));
+        let desk = Desk::new(drafts(&profile.dir), file("settings.toml"));
+        let desk = desk.with_ai(ai.clone(), file("consents.json").expect("a path"));
+        engine.keep_drafts(desk).await;
+        let request = write_all(&[NOTE]);
+        let AiRequest::Write { notes, .. } = &request else {
+            panic!("something else");
+        };
+        let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
+
+        let answer = engine.new_story(account, StoryRequest::Ai(request)).await;
+
+        let result = ended(answer);
+        assert_eq!(
+            (&*result.text, result.is_ok),
+            (IssueGap::Create.why(), false)
+        );
+        assert_eq!(result.unsaved, ids);
+        assert!(ai.runs().is_empty());
+        let on_disk = drafts(&profile.dir).all().expect("drafts");
+        assert!(on_disk.drafts.is_empty());
+    }
 }
 
 /// Nobody is connected, so only the settings say where the stories are.
