@@ -99,40 +99,49 @@ impl Engine {
         (repo, story): (&str, &StoryKey),
         answer: Option<&SetupAnswer>,
     ) -> Result<(), String> {
-        let taken = match answer {
+        let (setup, instead_of) = match answer {
             None => return Ok(()),
-            Some(SetupAnswer::Never) => None,
-            Some(SetupAnswer::Use { setup, instead_of }) => {
-                // Nobody can have agreed to what they couldn't see.
-                if !setup.can_be_shown() {
-                    return Err(OTHER_SETTINGS.into());
-                }
-                let (config, _) = host.settings.read(true).await?;
-                let new = NewSetup {
-                    folder: folder_of(&config, repo, story)?,
-                    instead_of: instead_of.clone(),
-                    command: setup.command.clone(),
-                };
-                let save = host.save_setup.clone().ok_or(CANNOT_SAVE)?;
-                match on_disk(move || save(&new)).await?? {
-                    SetupSaved::Yes => Some(setup.command.clone()),
-                    SetupSaved::Changed => return Err(OTHER_SETTINGS.into()),
-                }
+            Some(SetupAnswer::Never) => {
+                self.remember_setup(SavedSetupAnswer::new(repo, None)).await;
+                return Ok(());
             }
+            Some(SetupAnswer::Use { setup, instead_of }) => (setup, instead_of),
         };
-        let answer = SavedSetupAnswer::new(repo, taken);
+        // Nobody can have agreed to what they couldn't see.
+        if !setup.can_be_shown() {
+            return Err(OTHER_SETTINGS.into());
+        }
+        let (config, _) = host.settings.read(true).await?;
+        let new = NewSetup {
+            folder: folder_of(&config, repo, story)?,
+            instead_of: instead_of.clone(),
+            command: setup.command.clone(),
+        };
+        let save = host.save_setup.clone().ok_or(CANNOT_SAVE)?;
+        // Before the settings have it: after a crash in between, the suggestion just comes
+        // again. The other way round, the command would pass for one of the user, and nobody
+        // would tell them about a new one.
+        let taken = Some(setup.command.clone());
+        self.remember_setup(SavedSetupAnswer::new(repo, taken))
+            .await;
+        match on_disk(move || save(&new)).await?? {
+            SetupSaved::Yes => Ok(()),
+            SetupSaved::Changed => Err(OTHER_SETTINGS.into()),
+        }
+    }
+
+    /// If that doesn't work, nothing runs that shouldn't: only what is in the settings counts.
+    async fn remember_setup(&self, answer: SavedSetupAnswer) {
         let store = self.lock().store.shared();
         let save = move || {
             let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
             store.save_setup_answer(&answer)
         };
-        // The settings have what matters. Without this, the suggestion comes again.
         match on_disk(save).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::warn!("could not save an answer about a setup: {error}"),
             Err(why) => tracing::warn!("could not save an answer about a setup: {why}"),
         }
-        Ok(())
     }
 }
 

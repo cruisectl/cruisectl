@@ -203,6 +203,9 @@ async fn no_agent_starts_if_the_settings_changed_after_the_form() {
     assert!(!stage.fake.has_job());
     // The yes wasn't taken, so the user's own setup is no suggestion that they took.
     assert_eq!(idea(&stage).await, None);
+    // Without it, the settings have nothing yet, whatever the user said before.
+    set(&stage, "");
+    assert_eq!(command(&stage).await.as_deref(), Some(NPM));
 }
 
 /// Such as from a UI of another version. The user can't have seen all of it.
