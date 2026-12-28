@@ -61,13 +61,17 @@ impl Place<'_> {
 /// The same file on `main`, which is the default branch, and where the user wants
 /// to start it.
 pub(crate) fn file(is_on_default: bool, there: Place) -> Reply {
-    let on_default = is_on_default.then(|| json!({"path": ".github/workflows/ci.yml"}));
+    file_named(".github/workflows/ci.yml", is_on_default, there)
+}
+
+pub(crate) fn file_named(path: &str, is_on_default: bool, there: Place) -> Reply {
+    let on_default = is_on_default.then(|| json!({"path": path}));
     let repo = json!({
         "defaultBranchRef": {"name": "main", "target": {"file": on_default}},
         "ref": there.json(),
     });
     let on_default = (!is_on_default).then_some("repository.defaultBranchRef.target.file");
     let missing = on_default.into_iter().chain(there.missing());
-    let errors: Vec<_> = missing.map(|path| ("NOT_FOUND", path)).collect();
-    Reply::graph(&json!({ "repository": repo }), &errors)
+    let missing: Vec<_> = missing.map(|place| (place, path)).collect();
+    Reply::without_files(&json!({ "repository": repo }), &missing)
 }

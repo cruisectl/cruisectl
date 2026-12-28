@@ -70,7 +70,12 @@ pub(super) fn answer<T: DeserializeOwned>(
     if errors.iter().any(is_limit) {
         return Err(Trouble::Limit);
     }
-    let denied = denied(&errors, sso, secrets);
+    let mut denied = denied(&errors, sso, secrets);
+    // Whoever knows a harmless reason for each error would take the rest for whole.
+    if is_cut && !denied.is_empty() {
+        let (path, why) = (String::new(), Failed::Sso { link: None });
+        denied.push(Denied { path, why });
+    }
     match serde_json::from_value(data) {
         Ok(data) if denied.is_empty() => {
             Ok(GitHubAnswer::new(data, is_cut.then_some(Missing::Items)))
@@ -165,13 +170,19 @@ fn is_refusal(error: &Value) -> bool {
 }
 
 fn is_limit(error: &Value) -> bool {
-    let message = error["message"].as_str().unwrap_or_default();
-    error["type"] == "RATE_LIMITED" || is_about_limit(message)
+    error["type"] == "RATE_LIMITED" || is_about_limit(words(error))
 }
 
 fn wants_sso(error: &Value) -> bool {
-    let message = error["message"].as_str().unwrap_or_default();
-    error["extensions"]["saml_failure"] == true || message.contains("SAML")
+    error["extensions"]["saml_failure"] == true || words(error).contains("SAML")
+}
+
+/// What GitHub says, if its words tell the reason. For something that isn't there, they have
+/// its name, and a file or a repo can be called `SAML`.
+fn words(error: &Value) -> &str {
+    let message = error["message"].as_str();
+    let message = message.filter(|_| error["type"] != "NOT_FOUND");
+    message.unwrap_or_default()
 }
 
 fn path(error: &Value, secrets: &[Secret]) -> String {

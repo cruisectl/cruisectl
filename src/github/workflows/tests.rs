@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::{Given, InputKind};
 use crate::github::client::Client;
-use crate::github::fake::workflows::{Place, file, files, workflow};
+use crate::github::fake::workflows::{Place, file, file_named, files, workflow};
 use crate::github::fake::{Data, Fake, Reply};
 use crate::github::tests::start;
 
@@ -194,6 +194,28 @@ async fn a_workflow_missing_on_the_default_branch_is_named() {
         why,
         "ci.yml isn't on main, the default branch, so GitHub can't start it. Merge it there first."
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_workflow_on_neither_branch_is_named() {
+    let why = refusal("active", file(false, Place::Without)).await;
+    assert!(why.starts_with("ci.yml isn't on main"), "{why}");
+}
+
+/// GitHub repeats the name of the file in its message.
+#[tokio::test(start_paused = true)]
+async fn the_name_of_a_missing_file_does_not_say_why_it_is_missing() {
+    for name in ["ci.yml", "SAML.yml", "rate limit.yml"] {
+        let path = format!(".github/workflows/{name}");
+        let data = data().page(CI, workflow(7, "CI", &path, "active"));
+        let answer = file_named(&path, true, Place::Without);
+        let (_fake, client) = start(data.query("WorkflowFile", answer)).await;
+
+        let found = inputs(&reader(&client), "shop/pay", 7, "topic").await;
+
+        let why = format!("\"topic\" doesn't have {name}. Choose another branch.");
+        assert_eq!(found, Err(Failed::Refused(why)));
+    }
 }
 
 #[tokio::test(start_paused = true)]

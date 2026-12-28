@@ -31,21 +31,23 @@ fn text(text: &str) -> Value {
 /// The files in `.github`, at the root and in `docs`. GitHub gives an error for each that
 /// isn't there, besides the `null`.
 fn at_base(files: [Value; 3]) -> Reply {
-    let missing = AT_BASE
-        .iter()
-        .zip(&files)
-        .filter(|(_, file)| file.is_null());
-    let errors: Vec<_> = missing.map(|(path, _)| ("NOT_FOUND", *path)).collect();
-    with_errors(files, &errors)
+    let names = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
+    let all = AT_BASE.into_iter().zip(names).zip(&files);
+    let missing = all.filter(|(_, file)| file.is_null());
+    let missing: Vec<_> = missing.map(|(named, _)| named).collect();
+    Reply::without_files(&answer(files), &missing)
 }
 
 /// The errors are pairs of type and path.
 fn with_errors(files: [Value; 3], errors: &[(&str, &str)]) -> Reply {
-    let [github, root, docs] = files;
+    Reply::graph(&answer(files), errors)
+}
+
+fn answer([github, root, docs]: [Value; 3]) -> Value {
     let commit = json!({"github": github, "root": root, "docs": docs});
     let pr =
         json!({"author": {"__typename": "User", "login": "alex"}, "baseRef": {"target": commit}});
-    Reply::graph(&json!({"repository": {"pullRequest": pr}}), errors)
+    json!({"repository": {"pullRequest": pr}})
 }
 
 fn file(name: &str) -> Value {
@@ -311,4 +313,17 @@ async fn without_both_there_is_no_answer() {
     let (_fake, client) = github(gone, vec![json!({"sha": 7})], 1).await;
     let on = Reader::new(client).for_user();
     assert_eq!(for_team(&on, &seven()).await.err(), Some(Failed::NotFound));
+}
+
+/// GitHub says so in a header, whatever errors stand beside it.
+#[tokio::test(start_paused = true)]
+async fn what_an_organization_holds_back_is_not_taken_for_missing_files() {
+    for reply in [
+        with_errors([Value::Null, Value::Null, Value::Null], &[]),
+        at_base([Value::Null, Value::Null, Value::Null]),
+    ] {
+        let reply = reply.header("X-GitHub-SSO", "partial-results; organizations=21955855");
+        let (_fake, client) = github_with(reply).await;
+        assert_eq!(look(&client).await, Err(Failed::Sso { link: None }));
+    }
 }
