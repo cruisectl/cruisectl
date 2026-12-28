@@ -198,6 +198,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve`, `:ready`, looks at pull requests and answers to comments have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - cruisectl looks for the logins of the agents before it pushes, but it only finds one that is written out as it is. An agent could have changed its form. Look at the pull request before you send it to your team.
-- Some changes on GitHub and in Jira have only been tested against mock servers so far. Of the agents, only Claude Code has been tried with a real login: in a terminal, and by itself on two small issues in a test repo. Models on your own computer have only been tried with Ollama, small ones and with small changes.
+- Some changes on GitHub and in Jira have only been tested against mock servers so far. By themselves, agents have only been tried on a few small issues: Claude Code on two, and Codex, Gemini CLI and OpenCode with a model of Ollama on one each. In a terminal, only Claude Code has been tried with a real login, and OpenCode with small models of Ollama. OpenCode with a service hasn't been tried.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
