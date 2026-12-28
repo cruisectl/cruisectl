@@ -6,7 +6,8 @@ use super::agent::mark_unattended;
 use super::create::Created;
 use super::error::{GitError, Taken};
 use super::files::rename;
-use super::lost::{LostCommit, heads, lines, lost_commits};
+use super::leads::check_leads;
+use super::lost::{LostCommit, everything, heads, lines, lost_commits};
 use super::remove::{Forgotten, Kept, repos_of_agent};
 use super::repo::Commit;
 use super::sizes::{Limits, check_sizes};
@@ -69,16 +70,18 @@ impl WorkFolders {
     }
 
     /// What the agent has committed or staged and the remote doesn't have. Files that are just
-    /// so in the work folder, if there is one, are not named.
+    /// so in the work folder, if there is one, are not named. Fails if Git can't read all that
+    /// leads to commits.
     pub(super) async fn only_in_agent(
         &self,
         git: &Path,
         own: Option<&StandIn<'_>>,
     ) -> Result<LeftBehind, GitError> {
         let agent = StandIn::of_agent(&self.store, git).await?;
+        let more = check_leads(&agent).await?;
         let known = self.store.without_known().await?;
         Ok(LeftBehind {
-            commits: lost_commits(&agent, &["--all", "--reflog"], &known, None).await?,
+            commits: lost_commits(&agent, &everything(&more), &known, None).await?,
             staged: self.only_staged(&agent, own).await?,
         })
     }
@@ -101,7 +104,7 @@ impl WorkFolders {
         }
         let agent = StandIn::of_agent(&self.store, git).await?;
         let known = self.store.without_known().await?;
-        let heads = heads(&agent, &known).await?;
+        let heads = heads(&agent, &known, &check_leads(&agent).await?).await?;
         let wanted = lines(&heads) + &known;
         check_sizes(&agent, &wanted, Limits::default()).await?;
         let packed = pack(&agent, &wanted, None).await?;

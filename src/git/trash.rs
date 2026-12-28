@@ -15,7 +15,7 @@ use super::lock::Lock;
 use super::own_port::forget_port;
 use super::repack::Most;
 use super::walk::{Entry, Place, delete};
-use super::work_folder::{WorkFolder, WorkFolders, branch_in, name_of};
+use super::work_folder::{WorkFolder, WorkFolders, name_of, read_branch};
 
 /// The Git folder of a work folder.
 const DATA: &str = ".git";
@@ -52,13 +52,25 @@ impl Trashed {
     }
 
     /// The name says everything, so that moving a folder is a single step.
-    fn at(path: PathBuf, names: &Path) -> Option<Self> {
-        let (since, branch) = path.file_name()?.to_str()?.split_once('~')?;
-        Some(Self {
-            branch: branch_in(names, branch)?,
-            since: Timestamp::from_millisecond(since.parse().ok()?).ok()?,
-            path,
-        })
+    fn at(path: PathBuf, names: &Path) -> Result<Self, GitError> {
+        let name = path.file_name().and_then(|name| name.to_str());
+        let parts = name.and_then(|name| name.split_once('~'));
+        let read = |(since, branch): (&str, &str)| {
+            let since = Timestamp::from_millisecond(since.parse().ok()?).ok()?;
+            Some(
+                read_branch(names, branch)
+                    .transpose()?
+                    .map(|branch| (since, branch)),
+            )
+        };
+        match parts.and_then(read) {
+            Some(found) => found.map(|(since, branch)| Self {
+                branch,
+                since,
+                path,
+            }),
+            None => Err(GitError::UnknownName(path)),
+        }
     }
 }
 
@@ -77,8 +89,8 @@ impl TrashList {
         for entry in entries {
             match entry {
                 Ok(entry) => match Trashed::at(entry.path(), names) {
-                    Some(trashed) => list.entries.push(trashed),
-                    None => list.miss(&entry.path(), GitError::UnknownName(entry.path())),
+                    Ok(trashed) => list.entries.push(trashed),
+                    Err(why) => list.miss(&entry.path(), why),
                 },
                 Err(error) => list.miss(folder, GitError::file(folder, &error)),
             }
@@ -198,7 +210,7 @@ impl WorkFolders {
         let since = since.as_millisecond();
         let name = format!("{since}~{}", name_of(&folder.branch));
         let trashed = Trashed::at(self.place("trash").join(name), &self.names());
-        let trashed = trashed.ok_or_else(|| GitError::Changed(folder.path.clone()))?;
+        let trashed = trashed.map_err(|_| GitError::Changed(folder.path.clone()))?;
         let git = self.agent_of(&folder.branch);
         if git.exists() {
             rename(&git, &in_trash(&folder.path)).await?;

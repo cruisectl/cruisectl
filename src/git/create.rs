@@ -106,8 +106,12 @@ impl WorkFolders {
     async fn build(&self, folder: WorkFolder, commit: &Commit) -> Result<Created, GitError> {
         // From a work folder that was moved or deleted by hand.
         let git = self.agent_of(&folder.branch);
-        if git.exists() && self.has_agent_work(&git).await? {
-            return Err(GitError::AgentWork);
+        if git.exists() {
+            match self.has_agent_work(&git).await {
+                // The user can go on without what nobody can read, and it is kept.
+                Ok(true) | Err(GitError::Damaged { .. }) => return Err(GitError::AgentWork),
+                has_work => has_work?,
+            };
         }
         let (temp, created) = self.write_folder(folder, commit).await?;
         self.put_in_place(&temp, &created).await?;

@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use super::error::GitError;
 use super::files::on_disk;
 use super::import::in_trash;
-use super::lost::{LostCommit, lost_commits};
+use super::leads::check_leads;
+use super::lost::{LostCommit, everything, lost_commits};
 use super::nested::repos_in;
-use super::program::failure;
 use super::remove::{OWN, repos_of_agent};
 use super::staged::LeftBehind;
 use super::stand_in::StandIn;
@@ -25,8 +25,8 @@ pub struct OnlyThere {
     /// The same in the Git folder of the agent, and what is only staged there. These commits
     /// are not compared with the branch, so none is marked as amended.
     pub agent: LeftBehind,
-    /// `None` if there are other repos among the files. Git would obey their settings, so it
-    /// wasn't asked.
+    /// `None` if there are other repos among the files, or folders too deep to look for some.
+    /// Git would obey their settings, so it wasn't asked.
     pub files: Option<OpenFiles>,
     /// They can have commits of their own. Nobody looked into them.
     pub repos: Vec<PathBuf>,
@@ -68,7 +68,7 @@ impl WorkFolders {
         let missing = || GitError::Missing(trashed.path.clone());
         let place = trashed.path.parent();
         let is_agent = place == Some(&self.place("git/old"));
-        if !(is_agent || place == Some(&self.place("trash"))) || !trashed.path.exists() {
+        if !(is_agent || place == Some(&self.place("trash"))) || !is_there(&trashed.path)? {
             return Err(missing());
         }
         let found = if is_agent {
@@ -77,7 +77,7 @@ impl WorkFolders {
             self.only_in_folder(trashed).await
         };
         // Nobody waits for this look, so it can be put back or deleted meanwhile.
-        if trashed.path.exists() {
+        if is_there(&trashed.path)? {
             found
         } else {
             Err(missing())
@@ -85,7 +85,6 @@ impl WorkFolders {
     }
 
     async fn only_in_old_agent(&self, git: &Path) -> Result<OnlyThere, GitError> {
-        check_branches(&StandIn::of_agent(&self.store, git).await?).await?;
         Ok(OnlyThere {
             agent: self.only_in_agent(git, None).await?,
             files: Some(OpenFiles::default()),
@@ -98,7 +97,7 @@ impl WorkFolders {
         let folder = &trashed.path;
         let own = StandIn::of_folder(&self.store, folder).await?;
         let mut found = other_repos(folder).await?;
-        if found.repos.is_empty() {
+        if found.repos.is_empty() && found.too_deep.is_empty() {
             let status = look(folder, &own).await?;
             found.files = Some(OpenFiles {
                 changed: status.changed.into_iter().collect(),
@@ -111,11 +110,10 @@ impl WorkFolders {
             .extend(without(folder, repos_of_agent(&folder.join(".git")).await?));
         found.own = self.only_in_own(&own, &trashed.branch).await?;
         let git = in_trash(folder);
-        if git.exists() {
+        if is_there(&git)? {
             found
                 .repos
                 .extend(without(folder, repos_of_agent(&git).await?));
-            check_branches(&StandIn::of_agent(&self.store, &git).await?).await?;
             found.agent = self.only_in_agent(&git, Some(&own)).await?;
             let is_new = |commit: &LostCommit| found.own.iter().all(|own| own.id != commit.id);
             found.agent.commits.retain(is_new);
@@ -130,35 +128,20 @@ impl WorkFolders {
         own: &StandIn<'_>,
         branch: &str,
     ) -> Result<Vec<LostCommit>, GitError> {
-        check_branches(own).await?;
-        let tip = own_tip(own, branch).await?;
+        let more = check_leads(own).await?;
         let known = self.store.without_known().await?;
         let start = self.start_of(own).await?;
-        let of_branches = lost_commits(own, &OWN, &(known.clone() + &start), tip.as_ref()).await?;
+        let of_branches = lost_commits(own, &OWN, &(known.clone() + &start), None).await?;
+        // To compare with a branch that is lost itself would make real work look like an
+        // earlier version of it.
+        let tip = own_tip(own, branch).await?;
+        let tip = tip.filter(|tip| of_branches.iter().all(|own| own.id != *tip));
         let known = known + &self.cloned_ones(own).await?;
-        let mut found = lost_commits(own, &["--all", "--reflog"], &known, tip.as_ref()).await?;
+        let mut found = lost_commits(own, &everything(&more), &known, tip.as_ref()).await?;
         found.retain(|commit| of_branches.iter().all(|own| own.id != commit.id));
         found.splice(0..0, of_branches);
         Ok(found)
     }
-}
-
-/// Fails if a name that isn't from the clone leads to nothing. The other commands here have to
-/// leave out what is missing, and then they don't mention such a name.
-async fn check_branches(stand_in: &StandIn<'_>) -> Result<(), GitError> {
-    let words = [
-        "for-each-ref",
-        "--format=%(objecttype)",
-        "refs/heads",
-        "refs/stash",
-        "refs/agent",
-    ];
-    let answer = stand_in.answer(&stand_in.call(words)).await?;
-    // A name that can't be read at all is only a warning.
-    if answer.code != Some(0) || !answer.errors.is_empty() {
-        return Err(failure(&answer));
-    }
-    Ok(())
 }
 
 /// The repos among the files, and what is too deep to look for some there.
@@ -181,6 +164,12 @@ async fn other_repos(folder: &Path) -> Result<OnlyThere, GitError> {
         too_deep: inside.unseen.too_deep,
         ..OnlyThere::default()
     })
+}
+
+/// It is an error if nobody may look.
+fn is_there(path: &Path) -> Result<bool, GitError> {
+    let found = path.try_exists();
+    found.map_err(|error| GitError::file(path, &error))
 }
 
 fn without(folder: &Path, paths: Vec<PathBuf>) -> Vec<PathBuf> {

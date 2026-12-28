@@ -213,7 +213,7 @@ async fn what_can_not_be_read_in_the_trash_is_named() {
         "{}~feat~long~~0123456789abcdef",
         good.since.as_millisecond()
     );
-    let names = ["notes", "yesterday~feat~old", cut.as_str()];
+    let names = ["notes", "yesterday~feat~old", "1~..", cut.as_str()];
     for name in names {
         fs::create_dir(place.join(name)).expect("folder");
     }
@@ -238,6 +238,28 @@ async fn what_can_not_be_read_in_the_trash_is_named() {
     let count = world.folders.clean_up(good.since + DAY * 15).await;
     assert_eq!(count, Ok(1), "the others are no reason to keep it");
     assert!(names.iter().all(|name| place.join(name).exists()));
+}
+
+#[tokio::test]
+async fn a_full_name_that_can_not_be_read_is_the_reason() {
+    let world = World::new().await;
+    let branch = format!("feat/{}", "long".repeat(60));
+    let folder = world.create_for(&branch).await;
+    let trashed = world.remove(&folder).await.expect("remove");
+    let name = folder.path().file_name().expect("name");
+    let note = world.path("data/git/names/shop/pay").join(name);
+    fs::remove_file(&note).expect("delete");
+    fs::create_dir(&note).expect("folder");
+
+    let trash = world.folders.trash().await.expect("trash");
+
+    assert_eq!(trash.entries, []);
+    assert_eq!(trash.unread[0].path, trashed.path);
+    let why = &trash.unread[0].why;
+    assert!(
+        matches!(why, GitError::File { path, .. } if *path == note),
+        "{why:?}"
+    );
 }
 
 #[tokio::test]
