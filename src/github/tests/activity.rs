@@ -1022,17 +1022,21 @@ async fn what_an_organization_hides_is_named() {
         "repository": {"nameWithOwner": SHOP},
         "prs": empty,
     });
-    let answer = Reply::graph(&answer, &[]).header("X-GitHub-SSO", link);
-    let data =
-        with_repos(alex(), &[(SHOP, mine(vec![]))]).answers("DoneInPrs", move |_| answer.clone());
-    let (_fake, cloud) = cloud(data, &[SHOP]).await;
+    // What a pull request closes doesn't count here, but the header beside it does.
+    let closes = ("FORBIDDEN", "prs.nodes.0.closingIssuesReferences");
+    for errors in [&[][..], &[closes]] {
+        let answer = Reply::graph(&answer, errors).header("X-GitHub-SSO", link);
+        let data = with_repos(alex(), &[(SHOP, mine(vec![]))])
+            .answers("DoneInPrs", move |_| answer.clone());
+        let (_fake, cloud) = cloud(data, &[SHOP]).await;
 
-    let facts = cloud.activity(day()).await.expect("facts").facts;
+        let facts = cloud.activity(day()).await.expect("facts").facts;
 
-    assert_eq!(gaps(&facts), [(Lacks::Something, SHOP)]);
-    let why = "The organization wants you to log in through it first. \
-               Allow your login for it on GitHub and try again.";
-    assert_eq!(facts.unread[0].why, why);
+        assert_eq!(gaps(&facts), [(Lacks::Something, SHOP)]);
+        let why = "The organization wants you to log in through it first. \
+                   Allow your login for it on GitHub and try again.";
+        assert_eq!(facts.unread[0].why, why);
+    }
 }
 
 #[tokio::test(start_paused = true)]
