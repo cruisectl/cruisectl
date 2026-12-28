@@ -207,6 +207,9 @@ impl App {
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
         }
+        for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
+            form.looks.forget_question();
+        }
     }
 
     /// The question may be from a story or from the screen behind it.

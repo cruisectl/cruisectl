@@ -6,7 +6,7 @@ use cruisectl::domain::work::TestsEnd;
 use cruisectl::domain::{AgentAnswer, Cleanliness, Content, MergeState, Subject};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 
 use super::repos_runs::{after, last_run};
 use super::starting::*;
@@ -161,9 +161,26 @@ fn tests_that_failed_are_named_until_they_pass() {
     }
 }
 
-/// A form that was sent can come back, behind what is open by then.
-#[test]
-fn a_form_that_comes_back_waits_until_the_gaps_are_known() {
+/// Behind the form for an agent. It was sent and can come back, since GitHub hasn't answered.
+struct SentMerge {
+    id: u64,
+    /// The question for the offer that the form for the agent waits for.
+    offer: u64,
+}
+
+impl SentMerge {
+    fn comes_back(&self, ui: &mut Ui) {
+        let failed = ActionOutcome::Failed("GitHub is away.".into());
+        ui.app.on_message(outcome(self.id, failed));
+    }
+
+    fn gets_offer(&self, ui: &mut Ui) {
+        let offer = AgentAnswer::Offer(Box::new(offer(WITH_PULL_REQUEST)));
+        answer(ui, self.offer, offer);
+    }
+}
+
+fn sent_merge() -> (Ui, SentMerge) {
     let mut ui = Ui::showing(snapshot());
     ui.command(":work");
     ui.click(WITH_PULL_REQUEST);
@@ -181,17 +198,64 @@ fn a_form_that_comes_back_waits_until_the_gaps_are_known() {
     };
     // It goes on without the user.
     ui.key(KeyCode::Esc);
-    let (at_first, _) = asked(&ui.keys("s"));
-    let offer = AgentAnswer::Offer(Box::new(offer(WITH_PULL_REQUEST)));
-    answer(&mut ui, at_first, offer);
-    let failed = ActionOutcome::Failed("GitHub is away.".into());
-    ui.app.on_message(outcome(id, failed));
+    let (offer, _) = asked(&ui.keys("s"));
+    (ui, SentMerge { id, offer })
+}
+
+#[track_caller]
+fn assert_asks_about_the_merge(ui: &mut Ui, at: Timestamp) {
+    let (_, at) = ui.looks_for(at).expect("a question");
+    assert!(matches!(at, Subject::MergePlan(_)), "{at:?}");
+}
+
+#[track_caller]
+fn assert_asks_about(ui: &mut Ui, repo: &str, at: Timestamp) {
+    let (_, at) = ui.looks_for(at).expect("a question");
+    assert_eq!(at, Subject::Repo(repo.into()));
+}
+
+/// So many times what the merge form has read gets too old.
+fn later(times: i64) -> Timestamp {
+    now() + SignedDuration::from_secs(21 * times)
+}
+
+#[test]
+fn a_form_that_comes_back_waits_until_the_gaps_are_known() {
+    let (mut ui, merge) = sent_merge();
+    merge.gets_offer(&mut ui);
+    merge.comes_back(&mut ui);
 
     tell(&mut ui, "shop/billing-api", |_| {});
     assert!(ui.shows(SAYS_WHAT_TO_DO), "{}", ui.text());
-    let later = now() + SignedDuration::from_secs(21);
-    let (_, at) = ui.looks_for(later).expect("a question");
-    assert!(matches!(at, Subject::MergePlan(_)), "{at:?}");
+    assert_asks_about_the_merge(&mut ui, later(1));
+}
+
+/// The engine answers only the last question. Without another one, the form would go on to call
+/// a pull request clean that no longer is.
+#[test]
+fn a_form_whose_question_got_lost_to_the_offer_asks_again() {
+    let (mut ui, merge) = sent_merge();
+    merge.comes_back(&mut ui);
+    assert_asks_about_the_merge(&mut ui, later(1));
+    merge.gets_offer(&mut ui);
+    assert_asks_about(&mut ui, "shop/billing-api", later(1));
+
+    ui.key(KeyCode::Esc);
+    assert_asks_about_the_merge(&mut ui, later(2));
+}
+
+#[test]
+fn a_form_whose_question_got_lost_to_another_repo_asks_again() {
+    let (mut ui, merge) = sent_merge();
+    merge.gets_offer(&mut ui);
+    merge.comes_back(&mut ui);
+    tell(&mut ui, "shop/billing-api", |_| {});
+    assert_asks_about_the_merge(&mut ui, later(1));
+    ui.key(KeyCode::Right);
+    assert_asks_about(&mut ui, "shop/web-shop", later(1));
+
+    ui.key(KeyCode::Esc);
+    assert_asks_about_the_merge(&mut ui, later(2));
 }
 
 /// The engine answers only the last question, and the screen behind asks again and again.
