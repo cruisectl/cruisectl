@@ -26,11 +26,20 @@ struct FakeTests {
     /// Lets a run come to its end, if it has to wait.
     go_on: Notify,
     waits: Mutex<bool>,
+    /// The run ends while the page is being made.
+    ends_meanwhile: Mutex<bool>,
 }
 
 #[async_trait::async_trait]
 impl MainTests for FakeTests {
     async fn sandbox(&self) -> Result<(), String> {
+        let ends = std::mem::take(&mut *self.ends_meanwhile.lock().expect("no panic"));
+        if ends {
+            // By then, the page has read the last run.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            self.go_on.notify_one();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
         self.sandbox.lock().expect("no panic").clone()
     }
 
@@ -90,6 +99,7 @@ impl Lab {
             ran: Mutex::default(),
             go_on: Notify::new(),
             waits: Mutex::new(false),
+            ends_meanwhile: Mutex::new(false),
         });
         let checks = RepoChecks::new(tests.clone());
         stage.engine.set_host(stage.host().with_checks(checks));
@@ -233,6 +243,44 @@ async fn a_run_on_a_commit_that_came_meanwhile_is_not_old() {
     let page = lab.run_through().await;
 
     assert_eq!(point(&page, RepoNeed::MainRun).state, RepoPointState::Fine);
+}
+
+/// The same for an answer that was still on its way when the run ended.
+#[tokio::test]
+async fn an_answer_from_before_the_end_of_a_run_is_not_kept() {
+    let lab = Lab::new().await;
+    let host = lab.stage.engine.host().expect("a host");
+    let checks = host.checks.as_ref().expect("checks");
+    let before = checks.lock().ended;
+    let login = *lab.stage.engine.github_logins().borrow();
+    let old = lab.stage.engine.ask_about_repo(login, REPO).await;
+    lab.pushed("c2");
+    *lab.tests.commit.lock().expect("no panic") = "c2";
+    assert!(matches!(lab.run().await, ActionOutcome::Done(_)));
+    let ended = async {
+        while checks.lock().running.is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    timeout(PATIENCE, ended).await.expect("it ends");
+
+    checks.keep(REPO, before, login, &old);
+
+    assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Fine);
+}
+
+/// Otherwise the page would say that nothing runs and that nothing ran.
+#[tokio::test]
+async fn a_run_that_ends_during_a_look_is_not_lost() {
+    let lab = Lab::new().await;
+    *lab.tests.waits.lock().expect("no panic") = true;
+    lab.run().await;
+    *lab.tests.ends_meanwhile.lock().expect("no panic") = true;
+
+    let runs = lab.page().await.runs;
+
+    assert!(runs.now.is_some() || runs.last.is_some());
+    assert!(lab.page().await.runs.last.is_some());
 }
 
 #[tokio::test]

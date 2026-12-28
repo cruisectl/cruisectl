@@ -50,6 +50,8 @@ struct Now {
     problems: HashMap<String, String>,
     /// What GitHub said last about a repo, by the same name.
     told: HashMap<String, Told>,
+    /// How many runs have ended. What GitHub was asked before the last one can be too old.
+    ended: u64,
 }
 
 struct Running {
@@ -138,6 +140,20 @@ impl RepoChecks {
         let is_fresh = told.login == login && told.at.elapsed() < FRESH;
         is_fresh.then(|| told.facts.clone())
     }
+
+    /// `ended` is from before the question.
+    fn keep(&self, repo: &str, ended: u64, login: u64, facts: &OnGitHub) {
+        let mut now = self.lock();
+        // Whatever is missing is asked for again the next time.
+        if now.ended == ended && facts.is_whole() {
+            let told = Told {
+                at: Instant::now(),
+                login,
+                facts: facts.clone(),
+            };
+            now.told.insert(repo.to_ascii_lowercase(), told);
+        }
+    }
 }
 
 impl Engine {
@@ -153,6 +169,17 @@ impl Engine {
                 (name_of(config, repo).to_owned(), of)
             }
             Err(why) => (repo.to_owned(), Err(why.clone())),
+        };
+        // First, since a run saves its result before it ends. Otherwise one that ends during this
+        // look would be neither here nor there.
+        let (running, problem) = {
+            let now = checks.lock();
+            let running = now.running.as_ref().map(|running| RunsNow {
+                repo: clean(&running.repo),
+                since: running.since,
+            });
+            let problem = now.problems.get(&name.to_ascii_lowercase()).cloned();
+            (running, problem)
         };
         let (sandbox, on_github, last) = tokio::join!(
             checks.tests.sandbox(),
@@ -173,16 +200,10 @@ impl Engine {
             rules: on_github.rules,
             main_run,
         };
-        let now = checks.lock();
-        let running = now.running.as_ref().map(|running| RunsNow {
-            repo: clean(&running.repo),
-            since: running.since,
-        });
         let (last, unread) = match last {
             Ok(last) => (last.map(|last| Box::new(last.run)), None),
             Err(why) => (None, Some(why)),
         };
-        let problem = now.problems.get(&name.to_ascii_lowercase()).cloned();
         Ok(RepoPage {
             points: check(&facts),
             repo: clean(&name),
@@ -259,6 +280,7 @@ impl Engine {
             let (name, mut now) = (name.to_ascii_lowercase(), checks.lock());
             // The run can have found a commit that is newer than what GitHub said before it.
             now.told.remove(&name);
+            now.ended += 1;
             if let Err(why) = kept {
                 now.problems.insert(name, why);
             }
@@ -313,16 +335,9 @@ impl Engine {
         if let Some(told) = checks.told(repo, login) {
             return told;
         }
+        let ended = checks.lock().ended;
         let facts = self.ask_about_repo(login, repo).await;
-        // Whatever is missing is asked for again the next time.
-        if facts.is_whole() {
-            let told = Told {
-                at: Instant::now(),
-                login,
-                facts: facts.clone(),
-            };
-            checks.lock().told.insert(repo.to_ascii_lowercase(), told);
-        }
+        checks.keep(repo, ended, login, &facts);
         facts
     }
 
