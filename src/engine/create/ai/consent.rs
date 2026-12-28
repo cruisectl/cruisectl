@@ -35,8 +35,10 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. Only this one gets code.
+    /// What a reviewer should look at. This one and the next get code.
     Hints,
+    /// Answers to the comments of colleagues.
+    Replies,
 }
 
 impl Purpose {
@@ -54,17 +56,20 @@ impl Purpose {
         is_here: bool,
     ) -> String {
         let from = service.says("from Jira");
+        let cost = |each: &str| {
+            if is_here {
+                String::new()
+            } else {
+                format!(" Each {each} counts towards your usage.")
+            }
+        };
         match self {
             Self::Write => format!(
                 "May {name} write stories for {project}? It gets your note, your template, and \
                  titles and texts of stories from Jira."
             ),
             Self::Check => {
-                let cost = if is_here {
-                    ""
-                } else {
-                    " Each check counts towards your usage."
-                };
+                let cost = cost("check");
                 format!(
                     "May {name} check whether stories of {project} are ready? It gets each story \
                      that you check {from}: its text, its comments, and the names of its \
@@ -77,11 +82,7 @@ impl Purpose {
                  your template. You see each change before Jira gets it."
             ),
             Self::Hints => {
-                let cost = if is_here {
-                    ""
-                } else {
-                    " Each look counts towards your usage."
-                };
+                let cost = cost("look");
                 format!(
                     "May {name} look at pull requests of {project} for you? It gets each one \
                      that you ask about: its title, its text, its changed lines with those \
@@ -92,12 +93,24 @@ impl Purpose {
                      {name} see their code.{cost}"
                 )
             }
+            Self::Replies => {
+                let cost = cost("time");
+                format!(
+                    "May {name} prepare answers to the comments in your pull requests of \
+                     {project}? It gets each pull request that you ask about from GitHub: its \
+                     title, its text, its comments, the lines that they are about with those \
+                     around them, and the names of their files. cruisectl leaves out tokens and \
+                     lines of files that look like a key or a login, but it doesn't recognize \
+                     every password, and names can stay in the texts. Only you see the answers. A \
+                     yes counts for all repos that let {name} see their code.{cost}"
+                )
+            }
         }
     }
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if self == Self::Hints {
+        if matches!(self, Self::Hints | Self::Replies) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."

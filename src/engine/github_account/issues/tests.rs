@@ -32,8 +32,7 @@ pub(in crate::engine) struct Both {
 
 impl Both {
     pub(in crate::engine) fn new(settings: &str) -> Self {
-        let mut world = World::new();
-        world.with_issues = true;
+        let world = World::new();
         world.write(settings, &[]);
         world.fake.edit(|data| {
             *data = std::mem::take(data).answers("Issues", list);
@@ -404,24 +403,6 @@ async fn settings_that_only_one_login_knows_yet_are_no_other_account() {
     github.try_login_again();
     account.prepare().await;
     assert_eq!(account.current().account, of("alex"));
-}
-
-/// Until the screens can show issues, their table means nothing here.
-#[tokio::test]
-async fn without_the_switch_nothing_changes() {
-    let mut both = Both::new(ISSUES);
-    both.world.with_issues = false;
-    let (github, account) = both.accounts();
-
-    account.prepare().await;
-
-    assert_eq!(account.current().account, AccountNow::Nobody);
-    let set_up = "No connection to Jira yet. Run: cruisectl setup --profile work";
-    assert_eq!(problem(&*account).await, set_up);
-    let whole = GitHubAsk::default();
-    let error = github.fetch(&whole).await.expect_err("no repos");
-    assert!(error.to_string().contains("Add a repo"), "{error}");
-    assert_eq!(both.world.fake.seen().len(), 0);
 }
 
 /// A file with a mistake says nothing about the board.

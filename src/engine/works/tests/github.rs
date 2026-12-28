@@ -94,6 +94,9 @@ impl GitHub for World {
         {
             return Err(error);
         }
+        if matches!(at, Subject::Talk(_)) {
+            truth.logins += 1;
+        }
         if matches!(at, Subject::Talk(_))
             && let Some(late) = truth.plan.people.late.take()
         {
@@ -240,6 +243,14 @@ impl Answers for World {
         self.point().await;
         self.can_answer()?;
         Ok(self.truth().answers.clone())
+    }
+
+    fn login(&self) -> Option<u64> {
+        Some(self.truth().logins)
+    }
+
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk) {
+        self.truth().heard.push((login, pr.clone(), talk.clone()));
     }
 
     async fn change(&self, _: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure> {

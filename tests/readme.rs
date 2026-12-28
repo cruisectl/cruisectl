@@ -172,6 +172,15 @@ fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
 }
 
 #[test]
+fn the_example_for_issues_works() {
+    let text = example(SETUP, "## Issues on GitHub instead of Jira");
+    let config = Config::parse(&text, None).expect("valid settings");
+    let issues = config.issues.expect("the stories are issues");
+    assert_eq!(issues.repos, ["shop/pay", "shop/web"]);
+    assert_eq!(issues.project.as_deref(), Some("shop/7"));
+}
+
+#[test]
 fn the_installation_uses_the_tested_versions() {
     assert!(README.contains("cargo install --locked --git https://github.com/"));
 }
