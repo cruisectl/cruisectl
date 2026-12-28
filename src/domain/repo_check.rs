@@ -53,8 +53,16 @@ pub struct RepoCommands {
 pub struct RepoGuides {
     /// The text of each.
     pub texts: Vec<String>,
-    /// Those that are there but can't be read, each with the reason and without a full stop.
-    pub left_out: Vec<String>,
+    /// Those that are there but can't be read.
+    pub left_out: Vec<UnreadGuide>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadGuide {
+    /// Such as `AGENTS.md`.
+    pub name: String,
+    /// It stands behind "since", without a full stop.
+    pub why: String,
 }
 
 /// What GitHub asks for before something gets into the main branch.
@@ -249,17 +257,25 @@ fn guide(facts: &RepoFacts) -> RepoPoint {
 }
 
 fn guide_in(guides: &RepoGuides) -> Finding {
+    // Then all that it says can be that the rules are there.
+    let names_unread = |text: &String| {
+        let mut unread = guides.left_out.iter();
+        unread.any(|unread| text.contains(&unread.name))
+    };
     let mut other = None;
     for text in &guides.texts {
         match says(text) {
+            Says::Something if names_unread(text) => {}
             Says::Something => return FINE,
             Says::LookAt(file) => other = other.or(Some(file)),
             Says::Nothing => {}
         }
     }
     if !guides.left_out.is_empty() {
+        let sentence = |file: &UnreadGuide| format!("{}, since {}", file.name, file.why);
+        let all: Vec<String> = guides.left_out.iter().map(sentence).collect();
         let without_end = |words: &str| reason(words).trim_end_matches('.').to_owned();
-        let files = few(&guides.left_out, without_end, "; ");
+        let files = few(&all, without_end, "; ");
         return (
             RepoPointState::NotRead(format!("cruisectl could not read {files}.")),
             None,

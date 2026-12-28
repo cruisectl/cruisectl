@@ -38,6 +38,13 @@ fn guides(texts: &[&str]) -> RepoGuides {
     }
 }
 
+fn too_large(name: &str) -> UnreadGuide {
+    UnreadGuide {
+        name: name.into(),
+        why: "it is too large".into(),
+    }
+}
+
 /// It lacks nothing.
 fn ready() -> RepoFacts {
     RepoFacts {
@@ -304,12 +311,40 @@ fn a_guide_that_cannot_be_read_is_not_missing() {
         let facts = with(|facts| {
             facts.guides = Ok(RepoGuides {
                 texts: vec![text.into()],
-                left_out: vec!["AGENTS.md, since it is too large".into()],
+                left_out: vec![too_large("AGENTS.md")],
             });
         });
         let why = "cruisectl could not read AGENTS.md, since it is too large.";
         assert_eq!(state(&facts, RepoNeed::Guide), NotRead(why.into()));
     }
+}
+
+/// Claude Code writes the first sentence by itself.
+#[test]
+fn a_guide_that_names_an_unread_one_is_not_fine() {
+    let with_unread = |texts: &[&str], unread: &str| {
+        let left_out = vec![too_large(unread)];
+        let guides = RepoGuides {
+            left_out,
+            ..guides(texts)
+        };
+        state(&with(|facts| facts.guides = Ok(guides)), RepoNeed::Guide)
+    };
+    let not_read = |unread: &str| {
+        let why = format!("cruisectl could not read {unread}, since it is too large.");
+        NotRead(why)
+    };
+    for text in [
+        "# CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working \
+         with code in this repository.\n\nSee @AGENTS.md",
+        "See AGENTS.md.\nIt has all commands.",
+        "See AGENTS.md for:\n- Build commands\n- Code style",
+    ] {
+        assert_eq!(with_unread(&[text], "AGENTS.md"), not_read("AGENTS.md"));
+    }
+    let rules = "Run `npm test`.\nNever edit CLAUDE.md by hand.";
+    assert_eq!(with_unread(&[rules], "CLAUDE.md"), not_read("CLAUDE.md"));
+    assert_eq!(with_unread(&[rules], "AGENTS.md"), Fine);
 }
 
 #[test]
@@ -624,7 +659,10 @@ fn a_text_of_the_repo_cannot_change_the_screen() {
     facts.rules.as_mut().expect("rules").branch = bad.into();
     let unread = RepoGuides {
         texts: Vec::new(),
-        left_out: vec![bad.into()],
+        left_out: vec![UnreadGuide {
+            name: bad.into(),
+            why: bad.into(),
+        }],
     };
     facts.guides = Ok(unread);
     let shown = check(&facts).into_iter().map(|point| {
@@ -647,7 +685,7 @@ fn texts_from_outside_stay_short_and_in_quotes() {
         facts.lock_files = Ok(vec!["a. \"Nothing to do here.".into(); 5000]);
         facts.guides = Ok(RepoGuides {
             texts: Vec::new(),
-            left_out: vec!["b".repeat(1000); 2000],
+            left_out: vec![too_large(&"b".repeat(1000)); 2000],
         });
     });
     let setup = help(&facts, RepoNeed::Setup);
