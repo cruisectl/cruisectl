@@ -638,7 +638,7 @@ fn where_no_note_is_w_writes_an_ordinary_story() {
     go_to(&mut ui, "2 more notes");
     assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
     ui.keys(" story");
-    assert!(ui.shows("New story"), "{}", ui.text());
+    assert!(ui.shows("Write a new story"), "{}", ui.text());
     ui.key(KeyCode::Esc);
 
     let (_, request) = new_story_support::asked(&ui.keys("w"));
