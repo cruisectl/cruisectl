@@ -21,9 +21,9 @@ use super::look::{Gaps, Look, NEARLY_USED_UP, TOO_SLOW, about, as_they_were, in_
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::{refused, why};
 use crate::domain::{BoardKind, Column, Person, Sprint, Status, StatusId, Story, github_project};
+use crate::github::answer::Missing;
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
-use crate::github::found::Missing;
 use crate::github::prs::PageInfo;
 use crate::github::reader::Reader;
 use crate::github::repos::concerns_all;

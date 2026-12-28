@@ -2,6 +2,7 @@
 
 use std::os::unix::fs::symlink;
 
+use super::super::results::{is_refused, knows, new_runner};
 use super::*;
 use crate::domain::work::{LimitKind, Yield};
 
@@ -81,11 +82,38 @@ async fn codex_does_a_step() {
     assert_eq!(trust.as_str(), Some("untrusted"));
     assert!(stage.0.fake.folder.join("made").exists());
     assert_eq!((stage.steps(), stage.0.running()), (0, 0));
-    let held = |text: &str| {
-        let runner = &stage.0.runner;
-        runner.holds_login(Program::Codex, false, &WORK, &[text], &[])
-    };
-    assert!(held(&format!("The key is {KEY}.")).expect("can be read"));
+    assert!(stage.0.holds(WORK, &format!("The key is {KEY}.")));
+}
+
+#[tokio::test]
+async fn an_answer_of_codex_with_the_login_is_never_shown() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Codex::new();
+    let lines = BUILD.replace("The total now has the discount.", KEY);
+    let body = format!("cat >/dev/null\n{KEEPS}\ncat <<'LINES'\n{lines}\nLINES");
+    stage.answering("codex-cli 0.180.0", &body);
+
+    is_refused(&stage.0.run(step()).await, KEY);
+}
+
+/// The user can give agents another key, and start the engine anew.
+#[tokio::test]
+async fn a_new_engine_still_knows_the_key_that_codex_had() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = playing("");
+    assert!(is_done(&stage.0.run(step()).await));
+    write(&stage.login(), &login("another-made-up-98765432"));
+
+    let runner = new_runner(&stage.0);
+    assert!(knows(&runner, KEY));
+
+    let notes = stage.folder().join("works").join(WORK.0.to_string());
+    fs::remove_file(notes.join("had-logins")).expect("remove");
+    assert!(runner.logins_of(&WORK).is_err());
 }
 
 #[tokio::test]

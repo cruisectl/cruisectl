@@ -10,7 +10,7 @@ use super::*;
 use crate::agent::PriceOf;
 use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
-use crate::engine::log::Hidden;
+use crate::secrets::Hidden;
 
 /// Which answers the program of an agent lets through.
 #[derive(Clone, Copy, PartialEq, Eq)]

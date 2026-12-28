@@ -48,6 +48,10 @@ impl Book for Fused {
         self.book.queue().await
     }
 
+    async fn records(&self) -> Result<Loaded<WorkRecord>, StoreError> {
+        self.book.records().await
+    }
+
     async fn steps(&self, work: WorkId) -> Result<Loaded<StepLine>, StoreError> {
         self.book.steps(work).await
     }
@@ -318,6 +322,15 @@ impl Stage {
             hidden: self.team.as_ref().expect("a team").hidden.clone(),
             reasons: ReasonTurn::default(),
         }
+    }
+
+    /// How the work went, as it is on disk.
+    pub fn record(&self, id: WorkId) -> Option<WorkRecord> {
+        let store = self.store.lock().expect("the store");
+        let records = store.work_records().expect("load");
+        assert_eq!(records.problems, Vec::<String>::new());
+        let mut records = records.items.into_iter();
+        records.find(|record| record.work == id)
     }
 
     /// What is on disk about the work.

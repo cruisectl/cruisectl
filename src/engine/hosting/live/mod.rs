@@ -24,10 +24,10 @@ use self::offer::Offer;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::blocking::Repeated;
 use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
-use crate::engine::blocking::Repeated;
 use crate::terminal::{Colors, Size};
 
 /// How long the user waits for the form until nobody can say whether a file holds secrets.
@@ -184,16 +184,19 @@ impl Engine {
                     }
                 }
                 AgentRequest::Start(start) => {
+                    let _at_work = self.begin_work();
                     let starting = self.start_live(host, live, account.as_ref(), *start, screen);
                     // It has many steps, so it's large.
                     Box::pin(starting).await
                 }
                 AgentRequest::Resume(session) => {
+                    let _at_work = self.begin_work();
                     let of = (session, None);
                     let going_on = self.resume_live(host, live, account.as_ref(), of, screen);
                     Box::pin(going_on).await
                 }
                 AgentRequest::ResumeAfterSetup { session, minutes } => {
+                    let _at_work = self.begin_work();
                     let of = (session, Some(minutes));
                     let going_on = self.resume_live(host, live, account.as_ref(), of, screen);
                     Box::pin(going_on).await

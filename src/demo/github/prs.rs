@@ -7,8 +7,8 @@ use super::talk::Talks;
 use super::{ACTIONS, MAIN, PAGE, ago, alex, jonas, key, lena, pr_id, runs, talk};
 use crate::domain::{
     Check, Cleanliness, Evidence, Gap, Link, MergeFacts, MergeQueue, MergeState, MergeStatus,
-    Person, Pr, PrState, Required, Review, ReviewDecision, Run, Sha, Verdict, cleanliness,
-    merge_state,
+    Person, Pr, PrIssues, PrState, Required, Review, ReviewDecision, Run, Sha, Verdict,
+    cleanliness, merge_state,
 };
 
 const REQUIRED: [&str; 2] = ["build", "unit tests"];
@@ -36,6 +36,7 @@ fn pr(number: u32, story: u32, title: &str, branch: &str, updated: Timestamp) ->
         story: Some(key(story)),
         link: Link::Branch,
         also: Vec::new(),
+        issues: PrIssues::default(),
         title: title.into(),
         branch: branch.into(),
         head: runs::head(branch),

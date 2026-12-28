@@ -5,9 +5,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::list::SWITCHED_OFF;
+use crate::github::answer::Missing;
 use crate::github::budget::Pace;
 use crate::github::error::Failed;
-use crate::github::found::Missing;
 use crate::github::prs::denied;
 use crate::github::reader::Reader;
 use crate::ports::{Fetched, JiraData, Part};

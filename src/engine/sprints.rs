@@ -36,6 +36,7 @@ struct Logged {
 impl Engine {
     /// Does what the user wants with a sprint. `account` is whose data they saw.
     pub async fn sprint(&self, account: Account, request: SprintRequest) -> SprintAnswer {
+        let _at_work = self.begin_work();
         let result = match request {
             SprintRequest::Create { name, goal } => {
                 self.create_sprint(&account, &name, &goal).await

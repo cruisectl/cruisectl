@@ -71,11 +71,11 @@ fn the_top_is_the_oldest_line() {
     let (mut screen, mut reader) = reading(&many(900));
 
     run(&mut reader, &[Cmd::Top]);
-    assert!(reader.is_searching());
+    assert!(reader.goal.is_some());
     load(&mut screen, &mut reader, "");
 
     assert_eq!(text_at_cursor(&reader), "line 1");
-    assert!(!reader.is_searching());
+    assert!(reader.goal.is_none());
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_search_without_a_match_ends_with_the_oldest_line() {
 
     let told = load(&mut screen, &mut reader, "nowhere");
     assert_eq!(told, Some(NO_OLDER));
-    assert!(!reader.is_searching());
+    assert!(reader.goal.is_none());
     assert_eq!(text_at_cursor(&reader), "", "the cursor stays");
 }
 
