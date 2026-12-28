@@ -353,6 +353,7 @@ mod tests {
                 "Login of claude for agents: yes",
                 "Login of opencode for agents: couldn't be read: not a directory",
                 "Login of codex for agents: no",
+                "Login of gemini for agents: no",
             ]
         );
     }

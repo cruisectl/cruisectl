@@ -143,3 +143,75 @@ pub(super) fn for_question() -> Value {
 pub(super) fn trust(folder: &str) -> Value {
     json!({ folder: "DO_NOT_TRUST" })
 }
+
+#[cfg(test)]
+mod tests {
+    use toml::Table;
+
+    use super::*;
+
+    /// Those that can change something ask the user, also new ones that nobody knows yet.
+    #[test]
+    fn all_but_reading_asks_the_user_or_is_forbidden() {
+        let rules: Table = rules().parse().expect("TOML");
+        let rules = rules["rule"].as_array().expect("rules");
+        let of = |decision: &str| -> Vec<_> {
+            let fit = rules
+                .iter()
+                .filter(|rule| rule["decision"].as_str() == Some(decision));
+            fit.map(|rule| {
+                (
+                    rule["toolName"].as_str().expect("a tool"),
+                    &rule["priority"],
+                )
+            })
+            .collect()
+        };
+        assert_eq!(
+            of("allow")
+                .iter()
+                .map(|(tool, _)| *tool)
+                .collect::<Vec<_>>(),
+            READS
+        );
+        assert_eq!(of("ask_user"), [("*", &980.into())]);
+        let denied = of("deny");
+        // Without a user, nothing that isn't allowed by its name happens.
+        assert_eq!(denied.last(), Some(&("*", &970.into())));
+        assert_eq!(
+            denied[..OFF.len()]
+                .iter()
+                .map(|(tool, _)| *tool)
+                .collect::<Vec<_>>(),
+            OFF
+        );
+        for rule in rules
+            .iter()
+            .filter(|rule| rule["toolName"].as_str() == Some("*"))
+        {
+            let with_user = rule["interactive"].as_bool().expect("it says for whom");
+            assert_eq!(with_user, rule["decision"].as_str() == Some("ask_user"));
+        }
+    }
+
+    /// What each of them keeps out was seen with the real Gemini CLI 0.74.1.
+    #[test]
+    fn nothing_of_the_repo_and_no_other_service_is_let_in() {
+        for settings in [ours(), for_question()] {
+            for (place, value) in [
+                ("/advanced/ignoreLocalEnv", json!(true)),
+                ("/general/enableAutoUpdate", json!(false)),
+                ("/hooksConfig/enabled", json!(false)),
+                ("/privacy/usageStatisticsEnabled", json!(false)),
+                ("/security/auth/enforcedType", json!("gemini-api-key")),
+                ("/security/disableAlwaysAllow", json!(true)),
+                ("/security/disableYoloMode", json!(true)),
+                ("/security/folderTrust/enabled", json!(true)),
+                ("/skills/enabled", json!(false)),
+                ("/telemetry/enabled", json!(false)),
+            ] {
+                assert_eq!(settings.pointer(place), Some(&value), "{place}");
+            }
+        }
+    }
+}

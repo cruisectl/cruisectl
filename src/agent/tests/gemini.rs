@@ -541,6 +541,21 @@ async fn the_login_command_of_gemini_takes_a_key_and_does_not_show_it() {
     assert!(!stage.sign_in().exists());
 }
 
+/// Only our command writes there, but somebody could do it by hand.
+#[tokio::test]
+async fn a_file_that_is_no_key_does_not_take_the_place_of_the_last_one() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Gemini::in_terminal("cat \"$GEMINI_CLI_HOME/.env\" >\"$TMPDIR/key\"");
+    write(&stage.sign_in(), "{\"GEMINI_API_KEY\": \"half-of");
+
+    stage.see().await;
+
+    assert!(stage.0.note("key").contains(KEY));
+    assert!(stage.sign_in().exists());
+}
+
 /// The login command wouldn't help with it either, so this has to come first.
 #[tokio::test]
 async fn a_gemini_that_nobody_looked_at_does_not_start() {
