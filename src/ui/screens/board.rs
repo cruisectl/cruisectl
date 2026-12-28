@@ -19,7 +19,7 @@ use ratatui::layout::Rect;
 use super::dragging::{Drags, Held};
 use super::words::{CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, notice};
 use super::{Screen, View, Way};
-use crate::domain::{Action, ItemRef, Right, Snapshot, Story, StoryKey};
+use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
@@ -252,13 +252,8 @@ impl BoardScreen {
 fn empty_sprint(s: &Snapshot) -> Option<String> {
     let mut active = s.sprints.iter().filter(|sprint| sprint.active);
     let sprint = active.next()?;
-    let is_in_it = |story: &Story| {
-        let mut active = s.sprints.iter().filter(|sprint| sprint.active);
-        active.any(|sprint| story.sprint == Some(sprint.id))
-    };
-    // It can look empty only because something wasn't read, or because no column has the
-    // status of its stories.
-    if s.has_trouble() || s.stories.is_empty() || s.stories.iter().any(is_in_it) {
+    // It can look empty only because something wasn't read.
+    if s.has_trouble() || s.stories.is_empty() {
         return None;
     }
     let name = if active.next().is_some() {

@@ -566,8 +566,9 @@ fn between_two_sprints_nobody_is_sent_to_a_command_that_does_not_work() {
     // My work only says it if it has nothing to list.
     let mut idle = without_data(data.clone());
     idle.stories = data.stories.clone();
-    let mine = ["shop/pay#139", "shop/pay#157"];
-    idle.stories.retain(|story| !mine.contains(&&*story.key.0));
+    for story in &mut idle.stories {
+        story.assignee = None;
+    }
     for (screen, data) in [(":board", data.clone()), (":work", idle)] {
         let ui = open(screen, data);
         says(
@@ -611,6 +612,18 @@ fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
     hidden.stories[0].status.id = StatusId("elsewhere".into());
     let ui = open(":board", hidden);
     assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The backlog has none either.
+    let mut nothing = data.clone();
+    nothing.stories.clear();
+    let ui = open(":board", nothing);
+    assert!(!ui.shows(":backlog"), "{}", ui.text());
+
+    let mut strange = data.clone();
+    for sprint in &mut strange.sprints {
+        sprint.name = "Sprint \u{202e}42".into();
+    }
+    says(&open(":board", strange), "Sprint 42 is empty.");
 
     let mut other = data.sprints[0].clone();
     (other.id, other.active) = (999, true);
