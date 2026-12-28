@@ -470,7 +470,11 @@ At the top stands what cruisectl could not read, with the reason. There may be w
 
 `Enter` shows each commit and each file by its name, up to 200 of a kind. It says how many more there are. `/` searches these names, but not those that aren't listed.
 
-To get a file back from a work folder, copy it out of the folder that is named there. For a commit of your own, use Git in that folder. Don't do either with commits of an agent, and run no Git command inside of the agent's own Git folder, which is `.git/agent.git` in a work folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
+`r` puts back what is under the cursor, after a question. A work folder goes back to its place, unless there is another one by now. An agent gets its commits back, and what it has committed since then is put aside for them. If an agent works by itself there later, it takes over these commits too. What an agent left, or the commits of an agent whose work folder is gone, come into a new work folder. They are on no branch there: `git log --glob=refs/agent/kept` shows them.
+
+`x` deletes it for good. Before that, cruisectl looks at it once more, also on GitHub, and names what would be lost: the first five of each kind and how many more there are. Only then you can say yes. If something in it changes before your yes, cruisectl deletes nothing and asks again.
+
+To get a file back from a work folder, copy it out of the folder that is named there. For a commit of your own, use Git in that folder. Don't do either with commits of an agent, and run no Git command inside of the agent's own Git folder, which is `.git/agent.git` in a work folder: the agent could write its settings, and Git starts programs that they name. Put them back with `r` instead, or [get them from the work folder of the story](guide.md#an-agent-for-a-story).
 
 ## Report a problem
 

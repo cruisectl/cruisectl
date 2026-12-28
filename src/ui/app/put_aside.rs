@@ -132,9 +132,9 @@ impl App {
     }
 
     pub(super) fn on_put_back(&mut self, ask: u64, answer: Result<Box<PutBack>, String>) {
-        let Some(wish) = self.saved_work.take(ask) else {
+        if self.saved_work.take(ask).is_none() {
             return;
-        };
+        }
         self.messages.take_back(PUTS_BACK);
         self.looks.read_again(&Subject::PutAside);
         match answer {
@@ -161,7 +161,7 @@ impl App {
                 let what = AsideDeed::Delete(Some(mark));
                 let wish = AsideWish { what, ..wish };
                 let question = Question::new(lines, Answer::Aside(Box::new(wish)));
-                self.dialogs.push_back(Dialog::Question(question));
+                self.ask_later(question);
             }
             Ok(AsideDeletion::Deleted { rest: None }) => {
                 self.messages
