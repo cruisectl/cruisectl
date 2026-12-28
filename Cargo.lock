@@ -550,6 +550,7 @@ dependencies = [
  "jiff",
  "keyring-core",
  "portable-pty",
+ "proc-macro2",
  "process-wrap",
  "pty-process",
  "pulldown-cmark",

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
+
 const PAGE: &str = include_str!("../docs/architecture.md");
 
 /// Steps in the wrong direction that are still there, each in one file. The page explains
@@ -80,202 +82,378 @@ fn allowed(page: &str) -> BTreeMap<&str, BTreeSet<&str>> {
     allowed
 }
 
-/// The code without comments and without what is only for tests.
-fn without_tests(code: &str) -> String {
-    let mut kept = String::new();
-    let mut lines = code.lines();
-    while let Some(line) = lines.next() {
-        let start = line.trim_start();
-        if start.starts_with("//") {
-            continue;
-        }
-        let only_for_tests = ["#[cfg(test)]", "#[cfg(all(test,"];
-        if !only_for_tests.iter().any(|only| start.starts_with(only)) {
-            kept.push_str(line);
-            kept.push('\n');
-            continue;
-        }
-        let is_before = |line: &&str| line.trim_start().starts_with(['#', '/']);
-        let mut item = lines.by_ref().skip_while(is_before);
-        let first = item.next().expect("something that is only for tests");
-        if !first.ends_with([';', ',', '}']) {
-            // rustfmt puts its end below its beginning.
-            let end = format!("{}}}", &line[..line.len() - start.len()]);
-            let end = item.find(|line| line.starts_with(&end));
-            assert!(end.is_some(), "no end of what is only for tests: {first}");
-        }
-    }
-    kept
+/// The path of a module below `src/lib.rs`, such as `github` and `login`.
+type Module = Vec<String>;
+
+/// What a file says about others.
+#[derive(Default)]
+struct Named {
+    /// The parts of the program, wherever they stand.
+    parts: BTreeSet<String>,
+    /// The modules with files of their own.
+    modules: Vec<Module>,
 }
 
-/// The modules that have files of their own.
-fn modules(code: &str) -> impl Iterator<Item = &str> {
-    let ends = code.lines().filter_map(|line| line.strip_suffix(';'));
-    ends.filter_map(|line| match line.split_once("mod ") {
-        Some((before, name)) if before.is_empty() || before.starts_with("pub") => Some(name),
-        _ => None,
-    })
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-fn first_word(text: &str) -> &str {
-    let end = text.find(|c| !is_word(c));
-    &text[..end.unwrap_or(text.len())]
-}
-
-/// The parts of the program that the code names, wherever in a line.
-fn used(code: &str) -> BTreeSet<&str> {
-    let mut used = BTreeSet::new();
-    for (at, start) in code.match_indices("crate::") {
-        if code[..at].ends_with(is_word) {
-            continue;
-        }
-        let path = &code[at + start.len()..];
-        let Some(group) = path.strip_prefix('{') else {
-            used.insert(first_word(path));
-            continue;
-        };
-        let mut depth = 0;
-        let mut is_first = true;
-        for (at, c) in group.char_indices() {
-            match c {
-                '}' if depth == 0 => break,
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                ',' if depth == 0 => is_first = true,
-                c if is_first && is_word(c) => {
-                    used.insert(first_word(&group[at..]));
-                    is_first = false;
+impl Named {
+    /// Reads code of this module, without what is only for tests.
+    fn read(&mut self, code: TokenStream, module: &Module) {
+        let code: Vec<_> = code.into_iter().collect();
+        let mut rest = &code[..];
+        while let Some((first, behind)) = rest.split_first() {
+            rest = behind;
+            if let Some((attribute, behind)) = attribute(first, rest) {
+                let is_of_file = is_sign(&rest[0], '!');
+                rest = behind;
+                if is_only_for_tests(attribute.clone()) {
+                    if is_of_file {
+                        return;
+                    }
+                    rest = behind_item(behind);
+                }
+                self.read_attribute(attribute, module);
+                continue;
+            }
+            match (first, behind) {
+                (TokenTree::Group(group), _) => self.read(group.stream(), module),
+                (TokenTree::Ident(word), [TokenTree::Ident(name), next, behind @ ..])
+                    if word == "mod" =>
+                {
+                    let inner = [module.clone(), vec![name.to_string()]].concat();
+                    match next {
+                        TokenTree::Group(group) => self.read(group.stream(), &inner),
+                        _ => self.modules.push(inner),
+                    }
+                    rest = behind;
+                }
+                (TokenTree::Ident(word), _) if word == "crate" => {
+                    rest = self.follow(behind, Module::new());
+                }
+                (TokenTree::Ident(word), _) if word == "super" => {
+                    rest = self.follow(behind, above(module));
                 }
                 _ => {}
             }
         }
     }
-    used
-}
 
-/// Adds the parts that a file and all its modules use.
-fn add_uses(file: &Path, inside: &Path, uses: &mut BTreeSet<(String, String)>) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let code = fs::read_to_string(root.join(file)).expect("the code");
-    let code = without_tests(&code);
-    let its = used(&code).into_iter();
-    uses.extend(its.map(|part| (file.display().to_string(), part.to_string())));
-    for module in modules(&code) {
-        let inside = inside.join(module);
-        let files = [inside.with_extension("rs"), inside.join("mod.rs")];
-        let next = files.iter().find(|file| root.join(file).is_file());
-        let next = next.unwrap_or_else(|| panic!("{} has no file {module}", file.display()));
-        add_uses(next, &inside, uses);
+    /// Some name code in a text, as in `#[serde(with = "crate::a")]`.
+    fn read_attribute(&mut self, attribute: TokenStream, module: &Module) {
+        for token in attribute {
+            match token {
+                // What a comment for the documentation becomes.
+                TokenTree::Ident(word) if word == "doc" => return,
+                TokenTree::Group(group) => self.read_attribute(group.stream(), module),
+                TokenTree::Literal(text) => {
+                    let code = text.to_string().trim_matches('"').parse();
+                    self.read(code.unwrap_or_default(), module);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Follows a path that has come to this module, up to the next name. Returns what
+    /// is behind that.
+    fn follow<'a>(&mut self, code: &'a [TokenTree], module: Module) -> &'a [TokenTree] {
+        match code {
+            [a, b, next, rest @ ..] if is_sign(a, ':') && is_sign(b, ':') => {
+                self.step(next, rest, module)
+            }
+            _ => code,
+        }
+    }
+
+    fn step<'a>(
+        &mut self,
+        next: &TokenTree,
+        rest: &'a [TokenTree],
+        module: Module,
+    ) -> &'a [TokenTree] {
+        match next {
+            TokenTree::Ident(word) if word == "super" => return self.follow(rest, above(&module)),
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+                let group: Vec<_> = group.stream().into_iter().collect();
+                for path in group.split(|sign| is_sign(sign, ',')) {
+                    if let [next, rest @ ..] = path {
+                        self.step(next, rest, module.clone());
+                    }
+                }
+            }
+            name if module.is_empty() => {
+                self.parts.insert(name.to_string());
+            }
+            _ => {}
+        }
+        rest
     }
 }
 
-/// Each file of the program without its tests, and which parts it uses.
-fn uses() -> BTreeSet<(String, String)> {
-    let mut uses = BTreeSet::new();
-    add_uses(Path::new("src/lib.rs"), Path::new("src"), &mut uses);
-    uses
+fn above(module: &Module) -> Module {
+    let above = module.split_last();
+    above.map(|(_, above)| above.to_vec()).unwrap_or_default()
 }
 
-/// The part of the program that a file such as `src/ui/link.rs` belongs to.
-fn part_of(file: &str) -> &str {
-    let path = file.strip_prefix("src/").expect("a file of the source");
-    let part = path.split('/').next().expect("a part");
-    part.strip_suffix(".rs").unwrap_or(part)
+fn is_sign(token: &TokenTree, sign: char) -> bool {
+    matches!(token, TokenTree::Punct(found) if found.as_char() == sign)
+}
+
+/// What stands in the brackets if an attribute begins here, and what is behind it.
+fn attribute<'a>(
+    first: &TokenTree,
+    behind: &'a [TokenTree],
+) -> Option<(TokenStream, &'a [TokenTree])> {
+    let behind = match behind {
+        [next, behind @ ..] if is_sign(next, '!') => behind,
+        _ => behind,
+    };
+    match behind {
+        [TokenTree::Group(group), behind @ ..]
+            if is_sign(first, '#') && group.delimiter() == Delimiter::Bracket =>
+        {
+            Some((group.stream(), behind))
+        }
+        _ => None,
+    }
+}
+
+/// `cfg(test)`, or `cfg(all(…))` with `test` in it.
+fn is_only_for_tests(attribute: TokenStream) -> bool {
+    let attribute: Vec<_> = attribute.into_iter().collect();
+    match &attribute[..] {
+        [TokenTree::Ident(word), TokenTree::Group(group)] if word == "cfg" => {
+            needs_test(group.stream())
+        }
+        _ => false,
+    }
+}
+
+fn needs_test(condition: TokenStream) -> bool {
+    let condition: Vec<_> = condition.into_iter().collect();
+    let mut parts = condition.split(|sign| is_sign(sign, ','));
+    parts.any(|part| match part {
+        [TokenTree::Ident(word)] => word == "test",
+        [TokenTree::Ident(word), TokenTree::Group(group)] => {
+            word == "all" && needs_test(group.stream())
+        }
+        _ => false,
+    })
+}
+
+/// What is behind the item, the statement or the field that begins here. If its end
+/// isn't clear, that is rather too early: then something for tests counts as code, and
+/// nothing is left out without a word.
+fn behind_item(code: &[TokenTree]) -> &[TokenTree] {
+    let is_visibility = |token: &&TokenTree| match token {
+        TokenTree::Ident(word) => word == "pub",
+        TokenTree::Group(group) => group.delimiter() == Delimiter::Parenthesis,
+        _ => false,
+    };
+    let words = code.iter().skip_while(is_visibility);
+    let words = words.map_while(|token| match token {
+        TokenTree::Ident(word) => Some(word.to_string()),
+        _ => None,
+    });
+    let words: Vec<_> = words.take(2).collect();
+    let words: Vec<_> = words.iter().map(String::as_str).collect();
+    let (block_ends, comma_ends) = match words[..] {
+        ["const", "fn" | "unsafe" | "async" | "extern"] => (true, false),
+        ["use" | "let" | "const" | "static" | "type", ..] => (false, false),
+        [
+            "fn" | "impl" | "struct" | "enum" | "trait" | "mod" | "unsafe" | "async" | "extern",
+            ..,
+        ] => (true, false),
+        _ => (true, true),
+    };
+    let end = code.iter().position(|token| match token {
+        TokenTree::Group(group) => block_ends && group.delimiter() == Delimiter::Brace,
+        sign => is_sign(sign, ';') || comma_ends && is_sign(sign, ','),
+    });
+    end.map_or(&[], |end| &code[end + 1..])
+}
+
+fn read(code: &str, module: &[&str]) -> Named {
+    let module: Module = module.iter().map(ToString::to_string).collect();
+    let code = code
+        .parse()
+        .unwrap_or_else(|error| panic!("src/{}: {error}", module.join("/")));
+    let mut named = Named::default();
+    named.read(code, &module);
+    named
+}
+
+/// Each file of the program without its tests, with its module and the parts that it uses.
+fn files() -> Vec<(String, Module, Named)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut left = vec![Module::new()];
+    let mut files = Vec::new();
+    while let Some(module) = left.pop() {
+        let path = module.join("/");
+        let places = [format!("src/{path}.rs"), format!("src/{path}/mod.rs")];
+        let places = if module.is_empty() {
+            ["src/lib.rs".into(), String::new()]
+        } else {
+            places
+        };
+        let file = places.iter().find(|file| root.join(file).is_file());
+        let file = file.unwrap_or_else(|| panic!("neither {} nor {}", places[0], places[1]));
+        let code = fs::read_to_string(root.join(file)).expect("the code");
+        let names: Vec<_> = module.iter().map(String::as_str).collect();
+        let named = read(&code, &names);
+        left.extend(named.modules.iter().cloned());
+        files.push((file.clone(), module, named));
+    }
+    files
+}
+
+/// As the page calls it.
+fn path_of(part: &str) -> String {
+    let folder = format!("src/{part}");
+    let is_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(&folder).is_dir();
+    if is_folder { folder } else { folder + ".rs" }
 }
 
 #[test]
 fn a_folder_only_uses_what_the_page_allows() {
     let allowed = allowed(PAGE);
+    let files = files();
+    let parts = files.iter().filter(|(_, module, _)| module.len() == 1);
+    let missing = parts.filter(|(_, module, _)| !allowed.contains_key(module[0].as_str()));
+    let missing: Vec<_> = missing.map(|(_, module, _)| path_of(&module[0])).collect();
+    assert!(
+        missing.is_empty(),
+        "add these to the table of the layers in docs/architecture.md: {missing:?}"
+    );
+
     let mut wrong = Vec::new();
-    for (file, used) in uses() {
-        let part = part_of(&file);
-        let may_use = allowed.get(part);
-        let may_use = may_use.unwrap_or_else(|| {
-            panic!("add src/{part} to the table of the layers in docs/architecture.md")
-        });
-        let is_known = STILL_THERE.contains(&(file.as_str(), used.as_str()));
-        if used != part && !may_use.contains(used.as_str()) && !is_known {
-            wrong.push(format!("{file} must not use src/{used}"));
+    for (file, module, named) in &files {
+        // src/lib.rs puts the parts together.
+        let Some(part) = module.first() else { continue };
+        for used in &named.parts {
+            let used = used.as_str();
+            let is_known = STILL_THERE.contains(&(file, used));
+            if used != part && !allowed[part.as_str()].contains(used) && !is_known {
+                wrong.push(format!("{file} must not use {}", path_of(used)));
+            }
         }
     }
     assert!(
         wrong.is_empty(),
-        "docs/architecture.md says which layer may use which. Move what both need below them:\n{}",
+        "docs/architecture.md says which layer may use which. Move what both need below them, \
+         or add to the row what is below it anyway:\n{}",
         wrong.join("\n")
     );
 }
 
 #[test]
 fn a_step_in_the_wrong_direction_that_is_gone_stays_gone() {
-    let uses = uses();
-    let gone = STILL_THERE.map(|(file, used)| (file.to_string(), used.to_string()));
-    let gone: Vec<_> = gone.iter().filter(|step| !uses.contains(step)).collect();
+    let files = files();
+    let is_there = |step: &(&str, &str)| {
+        let mut files = files.iter();
+        files.any(|(file, _, named)| file == step.0 && named.parts.contains(step.1))
+    };
+    let gone: Vec<_> = STILL_THERE.iter().filter(|step| !is_there(step)).collect();
     assert!(gone.is_empty(), "take them out of STILL_THERE: {gone:?}");
+}
+
+/// The parts that this code uses if it stands in `src/github/login.rs`.
+fn parts_in(code: &str) -> Vec<String> {
+    let named = read(code, &["github", "login"]);
+    named.parts.into_iter().collect()
 }
 
 #[test]
 fn a_part_is_found_wherever_it_is_named() {
-    let cases: [(&str, &[&str]); 7] = [
+    let cases: [(&str, &[&str]); 17] = [
         ("use crate::ports::Jira;", &["ports"]),
         ("pub(crate) use crate::clean;", &["clean"]),
         (
-            "    let x = crate::engine::x(crate::git::y());",
+            "fn a() { crate::engine::x(crate::git::y()) }",
             &["engine", "git"],
         ),
+        ("fn a() { crate::\n engine::x() }", &["engine"]),
         (
             "use crate::{pty, terminal::{self, Row}, ui};",
             &["pty", "terminal", "ui"],
         ),
         (
-            "use crate::{\n    jira::{a::{b, c}, d},\n    store,\n};",
+            "use crate::{jira::{a::{b, c}, d}, /* one, */ store};",
             &["jira", "store"],
         ),
-        ("$crate::http::get()", &["http"]),
-        ("use other_crate::engine; use super::engine;", &[]),
+        (
+            "macro_rules! a { () => { $crate::http::get() } }",
+            &["http"],
+        ),
+        ("quote!(#(crate::jira::a),*)", &["jira"]),
+        ("pub(in crate::github) fn a() {}", &["github"]),
+        ("#[serde(with = \"crate::jira::x\")] struct A;", &["jira"]),
+        ("use crate::*;", &["*"]),
+        ("use super::super::engine::core;", &["engine"]),
+        ("use self::super::super::engine;", &["engine"]),
+        (
+            "use super::{a, super::{engine, git::B}};",
+            &["engine", "git"],
+        ),
+        ("mod a { use super::super::super::engine; }", &["engine"]),
+        ("use super::engine; mod a { use super::super::ui; }", &[]),
+        (
+            "// crate::ui\n/// crate::ui\nconst A: &str = \"crate::ui\";",
+            &[],
+        ),
     ];
     for (code, expected) in cases {
-        let used = used(code);
-        assert!(used.iter().eq(expected), "{code}: {used:?}");
+        assert_eq!(parts_in(code), expected, "{code}");
     }
 }
 
 #[test]
 fn what_is_only_for_tests_does_not_count() {
-    let code = "\
-use crate::clean;
-// Not crate::ui.
-#[cfg(test)]
-use crate::ports::{
-    Jira,
-};
-#[cfg(test)]
-#[path = \"other_tests.rs\"]
-mod other;
-#[cfg(test)]
-pub(crate) mod fake;
-impl A {
-    #[cfg(test)]
-    fn a(&self) {
-        if crate::ui::b() {
+    for only_for_tests in [
+        "use crate::ui::{A, B};",
+        "const A: [&str; 1] = [crate::ui::A];",
+        "let a = if b { c } else { crate::ui::d() };",
+        "type A<B, C> = crate::ui::D<B, C>;",
+        "pub(super) mod a { use crate::ui; }",
+        "pub mod a;",
+        "#[path = \"b.rs\"] mod a;",
+        "#[expect(dead_code, reason = \"a, b\")] fn a() { crate::ui::b() }",
+        "pub const fn a<B, C>() { crate::ui::b() }",
+        "impl<A, B> C<A, B> for D { fn a() { crate::ui::b() } }",
+        "struct A<B, C>(crate::ui::D);",
+    ] {
+        for condition in ["test", "all(test, unix)", "all(\nunix,\ntest\n)"] {
+            let code = format!("#[cfg({condition})]\n{only_for_tests}\nuse crate::git;");
+            assert_eq!(parts_in(&code), ["git"], "{code}");
+            assert!(read(&code, &[]).modules.is_empty(), "{code}");
         }
     }
-    fn c() -> crate::git::D {}
+    let inside = "
+        struct A { #[cfg(test)] a: crate::ui::B, c: crate::git::D }
+        fn a() { #[cfg(test)] let b = [crate::ui::c()]; if d { crate::jira::e() } }
+        fn f() { #[cfg(test)] { crate::ui::g() } let h = crate::store::i(); }
+        fn b() { match c { #[cfg(test)] D => { crate::ui::e() } F => crate::pty::g() } }";
+    assert_eq!(parts_in(inside), ["git", "jira", "pty", "store"]);
+    assert_eq!(
+        parts_in("#![cfg(test)] use crate::ui; use crate::jira;"),
+        [""; 0]
+    );
+    let behind_a_comment = "//! What it is for.\n#[cfg(test)] mod a;\nuse crate::git;";
+    assert_eq!(parts_in(behind_a_comment), ["git"]);
 }
-#[cfg(all(test, unix))]
-mod tests {
-    use crate::engine;
+
+#[test]
+fn what_is_also_for_the_program_counts() {
+    for condition in ["not(test)", "any(test, unix)", "all(unix, not(test))"] {
+        let code = format!("#[cfg({condition})] use crate::ui;");
+        assert_eq!(parts_in(&code), ["ui"], "{code}");
+    }
 }
-mod shown;
-pub(crate) mod seen;
-use crate::store;
-";
-    let kept = without_tests(code);
-    assert!(modules(&kept).eq(["shown", "seen"]), "{kept}");
-    assert!(used(&kept).iter().eq(&["clean", "git", "store"]), "{kept}");
+
+#[test]
+fn all_modules_are_followed() {
+    let code = "mod a; // One.\npub(crate) mod b; mod c { mod d; } #[cfg(unix)] mod e;";
+    let modules = read(code, &["ui"]).modules;
+    let modules: Vec<_> = modules.iter().map(|module| module.join("/")).collect();
+    assert_eq!(modules, ["ui/a", "ui/b", "ui/c/d", "ui/e"]);
 }
 
 /// Reads a table with these two rows.
@@ -300,11 +478,4 @@ fn a_folder_is_in_one_layer() {
         "| UI | `src/ui`, `src/git` | Tools |",
         "| Tools | `src/git` | Each other |",
     );
-}
-
-/// Everything behind it would be left out without a word.
-#[test]
-#[should_panic(expected = "no end of what is only for tests: mod tests {")]
-fn code_for_tests_has_an_end() {
-    without_tests("#[cfg(test)]\nmod tests {\n    }\nuse crate::ui;\n");
 }
