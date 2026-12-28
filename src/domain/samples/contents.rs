@@ -1,12 +1,12 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, place, pr_id, report, settling,
-    sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
+    report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
-    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
-    SeenProof, Target, Why,
+    CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
+    SeenCheck, SeenDispute, SeenProof, SeenWay, Target, Why,
 };
 use crate::domain::put_aside::{
     AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
@@ -41,6 +41,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Replies(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
+        | Subject::Noticed
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
@@ -67,6 +68,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::PutAside(_)
@@ -186,6 +188,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Report(ReportOf::Days(report().period)),
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
@@ -243,6 +246,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .collect()
@@ -387,11 +391,42 @@ fn proof_page() -> ProofPage {
         Why::NotRead,
     ];
     proofs.extend(why.map(|why| proof(None, ProofState::Missing(why), None)));
+    for (proof, check) in proofs.iter_mut().zip(checks()) {
+        proof.check = Some(check);
+    }
     ProofPage {
         criteria: Some(proofs),
         commit: Some(sha()),
         unread: vec!["Some of what the review has said can't be read any more.".into()],
     }
+}
+
+fn checks() -> Vec<SeenCheck> {
+    let test = |path: Option<&str>| SeenWay::Test {
+        shows: "The form takes a Visa card".into(),
+        path: path.map(Into::into),
+    };
+    let run = SeenWay::Run {
+        name: "build".into(),
+    };
+    let look = SeenWay::Look {
+        at: "The logo of Visa".into(),
+    };
+    let planned = |way, by, fit| SeenCheck::Planned { way, by, fit };
+    vec![
+        planned(test(Some("src/pay.rs")), CheckBy::Agents, Some(Fit::Fits)),
+        planned(
+            test(Some("src/card.rs")),
+            CheckBy::User,
+            Some(Fit::OtherFile),
+        ),
+        planned(test(None), CheckBy::AfterAnswer, Some(Fit::OtherKind)),
+        planned(run, CheckBy::AfterObjection, Some(Fit::OtherRun)),
+        planned(look, CheckBy::User, None),
+        SeenCheck::Missing,
+        SeenCheck::Open,
+        SeenCheck::Without,
+    ]
 }
 
 fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> SeenProof {
@@ -409,6 +444,7 @@ fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> See
         words: Some("The form takes one".into()),
         doubt: Some("CI still runs.".into()),
         disputes: vec![dispute(true), dispute(false)],
+        check: None,
         opens,
     }
 }

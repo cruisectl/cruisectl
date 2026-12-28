@@ -7,12 +7,11 @@ use super::lists::*;
 use super::support::*;
 
 const GITHUB: &str = "No connection to GitHub yet.";
-const AGENTS: &str = "No connection to any agent yet.";
 
 fn only_jira() -> Snapshot {
     Snapshot {
         demo: false,
-        problems: vec![GITHUB.into(), AGENTS.into()],
+        problems: vec![GITHUB.into()],
         ..snapshot()
     }
 }
@@ -50,16 +49,6 @@ fn github_is_only_missed_where_its_data_would_be() {
     let mut ui = detail(data, pr);
     ui.keys("1");
     assert!(ui.shows(GITHUB), "{}", ui.text());
-}
-
-/// They only add to the stories there.
-#[test]
-fn agents_are_not_missed_on_the_screens_of_jira() {
-    for command in [":work", ":board", ":backlog"] {
-        let ui = open(command, only_jira());
-        assert_eq!(ui.bottom().trim(), "", "{command}");
-    }
-    assert_shows(&open(":log", only_jira()), &[AGENTS]);
 }
 
 #[test]

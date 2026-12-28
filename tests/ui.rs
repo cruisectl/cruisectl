@@ -80,6 +80,7 @@ mod ui {
     mod news_care;
     mod next_need;
     mod note_answers;
+    mod noticed;
     mod older_engine;
     mod on_screen;
     mod opening;

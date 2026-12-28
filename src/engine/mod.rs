@@ -29,6 +29,7 @@ mod login;
 mod look;
 mod marks;
 mod muting;
+mod noticed;
 mod notify;
 mod open_file;
 mod order;

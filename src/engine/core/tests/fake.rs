@@ -914,6 +914,9 @@ impl Jira for Fake {
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
         let takes = *self.opening_takes.lock().expect("lock");
         sleep(takes).await;
+        if self.no_forms.load(SeqCst) {
+            return Err(PortError::Offline);
+        }
         let mut open = self.world.jira.open_post(key, kind).await?;
         self.openings.lock().expect("lock")(&mut open);
         Ok(open)

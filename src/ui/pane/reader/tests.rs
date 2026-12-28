@@ -162,7 +162,7 @@ fn links_are_found_at_the_cursor() {
 
     let at = |column| reader.link_at(Place { line: 0, column });
     assert_eq!(at(3), None);
-    assert_eq!(at(4), Some("https://shop.example/a"));
+    assert_eq!(at(4).as_deref(), Some("https://shop.example/a"));
     assert_eq!(at(8), None);
-    assert_eq!(reader.link_in(0), Some("https://shop.example/a"));
+    assert_eq!(reader.link_in(0).as_deref(), Some("https://shop.example/a"));
 }
