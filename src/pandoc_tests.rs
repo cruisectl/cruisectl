@@ -5,12 +5,12 @@ use tempfile::TempDir;
 use super::*;
 
 /// A made-up Pandoc, which does what this script says.
-struct Fake {
+pub(crate) struct Fake {
     folder: TempDir,
 }
 
 impl Fake {
-    fn new(script: &str) -> Self {
+    pub fn new(script: &str) -> Self {
         let folder = TempDir::new().expect("a folder");
         // Written by another program: a test beside this one can start a program while we
         // write, and as long as that has our file open, nobody can run it.
@@ -27,16 +27,16 @@ impl Fake {
         Self { folder }
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub fn path(&self, name: &str) -> PathBuf {
         self.folder.path().join(name)
     }
 
-    fn read(&self, name: &str) -> String {
+    pub fn read(&self, name: &str) -> String {
         fs::read_to_string(self.path(name)).expect("a file of the program")
     }
 
     /// `$HOME` is the folder of the program, so that it can leave notes there.
-    fn pandoc(&self) -> Pandoc {
+    pub fn pandoc(&self) -> Pandoc {
         let folder = self.folder.path().as_os_str().to_owned();
         let mut path = folder.clone();
         path.push(":/usr/bin:/bin");
@@ -54,7 +54,7 @@ impl Fake {
 }
 
 /// How the archive begins, as `printf` writes it.
-const MADE: &str = r"printf 'PK\003\004slides'";
+pub(crate) const MADE: &str = r"printf 'PK\003\004slides'";
 
 #[track_caller]
 fn why(result: Result<PandocFile, PandocError>) -> String {

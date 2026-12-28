@@ -32,7 +32,7 @@ const LONGEST_REASON: usize = 160;
 /// Where the program is, and where the user keeps what belongs to it. It gets nothing else,
 /// since there can be logins in the rest.
 const PASSED: [&str; 3] = ["PATH", "HOME", "XDG_DATA_HOME"];
-/// Each PowerPoint file is an archive, and so are the templates.
+/// Each presentation is an archive, and so are the templates.
 const ARCHIVE: &[u8] = b"PK\x03\x04";
 /// The layouts that our slides use. Pandoc also names those that nobody needs.
 const LAYOUTS: [&str; 2] = ["Title and Content", "Two Content"];
@@ -85,7 +85,7 @@ impl Pandoc {
         }
     }
 
-    /// Makes a PowerPoint file of slides in Markdown, in the look of the template. Blocks
+    /// Makes a presentation of slides in Markdown, in the look of the template. Blocks
     /// until it is done.
     pub fn powerpoint(
         &self,
@@ -290,4 +290,4 @@ fn reason(said: &str) -> String {
 
 #[cfg(test)]
 #[path = "pandoc_tests.rs"]
-mod tests;
+pub(crate) mod tests;

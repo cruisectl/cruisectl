@@ -1,12 +1,14 @@
 //! Writes a file for the user, whose name they chose.
 
+use std::borrow::Cow;
 use std::fmt;
-use std::io::ErrorKind;
+use std::fs::File;
+use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
-use crate::domain::StoryKey;
-use crate::domain::slides::Slide;
+use crate::domain::slides::{AgentsOnSlides, Deck};
 use crate::files::{is_missing, replace, replace_if};
+use crate::pandoc::{Pandoc, PandocError};
 use crate::ui::text::clean;
 
 /// What a report is written as.
@@ -32,9 +34,33 @@ impl Format {
     }
 }
 
+/// What slides are written as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlidesFormat {
+    Markdown,
+    PowerPoint,
+}
+
+impl SlidesFormat {
+    pub fn ending(self) -> &'static str {
+        match self {
+            Self::Markdown => "md",
+            Self::PowerPoint => "pptx",
+        }
+    }
+
+    /// As the name of the file says.
+    pub fn of(file: &Path) -> Option<Self> {
+        let ending = file.extension()?.to_str()?;
+        let mut all = [Self::Markdown, Self::PowerPoint].into_iter();
+        all.find(|format| format.ending().eq_ignore_ascii_case(ending))
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct NewFile {
     pub path: PathBuf,
+    /// Empty for a presentation, which is only made while it is saved.
     pub text: String,
     pub about: FileAbout,
     /// Whether the user wants it in the place of the one that is there.
@@ -48,20 +74,24 @@ pub enum FileAbout {
         /// Whether it lacks what a client needn't see.
         for_client: bool,
     },
-    Slides(SlidesInFile),
+    Slides(Box<SlidesInFile>),
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SlidesInFile {
-    pub slides: Vec<Slide>,
-    /// They were chosen, but don't count as finished now.
-    pub dropped: Vec<StoryKey>,
+    /// What was dropped from it was chosen, but doesn't count as finished now.
+    pub deck: Deck,
+    pub agents: AgentsOnSlides,
+    pub format: SlidesFormat,
+    /// The file with the look that a presentation gets.
+    pub template: Option<PathBuf>,
 }
 
 impl SlidesInFile {
     /// Those that a program can't find, whatever folder it starts in.
     fn missing_pictures(&self) -> Vec<PathBuf> {
         let pictures = self
+            .deck
             .slides
             .iter()
             .filter_map(|slide| slide.picture.as_ref());
@@ -69,6 +99,48 @@ impl SlidesInFile {
         let is_missing = |path: &PathBuf| !(path.is_absolute() && path.is_file());
         pictures.filter(is_missing).collect()
     }
+
+    /// The bytes of a `PowerPoint` file. Pictures that aren't there would stop Pandoc, and
+    /// those that `PowerPoint` doesn't know would make it call the file damaged.
+    fn presentation(&self, pandoc: &Pandoc) -> Result<(Vec<u8>, SavedGaps), PandocError> {
+        let mut gaps = SavedGaps {
+            missing: self.missing_pictures(),
+            ..SavedGaps::default()
+        };
+        let mut deck = self.deck.clone();
+        for slide in &mut deck.slides {
+            let Some(picture) = slide.picture.take().map(PathBuf::from) else {
+                continue;
+            };
+            if gaps.missing.contains(&picture) {
+                continue;
+            }
+            if is_for_powerpoint(&picture) {
+                slide.picture = Some(picture.to_string_lossy().into_owned());
+            } else {
+                gaps.unfit.push(picture);
+            }
+        }
+        let made = pandoc.powerpoint(deck.markdown(self.agents), self.template.as_deref())?;
+        gaps.layouts = made.missing_layouts;
+        Ok((made.bytes, gaps))
+    }
+}
+
+/// Whether it surely is a picture that `PowerPoint` shows. Pandoc goes by the name and never
+/// looks inside.
+fn is_for_powerpoint(picture: &Path) -> bool {
+    let ending = picture.extension().and_then(|ending| ending.to_str());
+    let is_known = |ending: &str| {
+        let mut all = ["png", "jpg", "jpeg", "gif"].into_iter();
+        all.any(|known| known.eq_ignore_ascii_case(ending))
+    };
+    let mut start = Vec::new();
+    let read = File::open(picture).and_then(|file| file.take(8).read_to_end(&mut start));
+    let begins: [&[u8]; 3] = [b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8"];
+    ending.is_some_and(is_known)
+        && read.is_ok()
+        && begins.iter().any(|begin| start.starts_with(begin))
 }
 
 /// The text can be long, and it is nobody's business.
@@ -85,15 +157,28 @@ impl fmt::Debug for NewFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavedFile {
     Done,
-    /// The file is there, but it names pictures that aren't.
-    WithoutPictures(Vec<PathBuf>),
+    /// The file is there, but not as the user wants it.
+    WithGaps(SavedGaps),
+    /// Nothing can make a presentation here.
+    NeedsPandoc,
     /// There is another one, which stays as it is.
     /// If its name is a link, this is the file that it leads to.
     IsThere(Option<PathBuf>),
 }
 
+/// What a file of slides lacks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedGaps {
+    /// These pictures aren't there.
+    pub missing: Vec<PathBuf>,
+    /// `PowerPoint` can't show these.
+    pub unfit: Vec<PathBuf>,
+    /// The template has no layouts with these names.
+    pub layouts: Vec<&'static str>,
+}
+
 /// Only the user can read it, and it is never there in half. The error is for the user.
-pub fn save(file: &NewFile) -> Result<SavedFile, String> {
+pub fn save(file: &NewFile, pandoc: &Pandoc) -> Result<SavedFile, String> {
     let NewFile {
         path,
         text,
@@ -107,16 +192,35 @@ pub fn save(file: &NewFile) -> Result<SavedFile, String> {
     if !replaces && !is_missing(path) {
         return Ok(SavedFile::IsThere(behind(path)));
     }
+    let (bytes, gaps) = match &file.about {
+        FileAbout::Report { .. } => (Cow::from(text.as_bytes()), SavedGaps::default()),
+        FileAbout::Slides(slides) => match slides.format {
+            SlidesFormat::Markdown => {
+                let missing = slides.missing_pictures();
+                let gaps = SavedGaps {
+                    missing,
+                    ..SavedGaps::default()
+                };
+                (Cow::from(text.as_bytes()), gaps)
+            }
+            SlidesFormat::PowerPoint => match slides.presentation(pandoc) {
+                Ok((bytes, gaps)) => (bytes.into(), gaps),
+                Err(PandocError::NotInstalled) => return Ok(SavedFile::NeedsPandoc),
+                Err(error) => return Err(error.to_string()),
+            },
+        },
+    };
     let written = if *replaces {
-        replace(path, text).map(|()| true)
+        replace(path, bytes).map(|()| true)
     } else {
         // Somebody else can have made one in the meantime.
-        replace_if(path, text, || Ok(is_missing(path)))
+        replace_if(path, bytes, || Ok(is_missing(path)))
     };
     let folder = path.parent().unwrap_or(Path::new("/"));
     let folder = clean(&folder.to_string_lossy());
     match written {
-        Ok(true) => Ok(written_all(&file.about)),
+        Ok(true) if gaps == SavedGaps::default() => Ok(SavedFile::Done),
+        Ok(true) => Ok(SavedFile::WithGaps(gaps)),
         Ok(false) => Ok(SavedFile::IsThere(behind(path))),
         Err(error) => Err(match error.kind() {
             ErrorKind::NotFound => {
@@ -127,18 +231,6 @@ pub fn save(file: &NewFile) -> Result<SavedFile, String> {
             }
             kind => format!("{shown} could not be saved: {kind}."),
         }),
-    }
-}
-
-fn written_all(about: &FileAbout) -> SavedFile {
-    let missing = match about {
-        FileAbout::Report { .. } => Vec::new(),
-        FileAbout::Slides(slides) => slides.missing_pictures(),
-    };
-    if missing.is_empty() {
-        SavedFile::Done
-    } else {
-        SavedFile::WithoutPictures(missing)
     }
 }
 
@@ -155,6 +247,15 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::domain::StoryKey;
+    use crate::domain::report::StoryLine;
+    use crate::domain::slides::Slide;
+    use crate::pandoc::tests::{Fake, MADE};
+
+    /// Where Pandoc isn't installed.
+    fn nothing() -> Pandoc {
+        Pandoc::of_system(|_| None)
+    }
 
     fn file(folder: &TempDir, name: &str) -> NewFile {
         NewFile {
@@ -170,7 +271,7 @@ mod tests {
         let folder = TempDir::new().expect("a folder");
         let file = file(&folder, "week.md");
 
-        assert_eq!(save(&file), Ok(SavedFile::Done));
+        assert_eq!(save(&file, &nothing()), Ok(SavedFile::Done));
 
         assert_eq!(fs::read_to_string(&file.path).expect("read"), file.text);
         let mode = file.path.metadata().expect("metadata").permissions().mode();
@@ -184,14 +285,14 @@ mod tests {
         let new = file(&folder, "week.md");
         fs::write(&new.path, "mine").expect("write");
 
-        assert_eq!(save(&new), Ok(SavedFile::IsThere(None)));
+        assert_eq!(save(&new, &nothing()), Ok(SavedFile::IsThere(None)));
         assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine");
 
         let wanted = NewFile {
             replaces: true,
             ..new
         };
-        assert_eq!(save(&wanted), Ok(SavedFile::Done));
+        assert_eq!(save(&wanted, &nothing()), Ok(SavedFile::Done));
         assert_eq!(fs::read_to_string(&wanted.path).expect("read"), wanted.text);
     }
 
@@ -201,7 +302,7 @@ mod tests {
         let new = file(&folder, "week.md");
         std::os::unix::fs::symlink("nowhere", &new.path).expect("link");
 
-        assert_eq!(save(&new), Ok(SavedFile::IsThere(None)));
+        assert_eq!(save(&new, &nothing()), Ok(SavedFile::IsThere(None)));
     }
 
     #[test]
@@ -214,14 +315,17 @@ mod tests {
         let new = file(&folder, "week.md");
         std::os::unix::fs::symlink("shared/week.md", &new.path).expect("link");
 
-        assert_eq!(save(&new), Ok(SavedFile::IsThere(Some(behind.clone()))));
+        assert_eq!(
+            save(&new, &nothing()),
+            Ok(SavedFile::IsThere(Some(behind.clone())))
+        );
         assert_eq!(fs::read_to_string(&behind).expect("read"), "mine");
     }
 
     #[test]
     fn a_folder_that_isnt_there_is_named() {
         let folder = TempDir::new().expect("a folder");
-        let why = save(&file(&folder, "old/week.md")).expect_err("no folder");
+        let why = save(&file(&folder, "old/week.md"), &nothing()).expect_err("no folder");
         let old = folder.path().join("old");
         let expected = format!("The folder {} isn't there.", old.display());
         assert!(why.starts_with(&expected), "{why}");
@@ -237,20 +341,15 @@ mod tests {
                 replaces,
                 ..file(&folder, "week.md")
             };
-            let why = save(&new).expect_err("a folder");
+            let why = save(&new, &nothing()).expect_err("a folder");
             assert!(why.contains("is a folder"), "{why}");
         }
     }
 
-    /// Who shows the slides starts in another folder.
-    #[test]
-    fn a_picture_that_isnt_there_is_named_and_the_slides_are_saved() {
-        let folder = TempDir::new().expect("a folder");
-        let here = folder.path().join("here.png");
-        fs::write(&here, "a picture").expect("write");
-        let gone = folder.path().join("gone.png");
+    /// One slide for each picture, in a file with this name.
+    fn slides(folder: &TempDir, name: &str, pictures: &[Option<&Path>]) -> NewFile {
         let slide = |picture: Option<&Path>| Slide {
-            story: crate::domain::report::StoryLine {
+            story: StoryLine {
                 key: StoryKey("PAY-1".into()),
                 title: None,
                 link: None,
@@ -263,26 +362,145 @@ mod tests {
             prs: Vec::new(),
             by_agent: false,
         };
-        let saved = |name: &str, pictures: &[Option<&Path>]| {
-            let slides = pictures.iter().map(|picture| slide(*picture)).collect();
-            let new = NewFile {
-                about: FileAbout::Slides(SlidesInFile {
-                    slides,
+        let path = folder.path().join(name);
+        NewFile {
+            about: FileAbout::Slides(Box::new(SlidesInFile {
+                deck: Deck {
+                    title: "Sprint 42".into(),
+                    goal: None,
+                    slides: pictures.iter().copied().map(slide).collect(),
+                    also: Vec::new(),
+                    next: Vec::new(),
+                    unknown: Vec::new(),
                     dropped: Vec::new(),
-                }),
-                ..file(&folder, name)
-            };
-            let saved = save(&new);
+                    unread: Vec::new(),
+                },
+                agents: AgentsOnSlides::Named,
+                format: SlidesFormat::of(&path).expect("a format"),
+                template: None,
+            })),
+            ..file(folder, name)
+        }
+    }
+
+    /// Who shows the slides starts in another folder.
+    #[test]
+    fn a_picture_that_isnt_there_is_named_and_the_slides_are_saved() {
+        let folder = TempDir::new().expect("a folder");
+        let here = folder.path().join("here.png");
+        fs::write(&here, "a picture").expect("write");
+        let gone = folder.path().join("gone.png");
+        let saved = |name: &str, pictures: &[Option<&Path>]| {
+            let new = slides(&folder, name, pictures);
+            let saved = save(&new, &nothing());
             assert!(new.path.is_file(), "{name}");
             saved
         };
 
         assert_eq!(saved("a.md", &[None, Some(&here)]), Ok(SavedFile::Done));
         let near = Path::new("near.png");
-        let missing = vec![gone.clone(), near.into()];
+        let gaps = SavedGaps {
+            missing: vec![gone.clone(), near.into()],
+            ..SavedGaps::default()
+        };
         assert_eq!(
             saved("b.md", &[Some(&gone), Some(&here), Some(near)]),
-            Ok(SavedFile::WithoutPictures(missing))
+            Ok(SavedFile::WithGaps(gaps))
+        );
+    }
+
+    /// Pandoc would give up because of the first one that is missing, and take the others
+    /// as they are, so that `PowerPoint` calls the whole file damaged.
+    #[test]
+    fn powerpoint_only_gets_pictures_that_it_can_show() {
+        let folder = TempDir::new().expect("a folder");
+        let add = |name: &str, start: &[u8]| {
+            let path = folder.path().join(name);
+            fs::write(&path, start).expect("write");
+            path
+        };
+        let good = [
+            add("a.png", b"\x89PNG\r\n\x1a\n..."),
+            add("b.JPG", b"\xff\xd8\xff..."),
+            add("c.jpeg", b"\xff\xd8\xff..."),
+            add("d.gif", b"GIF89a..."),
+        ];
+        let bad = [
+            add("empty.png", b""),
+            add("page.png", b"<html>"),
+            add("drawing.svg", b"<svg"),
+            add("photo.webp", b"RIFF....WEBP"),
+            add("other-name.txt", b"\x89PNG\r\n\x1a\n..."),
+        ];
+        let gone = folder.path().join("gone.png");
+        let all = good.iter().chain(&bad).chain([&gone]);
+        let all: Vec<_> = all.map(|path| Some(path.as_path())).collect();
+
+        let pandoc = Fake::new(&format!("cat > \"$HOME/slides\"\n{MADE}"));
+        let new = slides(&folder, "demo.pptx", &all);
+        let gaps = SavedGaps {
+            missing: vec![gone.clone()],
+            unfit: bad.to_vec(),
+            layouts: Vec::new(),
+        };
+        assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::WithGaps(gaps)));
+        assert_eq!(fs::read(&new.path).expect("read"), b"PK\x03\x04slides");
+        let markdown = pandoc.read("slides");
+        assert_eq!(markdown.matches("# Refunds").count(), all.len());
+        let pictures: Vec<_> = markdown.lines().filter(|x| x.starts_with("![")).collect();
+        let expected = good.map(|path| format!("![]({})", path.display()));
+        assert_eq!(pictures, expected);
+    }
+
+    #[test]
+    fn a_failed_run_leaves_the_old_file() {
+        let folder = TempDir::new().expect("a folder");
+        let new = NewFile {
+            replaces: true,
+            ..slides(&folder, "demo.pptx", &[None])
+        };
+        fs::write(&new.path, "mine").expect("write");
+        let pandoc = Fake::new("echo 'pandoc: no' >&2; exit 1");
+        let why = "Pandoc could not make the file: no";
+        assert_eq!(save(&new, &pandoc.pandoc()), Err(why.into()));
+        assert_eq!(save(&new, &nothing()), Ok(SavedFile::NeedsPandoc));
+        assert_eq!(fs::read_to_string(&new.path).expect("read"), "mine");
+        assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 1);
+    }
+
+    /// The question comes at once, and the program only runs after the answer.
+    #[test]
+    fn a_presentation_that_is_there_is_asked_about_first() {
+        let folder = TempDir::new().expect("a folder");
+        let new = slides(&folder, "demo.pptx", &[None]);
+        fs::write(&new.path, "mine").expect("write");
+        let pandoc = Fake::new(&format!("touch \"$HOME/ran\"\n{MADE}"));
+        assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::IsThere(None)));
+        assert!(!pandoc.path("ran").exists());
+    }
+
+    #[test]
+    fn the_template_of_the_user_is_used_and_what_it_lacks_is_named() {
+        let folder = TempDir::new().expect("a folder");
+        let template = folder.path().join("look.pptx");
+        fs::write(&template, b"PK\x03\x04").expect("write");
+        let warning = "echo 'no layout named \"Two Content\" there' >&2";
+        let pandoc = Fake::new(&format!(
+            "echo \"$@\" > \"$HOME/arguments\"\n{warning}\n{MADE}"
+        ));
+        let mut new = slides(&folder, "demo.pptx", &[None]);
+        if let FileAbout::Slides(slides) = &mut new.about {
+            slides.template = Some(template.clone());
+        }
+        let gaps = SavedGaps {
+            layouts: vec!["Two Content"],
+            ..SavedGaps::default()
+        };
+        assert_eq!(save(&new, &pandoc.pandoc()), Ok(SavedFile::WithGaps(gaps)));
+        let arguments = pandoc.read("arguments");
+        assert!(
+            arguments.contains(&template.display().to_string()),
+            "{arguments}"
         );
     }
 

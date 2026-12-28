@@ -66,6 +66,8 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
+    /// The file with the look that a presentation gets.
+    pub demo_template: Option<PathBuf>,
     /// What the desktop tells the user.
     pub notifications: Notifications,
     /// What they sound like.
@@ -232,6 +234,7 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
+            demo_template: None,
             notifications: Notifications::default(),
             sounds: Sounds::default(),
             continue_after_limit: false,

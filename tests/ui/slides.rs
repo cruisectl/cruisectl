@@ -2,11 +2,14 @@
 
 use std::path::PathBuf;
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::report::{Missing, Period, ReportOf, StoryLine, Unread, Zone};
-use cruisectl::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
+use cruisectl::domain::slides::{AgentsOnSlides, DemoMaterial, DemoStory, PrLine, StoryState};
 use cruisectl::domain::{Content, PrId, Snapshot, StatusId, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
-use cruisectl::ui::app::{App, Effect, NewFile, SavedFile};
+use cruisectl::ui::app::{
+    App, Effect, FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile,
+};
 use cruisectl::ui::editor::Edited;
 use cruisectl::ui::keymap::KeyMap;
 use jiff::SignedDuration;
@@ -486,6 +489,15 @@ fn the_user_decides_whether_agents_are_named() {
     assert_shows(
         &ui,
         &[
+            "Save in /home/alex/work",
+            "1  demo-sprint-42.md (text)",
+            "2  demo-sprint-42.pptx (PowerPoint)",
+        ],
+    );
+    assert_eq!(ui.keys("1"), []);
+    assert_shows(
+        &ui,
+        &[
             "Save as /home/alex/work/demo-sprint-42.md",
             "1  Say where agents worked",
             "2  Without agents",
@@ -499,6 +511,7 @@ fn the_user_decides_whether_agents_are_named() {
     assert!(named.text.contains("Built with a coding agent"));
 
     ui.command(":demo save");
+    ui.click("demo-sprint-42.md");
     let without = written(&ui.click("Without agents"));
     assert_eq!(without.path, named.path);
     assert!(!without.text.contains("agent"), "{}", without.text);
@@ -526,12 +539,118 @@ fn without_agents_nobody_asks_about_them() {
 }
 
 #[test]
-fn slides_are_only_written_as_markdown() {
+fn the_name_says_what_the_slides_are_written_as() {
     let mut ui = showing(material());
-    for name in ["demo", "demo.csv", "demo.pptx", ".md", "demo.md/"] {
+    for name in [
+        "demo",
+        "demo.csv",
+        "demo.ppt",
+        ".md",
+        "demo.md/",
+        "demo.pptx/",
+    ] {
         assert_eq!(ui.command(&format!(":demo save {name}")), [], "{name}");
-        assert_shows(&ui, &["The name has to end with .md"]);
+        assert_shows(&ui, &["The name has to end with .md or .pptx"]);
     }
+}
+
+/// What the slides in a file are made of.
+#[track_caller]
+fn slides_in(file: &NewFile) -> &SlidesInFile {
+    match &file.about {
+        FileAbout::Slides(slides) => slides,
+        FileAbout::Report { .. } => panic!("a report"),
+    }
+}
+
+fn with_template(mut ui: Ui) -> Ui {
+    let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
+    ui.app = app.with_demo_template(Some("/srv/look.potx".into()));
+    ui
+}
+
+#[test]
+fn slides_are_saved_as_powerpoint_in_the_look_of_the_template() {
+    let mut ui = with_template(showing(material()));
+    assert_eq!(ui.command(":demo save ~/Demo.PPTX"), []);
+    assert_shows(&ui, &["Save as /home/alex/Demo.PPTX"]);
+    let typed = written(&ui.click("Without agents"));
+    assert_eq!(typed.path, PathBuf::from("/home/alex/Demo.PPTX"));
+    let slides = slides_in(&typed);
+    assert_eq!(slides.format, SlidesFormat::PowerPoint);
+    assert_eq!(slides.agents, AgentsOnSlides::LeftOut);
+    assert_eq!(slides.template, Some("/srv/look.potx".into()));
+    assert_eq!(slides.deck.slides.len(), 3);
+    // It can take a moment.
+    assert_shows(&ui, &["Making the presentation..."]);
+
+    ui.command(":demo save");
+    ui.keys("2");
+    let picked = written(&ui.click("Say where agents worked"));
+    let expected = PathBuf::from("/home/alex/work/demo-sprint-42.pptx");
+    assert_eq!(picked.path, expected);
+    assert_eq!(slides_in(&picked).agents, AgentsOnSlides::Named);
+    assert_eq!(slides_in(&picked).format, SlidesFormat::PowerPoint);
+
+    ui.app.on_saved(picked, Ok(SavedFile::Done));
+    assert_shows(&ui, &["Saved /home/alex/work/demo-sprint-42.pptx"]);
+}
+
+#[test]
+fn what_a_presentation_lacks_is_said() {
+    let mut ui = showing(material());
+    ui.size = (160, 40);
+    ui.command(":demo save demo.pptx");
+    let file = written(&ui.click("Without agents"));
+    let gaps = |layouts: &[&'static str]| SavedGaps {
+        missing: Vec::new(),
+        unfit: vec!["/home/alex/a.svg".into(), "/home/alex/b.webp".into()],
+        layouts: layouts.to_vec(),
+    };
+    let one = gaps(&["Two Content"]);
+    ui.app.on_saved(file.clone(), Ok(SavedFile::WithGaps(one)));
+    assert_shows(
+        &ui,
+        &[
+            "Saved /home/alex/work/demo.pptx.",
+            "These pictures are left out, since they aren't PNG, JPEG or GIF files",
+            "/home/alex/a.svg and /home/alex/b.webp",
+            "Your template has no layout \"Two Content\"",
+        ],
+    );
+    let both = gaps(&["Title and Content", "Two Content"]);
+    ui.app.on_saved(file, Ok(SavedFile::WithGaps(both)));
+    assert_shows(
+        &ui,
+        &["Your template has no layouts \"Title and Content\" and \"Two Content\""],
+    );
+}
+
+/// Whoever has chosen about agents isn't asked again.
+#[test]
+fn without_pandoc_markdown_is_offered() {
+    let mut ui = showing(material());
+    ui.command(":demo save ~/demo.v2.pptx");
+    let file = written(&ui.click("Without agents"));
+    ui.app.on_saved(file.clone(), Ok(SavedFile::NeedsPandoc));
+    assert_shows(
+        &ui,
+        &[
+            "PowerPoint needs Pandoc, and it isn't installed",
+            "1  Save demo.v2.md instead (text)",
+        ],
+    );
+    let text = written(&ui.keys("1"));
+    assert_eq!(text.path, PathBuf::from("/home/alex/demo.v2.md"));
+    assert!(text.text.starts_with("# "), "{}", text.text);
+    assert!(!text.text.contains("agent"), "{}", text.text);
+
+    // Nothing was written, so the text is still at risk.
+    ui.command(":demo save demo.pptx");
+    let file = written(&ui.click("Without agents"));
+    ui.app.on_saved(file, Ok(SavedFile::NeedsPandoc));
+    assert_eq!(ui.key(KeyCode::Esc), []);
+    assert!(!ui.shows("Pandoc"), "{}", ui.text());
 }
 
 #[test]
@@ -611,9 +730,11 @@ fn a_picture_needs_its_whole_path_and_has_to_be_there() {
     assert!(!ui.shows("whole path"), "{}", ui.text());
 
     let file = saved(&mut ui);
-    let missing = vec!["/home/alex/refund.png".into()];
-    ui.app
-        .on_saved(file, Ok(SavedFile::WithoutPictures(missing)));
+    let gaps = SavedGaps {
+        missing: vec!["/home/alex/refund.png".into()],
+        ..SavedGaps::default()
+    };
+    ui.app.on_saved(file, Ok(SavedFile::WithGaps(gaps)));
     assert_shows(
         &ui,
         &[
@@ -815,6 +936,7 @@ fn a_choice_still_counts_after_the_board_has_changed() {
     data.stories.retain(|story| story.key.0 != "PAY-130");
     receive(&mut ui, data);
 
+    ui.click("demo-sprint-42.md");
     written(&ui.click("Without agents"));
 }
 

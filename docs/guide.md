@@ -98,15 +98,21 @@ If cruisectl never learned how one of its actions ended, the report names it onl
 
 `v` takes a slide away or gives a story one, and `J` and `K` change the order. `e` opens the text of a slide in your editor: what is better now, for whom, what to show live, and the path of a picture. At first, the title and the acceptance criteria of the story are there. `R` reads the stories again, and your choice and your texts stay.
 
-`:demo save` offers a name for a file, `:demo save demo.md` names it yourself, and `y` copies the slides. If an agent worked on one of the stories, cruisectl asks whether the slides say so. Your choice and your texts are only in the open window, so save them before you close it. cruisectl asks before a text gets lost.
+`:demo save` offers names for a file, and `y` copies the slides as text. If an agent worked on one of the stories, cruisectl asks whether the slides say so. Your choice and your texts are only in the open window, so save them before you close it. cruisectl asks before a text gets lost.
 
 You can end the sprint before the demo. As long as the window stays open, `:demo` then asks which slides you mean, those of the sprint that has ended or those of the next one. Press `R` once after the end, so that everything counts that was finished by then. A new window can't open the slides of a sprint that has ended.
 
-The file is Markdown. [Pandoc](https://pandoc.org) makes a presentation of it, with the links to stories and pull requests in the notes for the speaker. These are the pull requests on your board, those that anybody merged in that time, and those of agents:
+`:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 3 or newer. If it isn't there, cruisectl offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
 
+A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
+
+To get the look of your company, put its template at the top of your [settings file](reference.md#files), then open cruisectl again:
+
+```toml
+demo_template = "~/team/slides.pptx" # or a .potx file
 ```
-pandoc demo.md -o demo.pptx
-```
+
+The slides use the layouts "Title and Content" and "Two Content" of the template. If it has none with exactly these names, for example because it was made in another language, cruisectl says so, and those slides get the look of Pandoc. Rename the layouts in PowerPoint to change that.
 
 A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Not counted as finished", with the reason at the top of the list:
 

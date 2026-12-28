@@ -9,7 +9,7 @@ use crate::domain::slides::{AgentsOnSlides, Deck};
 use crate::domain::{StoryKey, Subject};
 use crate::ui::command::{DaysCommand, SlidesCmd};
 use crate::ui::hits::Target;
-use crate::ui::saving::{FileAbout, Format, SlidesInFile};
+use crate::ui::saving::{FileAbout, SavedGaps, SlidesFormat, SlidesInFile};
 use crate::ui::screens::slides::{NOT_HERE, SlidesScreen};
 use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
@@ -17,7 +17,9 @@ use crate::ui::{Cmd, ScreenId};
 /// So many characters of the title are in the name of a file.
 const LONGEST_NAME: usize = 40;
 const NOT_OPEN: &str = "Open the slides first, with :demo.";
-const OTHER_ENDING: &str = "The name has to end with .md, for example \":demo save demo.md\".";
+const OTHER_ENDING: &str =
+    "The name has to end with .md or .pptx, for example \":demo save demo.pptx\".";
+const NEEDS_PANDOC: &str = "PowerPoint needs Pandoc, and it isn't installed";
 const LAST_DAYS: &str = "The last 14 days";
 const WITH_AGENTS: &str = "Say where agents worked";
 const WITHOUT_AGENTS: &str = "Without agents";
@@ -241,21 +243,21 @@ impl App {
         }
     }
 
-    /// Shows the name of the file, and lets the user choose whether it names agents.
+    /// Lets the user choose what to write, under a name that they see.
     fn offer_slides(&mut self) {
         let Some(deck) = self.deck_to_give() else {
             return;
         };
-        let name = format!(
-            "{}.{}",
-            name_of_file(&deck.title),
-            Format::Markdown.ending()
-        );
-        let path = self.path_of(&name);
-        if knows_of_agents(&deck) {
-            return self.offer_agents(&path);
-        }
-        let entries = vec![(name, Target::SaveSlides(path, None))];
+        let name = name_of_file(&deck.title);
+        let entry = |format: SlidesFormat| {
+            let name = format!("{name}.{}", format.ending());
+            let path = self.path_of(&name);
+            (labelled(&name, format), Target::SaveSlides(path, None))
+        };
+        let entries = vec![
+            entry(SlidesFormat::Markdown),
+            entry(SlidesFormat::PowerPoint),
+        ];
         self.list_choices(&self.save_in(), entries);
     }
 
@@ -271,10 +273,23 @@ impl App {
         ];
         self.list_choices(&format!("Save as {}", end_of(path)), entries);
     }
+
+    /// Nothing here can make the presentation that the user wanted.
+    pub(super) fn offer_markdown(&mut self, file: &NewFile) {
+        let FileAbout::Slides(slides) = &file.about else {
+            return;
+        };
+        let format = SlidesFormat::Markdown;
+        let path = file.path.with_extension(format.ending());
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let label = labelled(&format!("Save {} instead", clean(&name)), format);
+        let target = Target::SaveSlides(path, Some(slides.agents));
+        self.list_choices(NEEDS_PANDOC, vec![(label, target)]);
+    }
+
     fn save_slides_as(&mut self, name: &str) -> Vec<Effect> {
         let path = self.path_of(name);
-        let format = Format::of(&path).filter(|_| !name.ends_with('/'));
-        if format != Some(Format::Markdown) {
+        if name.ends_with('/') || SlidesFormat::of(&path).is_none() {
             self.messages.fail(OTHER_ENDING);
             return Vec::new();
         }
@@ -288,6 +303,10 @@ impl App {
         path: PathBuf,
         agents: Option<AgentsOnSlides>,
     ) -> Vec<Effect> {
+        let Some(format) = SlidesFormat::of(&path) else {
+            self.messages.fail(OTHER_ENDING);
+            return Vec::new();
+        };
         let Some(deck) = self.deck_to_give() else {
             return Vec::new();
         };
@@ -295,15 +314,24 @@ impl App {
             self.offer_agents(&path);
             return Vec::new();
         }
-        let text = deck.markdown(agents.unwrap_or(AgentsOnSlides::Named));
-        let dropped = deck.dropped.into_iter().map(|story| story.key);
+        let agents = agents.unwrap_or(AgentsOnSlides::Named);
+        let text = match format {
+            SlidesFormat::Markdown => deck.markdown(agents),
+            SlidesFormat::PowerPoint => {
+                self.messages.inform("Making the presentation...");
+                String::new()
+            }
+        };
+        let template = self.reports.demo_template.clone();
         self.write(NewFile {
             path,
             text,
-            about: FileAbout::Slides(SlidesInFile {
-                dropped: dropped.collect(),
-                slides: deck.slides,
-            }),
+            about: FileAbout::Slides(Box::new(SlidesInFile {
+                deck,
+                agents,
+                format,
+                template,
+            })),
             replaces: false,
         })
     }
@@ -338,32 +366,64 @@ impl App {
         vec![Effect::Copy(deck.markdown(agents))]
     }
 
-    pub(super) fn on_slides_saved(
-        &mut self,
-        path: &str,
-        slides: &SlidesInFile,
-        missing: &[PathBuf],
-    ) {
+    pub(super) fn on_slides_saved(&mut self, path: &str, slides: &SlidesInFile, gaps: &SavedGaps) {
         if let Some(screen) = self.slides_screen() {
-            screen.saved(&slides.slides);
+            screen.saved(&slides.deck.slides);
         }
-        let dot = if slides.dropped.is_empty() && missing.is_empty() {
-            ""
-        } else {
-            "."
-        };
-        let mut said = with_dropped(format!("Saved {path}{dot}"), slides.dropped.iter());
-        if !missing.is_empty() {
-            let is = match missing.len() {
-                1 => "This picture isn't there",
-                _ => "These pictures aren't there",
-            };
-            let name = |path: &PathBuf| clean(&path.to_string_lossy());
-            let names = named(missing.iter().map(name).collect());
-            said = format!("{said} {is}: {names}");
+        let dropped = slides.deck.dropped.iter().map(|story| &story.key);
+        let is_whole = slides.deck.dropped.is_empty() && *gaps == SavedGaps::default();
+        let dot = if is_whole { "" } else { "." };
+        let mut said = with_dropped(format!("Saved {path}{dot}"), dropped);
+        let lacks = lacks(gaps);
+        if !lacks.is_empty() {
+            said = format!("{said} {}", lacks.join(". "));
         }
         self.messages.inform(&said);
     }
+}
+
+/// Such as `demo.md (text)`.
+fn labelled(name: &str, format: SlidesFormat) -> String {
+    let what = match format {
+        SlidesFormat::Markdown => "text",
+        SlidesFormat::PowerPoint => "PowerPoint",
+    };
+    format!("{name} ({what})")
+}
+
+/// A sentence for each thing that isn't in the file, without the dot at its end.
+fn lacks(gaps: &SavedGaps) -> Vec<String> {
+    let SavedGaps {
+        missing,
+        unfit,
+        layouts,
+    } = gaps;
+    let sentence = |paths: &[PathBuf], one: &str, more: &str| {
+        let names: Vec<_> = paths.iter().map(|x| clean(&x.to_string_lossy())).collect();
+        let start = if names.len() == 1 { one } else { more };
+        (!names.is_empty()).then(|| format!("{start}: {}", named(names)))
+    };
+    let missing = sentence(
+        missing,
+        "This picture isn't there",
+        "These pictures aren't there",
+    );
+    let unfit = sentence(
+        unfit,
+        "This picture is left out, since it isn't a PNG, JPEG or GIF file that can be read",
+        "These pictures are left out, since they aren't PNG, JPEG or GIF files that can be read",
+    );
+    let quoted: Vec<_> = layouts.iter().map(|name| format!("\"{name}\"")).collect();
+    let layout = if quoted.len() == 1 {
+        "layout"
+    } else {
+        "layouts"
+    };
+    let layouts = (!quoted.is_empty()).then(|| {
+        let names = named(quoted);
+        format!("Your template has no {layout} {names}, so some slides have another look")
+    });
+    [missing, unfit, layouts].into_iter().flatten().collect()
 }
 
 /// Whether the slides would say something about agents.

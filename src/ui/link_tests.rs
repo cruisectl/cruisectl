@@ -46,6 +46,7 @@ fn open_story(program: PathBuf) -> (App, Link, Receiver) {
         inputs: sender,
         ended,
         browser: Browser::with(program),
+        pandoc: Pandoc::of_system(|_| None),
     };
     let mut app = App::new(KeyMap::default()).with_site(Some("shop.example".into()));
     app.on_message(ToUi::Welcome {

@@ -14,7 +14,7 @@ use crate::domain::{Person, Subject};
 use crate::ui::browser;
 use crate::ui::command::{DaysCommand, ReportCmd};
 use crate::ui::hits::Target;
-use crate::ui::saving::{FileAbout, Format};
+use crate::ui::saving::{FileAbout, Format, SavedGaps};
 use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::{clean, width};
 use crate::ui::{Cmd, ScreenId};
@@ -31,6 +31,8 @@ const FOLDER: usize = 40;
 pub(super) struct Reports {
     /// Where the program was started, for the files that the user names.
     folder: PathBuf,
+    /// The file with the look that a presentation gets.
+    pub(super) demo_template: Option<PathBuf>,
     /// The ID of who was last logged in on GitHub, while a report can be here.
     owner: Option<String>,
     /// How many files are being written.
@@ -41,6 +43,7 @@ impl Default for Reports {
     fn default() -> Self {
         Self {
             folder: PathBuf::from("/"),
+            demo_template: None,
             owner: None,
             saving: 0,
         }
@@ -52,6 +55,13 @@ impl App {
     #[must_use]
     pub fn with_folder(mut self, folder: PathBuf) -> Self {
         self.reports.folder = folder;
+        self
+    }
+
+    /// The file with the look that a presentation gets.
+    #[must_use]
+    pub fn with_demo_template(mut self, template: Option<PathBuf>) -> Self {
+        self.reports.demo_template = template;
         self
     }
 
@@ -330,8 +340,9 @@ impl App {
     pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
         self.reports.saving = self.reports.saving.saturating_sub(1);
         match saved {
-            Ok(SavedFile::Done) => self.tell_saved(&file, &[]),
-            Ok(SavedFile::WithoutPictures(missing)) => self.tell_saved(&file, &missing),
+            Ok(SavedFile::Done) => self.tell_saved(&file, &SavedGaps::default()),
+            Ok(SavedFile::WithGaps(gaps)) => self.tell_saved(&file, &gaps),
+            Ok(SavedFile::NeedsPandoc) => self.offer_markdown(&file),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
                 self.dialogs.push_back(question.into());
@@ -340,7 +351,7 @@ impl App {
         }
     }
 
-    fn tell_saved(&mut self, file: &NewFile, missing: &[PathBuf]) {
+    fn tell_saved(&mut self, file: &NewFile, gaps: &SavedGaps) {
         let path = file.path.to_string_lossy();
         match &file.about {
             FileAbout::Report { for_client: true } => {
@@ -349,7 +360,7 @@ impl App {
             FileAbout::Report { for_client: false } => {
                 self.messages.inform(&format!("Saved {path}"));
             }
-            FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, missing),
+            FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, gaps),
         }
     }
 }
