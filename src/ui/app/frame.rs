@@ -226,12 +226,16 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
-            let waiting = behind.filter(|dialog| !dialog.is_sprint_form()).count();
+            let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             let body = match dialog {
-                Dialog::All(_) => {
+                Dialog::All(_) | Dialog::Why(_) => {
                     let area = below::area(window, body, bottom);
+                    let area = match dialog {
+                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
+                        _ => area,
+                    };
                     self.make_room(frame, body, area);
                     area
                 }

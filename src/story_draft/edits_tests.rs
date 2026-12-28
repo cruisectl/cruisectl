@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use serde_json::json;
 
 use super::*;
+use crate::domain::samples::{account, account_on_github};
 use crate::domain::{Base, IssueId, StoryKey, TITLE};
 use crate::paths::{Folders, Profile};
 
@@ -116,6 +117,28 @@ fn an_edit_of_the_first_version_is_one_of_the_user() {
     file["edit"].as_object_mut().expect("fields").remove("ai");
     fs::write(&path, file.to_string()).expect("written");
     assert_eq!(store.all(), (vec![one], Vec::new()));
+}
+
+/// The same as with drafts of new stories.
+#[test]
+fn only_an_edit_on_github_needs_the_newest_version() {
+    for (account, version) in [
+        (None, 2),
+        (Some(account()), 2),
+        (Some(account_on_github()), 3),
+    ] {
+        let home = tempfile::tempdir().expect("temp dir");
+        let store = store(home.path());
+        let one = StoryEdit {
+            account,
+            ..edit("New")
+        };
+        store.save(&one).expect("saved");
+        let file = fs::read(store.path(one.id)).expect("read");
+        let file: serde_json::Value = serde_json::from_slice(&file).expect("JSON");
+        assert_eq!(file["version"], version);
+        assert_eq!(store.all(), (vec![one], Vec::new()));
+    }
 }
 
 #[test]

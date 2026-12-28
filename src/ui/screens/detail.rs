@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod cause;
 mod changes;
 mod checks;
 mod diff;
@@ -60,7 +61,8 @@ use prepared::{Basis, Prepared};
 pub(in crate::ui) use reading::Reading;
 use review::Reader;
 use since::New;
-use subject::{Subject, home};
+use subject::Subject;
+pub(in crate::ui) use subject::{home, pr_of_run};
 use tab::first_place;
 
 pub use doc::Link;
@@ -265,7 +267,7 @@ impl Detail {
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.show_pr(Some(pr));
+                    self.go_to_pr(pr);
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -291,21 +293,18 @@ impl Detail {
         if subject.tabs().contains(&tab) {
             self.tab = tab;
         }
-        if pr != self.pr
-            && subject
-                .prs
-                .iter()
-                .any(|other| Some(&other.id) == pr.as_ref())
-        {
-            self.show_pr(pr);
+        let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+            self.go_to_pr(id);
         }
         if before != (self.tab, self.pr.clone()) {
             self.picked.end_selection();
         }
     }
 
-    fn show_pr(&mut self, pr: Option<PrId>) {
-        self.pr = pr;
+    /// The places in the text were in the other one.
+    fn go_to_pr(&mut self, id: PrId) {
+        self.pr = Some(id);
         let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
         tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
     }

@@ -12,8 +12,8 @@ use crate::config::Config;
 use crate::domain::fixtures::{key, story};
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount, LocalNote,
-    Reviewer,
+    AgentAnswer, AgentNote, AgentRequest, AgentStart, Alone, BoardId, ByItself, JiraAccount,
+    LocalNote, Price, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::protocol::ActionOutcome;
@@ -580,6 +580,28 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
     assert_eq!(reviewer.reviewer.id, "claude");
 }
 
+#[tokio::test]
+async fn gemini_can_start_only_in_a_terminal() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let gemini = offer.repos[0].agent("gemini").expect("it is allowed");
+    assert_eq!(gemini.name, "Gemini CLI");
+    assert_eq!(gemini.why_not, None);
+    assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
+    let why = gemini.by_itself.clone().expect_err("it can't yet");
+    assert!(
+        why.starts_with("gemini can't work on a story by itself"),
+        "{why}"
+    );
+}
+
 /// Nobody should see a choice that can't be made.
 #[tokio::test]
 async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
@@ -771,4 +793,60 @@ async fn the_form_does_not_wait_long_for_ollama() {
         assert!(!note.is_here);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
+}
+
+const DIFFERENT: &str = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex\", \"opencode: openai/gpt-5\", \"claude: opus\"]
+reviewer = \"claude\"
+";
+
+#[tokio::test]
+async fn what_an_agent_can_not_do_is_said_before_the_start() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = DIFFERENT.into();
+    stage.fake.now().lacks_login = Some(Program::Codex);
+
+    let offer = stage.look().await;
+
+    let note = |agent: &str, model: Option<&str>, price, goes_on, needs: Option<&str>| AgentNote {
+        agent: agent.into(),
+        model: model.map(Into::into),
+        price,
+        goes_on,
+        needs: needs.map(Into::into),
+    };
+    let wanted = [
+        note("claude", Some("opus"), Price::Told, true, None),
+        note(
+            "codex",
+            None,
+            Price::Untold,
+            false,
+            Some("Codex needs a key."),
+        ),
+        note(
+            "opencode",
+            Some("openai/gpt-5"),
+            Price::TellsSome,
+            false,
+            None,
+        ),
+    ];
+    assert_eq!(offer.notes, wanted, "each once, also the one that reviews");
+    for agent in offer.repos.iter().flat_map(|repo| &repo.agents) {
+        assert!(offer.note(&agent.id, agent.model.as_deref()).is_some());
+    }
+
+    // Also if the user has to look at it again.
+    let changed = AgentStart {
+        branch: "main".into(),
+        ..yes_to(&offer)
+    };
+    let AgentAnswer::Changed(now) = stage.begin_with(changed).await else {
+        panic!("it has to be shown again");
+    };
+    assert_eq!(now.notes, wanted);
 }

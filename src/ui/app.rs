@@ -67,6 +67,7 @@ mod undoing;
 mod unheard;
 mod way;
 mod ways_out;
+mod why;
 mod works;
 
 pub(super) use choices::list::List;
@@ -485,6 +486,7 @@ impl App {
                 self.follow_deeds();
                 self.follow_all_actions();
                 self.follow_news();
+                self.follow_why();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {

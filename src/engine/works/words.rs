@@ -18,7 +18,7 @@ use super::outside::{
 };
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
-use super::texts::PrMeans;
+use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
@@ -90,6 +90,7 @@ pub struct Words {
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -506,12 +507,12 @@ impl Words {
             _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                briefing.add_order(&fix.text);
+                fix.add_to(&mut briefing, &self.hidden);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
         // That task says it already.
-        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
@@ -678,6 +679,10 @@ impl Script for Words {
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
         self.sources.criteria(saved).await
+    }
+
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {

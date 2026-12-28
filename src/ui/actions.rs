@@ -100,6 +100,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Status, "status", "Move to a column", "Cards", &["m"]),
     action(Cmd::ToSprint, "move_to_sprint", "Move to a sprint", "Cards", &["M"]),
     action(Cmd::Sprints, "sprints", "Start or end a sprint", "Actions", &["B"]),
+    action(Cmd::Why, "why", "See why it is stuck", "Actions", &["W"]),
     action(Cmd::StartAgent, "start_agent", "Start an agent", "Actions", &["s"]),
     action(Cmd::Approve, "approve", "Approve or accept", "Actions", &["a"]),
     action(Cmd::Stop, "stop", "Stop or reject", "Actions", &["x"]),
