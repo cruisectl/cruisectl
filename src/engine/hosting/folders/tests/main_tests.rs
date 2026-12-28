@@ -281,6 +281,24 @@ async fn a_stop_does_not_wait_for_the_copy() {
     drop(go_on);
 }
 
+/// Git gets a moment to end by itself, and can still write something in it.
+#[tokio::test]
+async fn what_a_stopped_step_still_writes_goes_too() {
+    let site = Site::with("test = \"true\"").await;
+    let temps = &site.folders.temps;
+    let folder = temps.create().await.expect("a folder");
+    let writes = async {
+        for _ in 0..30 {
+            // The deletion can take the folder away in the middle of it.
+            let _ = fs::create_dir_all(folder.join("work"));
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let folders = [folder.clone()];
+    tokio::join!(temps.delete_cut_off(&folders), writes);
+    assert_eq!(site.temps(), 0, "nothing is left");
+}
+
 /// Git may be in the middle of something then.
 #[tokio::test]
 async fn whenever_it_is_stopped_nothing_is_left() {
