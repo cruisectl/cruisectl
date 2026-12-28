@@ -264,7 +264,7 @@ jira_projects = ["PAY"] # these stories find this repo first
 agents = ["claude"] # or "claude: opus" for a model
 ```
 
-OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. It can't work on a story by itself yet. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
+OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
 
@@ -319,9 +319,11 @@ cruisectl sends a notification to your desktop, even while no window of it is op
 
 It only names the story and says why, such as "PAY-1: claude asks you" or "PAY-1: a colleague commented". Without a story, you see the repo, such as "pay#88" for a pull request or "pay" for a pipeline on the default branch. **Needs you** and the pull request show the rest.
 
+Every open window of cruisectl shows the same at the bottom. Press `gm` or click the message to open the agent, the story, the pull request or the pipelines. `gm` still works when the message is gone. While you type in a program or in a form, leave it first. The message goes once you have read it, or once nobody waits for you there any more. A window doesn't tell you what you have open in it already, and an answer to something that you did always comes first.
+
 cruisectl reads GitHub every 20 seconds while a window of it is open, and every 2 minutes otherwise, so news from there takes that long. What happened before the engine started isn't sent, and neither is what happened before cruisectl read a repo for the first time.
 
-This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, nothing is sent. To turn notifications off, put this at the top of your [settings file](reference.md#files):
+This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, you see the news only in the windows of cruisectl. To turn both off, put this at the top of your [settings file](reference.md#files):
 
 ```toml
 notifications = false
@@ -360,16 +362,16 @@ This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on
 
 cruisectl plays the sounds itself, so you also hear them while your desktop is set to "do not disturb". They come from the computer that the engine runs on, so you don't hear them over SSH.
 
-With `quiet` in the table, you get neither notifications nor sounds during these hours, every day:
+With `quiet` in the table, you get neither notifications on your desktop nor sounds during these hours, every day:
 
 ```toml
 [notifications]
 quiet = "22:00-07:00"
 ```
 
-For a meeting, press `Q` or type `:mute`. Then you get neither until you press `Q` again or click `muted` at the top, also after a restart.
+For a meeting, press `Q` or type `:mute`. Then you get neither, and no news at the bottom of a window, until you press `Q` again or click `muted` at the top, also after a restart.
 
-What happens during quiet hours or while notifications are muted isn't sent afterwards, but you see it in cruisectl.
+What happens during quiet hours or while notifications are muted isn't sent afterwards, but the lists in cruisectl show it.
 
 The same news about the same agent or pull request comes at most every two minutes. All pipelines that fail for one commit are one notification, and a default branch that stays red is told once, until the workflow passes again. When more than three things happen at once, or while your desktop is slow to show notifications, they become one, such as "4 agents need you" or "5 things need you".
 

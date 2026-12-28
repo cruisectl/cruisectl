@@ -10638,6 +10638,278 @@
     ],
     [
       {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Work": "00000000-0000-0000-0000-000000000006"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Pr": {
+                "number": 12,
+                "repo": "shop/pay"
+              }
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "DefaultBranch": "shop/billing-api"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Asks"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Turn"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Limit"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "LimitOver"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Failed"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Stalled"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Finished"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "YourReview"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Changes"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Approved"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Comment"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": {
+            "from": {
+              "Session": "00000000-0000-0000-0000-000000000005"
+            },
+            "why": "Pipeline"
+          },
+          "text": "PAY-1: claude asks you"
+        }
+      },
+      {
+        "News": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "cause": null,
+          "text": "PAY-1: claude asks you"
+        }
+      }
+    ],
+    [
+      {
         "Details": {
           "answer": {
             "Ok": {
