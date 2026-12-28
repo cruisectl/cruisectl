@@ -18,6 +18,7 @@ fn one(file: Value, line: Value, what: &str) -> Value {
 
 fn origin(step: u128, second: i64) -> Origin {
     Origin {
+        site: Some("example.atlassian.net".into()),
         repo: "shop/pay".into(),
         story: key("PAY-7"),
         step: Uuid::from_u128(step),
@@ -26,7 +27,7 @@ fn origin(step: u128, second: i64) -> Origin {
 }
 
 fn read(noticed: &Value) -> Claims {
-    Claims::read(noticed).expect("a list")
+    Claims::read(noticed, str::to_owned)
 }
 
 fn there(_: &str) -> InCommit {
@@ -58,7 +59,7 @@ mod reading {
     #[test]
     fn what_an_agent_noticed_is_kept_with_its_file_and_reason() {
         let claims = read(&json!([one(json!(REFUND), json!(12), WHAT)]));
-        assert_eq!(claims.left_out, 0);
+        assert_eq!(claims.left_out, Some(0));
         assert_eq!(claims.paths(), [REFUND]);
 
         let expected = Noticed {
@@ -73,7 +74,9 @@ mod reading {
 
     #[test]
     fn only_an_empty_list_is_nothing() {
-        assert_eq!(read(&json!([])), Claims::default());
+        let nothing = read(&json!([]));
+        assert_eq!(nothing.left_out, Some(0));
+        assert_eq!(nothing.keep(&origin(1, 1), there), []);
 
         let answer = json!({});
         for no_list in [
@@ -83,7 +86,9 @@ mod reading {
             &json!({ "what": WHAT }),
             &json!(true),
         ] {
-            assert_eq!(Claims::read(no_list), None, "{no_list}");
+            let claims = read(no_list);
+            assert_eq!(claims.left_out, None, "{no_list}");
+            assert_eq!(claims.keep(&origin(1, 1), there), [], "{no_list}");
         }
     }
 
@@ -97,7 +102,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 3);
+        assert_eq!(claims.left_out, Some(3));
         let kept = claims.keep(&origin(1, 1), there);
         let kept: Vec<(usize, &str)> = kept.iter().map(|it| (it.nth, it.what.as_str())).collect();
         let expected = [
@@ -121,7 +126,7 @@ mod reading {
             json!({ "file": REFUND, "line": 1, "what": 7, "why": WHY }),
         ] {
             let claims = read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
-            assert_eq!(claims.left_out, 1, "{broken}");
+            assert_eq!(claims.left_out, Some(1), "{broken}");
             let kept = claims.keep(&origin(1, 1), there);
             assert_eq!(kept.len(), 1, "{broken}");
             assert_eq!(kept[0].what.as_str(), WHAT);
@@ -135,7 +140,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 1);
+        assert_eq!(claims.left_out, Some(1));
         let kept = claims.keep(&origin(1, 1), there);
         let places: Vec<usize> = kept.iter().map(|it| it.nth).collect();
         assert_eq!(places, [1, 2, 3, 4, 5], "as in the answer");
@@ -528,6 +533,7 @@ mod saved {
     #[test]
     fn what_was_saved_stays_readable() {
         let from = json!({
+            "site": "example.atlassian.net",
             "repo": "shop/pay",
             "story": "PAY-7",
             "step": "00000000-0000-0000-0000-000000000001",

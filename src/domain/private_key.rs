@@ -11,6 +11,16 @@ const DASHES: &str = "-----";
 const LONG: usize = 60;
 /// Of the last lines, so many can be shorter: the rest of the key, and its checksum.
 const SHORT: usize = 2;
+/// What programs write between the first line and the key itself.
+const HEADERS: [&str; 7] = [
+    "Proc-Type:",
+    "DEK-Info:",
+    "Version:",
+    "Comment:",
+    "Hash:",
+    "Charset:",
+    "MessageID:",
+];
 
 /// The first or the last line of a private key.
 pub(crate) struct KeyEdge {
@@ -88,6 +98,21 @@ pub(crate) fn start_of_rest(text: &str) -> usize {
         }
     }
     start
+}
+
+/// Whether there is more than a key between its first and its last line. In a single line,
+/// that is a key without line breaks, or the middle of a sentence about these two.
+pub(crate) fn has_others(between: &str) -> bool {
+    between.contains('\n') && !between.lines().all(can_be_of_key)
+}
+
+/// In doubt it is one. The number of the line can stand before it.
+fn can_be_of_key(line: &str) -> bool {
+    let start = line.trim_start_matches(|c: char| !c.is_alphabetic());
+    let is_number = |word: &str| word.chars().all(|c| c.is_ascii_digit());
+    let words = words(line).filter(|word| word.contains(char::is_alphanumeric));
+    let is_header = HEADERS.iter().any(|name| start.starts_with(name));
+    is_header || words.skip_while(|word| is_number(word)).count() <= 1
 }
 
 /// Whether nothing but a part of a key stands in this line, also a short last one.

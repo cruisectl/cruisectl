@@ -379,16 +379,18 @@ impl State {
             Err(_) => LastSync::Failed,
         };
         self.heard(&answer);
+        let service = self.service();
         let answer = answer.and_then(|fetched| {
             let last = self.fetched.take();
             self.cut = fetched.cut;
             let (data, missing) = match fetched.data {
                 Some(data) => (once_each(data), fetched.missing),
-                None => last.ok_or_else(|| PortError::Other(NO_DATA.into()))?,
+                None => last.ok_or_else(|| PortError::Other(service.says(NO_DATA)))?,
             };
             Ok((data, missing, fetched.problems))
         });
-        let Some((data, missing, problems)) = self.trouble.accept(Source::Jira, "Jira", answer)
+        let Some((data, missing, problems)) =
+            self.trouble.accept(Source::Jira, service.name(), answer)
         else {
             return;
         };
@@ -434,6 +436,11 @@ impl State {
             self.store
                 .save(Source::SavedSessions, "the agent sessions", save);
         }
+    }
+
+    /// Whether the board is older than the last look at Jira, because that failed.
+    pub fn has_failed_sync(&self) -> bool {
+        self.last_sync == LastSync::Failed
     }
 
     pub fn synced_at(&self) -> Option<Timestamp> {

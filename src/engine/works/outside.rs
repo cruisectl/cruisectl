@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -14,13 +14,14 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
-    WorkPlace,
+    Answer, Facts, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open, Step, StepRecord,
+    Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -61,6 +62,16 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// What became of the files that a step wanted to commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoopCommit {
+    /// `None` if there is nothing new.
+    Made(Option<Sha>),
+    /// Nothing was committed: the merge that waits lacks something of the main branch in these
+    /// files. See [`Folders::lost`].
+    Lacks { files: Vec<LostFile>, main: Sha },
 }
 
 /// How a step ended that a stop can cut short.
@@ -293,7 +304,7 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
 
     /// The template of the main branch as it was at the last fetch. `wanted` is its path in
@@ -311,15 +322,18 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. `None` if there is
-    /// nothing new. Fails if a login of the agents would get into it.
+    /// them. Commits that an agent has made after `since` stay. Fails if a login of the agents
+    /// would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure>;
+    ) -> Result<LoopCommit, Failure>;
+
+    /// What the merge that waits lacks of the main branch. Nothing if none waits.
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.
@@ -464,6 +478,12 @@ pub trait Script: Judge {
         Vec::new()
     }
 
+    /// What an agent has noticed outside of its story, before anybody has looked for the files.
+    /// The agent has worked in `folder`. `None` without an answer.
+    fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
+        None
+    }
+
     /// What to remember if the story has changed since an agent has read it last. Nobody
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
@@ -569,6 +589,7 @@ pub struct Page {
     pub notes: Vec<(NoteKind, Note)>,
     /// How it went so far. `None` before its first step.
     pub record: Option<WorkRecord>,
+    pub noticed: StepNoticed,
 }
 
 /// What the user set.

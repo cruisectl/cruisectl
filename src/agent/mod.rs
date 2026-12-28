@@ -17,6 +17,7 @@ mod disks;
 mod ending;
 mod fake;
 mod follow;
+mod gemini;
 mod had;
 mod home;
 mod job;

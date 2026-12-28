@@ -14,7 +14,7 @@ use super::opencode::Local;
 use super::program::Program;
 use super::refusal::Refusal;
 use super::verdict::Verdict;
-use super::{AgentPlace, Runner, StepJob, claude, codex, copilot, opencode};
+use super::{AgentPlace, Runner, StepJob, claude, codex, copilot, gemini, opencode};
 use crate::ai;
 use crate::domain::Price;
 use crate::domain::work::WorkId;
@@ -34,6 +34,7 @@ pub(super) fn known(program: ai::Program) -> &'static Known {
         ai::Program::Copilot => &copilot::KNOWN,
         ai::Program::OpenCode => &opencode::KNOWN,
         ai::Program::Codex => &codex::KNOWN,
+        ai::Program::Gemini => &gemini::KNOWN,
     }
 }
 

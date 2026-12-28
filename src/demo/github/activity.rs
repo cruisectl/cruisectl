@@ -1,11 +1,13 @@
 //! What Alex did on GitHub since the sprint began, and what agents did for them.
 
+use std::ops::Range;
+
 use jiff::Timestamp;
 
 use super::{REPO, ago, key, pr_id};
 use crate::domain::report::{AgentTime, Done, Facts, Item, Source, Who};
 use crate::domain::{PrIssues, Sha, Verdict};
-use crate::ports::{ActivePr, GitHubActivity};
+use crate::ports::{ActivePr, GitHubActivity, MergedPr, MergedPrs};
 
 const DAY: i64 = 24 * 60;
 
@@ -88,6 +90,8 @@ const OPENED: [(i64, u32, Option<&str>); 4] = [
     (35, 88, None),
     (15, 90, Some(COPILOT)),
 ];
+/// Minutes ago, and the pull request.
+const MERGED: [(i64, u32); 2] = [(8 * DAY, 79), (5 * DAY - 60, 80)];
 /// Minutes ago, the story, the agent, and the minutes it ran.
 const RAN: [(i64, u32, &str, u64); 3] = [
     (2 * DAY - 60, 142, CLAUDE, 48),
@@ -126,7 +130,10 @@ pub(in crate::demo) fn activity(now: Timestamp) -> GitHubActivity {
         title: title(80),
         verdict: Verdict::Approved,
     };
-    let others = [item(8 * DAY, None, merged), item(5 * DAY, None, reviewed)];
+    let others = [
+        item(MERGED[0].0, None, merged),
+        item(5 * DAY, None, reviewed),
+    ];
     let ran = RAN.map(|(minutes, story, agent, ran)| AgentTime {
         story: key(story),
         agent: agent.into(),
@@ -141,6 +148,22 @@ pub(in crate::demo) fn activity(now: Timestamp) -> GitHubActivity {
             ..Facts::default()
         },
         prs: PRS.map(active).into(),
+    }
+}
+
+/// Two of them, one by Alex and one by a colleague.
+pub(in crate::demo) fn merged(now: Timestamp, time: &Range<Timestamp>) -> MergedPrs {
+    let merged = MERGED.iter();
+    let merged = merged.filter(|(minutes, _)| time.contains(&ago(now, *minutes)));
+    let prs = merged.filter_map(|(_, number)| PRS.iter().find(|(pr, ..)| pr == number));
+    MergedPrs {
+        prs: prs
+            .map(|pr| MergedPr {
+                pr: active(*pr),
+                url: format!("https://github.com/{REPO}/pull/{}", pr.0),
+            })
+            .collect(),
+        unread: Vec::new(),
     }
 }
 

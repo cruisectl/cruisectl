@@ -10,8 +10,8 @@ use uuid::Uuid;
 use super::numbers::StopKind;
 use super::work::{Waiting, WorkId, WorkView};
 use super::{
-    Gap, How, MergeBlock, Need, Pause, Pr, PrId, PrState, RemarkId, Right, RunIndex, RunState,
-    Session, Snapshot, StoryKey, Wants, is_done,
+    Gap, How, MergeBlock, Need, Pause, Pr, PrId, PrState, Readiness, RemarkId, Right, RunIndex,
+    RunState, Session, Snapshot, Story, StoryKey, Wants, is_done, is_unstarted,
 };
 
 mod agents;
@@ -23,7 +23,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-/// Nothing holds it up if both are empty.
+/// Nothing holds it up if all of them are empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WhyStuck {
     /// The most important one is first: what the user can do something about, then what others
@@ -31,6 +31,15 @@ pub struct WhyStuck {
     pub reasons: Vec<StuckReason>,
     /// There can be more reasons in what this names.
     pub unread: Vec<StuckUnread>,
+    /// What an AI found is no reason, but nobody should call such a story free.
+    pub doubt: Option<StuckDoubt>,
+}
+
+/// What the check of a story found that nobody has started yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StuckDoubt {
+    Unclear,
+    TooBig,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +93,24 @@ pub enum StuckBy {
     ClosedUnmerged,
     /// The user may not move the stories of this project in Jira.
     NoMoveRight(String),
+}
+
+impl StuckReason {
+    /// What it is about, which stays the same while its state changes.
+    pub fn topic(&self) -> String {
+        let what = match &self.why {
+            StuckBy::Agent { name, .. } => format!("agent {name:?}"),
+            StuckBy::Check { name, .. } => format!("check {name:?}"),
+            StuckBy::Comments { by, .. } => format!("comments {by:?}"),
+            StuckBy::AiComments(_) => "comments of an AI".into(),
+            StuckBy::UnreadThreads(_) | StuckBy::Merge(MergeBlock::OpenThreads(_)) => {
+                "threads".into()
+            }
+            StuckBy::Weakened(_) => "weakened checks".into(),
+            other => format!("{other:?}"),
+        };
+        format!("{what} {:?}", self.pr)
+    }
 }
 
 /// How an agent stands that doesn't get on.
@@ -160,6 +187,10 @@ pub enum StuckUnread {
     Trouble,
     /// The snapshot was too long, and a part is left out.
     Cut,
+    /// GitHub isn't set up. With the advice about that, if there is one.
+    NoGitHub(String),
+    /// Nothing new comes from the engine.
+    Engine,
 }
 
 impl WhyStuck {
@@ -195,7 +226,10 @@ impl WhyStuck {
             works,
             ..About::nothing(s)
         };
-        about.why(denied, unread)
+        WhyStuck {
+            doubt: story.and_then(|story| about.doubt(story)),
+            ..about.why(denied, unread)
+        }
     }
 
     pub fn of_pr(id: &PrId, s: &Snapshot) -> Self {
@@ -219,7 +253,7 @@ impl WhyStuck {
 
     /// Whether everything was read and nothing speaks against going on.
     pub fn is_free(&self) -> bool {
-        self.reasons.is_empty() && self.unread.is_empty()
+        self.reasons.is_empty() && self.unread.is_empty() && self.doubt.is_none()
     }
 }
 
@@ -264,7 +298,22 @@ impl<'a> About<'a> {
         unread.extend(s.pauses.iter().cloned().map(StuckUnread::Paused));
         unread.extend((!s.problems.is_empty()).then_some(StuckUnread::Trouble));
         unread.extend(s.is_cut.then_some(StuckUnread::Cut));
-        WhyStuck { reasons, unread }
+        WhyStuck {
+            reasons,
+            unread,
+            doubt: None,
+        }
+    }
+
+    fn doubt(&self, story: &Story) -> Option<StuckDoubt> {
+        if !self.prs.is_empty() || !is_unstarted(self.snapshot, story) {
+            return None;
+        }
+        match story.readiness {
+            Readiness::Unclear(_) => Some(StuckDoubt::Unclear),
+            Readiness::TooBig(_) => Some(StuckDoubt::TooBig),
+            Readiness::Unknown | Readiness::Ready => None,
+        }
     }
 
     /// One that was closed says nothing once there is another one, or if the story is done

@@ -153,6 +153,7 @@ fn a_question_before_the_writing_takes_the_place_of_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     answer(
@@ -244,6 +245,7 @@ fn a_question_leaves_an_unsaved_pick_in_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     let unsaved = vec![notes[1].id];

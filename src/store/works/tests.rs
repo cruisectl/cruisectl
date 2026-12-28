@@ -2,6 +2,7 @@ use rusqlite::ErrorCode;
 use serde_json::json;
 
 use super::*;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
@@ -98,6 +99,7 @@ fn full() -> Work {
             reviews: 1,
             is_merged: true,
             is_retitled: false,
+            lost: 0,
             more: 1,
             rounds: 0,
             is_round_due: false,
@@ -330,6 +332,32 @@ fn is_elsewhere(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
 }
 
+/// Its merge lacks something of the main branch, and the agent has said why.
+fn without_lost_lines() -> SavedWork {
+    let point = Open::Lost(lost_file());
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Test),
+            hold: holds().into_iter().find(is_about_lost),
+            open: vec![point.clone()],
+            rejected: vec![Rejection {
+                point,
+                reason: "It is meant so.".into(),
+            }],
+            counts: Counts {
+                lost: 1,
+                ..Counts::default()
+            },
+            ..queued(117)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_lost(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::LinesLost { .. }))
+}
+
 fn is_about_checks(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
 }
@@ -451,7 +479,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold);
+        let is_alone = is_alone || is_about_checks(hold) || is_about_lost(hold);
         is_about_story(hold) || is_alone || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
@@ -509,7 +537,8 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_note(),
         work_with_rounds(),
     ];
-    works.chain(last).chain(works_about_checks()).collect()
+    let works = works.chain(last).chain(works_about_checks());
+    works.chain([without_lost_lines()]).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -641,7 +670,12 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
+    let later = later.chain([(Step::Commit, lacks)]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -1010,7 +1044,7 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
 
     let lines = &step_lines()[..2];
     store
-        .save_work_with(&saved, lines, &both, None)
+        .save_work_with(&saved, lines, &both, None, &StepNoticed::default())
         .expect("save");
 
     let id = saved.work.id;

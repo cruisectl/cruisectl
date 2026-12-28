@@ -4,6 +4,7 @@ use super::draft_tests::TITLE;
 use super::fix_tests::remarked;
 use super::review_tests::*;
 use super::*;
+use crate::clean::without_colors;
 use crate::secrets::Secret;
 
 const LOGIN: &str = "Hunter22";
@@ -77,13 +78,19 @@ async fn a_reason_never_brings_the_login_of_an_agent_to_github() {
         VALUE.replace("made", "**made**"),
         VALUE.replace("made", "&#109;ade"),
         VALUE.replace("made", "ma\u{200b}de"),
+        // What is left of a code for a color.
+        VALUE.replace("made", "ma\u{1b}[31mde\u{1b}[0m"),
+        VALUE.replace("made", "ma[1;32mde"),
         VALUE.replace("-up", "-/home/alex/works/feat/pay-1/up"),
     ];
     for way in ways {
         let text = format!("The key {way} is only for tests.");
         let shown = reasons(&stage, &pr, &[&text, WHY]).await;
         let first = shown[0].clone().unwrap_or_default();
-        let letters: String = first.chars().filter(|c| c.is_alphanumeric()).collect();
+        let letters: String = without_colors(&first)
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
         assert!(
             !letters.contains("xmadeupvalue0123456789"),
             "{way}: {first}"

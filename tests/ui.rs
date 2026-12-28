@@ -70,6 +70,8 @@ mod ui {
     mod new_story;
     mod new_story_care;
     mod new_story_support;
+    mod news;
+    mod news_care;
     mod older_engine;
     mod on_screen;
     mod opening;
@@ -143,6 +145,7 @@ mod ui {
     mod unsaved;
     mod way_back;
     mod wheel;
+    mod why;
     mod work;
     mod work_answers;
     mod work_copilot;

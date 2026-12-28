@@ -49,10 +49,7 @@ impl Detail {
             _ => None,
         };
         let row = self.row(s).filter(|_| tab == Tab::Checks);
-        let at_cursor = row.and_then(|row| {
-            let mut runs = s.runs.iter().map(|run| run.id);
-            runs.find(|id| checks::part(*id) == row.part)
-        });
+        let at_cursor = row.and_then(|row| checks::run_of(&row.part));
         Place {
             item: Some(item),
             tab: Some(tab),

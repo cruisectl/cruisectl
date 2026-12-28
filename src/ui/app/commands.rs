@@ -62,12 +62,14 @@ impl App {
                 return self.sync();
             }
             Cmd::Mute => return self.mute(),
+            Cmd::OpenNews => self.open_last_news(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
                 self.help = None;
                 self.show_unsent();
             }
+            Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => return self.open_sprints(),
             Cmd::Sprint(cmd) => {
                 self.help = None;

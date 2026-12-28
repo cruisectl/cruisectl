@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::build::{self, RULES, Undo};
+use super::noticed;
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
@@ -12,8 +13,8 @@ use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
 use crate::domain::work::{
-    Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
-    answers_shape, fix_order, read_answers, words_order,
+    Answer, FixOrder, LostInMerge, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord,
+    Work, answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
 
@@ -99,6 +100,11 @@ impl Words {
             why: "nobody knows which commit it is about".into(),
             again: false,
         })?;
+        let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
+            self.folders.lost(&work.place()).await?
+        } else {
+            LostInMerge::default()
+        };
         let (order, words) = {
             let facts = PointFacts {
                 head,
@@ -109,6 +115,7 @@ impl Words {
                 review: findings.review(),
                 wanted: findings.wanted(),
                 criteria: &story.criteria,
+                lost: &lost,
                 hide: &|text| self.hidden.redact(text),
             };
             let now = known.now(told);
@@ -316,11 +323,15 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     } else {
         format!("{RULES}\n\n")
     };
-    format!("{task}\n\n{rules}{}{CANNOT}{undo}", saying::TASK)
+    format!(
+        "{task}\n\n{rules}{}{}\n\n{CANNOT}{undo}",
+        saying::TASK,
+        noticed::task()
+    )
 }
 
 pub(super) fn shape() -> Value {
-    json!({
+    noticed::with_part(json!({
         "type": "object",
         "properties": {
             "answers": answers_shape(),
@@ -329,5 +340,5 @@ pub(super) fn shape() -> Value {
         },
         "required": ["answers", "pull_request", "cannot"],
         "additionalProperties": false,
-    })
+    }))
 }

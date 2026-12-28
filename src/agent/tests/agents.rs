@@ -16,7 +16,8 @@ use crate::domain::Price;
 #[test]
 fn only_programs_with_known_rights_are_agents() {
     let able: Vec<_> = agent_programs().collect();
-    assert_eq!(able, [Program::Claude, Program::OpenCode, Program::Codex]);
+    let (claude, open_code) = (Program::Claude, Program::OpenCode);
+    assert_eq!(able, [claude, open_code, Program::Codex, Program::Gemini]);
     for program in Program::ALL {
         assert_eq!(check_program(program).is_ok(), able.contains(&program));
     }
@@ -59,6 +60,7 @@ fn it_is_known_which_agents_say_what_they_cost() {
     assert_eq!(price(Program::Claude, "opus"), Price::Told);
     assert_eq!(price(Program::Codex, "gpt-6-sol"), Price::Untold);
     assert_eq!(price_of(Program::Codex, None), Price::Untold);
+    assert_eq!(price_of(Program::Gemini, None), Price::Untold);
     let open_code = |model| price(Program::OpenCode, model);
     assert_eq!(open_code("openai/gpt-6-sol"), Price::TellsSome);
     // Nobody pays for that one.
@@ -82,6 +84,7 @@ fn login_of_open_code(service: &str) -> Value {
 }
 
 const OF_CODEX: &str = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
+const OF_GEMINI: &str = "Gemini CLI needs an API key of Google. An account of Google doesn't work.";
 const OF_OPEN_CODE: &str =
     "OpenCode needs an API key for anthropic. An account there doesn't work.";
 const FOR_ANTHROPIC: Option<&str> = Some("anthropic/claude-sonnet-5");
@@ -93,6 +96,7 @@ fn a_missing_login_is_named_before_the_start() {
     let of_claude = "Claude Code needs a login of its own for agents.";
     assert_eq!(needs(Program::Claude, None).as_deref(), Some(of_claude));
     assert_eq!(needs(Program::Codex, None).as_deref(), Some(OF_CODEX));
+    assert_eq!(needs(Program::Gemini, None).as_deref(), Some(OF_GEMINI));
     let of_open_code = needs(Program::OpenCode, FOR_ANTHROPIC);
     assert_eq!(of_open_code.as_deref(), Some(OF_OPEN_CODE));
     assert_eq!(needs(Program::OpenCode, Some("ollama/qwen3:8b")), None);
@@ -108,7 +112,10 @@ fn only_a_login_that_a_start_would_take_is_there() {
     let key = login_of_codex().to_string();
     let for_other = login_of_open_code("openai").to_string();
     let for_this = login_of_open_code("anthropic").to_string();
+    let of_google = json!({"GEMINI_API_KEY": TOKEN}).to_string();
+    let strange = json!({"GEMINI_API_KEY": format!("{TOKEN}\nX=1")}).to_string();
     let codex = (Program::Codex, "auth.json", None);
+    let gemini = (Program::Gemini, "key.json", None);
     let open_code = (Program::OpenCode, ".credentials.json", FOR_ANTHROPIC);
     for (name, (program, file, model), text, is_there) in [
         ("nothing", codex, "", false),
@@ -118,6 +125,9 @@ fn only_a_login_that_a_start_would_take_is_there() {
         ("a key for another service", open_code, &for_other, false),
         ("half of it", open_code, &for_this[..20], false),
         ("a key for this service", open_code, &for_this, true),
+        ("a key with a second line", gemini, &strange, false),
+        ("half a key of Google", gemini, &of_google[..20], false),
+        ("a key of Google", gemini, &of_google, true),
     ] {
         let data = tempfile::tempdir().expect("a folder");
         let folders = Folders::new(data.path(), program);

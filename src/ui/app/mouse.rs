@@ -88,7 +88,7 @@ impl App {
                 self.take_story(place);
                 effects
             }
-            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place),
+            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place, now),
             MouseEventKind::ScrollDown => self.on_wheel(place, KeyCode::Down, now),
             MouseEventKind::ScrollUp => self.on_wheel(place, KeyCode::Up, now),
             _ => Vec::new(),
@@ -146,7 +146,7 @@ impl App {
     }
 
     fn on_click(&mut self, place: Position, now: Timestamp) -> Vec<Effect> {
-        let Some(hit) = self.take_hit(place) else {
+        let Some(hit) = self.take_hit(place, now) else {
             return Vec::new();
         };
         if self.is_left_over(&hit.target, place, now) {
@@ -164,8 +164,8 @@ impl App {
             return self.on_dialog_click(&hit, place, is_double, now);
         }
         if self.is_repeated(&hit.target, now) {
-            // Nobody misses a second step back.
-            if hit.target != Target::Cmd(Cmd::Back) {
+            // Nobody misses a second step back, or news that they haven't read yet.
+            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -195,6 +195,8 @@ impl App {
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
             Target::Undo(_) => Cmd::Undo,
+            // The next message lies where the first one was.
+            Target::News(_) => Cmd::OpenNews,
             // It does nothing at all, or nothing that must not happen twice.
             _ => return false,
         };
@@ -210,11 +212,13 @@ impl App {
     }
 
     /// What is there, and forgets what a key would forget as well.
-    pub(super) fn take_hit(&mut self, place: Position) -> Option<Hit> {
+    pub(super) fn take_hit(&mut self, place: Position, now: Timestamp) -> Option<Hit> {
         let hit = self.hits.at(place)?;
         self.note = None;
         self.forget_keys();
         self.messages.drop_seen();
+        let goes_on = self.is_on_way_to_news();
+        self.messages.engine.on_input(goes_on, now);
         Some(hit)
     }
 
@@ -328,6 +332,12 @@ impl App {
                 }
                 Vec::new()
             }
+            (Target::Choice(id), Some(Dialog::Why(why))) => {
+                if why.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
@@ -386,6 +396,10 @@ impl App {
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
+                Vec::new()
+            }
+            Target::News(about) => {
+                self.open_news(&about);
                 Vec::new()
             }
             Target::SaveReport(format) => self.save_report(format),

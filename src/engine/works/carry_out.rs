@@ -1,5 +1,6 @@
 //! Does one step for real, once.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -9,7 +10,7 @@ use uuid::Uuid;
 use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, Given, NoJob, Reading};
+use super::outside::{Assignment, Cut, Failure, Given, LoopCommit, NoJob, Reading};
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -132,7 +133,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
 }
 
 impl Task {
-    fn place(&self) -> WorkPlace {
+    pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
     }
 
@@ -167,7 +168,7 @@ impl Task {
 
     /// The newest commit that the work knows. Before the first one, that is the start
     /// of the branch.
-    fn since(&self) -> Result<&Sha, Failure> {
+    pub(super) fn since(&self) -> Result<&Sha, Failure> {
         let head = self.record.before.head.as_ref();
         let head = head.or(self.saved.work.base.as_ref());
         head.ok_or_else(|| unknown("commit"))
@@ -204,7 +205,10 @@ impl Task {
                     message = self.hub.outside.script.message(&self.saved) => message?,
                 };
                 let since = self.since()?;
-                Yield::Commit(folders.commit(place, since, files, &message).await?)
+                match folders.commit(place, since, files, &message).await? {
+                    LoopCommit::Made(commit) => Yield::Commit(commit),
+                    LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
+                }
             }
             Step::Push => {
                 let commit = before.head.clone().ok_or_else(|| unknown("commit"))?;
@@ -387,6 +391,8 @@ pub(super) fn stopped() -> Failure {
 
 /// What an agent was told, as far as it matters after its end.
 struct Told {
+    /// The folder in which the agent worked.
+    folder: PathBuf,
     story: Option<ToldStory>,
     given: Option<Given>,
     model: Model,
@@ -453,6 +459,7 @@ async fn let_agent(task: &Task) -> Outcome {
         }
     };
     let Told {
+        folder,
         story,
         given,
         model,
@@ -482,6 +489,7 @@ async fn let_agent(task: &Task) -> Outcome {
         text: None,
         about_checks,
         notes,
+        noticed: task.noticed(&folder, &end).await,
     }
 }
 
@@ -556,6 +564,7 @@ impl Task {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
+            folder: agent_place.folder,
             story,
             given,
             model,
