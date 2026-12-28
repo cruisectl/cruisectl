@@ -27,6 +27,7 @@ impl Addresses {
         Some(&self.0[index.ok()?].1)
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

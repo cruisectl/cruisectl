@@ -286,6 +286,12 @@ impl Entries {
         written.chain(arriving).collect()
     }
 
+    /// Whether an AI looks or writes for any account, or a story is on its way to Jira.
+    pub fn is_at_work(&self) -> bool {
+        let is_busy = |entry: &Entry| entry.ai.is_some() || entry.is_sending;
+        !self.looks.is_empty() || self.open.iter().any(is_busy)
+    }
+
     /// How many drafts wait until the user has another account or board.
     pub fn elsewhere(&self, account: Option<&JiraAccount>) -> usize {
         let is_other = |entry: &&Entry| entry.is_kept && entry.draft.account.as_ref() != account;

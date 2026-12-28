@@ -119,6 +119,8 @@ pub struct State {
     pub posts: Posts,
     /// Which stories can be started, as far as somebody has checked.
     pub marks: Marks,
+    /// How much goes on that nothing else here shows, see `begin_work`.
+    pub at_work: usize,
     pub stop: Stop,
     pub undo: HashMap<Uuid, Vec<Undo>>,
     /// Set by an offline error, until Jira answers anything again.
@@ -168,6 +170,7 @@ impl State {
             edits: Edits::default(),
             posts: Posts::default(),
             marks: Marks::default(),
+            at_work: 0,
             stop: Stop::default(),
             undo: HashMap::new(),
             offline: false,
@@ -287,6 +290,7 @@ impl State {
             shells: self.own.shells(),
             works: self.works.clone(),
             checks: self.new_stories.checks(),
+            is_at_work: self.is_at_work(),
             pending: self.pending(),
             putting_back: self.putting_back(),
             under_way: self.deeds.under_way(),
