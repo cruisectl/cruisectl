@@ -18,6 +18,7 @@ mod details;
 mod github;
 mod hints;
 mod posts;
+mod report;
 mod sprints;
 
 fn now() -> Timestamp {

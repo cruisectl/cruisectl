@@ -22,7 +22,7 @@ use super::details::LOGIN_CHANGED;
 use super::linking::{LinkStories, Links};
 use super::text::one_line;
 use crate::domain::report::{
-    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who, Zone,
+    Done, Facts, Item, MOST_DAYS, Missing, Period, PrNames, Report, ReportOf, Unread, Who, Zone,
 };
 use crate::domain::{Link, PrId, SprintFacts, SprintState, StoryKey, StoryService};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
@@ -349,6 +349,7 @@ impl Parts {
             hours: Vec::new(),
             agent_time: works.agent_time,
             unread,
+            names: prs.names(links),
         };
         vec![in_jira, on_github.facts, ours]
     }
@@ -418,6 +419,17 @@ impl<'a> KnownPrs<'a> {
             why: CLOSES_UNREAD.into(),
         });
         unread.collect()
+    }
+
+    /// What each of them names, also if nobody knows such a story.
+    fn names(&self, links: &Links) -> Vec<PrNames> {
+        let names = self.0.iter().map(|known| PrNames {
+            pr: known.pr.id.clone(),
+            commits: known.pr.commits.clone(),
+            keys: links.names_of(known.pr),
+            is_whole: !known.is_unread,
+        });
+        names.collect()
     }
 
     /// The one that this is about, or that it came with.

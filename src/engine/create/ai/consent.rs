@@ -39,6 +39,8 @@ pub(super) enum Purpose {
     Hints,
     /// Answers to the comments of colleagues.
     Replies,
+    /// Sentences about what the user did.
+    Report,
 }
 
 impl Purpose {
@@ -103,6 +105,18 @@ impl Purpose {
                      lines of files that look like a key or a login, but it doesn't recognize \
                      every password, and names can stay in the texts. Only you see the answers. A \
                      yes counts for all repos that let {name} see their code.{cost}"
+                )
+            }
+            Self::Report => {
+                let cost = cost("time");
+                format!(
+                    "May {name} turn your reports into sentences? It gets the page that you ask \
+                     about: the keys and titles of stories, the titles of commits and pull \
+                     requests with the names of their repos, the names of statuses and \
+                     environments, and which agent did what. It gets no hours, no code and no \
+                     comments, and of a page for a client only what the client may see. \
+                     cruisectl leaves out tokens, but it doesn't recognize every password. Only \
+                     you see the text until you give it to somebody.{cost}"
                 )
             }
         }

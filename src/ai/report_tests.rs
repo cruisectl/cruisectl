@@ -222,7 +222,11 @@ fn a_link_of_the_agent_is_ignored() {
     let text = sentence.map(|sentence| sentence.text).unwrap_or_default();
     assert!(!text.contains("evil"), "{text}");
     for address in ["https://evil.example", "WWW.evil.example", "mailto:x"] {
-        assert_eq!(told(&format!("See {address} now."), &[1]), None, "{address}");
+        assert_eq!(
+            told(&format!("See {address} now."), &[1]),
+            None,
+            "{address}"
+        );
     }
 }
 

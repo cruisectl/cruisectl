@@ -118,11 +118,7 @@ fn shape() -> Shape {
         is_required: true,
     };
     let sentence = Shape::Object(vec![
-        field(
-            "text",
-            "The sentence",
-            Shape::Text { most: 2 * SENTENCE },
-        ),
+        field("text", "The sentence", Shape::Text { most: 2 * SENTENCE }),
         field(
             "from",
             "The numbers of its entries",
@@ -196,7 +192,9 @@ fn read(said: &SaidSentence, entries: &[String]) -> Option<ToldSentence> {
 /// Only our own links lead somewhere.
 fn has_address(text: &str) -> bool {
     let text = text.to_lowercase();
-    ["://", "www.", "mailto:"].iter().any(|sign| text.contains(sign))
+    ["://", "www.", "mailto:"]
+        .iter()
+        .any(|sign| text.contains(sign))
 }
 
 /// Whether the text has nothing of this kind that its sources don't have.

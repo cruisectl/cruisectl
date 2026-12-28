@@ -155,7 +155,7 @@ impl Engine {
             let projects = NamedProjects::of(named);
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, pr, &named.keys).await?;
+                rules.stays_here = self.promise(account, &[pr], &named.keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -234,23 +234,26 @@ impl Engine {
         Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
     }
 
-    /// Why the code of this pull request goes to no AI service, if the user was told so when
-    /// they handed over its story, or another one that it names. That stays true, whatever
+    /// Why nothing of these pull requests goes to an AI service, if the user was told so when
+    /// they handed over their story, or another one that they name. That stays true, whatever
     /// the settings say later, for as long as cruisectl knows the work.
-    async fn promise(
+    pub(super) async fn promise(
         &self,
         account: &Account,
-        pr: &PrId,
+        prs: &[&PrId],
         keys: &[StoryKey],
     ) -> Result<Option<String>, String> {
-        let branch = {
+        let places: Vec<(String, String)> = {
             let state = self.lock();
-            let mut prs = state.github.data.prs.iter();
-            prs.find(|known| known.id == *pr)
-                .map(|pr| pr.branch.clone())
+            let known = state.github.data.prs.iter();
+            let known = known.filter(|known| prs.contains(&&known.id));
+            known
+                .map(|pr| (pr.id.repo.clone(), pr.branch.clone()))
+                .collect()
         };
         let is_its_place = |repo: &str, of: &str| {
-            repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
+            let mut places = places.iter();
+            places.any(|(known, branch)| repo.eq_ignore_ascii_case(known) && branch == of)
         };
         let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
         let (works, lost) = self.book().call(read).await.map_err(|error| {
@@ -276,7 +279,7 @@ impl Engine {
                 let ours = account.as_ref();
                 ours.is_some_and(|ours| ours.has_same_site(whose))
             });
-            work.pr.as_ref() == Some(pr)
+            work.pr.as_ref().is_some_and(|pr| prs.contains(&pr))
                 || is_its_place(&work.repo, &work.branch)
                 || is_same_site && keys.contains(&work.story)
         };

@@ -113,6 +113,26 @@ async fn a_pull_request_can_name_its_story_anywhere() {
     );
 }
 
+/// The limits for an AI hold for it, also if the board hasn't been read yet.
+#[tokio::test(start_paused = true)]
+async fn the_report_keeps_what_a_pull_request_names() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "ops-7-retry", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("OLD-3")];
+    did.prs[0].commits = vec![Sha("b2".into())];
+    t.fake.did_on_github(did);
+
+    let names = t.report().await.names;
+
+    let expected = PrNames {
+        pr: pr_of(REPO),
+        commits: vec![Sha("b2".into())],
+        keys: vec![key("OPS-7"), key("OLD-3")],
+        is_whole: true,
+    };
+    assert_eq!(names, [expected]);
+}
+
 fn approval(repo: &str, names: &[&str]) -> Item {
     let done = Did::Deployed {
         repo: repo.into(),

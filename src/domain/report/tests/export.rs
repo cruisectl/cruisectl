@@ -66,6 +66,7 @@ fn full() -> Facts {
         ],
         agent_time: vec![ran("2026-12-07T10:00:00Z", 3900)],
         unread: vec![unread()],
+        names: Vec::new(),
     }
 }
 

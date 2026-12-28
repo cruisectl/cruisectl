@@ -48,6 +48,8 @@ impl Programs for MadeUp {
         let answer = match job.data["note"].as_str() {
             // Only a pull request has files.
             _ if job.data["files"].is_array() => hints(&job.data),
+            // Only a report has entries, each with its story.
+            _ if job.data["stories"][0]["entries"].is_array() => report(&job.data["stories"]),
             // Only a story that is there already has a text.
             note if job.data["text"].is_string() => improved(&job.data, note),
             Some(note) => story(note),
@@ -138,6 +140,30 @@ fn hints(pr: &serde_json::Value) -> serde_json::Value {
         "criteria": criteria.collect::<Vec<_>>(),
         "places": places,
     })
+}
+
+/// A sentence for each story, which only repeats its title.
+fn report(stories: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let sentences = list(stories).into_iter().enumerate().map(|(at, story)| {
+        let entries = list(&story["entries"]);
+        let title = story["title"].as_str().or_else(|| {
+            let mut titles = entries.iter().map(|entry| &entry["title"]);
+            titles.find_map(|title| title.as_str())
+        });
+        let made_up = if at == 0 {
+            " The AI of the demo made this up."
+        } else {
+            ""
+        };
+        let text = match title {
+            Some(title) => format!("I went on with this: {title}.{made_up}"),
+            None => format!("I helped others with their work.{made_up}"),
+        };
+        let numbers = entries.iter().map(|entry| entry["number"].clone());
+        json!({"text": text, "from": numbers.collect::<Vec<_>>()})
+    });
+    json!({"sentences": sentences.collect::<Vec<_>>()})
 }
 
 /// Not each story is ready, so that there is something to see.

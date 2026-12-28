@@ -1,0 +1,347 @@
+//! A page of the report as sentences: only by a program that may read all that is on it.
+
+use serde_json::json;
+
+use super::consent::consent;
+use super::hints::{elsewhere, failed, here, runs_at};
+use super::*;
+use crate::ai::MOST_TO_TELL;
+use crate::domain::report::{
+    Detail, Done, Item, PageToTell, Place, Source, StoryLine, StoryToTell, To, ToldPage,
+    ToldSentence, Who,
+};
+use crate::domain::samples::account_on_github;
+use crate::domain::{PrId, StoryKey};
+
+const RUN: Uuid = Uuid::from_u128(13);
+const SENTENCE: &str = "Payments are tried again after an error.";
+const LOCAL: &str = "opencode: ollama/qwen3:8b";
+
+fn key(name: &str) -> StoryKey {
+    StoryKey(name.into())
+}
+
+fn item(story: Option<&str>, done: Done) -> Item {
+    Item {
+        at: Some(jiff::Timestamp::UNIX_EPOCH),
+        who: Who::Me,
+        story: story.map(key),
+        done,
+        link: None,
+        source: Source::Service,
+    }
+}
+
+fn merged(repo: &str, number: u32, title: &str) -> Done {
+    let pr = PrId {
+        repo: repo.into(),
+        number,
+    };
+    Done::Merged {
+        pr,
+        title: title.into(),
+    }
+}
+
+/// All of it is about this story, or about none.
+fn page_of(story: Option<&str>, all: Vec<Done>) -> PageToTell {
+    let line = story.map(|name| StoryLine {
+        key: key(name),
+        title: Some("Pay by card".into()),
+        link: None,
+    });
+    let items = all.into_iter().map(|done| item(story, done));
+    PageToTell {
+        detail: Detail::All,
+        stories: vec![StoryToTell {
+            story: line,
+            items: items.collect(),
+        }],
+        named: Vec::new(),
+        is_unsure: false,
+    }
+}
+
+fn page() -> PageToTell {
+    let moved = Done::Moved(To::Status("Done".into()));
+    page_of(Some("PAY-1"), vec![merged("shop/pay", 7, "Retry"), moved])
+}
+
+fn asking(page: PageToTell) -> AiRequest {
+    AiRequest::Report {
+        id: RUN,
+        page: Box::new(page),
+        agreed: None,
+    }
+}
+
+fn said(text: &str, from: &[usize]) -> Answer {
+    Answer::Checked(json!({"sentences": [{"text": text, "from": from}]}))
+}
+
+/// The settings with these entries for repos: the name on GitHub or a project, and an agent.
+fn settings(repos: &[(&str, &str)]) -> String {
+    let repo = |(name, agent): &(&str, &str)| {
+        let name = if name.contains('/') {
+            format!("github = \"{name}\"")
+        } else {
+            format!("jira_projects = [\"{name}\"]")
+        };
+        format!("[[repos]]\npath = \"/nowhere\"\n{name}\nagents = [\"{agent}\"]\n")
+    };
+    let repos: String = repos.iter().map(repo).collect();
+    format!("[ai]\nprograms = [\"claude\", \"{LOCAL}\"]\n{repos}")
+}
+
+async fn reporter_with(settings: &str) -> Author {
+    let a = author_with(settings).await;
+    a.agree_to("Report");
+    a.ai.say(Ok(said(SENTENCE, &[1])));
+    a
+}
+
+fn told(answer: StoryAnswer) -> ToldPage {
+    match answer {
+        StoryAnswer::Told(told) => told,
+        other => panic!("a report, not {other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_allowed_program_turns_the_page_into_sentences() {
+    let a = reporter_with("").await;
+
+    let told = told(a.ask(asking(page())).await);
+
+    let expected = ToldPage {
+        by: "Claude Code".into(),
+        sentences: vec![ToldSentence {
+            text: SENTENCE.into(),
+            from: vec![1],
+        }],
+        left_out: 0,
+    };
+    assert_eq!(told, expected);
+    let [sent] = &a.sent()[..] else {
+        panic!("one question")
+    };
+    assert_eq!(sent["stories"][0]["entries"][1]["what"], "Moved to Done");
+    let log = &a.w.t.now().log[0];
+    assert_eq!(log.what, "write a report with Claude Code");
+    assert_eq!((&log.target, &*log.result), (&None, "ok"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_before_the_yes() {
+    let a = author_with("").await;
+
+    let (question, agreed) = consent(a.ask(asking(page())).await);
+
+    assert!(
+        question.starts_with("May Claude Code turn your reports into sentences?"),
+        "{question}"
+    );
+    for part in ["keys and titles of stories", "no hours", "counts towards"] {
+        assert!(question.contains(part), "{part} in {question}");
+    }
+    assert!(a.sent().is_empty());
+
+    a.ai.say(Ok(said(SENTENCE, &[1])));
+    let request = AiRequest::Report {
+        id: RUN,
+        page: Box::new(page()),
+        agreed: Some(agreed),
+    };
+    told(a.ask(request).await);
+    // From now on it counts.
+    a.ai.say(Ok(said(SENTENCE, &[1])));
+    told(a.ask(asking(page())).await);
+}
+
+/// Another yes was about other texts.
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_stories_is_none_for_the_report() {
+    let a = author().await;
+    consent(a.ask(asking(page())).await);
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_program_that_isnt_allowed_gets_nothing() {
+    for (repos, name) in [
+        (vec![("PAY", "codex")], "PAY"),
+        (vec![("shop/pay", "codex")], "shop/pay"),
+        // Each of them allows one, but nobody may read both.
+        (vec![("PAY", "claude"), ("shop/pay", LOCAL)], "shop/pay"),
+    ] {
+        let a = reporter_with(&settings(&repos)).await;
+
+        let why = failed(a.ask(asking(page())).await);
+
+        let begins = format!("No AI program may read all of this page, because of {name}, so");
+        assert!(why.starts_with(&begins), "{why}");
+        assert!(a.sent().is_empty());
+    }
+    let a = reporter_with("[ai]\nprograms = []\n").await;
+    let why = failed(a.ask(asking(page())).await);
+    assert!(
+        why.starts_with("Your settings turn off all AI programs"),
+        "{why}"
+    );
+    assert!(a.sent().is_empty());
+}
+
+/// Whatever makes it a text of this project or repo, the board isn't asked for it.
+#[tokio::test(start_paused = true)]
+async fn a_limit_to_this_computer_holds_for_everything_on_the_page() {
+    let retry = |title: &str| merged("shop/pay", 7, title);
+    let named = PageToTell {
+        named: vec![key("OPS-1")],
+        ..page()
+    };
+    let unsure = PageToTell {
+        is_unsure: true,
+        ..page()
+    };
+    let answered = Done::Answered(Place::Pr(PrId {
+        repo: "shop/ops".into(),
+        number: 3,
+    }));
+    for (limited, page) in [
+        ("OPS", page_of(Some("OPS-1"), vec![retry("Retry")])),
+        ("OPS", page_of(None, vec![retry("OPS-1: Retry")])),
+        ("OPS", named),
+        ("OPS", unsure),
+        ("shop/ops", page_of(Some("PAY-1"), vec![answered])),
+        (
+            "shop/ops",
+            page_of(Some("shop/ops#4"), vec![retry("Retry")]),
+        ),
+    ] {
+        let a = reporter_with(&settings(&[(limited, LOCAL)])).await;
+        a.w.t.engine.change(|state| state.board.stories.clear());
+        runs_at(&a, elsewhere());
+
+        let why = failed(a.ask(asking(page.clone())).await);
+
+        assert!(why.contains("only models on this computer"), "{why}");
+        assert!(a.sent().is_empty());
+        // One that runs here may.
+        runs_at(&a, here());
+        let (question, asked) = consent(a.ask(asking(page)).await);
+        assert_eq!(asked.program, "opencode");
+        assert!(!question.contains("counts towards"), "{question}");
+    }
+    // Nothing on this page is of that project.
+    let a = reporter_with(&settings(&[("OPS", LOCAL)])).await;
+    told(a.ask(asking(page())).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_pull_request_of_the_board_names_counts_too() {
+    // Its branch has the key of a story.
+    let of_board = merged("shop/billing-api", 91, "Token refresh");
+    let page = page_of(None, vec![of_board]);
+    let a = reporter_with(&settings(&[("PAY", LOCAL)])).await;
+    runs_at(&a, elsewhere());
+
+    let why = failed(a.ask(asking(page)).await);
+
+    assert!(
+        why.contains("only models on this computer for PAY"),
+        "{why}"
+    );
+    assert!(a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_from_handing_over_holds_here_too() {
+    let named = PageToTell {
+        named: vec![key("PAY-129")],
+        ..page()
+    };
+    let of_pr = page_of(None, vec![merged("shop/pay", 8, "Retry")]);
+    let of_story = page_of(Some("PAY-129"), vec![Done::Answered(Place::Story)]);
+    for page in [named, of_pr, of_story] {
+        let a = reporter_with(&settings(&[])).await;
+        runs_at(&a, elsewhere());
+        a.hands_over("PAY-129", |saved| {
+            saved.beside.only_here = true;
+            saved.work.pr = Some(PrId {
+                repo: "shop/pay".into(),
+                number: 8,
+            });
+        });
+
+        let why = failed(a.ask(asking(page)).await);
+
+        assert!(why.contains("When you handed over PAY-129"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_can_stop_it() {
+    let a = reporter_with("").await;
+    a.ai.take(30);
+    let task = a.start(asking(page())).await;
+
+    let stop = a.ask(AiRequest::Stop { id: RUN }).await;
+
+    assert_eq!(stop, StoryAnswer::Done(String::new()));
+    assert_eq!(
+        failed(task.await.expect("an answer")),
+        "You stopped the AI."
+    );
+    assert_eq!(a.w.t.now().log[0].result, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_page_that_is_empty_or_too_long_costs_nothing() {
+    let a = reporter_with("").await;
+    let of = |count| page_of(Some("PAY-1"), vec![Done::Answered(Place::Story); count]);
+
+    let nothing = failed(a.ask(asking(of(0))).await);
+    let too_much = failed(a.ask(asking(of(MOST_TO_TELL + 1))).await);
+
+    assert!(nothing.starts_with("There is nothing"), "{nothing}");
+    let begins = "This page has 201 entries, and an AI gets 200 at most.";
+    assert!(too_much.starts_with(begins), "{too_much}");
+    assert!(a.sent().is_empty());
+    told(a.ask(asking(of(MOST_TO_TELL))).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_a_source_is_no_report() {
+    let a = author_with("").await;
+    a.agree_to("Report");
+    a.ai.say(Ok(said(SENTENCE, &[9])));
+
+    let why = failed(a.ask(asking(page())).await);
+
+    assert!(why.starts_with("Nothing in the AI's answer stands on this page"));
+    assert_eq!(a.w.t.now().log[0].result, "the AI said nothing of use");
+    a.ai.say(Ok(Answer::Checked(json!({"text": SENTENCE}))));
+    let why = failed(a.ask(asking(page())).await);
+    assert!(why.starts_with("The AI's answer had no sentences"), "{why}");
+}
+
+/// While it waits for its turn, somebody else can log in.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_after_another_login() {
+    let a = reporter_with("").await;
+    let change = |a: &Author| {
+        let mut state = a.w.t.engine.lock();
+        state.whose.account = Some(account_on_github());
+    };
+    a.ai.check_for(5);
+    let task = a.begin(asking(page()));
+    wait_ms(7000).await;
+    assert!(a.sent().is_empty());
+    change(&a);
+
+    let why = failed(task.await.expect("an answer"));
+
+    assert!(why.starts_with("The login changed meanwhile"), "{why}");
+    assert!(a.sent().is_empty());
+}

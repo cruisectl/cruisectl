@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::report::ToldPage;
 use super::{AiIdeas, AiRequest, AiResult, AiTarget, EditPart, StoryForm, StoryKey, quoted};
 use crate::clean::cut_after;
 
@@ -325,6 +326,8 @@ pub enum StoryAnswer {
     AiEnded(AiResult),
     /// What an AI suggests. Nothing was created.
     Ideas(AiIdeas),
+    /// A page of the report as sentences. Nobody but the user has them.
+    Told(ToldPage),
     /// An AI has rewritten a story. Jira doesn't have it: the question shows the change,
     /// and a yes sends what the page has. Without one, it waits like any other change.
     Improved {

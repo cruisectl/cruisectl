@@ -1,0 +1,199 @@
+//! A page of the report as sentences. The window has the report, so it sends the page along,
+//! and nothing of it stays here.
+
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use super::check::needs_yes;
+use super::consent::{Chosen, Purpose};
+use super::rules::ReportPlaces;
+use super::secrets::ShownSecrets;
+use super::suggest::{LookKind, unless_stopped};
+use super::{Account, Engine, STOPPED, in_background};
+use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job};
+use crate::domain::report::{PageToTell, ToldPage};
+use crate::domain::{AiTarget, PrId, StoryAnswer, StoryKey};
+use crate::engine::text::Label;
+use crate::github::mentions;
+
+const NO_AI: &str = "No AI can write here. The list can be copied and saved as it is.";
+const NOTHING: &str = "There is nothing on this page that an AI could tell.";
+const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Open the report \
+                           again.";
+const NOT_READ: &str = "Nothing in the AI's answer stands on this page, so there is no text. Try \
+                        again.";
+
+impl Engine {
+    /// The user can stop it from the first moment until there is an answer.
+    pub(super) async fn tell_report(
+        &self,
+        account: &Account,
+        id: Uuid,
+        page: &PageToTell,
+        agreed: Option<&AiTarget>,
+    ) -> Result<StoryAnswer, String> {
+        let cancel = self.begin_look(id, LookKind::Report)?;
+        let told = self.tell_page(account, page, agreed, &cancel).await;
+        self.end_look(id);
+        // What was paid for stays, also if the stop came a moment later.
+        told.map_err(|why| {
+            if cancel.is_cancelled() {
+                self.lock().new_stories.why_stopped().into()
+            } else {
+                why
+            }
+        })
+    }
+
+    async fn tell_page(
+        &self,
+        account: &Account,
+        page: &PageToTell,
+        agreed: Option<&AiTarget>,
+        cancel: &CancellationToken,
+    ) -> Result<StoryAnswer, String> {
+        match page.entries().count() {
+            0 => return Err(NOTHING.into()),
+            count if count > MOST_TO_TELL => return Err(too_much(count)),
+            _ => {}
+        }
+        let desk = self.desk().ok_or(NO_AI)?;
+        let ai = desk.ai.as_ref().ok_or(NO_AI)?;
+        // The question hides them.
+        let none = ShownSecrets::default();
+        let choose = async || {
+            // Whoever is logged in now may not know these stories.
+            if self.lock().whose.account != *account {
+                return Err(OTHER_LOGIN.into());
+            }
+            let about = About::new(self, page);
+            let mut rules = desk.rules_for_report(about.places).await?;
+            if rules.stays_here.is_none() {
+                let prs: Vec<&PrId> = about.prs.iter().collect();
+                rules.stays_here = self.promise(account, &prs, &about.keys).await?;
+            }
+            ai.choose(
+                account,
+                ("this report", Purpose::Report),
+                &rules,
+                agreed,
+                &none,
+            )
+            .await
+        };
+        // Whoever has to say yes first doesn't wait for the questions before this one.
+        if let Chosen::Ask(first) = unless_stopped(cancel, choose()).await? {
+            return Ok(needs_yes(first));
+        }
+        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
+        let _turn = unless_stopped(cancel, turn).await?;
+        // It can have waited for long, and the settings may be others by now.
+        let choice = match unless_stopped(cancel, choose()).await? {
+            Chosen::Go { choice, .. } => choice,
+            Chosen::Ask(first) => return Ok(needs_yes(first)),
+        };
+        let program = choice.program.name();
+        let (job, of) = {
+            let page = page.clone();
+            in_background(move || (report_job(&page), page)).await?
+        };
+        let reply = ai.programs.run(&choice, &job, cancel).await;
+        if cancel.is_cancelled() {
+            self.log_report(program, "stopped");
+            return Err(STOPPED.into());
+        }
+        let read = match reply {
+            Ok(reply) => match reply.answer {
+                Answer::Checked(value) => {
+                    let read = in_background(move || read_report(&value, &of)).await?;
+                    read.map_err(|bad| bad.to_string())
+                }
+                _ => Err(BadReport.to_string()),
+            },
+            Err(error) => Err(error.to_string()),
+        };
+        let read = read.and_then(|(sentences, left_out)| {
+            if sentences.is_empty() {
+                return Err(NOT_READ.into());
+            }
+            Ok(ToldPage {
+                by: program.into(),
+                sentences,
+                left_out,
+            })
+        });
+        let result = match &read {
+            Ok(_) => "ok",
+            Err(_) => "the AI said nothing of use",
+        };
+        self.log_report(program, result);
+        read.map(StoryAnswer::Told)
+    }
+
+    /// Without anything of the page or the AI, as the log is kept.
+    fn log_report(&self, program: &str, result: &str) {
+        let label = Label {
+            what: format!("write a report with {program}"),
+            target: None,
+            done: String::new(),
+        };
+        self.change(|state| state.log_action(&label, result));
+    }
+}
+
+/// What a page is about, as far as somebody can have a say in it.
+struct About {
+    places: ReportPlaces,
+    prs: Vec<PrId>,
+    /// The stories on it, and those that it names.
+    keys: Vec<StoryKey>,
+}
+
+impl About {
+    fn new(engine: &Engine, page: &PageToTell) -> Self {
+        let mut places = ReportPlaces {
+            is_unsure: page.is_unsure,
+            ..ReportPlaces::default()
+        };
+        let mut prs: Vec<PrId> = Vec::new();
+        let mut keys: Vec<StoryKey> = Vec::new();
+        let project_of = |key: &StoryKey| key.project().map(String::from);
+        for (story, item) in page.entries() {
+            let own = story.map(|story| &story.key).into_iter().chain(&item.story);
+            add(&mut keys, own.cloned());
+            add(&mut places.own, item.done.repo().map(String::from));
+            add(&mut prs, item.done.pr().cloned());
+        }
+        add(&mut places.own, keys.iter().filter_map(project_of));
+        let state = engine.lock();
+        let titles = page
+            .entries()
+            .filter_map(|(_, item)| item.deed(page.detail).1);
+        let in_titles = titles.flat_map(|title| mentions("", &title, ""));
+        let on_board = prs.iter().filter_map(|pr| state.named_by_pr(pr));
+        let named: Vec<StoryKey> = in_titles
+            .map(|mention| mention.key)
+            .chain(on_board.flat_map(|named| named.keys))
+            .chain(page.named.iter().cloned())
+            .collect();
+        add(&mut places.mentioned, named.iter().filter_map(project_of));
+        add(&mut keys, named);
+        Self { places, prs, keys }
+    }
+}
+
+/// Everything only once.
+fn add<T: PartialEq>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
+    for one in more {
+        if !all.contains(&one) {
+            all.push(one);
+        }
+    }
+}
+
+fn too_much(count: usize) -> String {
+    format!(
+        "This page has {count} entries, and an AI gets {MOST_TO_TELL} at most. Go to a single \
+         day, or choose fewer days."
+    )
+}

@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::put_aside::AsideKind;
+use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -51,6 +52,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Told(_)
             | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
@@ -128,6 +130,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Report { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
@@ -284,7 +287,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 14] {
+fn ai_requests() -> [AiRequest; 15] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -337,6 +340,11 @@ fn ai_requests() -> [AiRequest; 14] {
             pr: pr_id(),
             agreed: Some(target()),
         },
+        AiRequest::Report {
+            id,
+            page: Box::new(page_to_tell()),
+            agreed: Some(target()),
+        },
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -349,6 +357,19 @@ fn ai_requests() -> [AiRequest; 14] {
             confirmed: true,
         },
     ]
+}
+
+fn page_to_tell() -> PageToTell {
+    let facts = report().facts;
+    PageToTell {
+        detail: Detail::ForClient,
+        stories: vec![StoryToTell {
+            story: facts.stories.into_iter().next(),
+            items: facts.items,
+        }],
+        named: vec![key()],
+        is_unsure: true,
+    }
 }
 
 fn story_requests() -> Vec<StoryRequest> {
@@ -470,7 +491,7 @@ fn story_form() -> StoryForm {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 17] {
+fn story_answers() -> [StoryAnswer; 18] {
     let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
@@ -498,6 +519,14 @@ fn story_answers() -> [StoryAnswer; 17] {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
         },
+        StoryAnswer::Told(ToldPage {
+            by: "Claude Code".into(),
+            sentences: vec![ToldSentence {
+                text: "Customers can pay by card.".into(),
+                from: vec![1],
+            }],
+            left_out: 1,
+        }),
         StoryAnswer::Improved {
             question: "Save this in Jira?".into(),
             page: Box::new(page.clone()),

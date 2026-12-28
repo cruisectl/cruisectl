@@ -192,6 +192,20 @@ impl Links {
         (link, story)
     }
 
+    /// All that it names, whether there is such a story or not.
+    pub fn names_of(&self, pr: &ActivePr) -> Vec<StoryKey> {
+        let said = self.said.get(&pr.id).cloned().flatten();
+        let texts = named(&pr.branch, &pr.title, &pr.names).into_iter();
+        let issues = pr.issues.named.iter().map(|(key, _)| key.clone());
+        let mut names: Vec<StoryKey> = Vec::new();
+        for key in texts.map(|named| named.key).chain(issues).chain(said) {
+            if !names.contains(&key) {
+                names.push(key);
+            }
+        }
+        names
+    }
+
     fn decide(
         &self,
         pr: &PrId,

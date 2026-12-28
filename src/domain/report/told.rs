@@ -184,7 +184,10 @@ fn with_sources(sentence: &ToldSentence, of: &PageToTell) -> String {
         }
     };
     for story in entries.iter().filter_map(|(story, _)| *story) {
-        add(linked(&one_line(&story.key.0), address(story.link.as_deref())));
+        add(linked(
+            &one_line(&story.key.0),
+            address(story.link.as_deref()),
+        ));
     }
     if of.detail == Detail::All {
         for (_, item) in &entries {

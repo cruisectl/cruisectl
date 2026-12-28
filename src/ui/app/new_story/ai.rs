@@ -81,6 +81,7 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Report { .. }
         )
     }
 }
@@ -617,6 +618,11 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Replies { id, pr, .. } => AiRequest::Replies {
             id,
             pr,
+            agreed: Some(target),
+        },
+        AiRequest::Report { id, page, .. } => AiRequest::Report {
+            id,
+            page,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
