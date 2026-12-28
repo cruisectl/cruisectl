@@ -67,7 +67,7 @@ use self::world::*;
 use super::outside::Written;
 use super::*;
 use crate::agent::{
-    Act, AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
+    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
 };
 use crate::ai;
 use crate::domain::fixtures;

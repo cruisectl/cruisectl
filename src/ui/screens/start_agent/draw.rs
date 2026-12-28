@@ -264,6 +264,7 @@ impl AgentSheet {
                 (How::Whole, Detail::Whole),
                 (How::Short, Detail::Whole),
                 (How::Short, Detail::Short),
+                (How::Short, Detail::Needs),
                 (How::Short, Detail::Nothing),
             ]
         } else {

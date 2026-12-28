@@ -171,7 +171,7 @@ impl AgentEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::Act;
+    use crate::agent::samples::done;
     use crate::domain::work::Yield;
 
     /// The end of a run that went on with a conversation.
@@ -184,7 +184,7 @@ mod tests {
             },
             conversation_micro_dollars: total,
             is_total_saved: true,
-            ..Act::done().end
+            ..done()
         }
     }
 

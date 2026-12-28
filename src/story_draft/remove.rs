@@ -1,7 +1,6 @@
 //! Removes drafts, but never a text that is nowhere else.
 
-use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::fs::File;
 
 use uuid::Uuid;
 
@@ -10,6 +9,7 @@ use super::keep::{discard, not_kept};
 use super::plan::OnDisk;
 use super::stage::DraftStage;
 use super::store::{DraftError, DraftStore};
+use crate::files::remove_if_there;
 
 /// What became of a draft that was to be removed.
 #[derive(Clone, Debug, PartialEq)]
@@ -148,10 +148,7 @@ impl DraftStore {
     }
 
     fn delete(&self, id: Uuid) -> Result<(), DraftError> {
-        match fs::remove_file(self.path(id)) {
-            Err(source) if source.kind() != ErrorKind::NotFound => Err(self.file_error(source)),
-            _ => Ok(()),
-        }
+        remove_if_there(&self.path(id)).map_err(|source| self.file_error(source))
     }
 }
 
