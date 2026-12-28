@@ -91,6 +91,10 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:pr` | Open a pull request |
 | `:merge` | Merge a pull request |
 | `:log` | Everything you and your agents did |
+| `:report` | What was done on each day of the sprint. `:report 2026-12-01 2026-12-14` takes other days |
+| `:report save` | Save the open page of the report in a file. `:report save week.csv` names it |
+| `:report client` | Leave out agents, commit IDs and names of repos in the report |
+| `:report full` | Show everything in the report again |
 | `:sync` | Get new data now |
 | `:q` | Close cruisectl; the engine keeps running |
 | `:shutdown` | Stop the engine |

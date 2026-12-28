@@ -193,6 +193,11 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether it has a report in it.
+    pub fn is_about_report(&self) -> bool {
+        matches!(self, Self::Question(question) if matches!(question.yes, Answer::ReplaceFile(_)))
+    }
+
     pub fn is_about_story(&self) -> bool {
         match self {
             Self::Question(question) => {
@@ -460,6 +465,10 @@ impl App {
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Quit => self.quit(),
+            Answer::ReplaceFile(file) => {
+                self.dialogs.pop_front();
+                self.write(*file)
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;
