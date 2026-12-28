@@ -383,7 +383,7 @@ fn with_agreed_loss() -> SavedWork {
                 name: "c.rs".into(),
                 lines: Some(2),
             }],
-            ..queued(119)
+            ..queued(130)
         },
         beside: Beside::default(),
     }
