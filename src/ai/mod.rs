@@ -272,6 +272,8 @@ enum RunFile {
     /// Nothing yet.
     New,
     EmptyFolder,
+    /// A folder with only this one in it, which can't be written to.
+    ClosedFolder(&'static str),
     /// A file that only this user can read.
     Text(String),
 }
