@@ -3,8 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::story::one_line;
-use super::tidy::tidy;
+use super::tidy::tidy_line;
 use super::{Field, Job, Shape, length, start};
 use crate::clean::clean;
 use crate::domain::pr_text::code_without_secrets;
@@ -308,35 +307,12 @@ pub fn read_rules(
         for entry in entries.into_iter().flatten() {
             for name in texts {
                 if let Some(Value::String(text)) = entry.get_mut(*name) {
-                    *text = plain(text);
+                    *text = tidy_line(text);
                 }
             }
         }
     }
     read_suggestions(&answer, asked)
-}
-
-/// One line that calls nobody, hides nothing and begins no block of code.
-fn plain(text: &str) -> String {
-    // First one line, since a block of code would become a part of the sentence later. With a
-    // word before it, no sign at the start of the line has a meaning.
-    const WORD: &str = "a ";
-    let text = tidy(&format!("{WORD}{}", one_line(text)));
-    let mut text = text.strip_prefix(WORD).unwrap_or(&text).trim_start();
-    while let Some(rest) = after_fence(text) {
-        text = rest;
-    }
-    text.into()
-}
-
-/// What comes after the signs with which a block of code would begin.
-fn after_fence(line: &str) -> Option<&str> {
-    let after = |sign: &str| {
-        let rest = line.trim_start_matches(sign);
-        (line.len() - rest.len() >= 3).then_some(rest.trim_start())
-    };
-    // With more of them later, it is code in a sentence.
-    after("~").or_else(|| after("`").filter(|rest| !rest.contains('`')))
 }
 
 #[cfg(test)]
