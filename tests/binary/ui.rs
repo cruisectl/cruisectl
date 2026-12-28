@@ -241,6 +241,10 @@ impl Ui {
         tcflow(self.side_of_program(), Action::OOff).expect("should pause");
     }
 
+    pub fn resume_output(&self) {
+        tcflow(self.side_of_program(), Action::OOn).expect("should go on");
+    }
+
     fn side_of_program(&self) -> File {
         let path = self.terminal.master.tty_name().expect("a name");
         let mut options = OpenOptions::new();

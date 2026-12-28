@@ -23,7 +23,7 @@ use super::posts::PostYes;
 use super::shown::Shown;
 use super::sprints;
 use super::stopping::Unsaved;
-use super::unheard;
+use super::{Leaving, unheard};
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
 use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
 use crate::ui::hits::{Hits, Pane, Target};
@@ -73,7 +73,7 @@ pub(super) enum Answer {
     /// Put this command for the terminal into the clipboard.
     Command(String),
     /// Close the program, though a text is on its way.
-    Quit,
+    Leave(Leaving),
     /// Write this file in the place of the one that is there.
     ReplaceFile(Box<NewFile>),
     /// Go on with this login on GitHub, and send this.
@@ -201,9 +201,13 @@ impl Question {
         }
     }
 
-    pub fn quit(why: &str) -> Self {
-        let text = format!("{why} Quit anyway?");
-        Self::new(vec![text], Answer::Quit)
+    pub fn leave(why: &str, leaving: Leaving) -> Self {
+        let what = match leaving {
+            Leaving::ForGood => "Quit",
+            Leaving::ForSetup => "Open the setup",
+        };
+        let text = format!("{why} {what} anyway?");
+        Self::new(vec![text], Answer::Leave(leaving))
     }
 
     /// A file with this name is there already.
@@ -662,7 +666,7 @@ mod tests {
             };
             terminal.draw(draw).expect("a drawing");
         };
-        let mut question = Question::new(lines(60), Answer::Quit);
+        let mut question = Question::new(lines(60), Answer::Leave(Leaving::ForGood));
         draw(&question);
         question.say(lines(20));
         question.show_again();
