@@ -19,7 +19,7 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use uuid::Uuid;
 
-use self::hours::{HoursForm, SentHours};
+use self::hours::HoursForm;
 use self::saving::Saves;
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
@@ -96,9 +96,10 @@ struct Asked {
     what: What,
     /// The draft that it saves or sends.
     draft: Option<Uuid>,
+    /// The drafts of which it opens one.
+    opens: Vec<Uuid>,
     /// What to say once the text is saved, if its form has closed meanwhile.
     kept: Option<String>,
-    hours: Option<SentHours>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -280,13 +281,23 @@ impl App {
             PostRequest::Keep(post) | PostRequest::Send { post, .. } => Some(post.id),
             _ => None,
         };
+        let opens = match &request {
+            PostRequest::Open { id } => vec![*id],
+            // The engine goes on with an old one, if there is one.
+            PostRequest::Start { key, kind } => {
+                let posts = self.snapshot.iter().flat_map(|s| &s.posts);
+                let same = posts.filter(|post| post.key == *key && post.kind == *kind);
+                same.map(|post| post.id).collect()
+            }
+            _ => Vec::new(),
+        };
         self.posts.asked.push(Asked {
             draft,
+            opens,
             ask: self.last_ask,
             account: account.clone(),
             what,
             kept: None,
-            hours: None,
         });
         Effect::Send(ToEngine::Post {
             ask: self.last_ask,
@@ -350,12 +361,14 @@ impl App {
             PostWish::Send => return self.send_post(None),
             PostWish::OnlyHere => return self.keep_hours_here(),
             PostWish::Close => return self.leave_post(),
-            PostWish::Drop if let Some(question) = self.question_to_take_out() => {
-                self.dialogs.push_front(question.into());
-            }
-            PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
-                let question = Question::post(&self.drop_post_question(), PostYes::ThrowAway);
+                let question = self.question_to_take_out();
+                if question.is_none() && self.is_post_empty() {
+                    return self.throw_post_away();
+                }
+                let question = question.unwrap_or_else(|| {
+                    Question::post(&self.drop_post_question(), PostYes::ThrowAway)
+                });
                 self.dialogs.push_front(question.into());
             }
         }
@@ -388,13 +401,10 @@ impl App {
         let Some(post) = post else {
             return Vec::new();
         };
-        let what = What::Send(post.key.clone());
-        let hours = self.hours_to_send();
+        let (what, id) = (What::Send(post.key.clone()), post.id);
         let effect = self.ask_post(account, PostRequest::Send { post, agreed }, what);
         let ask = self.last_ask;
-        if let Some(asked) = self.posts.asked.last_mut() {
-            asked.hours = hours;
-        }
+        self.send_hours(ask, id, agreed.is_some());
         if let Some(posting) = self.posting() {
             posting.waits_for = Some(ask);
             posting.saves.note_sent(ask);

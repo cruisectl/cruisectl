@@ -1,8 +1,10 @@
 //! What the user did on GitHub, from here or elsewhere.
 
 use super::*;
-use crate::domain::samples::account_on_github;
+use crate::domain::Deed;
+use crate::domain::samples::{account_on_github, deeds};
 use crate::engine::core::tests::login::Two;
+use crate::engine::deeds::label;
 
 #[tokio::test(start_paused = true)]
 async fn deeds_from_here_count_once() {
@@ -44,13 +46,63 @@ async fn deeds_from_here_count_once() {
     t.fake.did_on_github(GitHubActivity::default());
     let alone = t.report().await;
 
+    let page = Some("https://github.com/shop/pay/pull/7".to_string());
     let known = all.clone().map(|item| Item {
         story: Some(key(STORY)),
+        link: page.clone(),
         ..item
     });
     assert_eq!(with_github.items, known);
+    // The log has no links, and the page of the story would be another one.
+    assert!(
+        alone.items.iter().all(|item| item.link == page),
+        "{alone:?}"
+    );
     let times = |facts: &Facts| facts.items.iter().map(|item| item.at).collect::<Vec<_>>();
     assert_eq!(times(&alone), times(&with_github));
+}
+
+/// GitHub knows the very comment.
+#[tokio::test(start_paused = true)]
+async fn a_link_of_github_is_better_than_our_own() {
+    let t = synced_engine().await;
+    let answer = "https://github.com/shop/pay/pull/7#discussion_r1";
+    let answered = Item {
+        link: Some(answer.into()),
+        ..item(later(20), None, Did::Answered(Place::Pr(pr_of(REPO))))
+    };
+    t.write_log(&[
+        line(later(20), "GitHub: answer", "shop/pay#7"),
+        line(later(30), "move to Done", STORY),
+    ]);
+    t.fake.did_on_github(github(REPO, BRANCH, [answered]));
+
+    let links: Vec<_> = t.report().await.items.into_iter().map(|x| x.link).collect();
+
+    // A move has no page of its own.
+    assert_eq!(links, [Some(answer.into()), None]);
+}
+
+/// Its own page is the run that waited.
+#[tokio::test(start_paused = true)]
+async fn an_approved_deployment_links_to_its_run() {
+    let t = synced_engine().await;
+    let deed = deeds().into_iter().find_map(|deed| match &deed {
+        Deed::Deploy {
+            repo,
+            run,
+            approve: true,
+            ..
+        } => Some((format!("{repo}/actions/runs/{run}"), label(&deed))),
+        _ => None,
+    });
+    let (run, label) = deed.expect("an approval");
+    let target = label.target.expect("a target");
+    t.write_log(&[line(later(0), &label.what, &target)]);
+
+    let links: Vec<_> = t.report().await.items.into_iter().map(|x| x.link).collect();
+
+    assert_eq!(links, [Some(format!("https://github.com/{run}"))]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -141,6 +193,7 @@ fn approval(repo: &str, names: &[&str]) -> Item {
     };
     Item {
         at: None,
+        link: Some(format!("https://github.com/{repo}/actions/runs/9")),
         ..item(later(0), None, done)
     }
 }

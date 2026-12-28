@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::{Missing, Period, ReportOf, StoryLine, Unread, Zone};
 use cruisectl::domain::slides::{AgentsOnSlides, DemoMaterial, DemoStory, PrLine, StoryState};
-use cruisectl::domain::{Content, PrId, Snapshot, StatusId, Subject};
+use cruisectl::domain::{Content, PostAnswer, PostKind, PrId, Snapshot, StatusId, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{
     App, Effect, FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile,
@@ -769,7 +769,10 @@ fn leaving_with_changed_text_asks() {
 
     let file = saved(&mut ui);
     assert_eq!(ui.command(":q"), []);
-    assert_shows(&ui, &["A file is still being saved. Quit anyway?"]);
+    assert_shows(
+        &ui,
+        &["A file is still being saved. Your text for OLD-1 is in"],
+    );
     ui.keys("n");
     ui.app
         .on_saved(file.clone(), Err("The disk is full.".into()));
@@ -1039,4 +1042,30 @@ fn unknown_status_of_the_board_changes_nothing() {
     receive(&mut ui, synced_later(data));
 
     assert_shows(&ui, &["2  PAY-130"]);
+}
+
+/// Whoever says yes would lose the hours without knowing it.
+#[test]
+fn leaving_names_the_slides_and_the_hours() {
+    use super::posts_support::{answer as answer_post, asked, page};
+    let mut ui = super::report::showing(super::report::facts());
+    go_to(&mut ui, "Merged");
+    let (ask, _) = asked(&ui.keys("T"));
+    let mut form = page(PostKind::Time);
+    form.input.started = "2026-03-10 13:00".into();
+    answer_post(&mut ui, ask, PostAnswer::Page(Box::new(form)));
+    ui.keys("2h");
+    ui.ctrl('o');
+    ui.command(":demo");
+    answer(&mut ui, Ok(material()));
+    go_to(&mut ui, "OLD-1");
+    write(&mut ui, "Refund by mail", "Money comes back");
+    assert_eq!(ui.command(":q"), []);
+    assert_shows(
+        &ui,
+        &[
+            "Your text for OLD-1 is in no file yet. Your hours for",
+            "PAY-142 are in no file yet.",
+        ],
+    );
 }

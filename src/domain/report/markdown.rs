@@ -68,16 +68,22 @@ impl Writer<'_> {
         if part.hours.is_empty() {
             return None;
         }
-        let typed = part.hours.iter();
-        let typed = typed.filter(|hours| hours.source == HoursSource::Typed);
-        let typed = sum(typed.map(|hours| hours.minutes));
         let time = work_time(part.minutes());
-        Some(match (self.detail, typed) {
-            (Detail::ForClient, _) | (_, 0) => format!("Time: {time}"),
-            (Detail::All, typed) => {
-                let typed = work_time(typed);
-                format!("Time: {time} ({typed} of it not logged in Jira)")
+        let mut notes = Vec::new();
+        for (source, what) in [
+            (HoursSource::Typed, "not logged in Jira"),
+            (HoursSource::Unclear, "unclear whether Jira has it"),
+        ] {
+            let hours = part.hours.iter().filter(|hours| hours.source == source);
+            let minutes = sum(hours.map(|hours| hours.minutes));
+            if minutes > 0 && self.detail == Detail::All {
+                notes.push(format!("{} of it {what}", work_time(minutes)));
             }
+        }
+        Some(if notes.is_empty() {
+            format!("Time: {time}")
+        } else {
+            format!("Time: {time} ({})", notes.join(", "))
         })
     }
 

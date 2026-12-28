@@ -4,8 +4,9 @@ use std::path::PathBuf;
 
 use cruisectl::domain::report::{Detail, Facts, PageToTell, ToldPage, ToldSentence};
 use cruisectl::domain::*;
-use cruisectl::ui::app::{Effect, SavedFile};
+use cruisectl::ui::app::{App, Effect, SavedFile};
 use cruisectl::ui::editor::Edited;
+use cruisectl::ui::keymap::KeyMap;
 use uuid::Uuid;
 
 use super::lists::*;
@@ -403,9 +404,7 @@ fn the_cursor_goes_through_the_text_and_opens_its_links() {
     assert_eq!(ui.keys("o"), []);
     assert_shows(&ui, &["Which page?", "PAY-142", "4f2a9c1"]);
     let page = "https://github.com/shop/billing-api/commit/4f2a9c1d77";
-    ui.read();
-    ui.keys("jj");
-    assert_eq!(ui.key(ENTER), [Effect::Browse(page.into())]);
+    assert_eq!(ui.keys("3"), [Effect::Browse(page.into())]);
 
     let link = "[mine](https://shop.atlassian.net/browse/PAY-142)";
     ui.keys("e");
@@ -415,6 +414,8 @@ fn the_cursor_goes_through_the_text_and_opens_its_links() {
     assert_eq!(ui.keys("o"), []);
     ui.click("This mine");
     let page = "https://shop.atlassian.net/browse/PAY-142";
+    let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
+    ui.app = app.with_site(Some("shop.atlassian.net".into()));
     assert_eq!(ui.keys("o"), [Effect::Browse(page.into())]);
 }
 

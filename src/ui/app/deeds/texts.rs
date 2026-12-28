@@ -328,19 +328,23 @@ impl App {
 
     /// Asks only if something would be lost.
     pub(in crate::ui::app) fn ask_to_leave(&mut self, leaving: Leaving) -> Vec<Effect> {
-        let texts = self.unsaved_pages();
-        let why = if self.has_text_at_risk() {
-            "Your text is still on its way.".into()
-        } else if self.reports.saving > 0 {
-            "A file is still being saved.".into()
-        } else if let Some(why) = texts {
-            why
-        } else {
+        let why = self.what_would_be_lost();
+        if why.is_empty() {
             return self.leave(leaving);
-        };
-        self.dialogs
-            .push_front(Question::leave(&why, leaving).into());
+        }
+        let question = Question::leave(&why.join(" "), leaving);
+        self.dialogs.push_front(question.into());
         Vec::new()
+    }
+
+    /// All of it: whoever says yes to one thing doesn't know of another.
+    fn what_would_be_lost(&self) -> Vec<String> {
+        let text = self.has_text_at_risk();
+        let text = text.then(|| "Your text is still on its way.".into());
+        let file = self.reports.saving > 0;
+        let file = file.then(|| "A file is still being saved.".into());
+        let unsaved = self.unsaved_pages();
+        [text, file].into_iter().chain(unsaved).flatten().collect()
     }
 
     /// Nobody will say what became of the deeds on their way. The texts stay.

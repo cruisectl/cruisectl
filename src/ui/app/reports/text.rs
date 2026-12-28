@@ -9,6 +9,7 @@ use crate::domain::report::ToldPage;
 use crate::ui::Cmd;
 use crate::ui::app::questions::{Answer, Question};
 use crate::ui::hits::Target;
+use crate::ui::screens::report::ReportScreen;
 use crate::ui::screens::report::text::TurnToText;
 
 const IS_THERE: &str = "This is the text. Press {reload} to let an AI write it anew.";
@@ -146,15 +147,13 @@ impl App {
         counts.is_some()
     }
 
-    /// Why the end of the program would lose a page that the user worked on.
-    pub(in crate::ui::app) fn unsaved_pages(&self) -> Option<String> {
-        let texts = self.unsaved_slides().or_else(|| self.unsaved_hours());
-        texts.or_else(|| {
-            let mut pages = self.pages.iter();
-            let screen = pages.find_map(|page| page.screen.report())?;
-            let days = screen.unsaved_text()?;
-            Some(format!("Your text for {days} is in no file yet."))
-        })
+    /// The pages that the user worked on, and that the end of the program would lose.
+    pub(in crate::ui::app) fn unsaved_pages(&self) -> [Option<String>; 3] {
+        let mut pages = self.pages.iter();
+        let screen = pages.find_map(|page| page.screen.report());
+        let days = screen.and_then(ReportScreen::unsaved_text);
+        let text = days.map(|days| format!("Your text for {days} is in no file yet."));
+        [self.unsaved_slides(), self.unsaved_hours(), text]
     }
 
     pub(super) fn forget_report_texts(&mut self) {

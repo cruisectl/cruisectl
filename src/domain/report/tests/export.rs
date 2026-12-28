@@ -190,6 +190,46 @@ fn time_of_one_day_is_one_row() {
     assert_eq!(as_csv(facts, Detail::ForClient), expected);
 }
 
+/// It is in Jira or it isn't, so it is neither logged nor only here.
+#[test]
+fn time_that_got_lost_on_its_way_says_so() {
+    let of = |source, minutes| Hours {
+        source,
+        ..logged("PAY-1", "2026-12-08T10:00:00Z", minutes)
+    };
+    let facts = |hours: Vec<Hours>| Facts {
+        hours,
+        ..Facts::default()
+    };
+    let both = || {
+        facts(vec![
+            of(HoursSource::Unclear, 60),
+            of(HoursSource::Typed, 45),
+            of(HoursSource::Unclear, 60),
+        ])
+    };
+    let expected =
+        "Time: 2h 45m (45m of it not logged in Jira, 2h of it unclear whether Jira has it)";
+    assert!(as_markdown(both(), Detail::All).contains(expected));
+    let table = as_csv(both(), Detail::All);
+    assert!(
+        table.contains(",\"Time, unclear whether Jira has it\","),
+        "{table}"
+    );
+    assert!(table.ends_with(",120\r\n"), "{table}");
+    for text in [
+        as_markdown(both(), Detail::ForClient),
+        as_csv(both(), Detail::ForClient),
+    ] {
+        assert!(!text.contains("unclear"), "{text}");
+    }
+    let only = as_markdown(facts(vec![of(HoursSource::Unclear, 60)]), Detail::All);
+    assert!(
+        only.contains("Time: 1h (1h of it unclear whether Jira has it)"),
+        "{only}"
+    );
+}
+
 #[test]
 fn an_unread_source_is_in_both_exports() {
     let facts = || Facts {
