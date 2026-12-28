@@ -2,13 +2,10 @@
 
 use std::collections::HashSet;
 
-use crate::domain::StoryKey;
+use crate::domain::{StoryKey, leading_number};
 
 #[cfg(test)]
 mod tests;
-
-/// The longest number that is still taken for a story.
-const MAX_DIGITS: usize = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mention {
@@ -61,9 +58,5 @@ fn project(text: &str) -> Option<&str> {
 
 /// The number of a story at the start of the text.
 fn number(text: &str) -> Option<&str> {
-    let after = text.trim_start_matches(|c: char| c.is_ascii_digit());
-    let digits = &text[..text.len() - after.len()];
-    let is_whole = !after.starts_with(char::is_alphanumeric);
-    let is_number = (1..=MAX_DIGITS).contains(&digits.len()) && !digits.starts_with('0');
-    (is_whole && is_number).then_some(digits)
+    leading_number(text).map(|(number, _)| number)
 }
