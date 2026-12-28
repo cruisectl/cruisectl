@@ -9,6 +9,8 @@ use std::ops::Range;
 const DASHES: &str = "-----";
 /// Programs break the lines after 60 characters at the earliest.
 const LONG: usize = 60;
+/// Of the last lines, so many can be shorter: the rest of the key, and its checksum.
+const SHORT: usize = 2;
 
 /// The first or the last line of a private key.
 pub(crate) struct KeyEdge {
@@ -68,16 +70,21 @@ pub(crate) fn start_of_rest(text: &str) -> usize {
     // The last line can stand in quotes, with some of the key before it.
     let mut start = text.trim_end_matches(is_key_sign).len();
     let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
-    if !is_around(&text[line..start]) {
-        return start;
-    }
+    let is_bare = is_around(&text[line..start]);
     let mut end = line;
+    let mut others = 0;
     for line in text[..line].split_inclusive('\n').rev() {
         end -= line.len();
-        if is_key_line(line) {
+        let has_long = line.split(|c| !is_key_sign(c)).any(is_long);
+        if has_long || (is_bare && is_key_line(line)) {
             start = end;
+            // Above a long line, only such lines can follow.
+            others = if has_long { SHORT } else { others };
         } else if !is_around(line) {
-            break;
+            others += 1;
+            if others > SHORT {
+                break;
+            }
         }
     }
     start
@@ -86,23 +93,25 @@ pub(crate) fn start_of_rest(text: &str) -> usize {
 /// Whether nothing but a part of a key stands in this line, also a short last one.
 fn is_key_line(line: &str) -> bool {
     let mut words = words(line);
-    let is_alone = words.next().is_some_and(is_key_word) && words.next().is_none();
-    is_alone || is_long_line(line)
+    words.next().is_some_and(is_key_word) && words.next().is_none()
 }
 
 /// Whether this looks like a whole line from the middle of a key. In code, signs that put
 /// it together with the next one can stand beside it.
 pub(crate) fn is_long_line(line: &str) -> bool {
-    // Other long words, such as checksums and paths, rarely have all of these.
-    let is_mixed = |word: &str| {
-        word.contains(|c: char| c.is_ascii_uppercase())
-            && word.contains(|c: char| c.is_ascii_lowercase())
-            && word.contains(|c: char| c.is_ascii_digit())
-    };
-    let is_long = |word: &str| word.len() >= LONG && is_key_word(word) && is_mixed(word);
     let is_joint = |word: &str| !word.contains(char::is_alphanumeric);
     let mut words = words(line);
     words.any(is_long) && words.all(is_joint)
+}
+
+/// Whether a whole line of a key can be this word. Other long ones, such as checksums and
+/// paths, rarely have capitals, small letters and digits.
+fn is_long(word: &str) -> bool {
+    word.len() >= LONG
+        && is_key_word(word)
+        && word.contains(|c: char| c.is_ascii_uppercase())
+        && word.contains(|c: char| c.is_ascii_lowercase())
+        && word.contains(|c: char| c.is_ascii_digit())
 }
 
 fn words(line: &str) -> impl Iterator<Item = &str> {

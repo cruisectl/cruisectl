@@ -4,7 +4,7 @@
 //! secret past this can. The logins that cruisectl itself has are known, so the engine can
 //! look for exactly those.
 
-use crate::clean::clean_but_tabs;
+use crate::clean::{clean_but_tabs, without_colors};
 use crate::domain::{key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
@@ -56,7 +56,16 @@ pub(crate) fn without_secrets(text: &str) -> String {
 
 /// The same for code: a path stays as it is, since another one would be another program.
 pub(crate) fn code_without_secrets(code: &str) -> String {
-    without_tokens(&without_keys(&clean_but_tabs(code)))
+    let hidden = |text: &str| without_tokens(&without_keys(text));
+    let safe = hidden(&clean_but_tabs(code));
+    // Programs color a part of a word, and the rest of such a code parts a secret.
+    let plain = without_colors(&safe);
+    let safe_plain = hidden(&plain);
+    if safe_plain == plain {
+        safe
+    } else {
+        safe_plain
+    }
 }
 
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and
@@ -214,15 +223,25 @@ fn basic_login(text: &str, at: usize) -> Option<usize> {
         return None;
     }
     let before = without_word(kind, "basic")?;
-    // Quotes and a colon can stand between them.
-    without_word(
-        before.trim_end_matches(|c: char| !c.is_alphanumeric()),
-        "authorization",
-    )?;
+    if !names_header(before) {
+        return None;
+    }
     let end = text[at..].find(|c: char| c.is_whitespace() || "\"'`".contains(c));
     let login = &text[at..end.map_or(text.len(), |end| at + end)];
     let is_word = login.chars().all(|c| c.is_ascii_lowercase());
     (!is_word).then_some(login.len())
+}
+
+/// Whether the header stands at the end. Quotes and a colon can follow it, and in code a few
+/// letters, as in `b"` and `\t`.
+fn names_header(text: &str) -> bool {
+    const LETTERS: usize = 5;
+    let ends = text.char_indices().rev().map(|(at, _)| at);
+    let mut ends = [text.len()].into_iter().chain(ends.take(LETTERS));
+    ends.any(|end| {
+        let text = text[..end].trim_end_matches(|c: char| !c.is_alphanumeric());
+        without_word(text, "authorization").is_some()
+    })
 }
 
 /// What stands before this word, however it is written.
@@ -284,6 +303,7 @@ fn without_keys(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::clean_lines;
 
     /// No scanner for secrets should find one in this file.
     fn made_up(start: &str) -> String {
@@ -579,6 +599,57 @@ mod tests {
         assert_eq!(without_secrets(&public), public);
     }
 
+    /// The start of a text in code can have a letter, and a space can be written as one.
+    #[test]
+    fn a_login_in_a_header_is_found_in_code() {
+        for start in [
+            "Authorization=b\"Basic ",
+            "Authorization: b'Basic ",
+            "Authorization = f\"Basic ",
+            "\"Authorization:\\tBasic ",
+            "\"Authorization:\\nBasic ",
+            "\"authorization\":    rb\"basic ",
+        ] {
+            let safe = without_secrets(&format!("{start}YTpiCg=="));
+            assert_eq!(safe, format!("{start}(hidden)"));
+        }
+    }
+
+    /// In a quoted difference, or as programs show the lines of a file.
+    #[test]
+    fn the_end_of_a_key_is_hidden_behind_other_signs() {
+        let dashes = "-----";
+        let end = format!("{dashes}END RSA PRIVATE KEY{dashes}");
+        let long = "a1B2".repeat(16);
+        for before in [
+            "-",
+            "+",
+            "    31\t",
+            "a.pem:30:",
+            "a.pem-30-",
+            "# ",
+            "// ",
+            " * ",
+            "> - ",
+        ] {
+            for last in [vec!["ab+/="], vec!["ab", "=a1B"], vec![]] {
+                let lines = [vec![&*long, &*long], last, vec![&*end]].concat();
+                let lines: Vec<_> = lines.iter().map(|line| format!("{before}{line}")).collect();
+                let safe = without_secrets(&format!("Why is it\nhere?\n{}\nb", lines.join("\n")));
+                assert_eq!(safe, "Why is it\nhere?\n(hidden)\nb", "{before}");
+            }
+        }
+        let code = format!("key = 'a b\\n' +\n  '{long}\\n' +\n  'ab=\\n' +\n  '{end}'");
+        assert_eq!(without_secrets(&code), "key = 'a b\\n' +\n(hidden)'");
+        let text = format!("{long}\nb c\n-{long}\n\n\n\n-ab=\n-{end}");
+        assert_eq!(without_secrets(&text), format!("{long}\nb c\n(hidden)"));
+        // Words above it are no part of it.
+        for text in ["- one\n- two\n- ", "1 a b\n2 "] {
+            let safe = without_secrets(&format!("{long}\n\n{text}\n{text}{end}"));
+            assert_eq!(safe, format!("{long}\n\n{text}\n{text}(hidden)"));
+        }
+    }
+
     /// Programs color what they found, also only a part of it.
     #[test]
     fn colors_hide_no_secret() {
@@ -587,14 +658,20 @@ mod tests {
         for text in [
             format!("\u{1b}[01;31m\u{1b}[K{start}\u{1b}[m\u{1b}[K{rest}\u{1b}[0m"),
             format!("{start}\u{1b}[1;38:5:9m{rest}"),
+            format!("{start}\u{1b}(B\u{1b}[m{rest}"),
             // Neither ends where the token begins, so nothing of it may go with them.
             format!("\u{1b}{token}"),
             format!("\u{1b}[31{token}"),
         ] {
-            let safe = without_secrets(&text);
-            assert!(safe.ends_with("(hidden)"), "{}", text.len());
+            // Many texts are clean already.
+            for text in [clean_lines(&text), text] {
+                let safe = without_secrets(&text);
+                assert!(safe.ends_with("(hidden)"), "{}", text.len());
+            }
         }
-        assert_eq!(without_secrets("a \u{1b}[1mb\u{1b}[0m [1m"), "a b [1m");
+        // Nothing else changes in a text without such a secret.
+        let text = format!("[main] [1mb {}", made_up("ghp_"));
+        assert_eq!(without_secrets(&text), "[main] [1mb (hidden)");
     }
 
     #[test]

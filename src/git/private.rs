@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use super::aside::original;
-use crate::clean::clean_but_tabs;
+use crate::clean::{clean_but_tabs, without_colors};
 use crate::domain::{is_long_line, key_edges};
 
 const NAMES: [&str; 9] = [
@@ -43,9 +43,14 @@ pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
 fn has_key(text: &[u8]) -> bool {
     let text = clean_but_tabs(&String::from_utf8_lossy(text));
     text.lines().map(str::trim).any(|line| {
-        // In code, something else is in this line too.
+        // In code, something else is in this line too. The whole key can be.
         let mut edges = key_edges(line);
-        edges.any(|edge| edge.is_begin && edge.at == (0..line.len()))
+        let first = edges.next();
+        let is_first = first
+            .as_ref()
+            .is_some_and(|edge| edge.is_begin && edge.at.start == 0);
+        let last = edges.last().or(first);
+        is_first && last.is_some_and(|edge| edge.at.end == line.len())
     })
 }
 
@@ -54,7 +59,7 @@ fn has_key(text: &[u8]) -> bool {
 pub(crate) fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
     let mut long = 0;
     lines.into_iter().any(|line| {
-        let line = clean_but_tabs(line);
+        let line = without_colors(&clean_but_tabs(line));
         long = if is_long_line(&line) { long + 1 } else { 0 };
         long == LONG_LINES || has_part_of_key(&line)
     })
@@ -118,6 +123,16 @@ mod tests {
         assert!(!has(&format!("find(\"{}\")", line("PRIVATE KEY"))));
         assert!(!has(&line("PRIVATE KEY").replace("BEGIN", "END")));
         assert!(!has(&format!("{} is how it begins", line("PRIVATE KEY"))));
+        // Settings often have room for one line only.
+        let end = line("PRIVATE KEY").replace("BEGIN", "END");
+        for between in ["abc", "\\nabc\\n", " abc "] {
+            let key = format!("{}{between}{end}", line("PRIVATE KEY"));
+            assert!(has(&key), "{between}");
+            assert!(has(&(key.clone() + &key)), "{between}");
+            assert!(!has(&format!("find(\"{key}\")")), "{between}");
+            assert!(!has(&format!("key: {key}")), "{between}");
+            assert!(!has(&(key + " in one line")), "{between}");
+        }
         // Some programs write a mark before the first line, and pages have odd spaces.
         assert!(has(&format!("\u{feff}{}\nabc", line("PRIVATE KEY"))));
         assert!(has(&line("PRIVATE\u{a0}KEY")));
@@ -136,6 +151,7 @@ mod tests {
             (vec!["a", &begin], true),
             (vec![&format!("\"{}", begin.replace(' ', "\u{ad} "))], true),
             (vec![&end, "a"], true),
+            (vec![&end.replace("END", "END\u{1b}[0m")], true),
             (vec![&format!("+ \"{end}\\n\"")], true),
             (vec![&end.replace(' ', "\u{202f}")], true),
             (vec![&whole], false),

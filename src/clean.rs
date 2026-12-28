@@ -111,27 +111,29 @@ pub fn clean_lines(text: &str) -> String {
     text.split('\n').map(clean).collect::<Vec<_>>().join("\n")
 }
 
-/// The same with the tabs, for a text that is read before it is shown. Codes for colors go
-/// as a whole, since what is left of them would stand between the letters of a word.
+/// The same with the tabs, for a text that is read before it is shown.
 pub fn clean_but_tabs(text: &str) -> String {
     let parts = |line: &str| line.split('\t').map(clean).collect::<Vec<_>>().join("\t");
-    let text = without_colors(&text.replace("\r\n", "\n"));
+    let text = text.replace("\r\n", "\n");
     text.split('\n').map(parts).collect::<Vec<_>>().join("\n")
 }
 
-/// The text without codes such as `ESC[31m`, which color it, and `ESC[K`, which comes with
-/// them. Others stay: they can end with any letter, also with the first one of a word.
-fn without_colors(text: &str) -> String {
-    let mut parts = text.split("\u{1b}[");
+/// The text without what [`clean`] leaves of codes for colors, such as `[31m`, and of those
+/// that programs write beside them. Only for a look at what stands around them: `[main]`
+/// loses two letters here.
+pub(crate) fn without_colors(cleaned: &str) -> String {
+    let mut parts = cleaned.split('[');
     let mut plain = parts.next().unwrap_or_default().to_string();
     for part in parts {
-        let rest = part.trim_start_matches(|c: char| c.is_ascii_digit() || ";:".contains(c));
-        match rest.strip_prefix(['m', 'K']) {
-            Some(rest) => plain += rest,
-            None => {
-                plain.push('[');
-                plain += part;
-            }
+        let end = part.trim_start_matches(|c: char| c.is_ascii_digit() || ";:".contains(c));
+        if let Some(rest) = end.strip_prefix(['m', 'K']) {
+            // From the code for the usual letters.
+            let before = plain.strip_suffix("(B").unwrap_or(&plain).len();
+            plain.truncate(before);
+            plain += rest;
+        } else {
+            plain.push('[');
+            plain += part;
         }
     }
     plain
