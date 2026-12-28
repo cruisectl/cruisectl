@@ -3,8 +3,9 @@
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
-use crate::domain::put_aside::{AsideId, AsideKind, AsideList, OnlyAside};
+use crate::domain::put_aside::{AsideEntry, AsideId, AsideKind, AsideList, OnlyAside};
 use crate::engine::hosting::AsideFolders;
+use crate::engine::hosting::folders::put_aside::NOT_LINKED;
 use crate::git::Trashed;
 
 const TWO_WEEKS: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -218,9 +219,71 @@ async fn a_place_that_nobody_may_open_is_named() {
     let top = top.display().to_string();
     assert_eq!(
         unread(&list),
-        [(&*top, "Permission denied.")],
+        [(&*top, "Could not open it: permission denied.")],
         "{trashed:?}"
     );
+}
+
+/// Whatever is there, the list must not look empty.
+#[tokio::test]
+async fn a_place_that_is_no_folder_is_named() {
+    let site = Site::new().await;
+    fs::create_dir_all(site.world.path("works/git")).expect("folder");
+    for name in ["works/trash", "works/git/old"] {
+        fs::write(site.world.path(name), "").expect("write");
+    }
+
+    let list = site.list().await;
+
+    let whys: Vec<_> = unread(&list).into_iter().map(|(_, why)| why).collect();
+    assert_eq!(whys, ["Could not open it: not a directory."; 2]);
+}
+
+/// The Git data of a repo can be lost while its work folders are still there.
+#[tokio::test]
+async fn work_folders_of_a_repo_that_is_not_linked_are_named() {
+    let site = Site::new().await;
+    let place = site.world.path("works/trash/shop/pay");
+    fs::create_dir_all(place.join(format!("{SINCE}~plain"))).expect("folder");
+
+    let list = site.list().await;
+
+    assert_eq!(list.entries, []);
+    let place = place.display().to_string();
+    assert_eq!(unread(&list), [(&*place, NOT_LINKED)]);
+}
+
+/// Everybody who works on a repo can choose such names, and they end up in the terminal.
+#[tokio::test]
+async fn nothing_in_a_name_can_hide_or_control_what_is_shown() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let git = |words: &[&str]| site.world.git_in(&trashed.path, words);
+    fs::write(trashed.path.join("late\u{1b}[2J.rs"), "late").expect("write");
+    git(&["add", "."]);
+    let title = format!("late\u{202e}{}", "x".repeat(400));
+    git(&["commit", "--quiet", "-m", &title]);
+    fs::write(trashed.path.join("open\u{202e}.rs"), "open").expect("write");
+    site.old_agent("shop/pay", &format!("{SINCE}~pl\u{202e}ain"));
+    site.old_agent("shop/pay", "str\u{202e}ange");
+
+    let list = site.list().await;
+    let is_folder = |entry: &&AsideEntry| entry.id.kind == AsideKind::WorkFolder;
+    let folder = list.entries.iter().find(is_folder).expect("an entry");
+    let only = site.only(&folder.id).await.expect("a look");
+
+    let title = &only.own.first[0].title;
+    assert!(
+        title.starts_with("latexx") && title.chars().count() <= 201,
+        "{title}"
+    );
+    let entries = list.entries.iter();
+    let named = entries.flat_map(|entry| [&entry.branch, &entry.path]);
+    let unread = list.unread.iter().flat_map(|one| [&one.path, &one.why]);
+    let files = only.files.as_ref().expect("files").new.first.iter();
+    let all: Vec<_> = named.chain(unread).chain(files).chain([title]).collect();
+    assert!(all.len() >= 8, "{all:?}");
+    assert!(all.iter().all(|text| clean(text) == **text), "{all:?}");
 }
 
 /// It can be put back or deleted while the list is open, and nobody may look elsewhere.

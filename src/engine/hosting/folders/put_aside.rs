@@ -1,7 +1,7 @@
 //! What was put aside in all repos, for the user. It asks no remote and changes nothing.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use super::beside::Beside;
 use super::failure::without_work;
 use super::{GitFolders, failed, question, sha};
-use crate::clean::{clean, cut_after};
+use crate::clean::clean;
 use crate::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
     UnreadAside,
@@ -20,11 +20,9 @@ use crate::git::{LostCommit, OnlyThere, TrashList, Trashed, UnreadTrash, WorkFol
 
 /// Of each kind of thing in an entry. Nobody reads more, and a folder can have thousands.
 const MOST: usize = 200;
-/// Letters of a title or a path.
-const LONGEST: usize = 300;
 const KINDS: [AsideKind; 2] = [AsideKind::WorkFolder, AsideKind::AgentGit];
 const GONE: &str = "It isn't there any more, so look at the list again";
-const NOT_LINKED: &str = "Its repo has no remote any more, or its Git data is missing.";
+pub(super) const NOT_LINKED: &str = "Its repo has no remote any more, or its Git data is missing.";
 const NO_FOLDER: &str = "It is no folder.";
 
 /// What was put aside, for as long as it is there.
@@ -163,7 +161,7 @@ impl Places {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
             Err(error) => {
-                self.miss(path, &format!("{}.", error.kind()));
+                self.miss(path, &not_open(&error));
                 return Vec::new();
             }
         };
@@ -172,7 +170,7 @@ impl Places {
             match entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))) {
                 Ok((path, kind)) if kind.is_dir() => folders.push(path),
                 Ok((path, _)) => self.miss(&path, NO_FOLDER),
-                Err(error) => self.miss(path, &format!("{}.", error.kind())),
+                Err(error) => self.miss(path, &not_open(&error)),
             }
         }
         folders.sort();
@@ -235,7 +233,7 @@ fn paths(paths: &[PathBuf]) -> FirstOf<String> {
 fn commit(commit: &LostCommit) -> AsideCommit {
     AsideCommit {
         id: sha(&commit.id),
-        title: cut_after(&clean(&commit.title), LONGEST),
+        title: clean(&commit.title),
         date: commit.date,
         is_amended: commit.is_amended,
     }
@@ -254,6 +252,10 @@ fn shown(path: &Path) -> String {
 
 fn sentence(text: &str) -> String {
     format!("{}.", clean(text).trim_end_matches('.'))
+}
+
+fn not_open(error: &io::Error) -> String {
+    format!("Could not open it: {}", error.kind())
 }
 
 fn folder_name(path: &Path) -> Option<&str> {
