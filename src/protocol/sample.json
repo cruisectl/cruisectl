@@ -2346,6 +2346,15 @@
                 "model": "openai/gpt-5",
                 "name": "OpenCode"
               },
+              "setup": {
+                "Use": {
+                  "instead_of": "npm install",
+                  "setup": {
+                    "command": "npm ci",
+                    "file": "package-lock.json"
+                  }
+                }
+              },
               "story": "PAY-2",
               "words": "Only Visa for now.\nNo new form."
             }
@@ -2375,6 +2384,7 @@
                 "model": null,
                 "name": "OpenCode"
               },
+              "setup": null,
               "story": "PAY-2",
               "words": null
             }
@@ -3512,6 +3522,7 @@
                 "setup": "npm ci"
               },
               "repo": "shop/pay",
+              "setup": "Never",
               "story": "PAY-1",
               "task": "# Rules"
             }
@@ -10894,6 +10905,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": "Conflicts"
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002f",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -16701,6 +16755,14 @@
                       "minutes": 90,
                       "source": "Typed",
                       "story": "PAY-1"
+                    },
+                    {
+                      "day": {
+                        "On": "1970-01-03"
+                      },
+                      "minutes": 90,
+                      "source": "Unclear",
+                      "story": "PAY-1"
                     }
                   ],
                   "items": [
@@ -18928,7 +18990,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -18958,7 +19027,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19046,7 +19146,14 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Command": {
+                      "command": "npm ci",
+                      "file": "package-lock.json"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
@@ -19076,7 +19183,38 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
+                  "idea": {
+                    "Unread": "You're offline."
+                  },
+                  "name": "shop/pay",
+                  "passed_over": "Codex can't start there.",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
+                },
+                {
+                  "agents": [],
+                  "asks_copilot": true,
+                  "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "has_servers": true,
+                  "has_tests": true,
+                  "idea": {
+                    "Unfit": {
+                      "file": ".devcontainer.json",
+                      "why": "can't be read"
+                    }
+                  },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
                   "prepare": {

@@ -80,6 +80,7 @@ fn rows<'a>(part: &'a StoryPart, detail: Detail, zone: &TimeZone) -> Vec<Row<'a>
             (Detail::ForClient, _) => "Time",
             (Detail::All, HoursSource::Jira) => "Time logged in Jira",
             (Detail::All, HoursSource::Typed) => "Time not logged in Jira",
+            (Detail::All, HoursSource::Unclear) => "Time, unclear whether Jira has it",
         };
         let sum = hours.entry((time.day.date(zone), what)).or_default();
         *sum = sum.saturating_add(time.minutes);

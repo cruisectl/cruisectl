@@ -110,6 +110,9 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    // Else it can object to every test of something new.
+    let nothing_yet = "Nothing of the story is built yet";
+    assert!(judge.instructions.contains(nothing_yet));
     let plan = judge.data["plan"].as_str().expect("the plan");
     assert!(plan.contains("Add a form"), "{plan}");
     assert_eq!(

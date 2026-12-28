@@ -396,6 +396,32 @@ fn ci_that_does_not_start_is_no_failure() {
     assert_eq!(judge(&work, &broken), Verdict::Wait(Why::ChecksDown));
 }
 
+/// GitHub did answer in both cases, so nobody has to look at the connection.
+#[test]
+fn what_github_does_not_know_yet_is_no_outage() {
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    // It changed a moment ago, and what passed can't be all.
+    facts.evidence.gaps = vec![Gap::JustChanged];
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::ChecksStarting));
+
+    facts.evidence.gaps = Vec::new();
+    facts.evidence.conflict = None;
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::Conflicts));
+
+    facts.evidence.gaps = vec![Gap::SourceFailed("checks".into())];
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::Unreachable));
+}
+
+#[test]
+fn an_outage_is_told_although_more_checks_can_still_start() {
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    let outage = Gap::SourceFailed("the rules of main".into());
+    facts.evidence.gaps = vec![Gap::JustChanged, outage];
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::Unreachable));
+}
+
 #[test]
 fn a_real_failure_does_not_wait_for_ci_that_does_not_start() {
     let work = checking(queued());
@@ -537,13 +563,4 @@ fn after_three_rounds_a_failure_is_a_question() {
     let need = Need::RoundsUsed(vec![open_check("lint")]);
     let facts = failing(&work, "lint", "bad");
     assert_eq!(judge(&work, &facts), Verdict::Ask(need));
-}
-
-/// GitHub has just answered, so it can be reached.
-#[test]
-fn checks_can_still_start_right_after_a_change() {
-    let work = checking(queued());
-    let mut facts = facts(&work);
-    facts.evidence.gaps = vec![Gap::JustChanged];
-    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::ChecksStarting));
 }
