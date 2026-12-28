@@ -1,11 +1,13 @@
 //! The made-up sprint of a small billing team. All times count back from `now`.
 
+mod activity;
 mod details;
 mod sessions;
 mod stories;
 
 use jiff::{SignedDuration, Timestamp, ToSpan, civil::Date, tz::TimeZone};
 
+pub(super) use activity::activity;
 pub(super) use details::details;
 pub(super) use sessions::sessions;
 
