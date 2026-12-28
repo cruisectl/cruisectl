@@ -134,6 +134,27 @@ async fn a_public_title_never_gets_the_key_of_the_story() {
     assert_eq!(count(&stage, "Retitle"), 0);
 }
 
+#[tokio::test(start_paused = true)]
+async fn another_title_has_no_key_that_is_left_out() {
+    let first = "feat: pay by card";
+    let plan = Plan {
+        titles: vec!["feat: a card".into(); 10],
+        message: Some(first.into()),
+        ..plan(TitleCheck {
+            wants: "never",
+            ..CHECK
+        })
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.pr.lock().expect("means").hides_key = true;
+
+    until_asked(&stage, id, "PR title").await;
+
+    assert_eq!(title(&stage), first);
+    assert_eq!(count(&stage, "Retitle"), 0);
+}
+
 /// The repo was private when the title was written.
 #[tokio::test(start_paused = true)]
 async fn a_title_with_the_story_is_not_written_again_once_the_repo_is_public() {

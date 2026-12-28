@@ -15,6 +15,7 @@ use icu_normalizer::ComposingNormalizerBorrowed;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 
 use super::confidential::without_secrets;
+use super::keyless::{count_key, text_without_key};
 use super::parts::{Which, is_phrase, parts};
 use crate::clean::clean_lines;
 use crate::domain::key_edges;
@@ -129,12 +130,29 @@ pub struct StoryNames<'a> {
     pub site: Option<&'a str>,
 }
 
+/// The key of a story that others must not read.
+#[derive(Clone, Copy, Debug)]
+pub struct UntoldKey<'a> {
+    pub key: &'a str,
+    /// The host of Jira. An address there has the key in it.
+    pub site: Option<&'a str>,
+}
+
+impl UntoldKey<'_> {
+    fn without_site(&self, text: &str) -> String {
+        let site = self.site.map(str::trim).filter(|site| !site.is_empty());
+        site.map_or_else(|| text.into(), |site| without_site(text, site))
+    }
+}
+
 /// All that a text for others must not tell.
 #[derive(Clone, Copy)]
 pub struct Private<'a> {
     pub places: &'a Places,
     /// `None` where the story may be told.
     pub story: Option<StoryNames<'a>>,
+    /// `None` where the key of the story may be told.
+    pub key: Option<UntoldKey<'a>>,
     /// Takes the logins out of a text that only the engine knows.
     pub without_logins: &'a dyn Fn(&str) -> String,
 }
@@ -164,11 +182,19 @@ impl Private<'_> {
 
     /// The text without all that is private, as far as it is there in plain words.
     pub fn taken_out(&self, text: &str) -> String {
+        let text = self.taken_out_but_key(text);
+        self.key
+            .map_or(text.clone(), |key| text_without_key(&text, key.key))
+    }
+
+    /// For a title, which can lose the key together with the signs around it.
+    pub(super) fn taken_out_but_key(&self, text: &str) -> String {
         let text = without_places(&clean_lines(text), self.places);
         let text = match &self.story {
             Some(story) => without_story(&text, story),
             None => text,
         };
+        let text = self.key.map_or(text.clone(), |key| key.without_site(&text));
         (self.without_logins)(&text)
     }
 
@@ -243,6 +269,7 @@ impl Private<'_> {
             (self.without_logins)(text),
         ];
         let mut count = is_changed.iter().filter(|other| *other != text).count();
+        count += self.key.map_or(0, |key| count_key(text, key.key));
         let words = words(text);
         let all: String = words.iter().map(|word| &*word.letters).collect();
         count += rows.count_in(&all);
@@ -549,6 +576,7 @@ pub(super) fn nothing_private() -> Private<'static> {
     Private {
         places: &NOWHERE,
         story: None,
+        key: None,
         without_logins: &|text| text.into(),
     }
 }

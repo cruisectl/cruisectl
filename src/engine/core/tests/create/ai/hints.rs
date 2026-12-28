@@ -7,8 +7,10 @@ use super::consent::consent;
 use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
+use crate::domain::fixtures::work;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::account_on_github;
+use crate::domain::work::{Phase, WorkView};
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
     PrIssues, PrState, PutAway, ReviewHints, Sha, StoryKey, Subject,
@@ -1376,6 +1378,48 @@ async fn the_issues_of_a_pull_request_are_among_what_it_names() {
         assert_eq!(named(&[("shop/pay#2024", guess)]).await, expected);
     }
     assert_eq!(named(&[]).await, (StoryOfPr::None, Vec::new()));
+}
+
+/// Nothing on GitHub names the story, if the settings say so.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_of_a_work_belongs_to_its_story() {
+    let a = reviewer().await;
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+    })
+    .await;
+    let mut state = a.w.t.engine.lock();
+    let account = state.whose.account.clone();
+    let told = |state: &mut State, account: Option<JiraAccount>| {
+        state.works = Some(vec![WorkView {
+            pr: Some(pr()),
+            account,
+            ..work(STORY, Phase::Clean, 1)
+        }]);
+        let NamedByPr { story, keys } = state.named_by_pr(&pr()).expect("it is open");
+        let mut prs = state.linked_prs(&state.shown_stories()).into_iter();
+        let shown = prs.find(|shown| shown.id == pr()).expect("it is shown");
+        (story, keys, shown.link, shown.story)
+    };
+
+    let key = issue(STORY);
+    let known = StoryOfPr::Known(key.clone());
+    let own = (known, vec![key.clone()], Link::Own, Some(key.clone()));
+    assert_eq!(told(&mut state, account.clone()), own);
+    // The same key means another story there.
+    let elsewhere = JiraAccount {
+        site: "other.atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: BoardId::Jira(1),
+    };
+    let none = (StoryOfPr::None, Vec::new(), Link::None, None);
+    assert_eq!(told(&mut state, Some(elsewhere)), none);
+
+    state.board.stories.retain(|story| story.key != key);
+    let gone = StoryOfPr::Elsewhere(key.clone());
+    let own = (gone, vec![key], Link::None, None);
+    assert_eq!(told(&mut state, account), own);
 }
 
 /// It's from the time in which the stories came from there, and may count again one day.

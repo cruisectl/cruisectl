@@ -61,6 +61,7 @@ async fn the_folders_of_this_computer_are_known() {
     let private = Private {
         places: &places,
         story: None,
+        key: None,
         without_logins: &|text| text.into(),
     };
     let (folder, root) = (site.folder().await, site.folders.temps.root().to_path_buf());

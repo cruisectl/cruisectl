@@ -343,6 +343,10 @@ pub fn prs() -> Vec<Pr> {
             story: None,
             ..short(pr)
         }),
+        numbered(23, |pr| Pr {
+            link: Link::Own,
+            ..short(pr)
+        }),
     ]
 }
 

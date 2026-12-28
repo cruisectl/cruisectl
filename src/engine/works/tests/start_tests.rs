@@ -106,7 +106,7 @@ async fn a_work_that_can_not_be_read_keeps_its_branch() {
     again.repo = "Shop/Pay".into();
     let text = "An earlier work on the branch feat/pay-1 of Shop/Pay can't be read, so nobody \
         knows how far it came. Look at that branch. If you want to begin anew, put \
-        something new before the key in \"branch\" for this repo in your settings.";
+        something new at the start of \"branch\" for this repo in your settings.";
     assert_eq!(stage.works.add(again).await, Err(text.into()));
 
     stage.works.add(new_work(2)).await.expect("another branch");

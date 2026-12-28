@@ -2,6 +2,8 @@
 
 const KEY: &str = "{key}";
 const TITLE: &str = "{title}";
+/// Stands for the key inside of a sentence.
+const THE_STORY: &str = "the story";
 const OPENING: [char; 4] = ['(', '[', '<', '{'];
 const CLOSING: [char; 4] = [')', ']', '>', '}'];
 const QUOTES: [char; 3] = ['"', '\'', '`'];
@@ -69,10 +71,33 @@ pub(super) fn title_without_key(title: &str, key: &str) -> String {
         } else if end.is_empty() && !left.trim().is_empty() {
             start.into()
         } else {
-            format!("{start}{left}the story{right}{end}")
+            format!("{start}{left}{THE_STORY}{right}{end}")
         };
     }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The same for a text with several lines, which stay as they are.
+pub(super) fn text_without_key(text: &str, key: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = find(rest, key) {
+        safe += &rest[..at];
+        safe += THE_STORY;
+        rest = &rest[at + key.len()..];
+    }
+    safe + rest
+}
+
+/// How often this key is there.
+pub(super) fn count_key(text: &str, key: &str) -> usize {
+    let mut rest = text;
+    let mut count = 0;
+    while let Some(at) = find(rest, key) {
+        count += 1;
+        rest = &rest[at + key.len()..];
+    }
+    count
 }
 
 /// Where a key is, and what is around it.

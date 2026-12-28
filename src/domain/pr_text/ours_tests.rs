@@ -11,7 +11,7 @@ const PAGE: &str = "https://shop.example/browse/PAY-12";
 
 fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
     let mut facts = PartFacts {
-        key: "PAY-12",
+        key: Some("PAY-12"),
         address: Some(PAGE),
         agent: "Claude Code",
         model: Some("opus"),
@@ -46,6 +46,19 @@ Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
     assert!(short.ends_with(" in cruisectl.\n"), "{short:?}");
 }
 
+/// Its address has the key in it too.
+#[test]
+fn without_its_key_the_story_is_not_named() {
+    let expected = "\
+---
+
+Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
+
+### Checked
+";
+    assert_eq!(with(|facts| facts.key = None), expected);
+}
+
 #[test]
 fn without_a_known_model_nothing_is_said_about_it() {
     let text = with(|facts| facts.model = None);
@@ -73,7 +86,7 @@ fn only_a_harmless_address_becomes_a_link() {
     let part = with(|facts| facts.address = None);
     assert!(part.contains("\nStory: `PAY-12`\n"), "{part}");
     let facts = PartFacts {
-        key: "PAY-1](x) @anna",
+        key: Some("PAY-1](x) @anna"),
         address: Some(PAGE),
         agent: "",
         model: None,

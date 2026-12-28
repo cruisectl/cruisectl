@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod branches;
 mod criteria;
 mod folders;
 mod live;
@@ -22,6 +23,7 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::branches::BranchCodes;
 pub(super) use self::folders::AsideFolders;
 use self::live::Live;
 pub use self::logins::AgentLogins;
@@ -59,6 +61,7 @@ pub struct Host {
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
     ending: CancellationToken,
+    codes: BranchCodes,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
 }
@@ -76,6 +79,7 @@ impl Host {
             live: None,
             aside: None,
             ending: CancellationToken::new(),
+            codes: BranchCodes::default(),
             is_settled: watch::Sender::new(false),
         }
     }
