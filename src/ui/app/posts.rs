@@ -350,12 +350,14 @@ impl App {
             PostWish::Send => return self.send_post(None),
             PostWish::OnlyHere => return self.keep_hours_here(),
             PostWish::Close => return self.leave_post(),
-            PostWish::Drop if let Some(question) = self.question_to_take_out() => {
-                self.dialogs.push_front(question.into());
-            }
-            PostWish::Drop if self.is_post_empty() => return self.throw_post_away(),
             PostWish::Drop => {
-                let question = Question::post(&self.drop_post_question(), PostYes::ThrowAway);
+                let question = self.question_to_take_out();
+                if question.is_none() && self.is_post_empty() {
+                    return self.throw_post_away();
+                }
+                let question = question.unwrap_or_else(|| {
+                    Question::post(&self.drop_post_question(), PostYes::ThrowAway)
+                });
                 self.dialogs.push_front(question.into());
             }
         }
