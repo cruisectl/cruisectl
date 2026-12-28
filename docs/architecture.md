@@ -74,6 +74,7 @@ All layers but the last two may also use the helpers, such as `src/clean.rs`, `s
 - The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
 - The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `Folders` in `src/engine/works/outside.rs`. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
+- An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `src/ai`, and as an agent in `KNOWN` in its folder in `src/agent`. For a new program, add both, name it in `Program` in `src/ai/mod.rs` and in `src/agent/agents.rs`, and put it into the lists of the settings in `src/config/check`. The compiler and the tests tell what is missing.
 
 This isn't true everywhere yet. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other, and the UI takes one text from the ports. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
 

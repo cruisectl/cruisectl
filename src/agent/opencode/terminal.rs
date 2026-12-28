@@ -6,13 +6,13 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Adapter, Ask, Command, LiveError, Names};
-use crate::agent::opencode::{KEY, NO_OTHERS, Service, Source, environment, session_of};
+use super::{KEY, NO_OTHERS, Service, Source, environment, session_of};
+use crate::agent::live::{Adapter, Ask, Command, LiveError, Names};
 use crate::ai::Program;
 
-pub(super) struct OpenCode;
+pub(super) struct Terminal;
 
-impl Adapter for OpenCode {
+impl Adapter for Terminal {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let model = ask.model.ok_or(LiveError::NoModel(Program::OpenCode))?;
         let source = match Service::of(model).map_err(LiveError::Model)? {

@@ -23,6 +23,8 @@ pub mod setup;
 mod sounds;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tidy_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -41,6 +43,7 @@ pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
+use crate::domain::tidy_up::TidyUps;
 pub(crate) use crate::domain::{cloud_site, github_host};
 use crate::files;
 use crate::paths::with_profile;
@@ -127,6 +130,9 @@ pub struct RepoConfig {
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
     pub prepare: Prepare,
+    /// How often an agent tidies up here without being asked, and what it looks for. `None`
+    /// is off. Each time costs usage, so only the user switches it on.
+    pub tidy_ups: Option<TidyUps>,
 }
 
 /// What has to happen before the tests can run, and before an agent can.

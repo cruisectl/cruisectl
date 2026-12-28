@@ -55,6 +55,7 @@ mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
+pub mod stuck;
 mod subject;
 pub mod tidy_up;
 mod to_review;
@@ -106,7 +107,8 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
+    RiskyPlace,
 };
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
@@ -135,7 +137,7 @@ pub use rich::{
     short_address,
 };
 pub use run::{Job, Run, RunState, StepState};
-pub use run_index::RunIndex;
+pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,

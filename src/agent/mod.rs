@@ -6,10 +6,12 @@
 
 mod about;
 mod account;
+mod agents;
 mod answer;
 mod claude;
 pub(crate) mod codex;
 pub(crate) mod company;
+mod copilot;
 mod copy;
 mod disks;
 mod ending;
@@ -43,6 +45,7 @@ mod verdict;
 mod watch;
 mod words;
 
+pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal};
 pub use ending::{AgentEnd, PriceOf};
 pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;
