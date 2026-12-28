@@ -60,7 +60,10 @@ impl Menu {
         let is_it = |target: &Target| {
             matches!(
                 target,
-                Target::SaveReport(_) | Target::SaveSlides(..) | Target::CopySlides(_)
+                Target::SaveReport(_)
+                    | Target::SaveSlides(..)
+                    | Target::CopySlides(_)
+                    | Target::OpenSlides(_)
             )
         };
         self.targets.iter().any(is_it)

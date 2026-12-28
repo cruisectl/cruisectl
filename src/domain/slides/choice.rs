@@ -41,6 +41,20 @@ impl SlideChoice {
         self.chosen = kept.unwrap_or_default();
     }
 
+    /// The usual days go on with each day, and what the user has chosen for them stays.
+    pub fn go_on(&mut self, before: &ReportOf, now: &ReportOf) {
+        let others = self.others.iter_mut().map(|(of, _)| of);
+        let all = others.chain(&mut self.of);
+        all.filter(|of| *of == before)
+            .for_each(|of| *of = now.clone());
+    }
+
+    /// Whether the user has chosen anything for this.
+    pub fn is_own_for(&self, of: &ReportOf) -> bool {
+        let is_now = self.is_own && self.of.as_ref() == Some(of);
+        is_now || self.others.iter().any(|(other, _)| other == of)
+    }
+
     /// There is newer material.
     pub fn follow(&mut self, material: &DemoMaterial) {
         if self.is_own {

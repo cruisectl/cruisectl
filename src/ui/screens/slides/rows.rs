@@ -9,7 +9,7 @@ use super::super::list::Entry;
 use super::super::table::Group;
 use crate::domain::StoryKey;
 use crate::domain::report::{Detail, StoryLine};
-use crate::domain::slides::{Deck, DemoMaterial, Slide, SlideChoice, suggest};
+use crate::domain::slides::{Deck, DemoMaterial, Slide, SlideChoice, StoryState, suggest};
 use crate::ui::hits::{RowId, Spot};
 use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
@@ -19,7 +19,7 @@ use crate::ui::theme::Theme;
 pub(super) enum Part {
     Gaps,
     Slides,
-    /// They had a slide, but aren't finished any more.
+    /// The user has chosen them, but they don't surely count as finished now.
     Dropped,
     Also,
     Unknown,
@@ -31,7 +31,7 @@ impl Part {
         match self {
             Self::Gaps => "Could not be read",
             Self::Slides => "Slides",
-            Self::Dropped => "Not finished any more, so without a slide",
+            Self::Dropped => "Chosen, but not counted as finished now",
             Self::Also => "Finished, without a slide",
             Self::Unknown => "Not counted as finished",
             Self::Next => "Comes next",
@@ -121,7 +121,6 @@ impl Row {
     }
 
     fn slide(place: usize, slide: &Slide, note: Option<&str>, is_changed: bool) -> Self {
-        let title = slide.better.lines().next().unwrap_or_default();
         let picture = slide.picture.as_deref();
         // Whoever makes the presentation can start in another folder.
         let is_lost = picture.is_some_and(|path| !Path::new(path).is_absolute());
@@ -133,7 +132,7 @@ impl Row {
         };
         Self {
             place: place.to_string(),
-            title: clean(title),
+            title: clean(&slide.title()),
             note: note.into(),
             is_warning: is_lost,
             by_agent: slide.by_agent,
@@ -177,13 +176,34 @@ pub(super) fn groups(
         });
         (part, rows.collect::<Vec<Row>>())
     };
+    let state_of = |key: &StoryKey| {
+        let mut stories = material.stories.iter();
+        let story = stories.find(|candidate| candidate.story.key == *key);
+        story.map(|candidate| candidate.state)
+    };
+    let (name, mut dropped) = of(Part::Dropped, &deck.dropped);
+    for (row, story) in dropped.iter_mut().zip(&deck.dropped) {
+        let why = match state_of(&story.key) {
+            Some(StoryState::Unknown) => "the top of the list says why",
+            Some(_) => "not finished",
+            None => "not among the stories any more",
+        };
+        let text = if row.note.is_empty() { "" } else { ", " };
+        row.note = format!("{}{text}{why}", row.note);
+    }
+    // Each story stands there once, with one reason.
+    let others = |stories: &[StoryLine]| {
+        let is_dropped = |line: &&StoryLine| deck.dropped.iter().any(|x| x.key == line.key);
+        let others = stories.iter().filter(|line| !is_dropped(line));
+        others.cloned().collect::<Vec<_>>()
+    };
     let parts = [
         (Part::Gaps, gaps.collect()),
         (Part::Slides, slides.collect()),
-        of(Part::Dropped, &deck.dropped),
+        (name, dropped),
         of(Part::Also, &deck.also),
-        of(Part::Unknown, &deck.unknown),
-        of(Part::Next, &deck.next),
+        of(Part::Unknown, &others(&deck.unknown)),
+        of(Part::Next, &others(&deck.next)),
     ];
     let is_shown = |(part, rows): &(Part, Vec<Row>)| *part == Part::Slides || !rows.is_empty();
     let parts = parts.into_iter().filter(is_shown);

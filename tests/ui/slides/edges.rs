@@ -99,9 +99,7 @@ fn a_text_that_was_in_the_editor_at_another_login_is_gone() {
         panic!("{effects:?}")
     };
 
-    let mut other = real_snapshot();
-    other.github_me.as_mut().expect("a login").id = "U_somebody".into();
-    receive(&mut ui, other);
+    receive(&mut ui, other_login());
     // The days were those of the other one, too.
     assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
     assert_shows(&ui, &["OLD-1    Refund by mail"]);
@@ -134,7 +132,7 @@ fn a_suggested_story_that_was_opened_again_is_named_too() {
     let mut ui = showing(material());
     assert_shows(&ui, &["2  PAY-130"]);
     receive(&mut ui, opened_again("PAY-130"));
-    assert_shows(&ui, &["Not finished any more, so without a slide PAY-130"]);
+    assert_shows(&ui, &["Chosen, but not counted as finished now PAY-130"]);
 }
 
 #[test]
@@ -225,7 +223,7 @@ fn a_file_is_only_replaced_after_a_yes() {
     }];
     let mut ui = showing(without);
     assert_eq!(ui.command(":demo save demo.md"), []);
-    assert_shows(&ui, &["2  demo.md (without agents)"]);
+    assert_shows(&ui, &["Save as /home/alex/work/demo.md"]);
 }
 
 #[test]
@@ -266,18 +264,138 @@ fn the_same_gap_and_the_same_key_twice_are_no_problem() {
     go_to(&mut ui, "Another one");
 }
 
+/// Nobody can choose between two entries that look the same.
 #[test]
-fn only_the_sprint_that_still_runs_can_get_more() {
-    let mut open = material();
-    let mut stories = open.stories.iter_mut();
-    let audit = stories.find(|x| x.story.key.0 == "PAY-130");
-    audit.expect("the story").state = StoryState::Open;
-    let mut ui = showing(open);
-    let mut other = synced_later(real_snapshot());
-    // Another one has begun, and this one is still in the list.
-    for sprint in &mut other.sprints {
-        sprint.active = sprint.id != 42;
+fn both_choices_about_agents_can_be_told_apart_at_every_width() {
+    let folder = "~/Documents/projects/shop/billing/sprint-reviews/2026/december";
+    let long = "sprint-42-with-a-very-long-name-that-nobody-can-read-in-one-look.md";
+    for (name, end) in [
+        (format!("{folder}/demo.md"), "/2026/december/demo.md"),
+        (format!("{folder}/{long}"), "nobody-can-read-in-one-look.md"),
+    ] {
+        for columns in [80, 120] {
+            let mut ui = showing(material());
+            ui.size = (columns, 24);
+            assert_eq!(ui.command(&format!(":demo save {name}")), []);
+            for text in [
+                "Save as ...",
+                end,
+                "Say where agents worked",
+                "Without agents",
+            ] {
+                assert!(ui.shows(text), "{text:?} at {columns}\n{}", ui.text());
+            }
+        }
     }
+}
+
+/// While the list was open, the stories came again.
+#[test]
+fn an_agent_that_becomes_known_is_asked_about() {
+    let mut without = material();
+    without.stories[0].by_agent = false;
+    let mut ui = showing(without);
+    ui.keys("R");
+    ui.command(":demo save");
+    answer(&mut ui, Ok(material()));
+
+    assert_eq!(ui.click("demo-sprint-42.md"), []);
+    let file = written(&ui.click("Without agents"));
+
+    assert!(file.path.ends_with("demo-sprint-42.md"));
+    assert!(!file.text.contains("agent"), "{}", file.text);
+}
+
+/// On the board it can have a status without a column, or be in another sprint.
+#[test]
+fn a_chosen_story_that_doesnt_count_says_why_and_only_once() {
+    let mut ui = showing(material());
+    go_to(&mut ui, "OLD-1");
+    write(&mut ui, "Refund by mail", "Money comes back");
+    ui.keys("R");
+    let mut newer = material();
+    for story in &mut newer.stories {
+        match &*story.story.key.0 {
+            "OLD-1" => story.state = StoryState::Unknown,
+            "PAY-130" => story.state = StoryState::Open,
+            _ => {}
+        }
+    }
+    newer.stories.retain(|story| story.story.key.0 != "OLD-2");
+    answer(&mut ui, Ok(newer));
+
+    let shows = [
+        "Chosen, but not counted as finished now",
+        "your text, the top of the list says why",
+        "PAY-130  Audit log endpoint  not finished",
+        "not among the stories any more",
+    ];
+    assert_shows(&ui, &shows);
+    for key in ["OLD-1", "OLD-2", "PAY-130"] {
+        assert_eq!(ui.places_of(key).len(), 1, "{key}\n{}", ui.text());
+    }
+    // The others still stand in their part.
+    assert_shows(&ui, &["Comes next", "PAY-142"]);
+    go_to(&mut ui, "OLD-1");
+    ui.keys("e");
+    assert_shows(&ui, &["OLD-1 doesn't count as finished now"]);
+
+    go_to(&mut ui, "OLD-3");
+    ui.keys("v");
+    ui.size = (300, 24);
+    let file = written(&ui.command(":demo save demo.md"));
+    ui.app.on_saved(file, Ok(SavedFile::Done));
+    let said = "because they don't count as finished now: OLD-1, PAY-130 and OLD-2.";
+    assert_shows(&ui, &[said]);
+}
+
+#[test]
+fn a_slide_without_a_title_has_that_of_the_file() {
+    for (text, title) in [
+        ("\n", "OLD-1"),
+        ("\n\n  Money comes back\n", "Money comes back"),
+    ] {
+        let mut ui = showing(material());
+        go_to(&mut ui, "OLD-1");
+        ui.keys("e");
+        ui.app.on_edited_text(Edited {
+            text: Some(text.into()),
+            ..Edited::default()
+        });
+        assert_shows(&ui, &[&format!("1  OLD-1  {title}  your text")]);
+        let file = saved(&mut ui);
+        assert_eq!(titles(&file.text)[1], title);
+    }
+}
+
+/// The board and its stories are the same as before.
+#[test]
+fn another_login_on_github_keeps_the_choice_and_the_texts() {
+    let mut ui = showing(material());
+    go_to(&mut ui, "OLD-1");
+    write(&mut ui, "Refund by mail", "Money comes back");
+    ui.keys("J");
+    go_to(&mut ui, "OLD-2");
+    let effects = ui.keys("e");
+    let [Effect::EditText(text)] = &effects[..] else {
+        panic!("{effects:?}")
+    };
+
+    let mut other = real_snapshot();
+    other.github_me.as_mut().expect("a login").id = "U_somebody".into();
     receive(&mut ui, other);
-    assert!(!ui.shows("finished since"), "{}", ui.text());
+    // The pull requests were those that the other one may see.
+    assert!(!ui.shows("OLD-1"), "{}", ui.text());
+    ui.app.on_edited_text(Edited {
+        text: Some(text.replace("Tidy the logs", "Quiet logs")),
+        ..Edited::default()
+    });
+    assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
+
+    let order = [
+        "1  PAY-130  Audit log endpoint",
+        "2  OLD-1  Money comes back",
+        "3  OLD-2  Quiet logs",
+    ];
+    assert_shows(&ui, &order);
 }

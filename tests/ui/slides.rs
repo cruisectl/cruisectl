@@ -16,6 +16,7 @@ use super::lists::{assert_order, cursor_row, go_to, open, receive, story_key};
 use super::support::*;
 
 mod edges;
+mod endings;
 
 fn sprint(id: u64) -> ReportOf {
     ReportOf::Sprint(id, Zone::of(&TimeZone::UTC))
@@ -128,7 +129,7 @@ fn written(effects: &[Effect]) -> NewFile {
 #[track_caller]
 fn saved(ui: &mut Ui) -> NewFile {
     assert_eq!(ui.command(":demo save demo.md"), []);
-    written(&ui.click("without agents"))
+    written(&ui.click("Without agents"))
 }
 
 /// The titles of the slides, in their order.
@@ -160,6 +161,13 @@ fn opened_again(name: &str) -> Snapshot {
     let story = stories.find(|x| x.key.0 == name).expect("the story");
     story.status = status;
     synced_later(data)
+}
+
+/// Somebody else is logged in to Jira.
+fn other_login() -> Snapshot {
+    let mut other = real_snapshot();
+    other.me.id = "somebody".into();
+    other
 }
 
 /// Newer than what was read.
@@ -374,10 +382,7 @@ fn a_story_that_was_opened_again_meanwhile_is_dropped_and_named() {
     write(&mut ui, "Audit log endpoint", "Who did what");
     receive(&mut ui, opened_again("PAY-130"));
 
-    assert_shows(
-        &ui,
-        &["Not finished any more, so without a slide", "PAY-130"],
-    );
+    assert_shows(&ui, &["Chosen, but not counted as finished now", "PAY-130"]);
     assert_shows(&ui, &["1  OLD-1", "2  OLD-2"]);
     // Nothing here names an agent now, so nobody asks.
     let file = written(&ui.command(":demo save demo.md"));
@@ -391,7 +396,7 @@ fn a_story_that_was_opened_again_meanwhile_is_dropped_and_named() {
         &ui,
         &[
             "Saved /home/alex/work/demo.md",
-            "Without a slide, because it isn't finished any more: PAY-130.",
+            "Without a slide, because it doesn't count as finished now: PAY-130.",
         ],
     );
 
@@ -481,9 +486,9 @@ fn the_user_decides_whether_agents_are_named() {
     assert_shows(
         &ui,
         &[
-            "Save in /home/alex/work",
-            "1  demo-sprint-42.md (says where agents worked)",
-            "2  demo-sprint-42.md (without agents)",
+            "Save as /home/alex/work/demo-sprint-42.md",
+            "1  Say where agents worked",
+            "2  Without agents",
         ],
     );
     let named = written(&ui.keys("1"));
@@ -494,7 +499,7 @@ fn the_user_decides_whether_agents_are_named() {
     assert!(named.text.contains("Built with a coding agent"));
 
     ui.command(":demo save");
-    let without = written(&ui.click("without agents"));
+    let without = written(&ui.click("Without agents"));
     assert_eq!(without.path, named.path);
     assert!(!without.text.contains("agent"), "{}", without.text);
 
@@ -733,11 +738,9 @@ fn another_login_starts_anew_and_says_so() {
     ui.keys("n");
     ui.command(":demo save");
 
-    let mut other = real_snapshot();
-    other.github_me.as_mut().expect("a login").id = "U_somebody".into();
-    receive(&mut ui, other);
+    receive(&mut ui, other_login());
 
-    for gone in ["OLD-1", "Faster start", "without agents"] {
+    for gone in ["OLD-1", "Faster start", "Without agents"] {
         assert!(!ui.shows(gone), "{gone}\n{}", ui.text());
     }
     assert_shows(
@@ -812,7 +815,7 @@ fn a_choice_still_counts_after_the_board_has_changed() {
     data.stories.retain(|story| story.key.0 != "PAY-130");
     receive(&mut ui, data);
 
-    written(&ui.click("without agents"));
+    written(&ui.click("Without agents"));
 }
 
 #[test]

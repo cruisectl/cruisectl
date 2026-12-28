@@ -54,7 +54,7 @@ pub enum FileAbout {
 #[derive(Clone, PartialEq, Eq)]
 pub struct SlidesInFile {
     pub slides: Vec<Slide>,
-    /// They were chosen, but aren't finished any more.
+    /// They were chosen, but don't count as finished now.
     pub dropped: Vec<StoryKey>,
 }
 

@@ -1,7 +1,8 @@
 //! The commands for the slides of a demo.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use super::reports::end_of;
 use super::{App, Effect, Engine, NewFile, Note};
 use crate::domain::report::{Missing, ReportOf};
 use crate::domain::slides::{AgentsOnSlides, Deck};
@@ -17,6 +18,9 @@ use crate::ui::{Cmd, ScreenId};
 const LONGEST_NAME: usize = 40;
 const NOT_OPEN: &str = "Open the slides first, with :demo.";
 const OTHER_ENDING: &str = "The name has to end with .md, for example \":demo save demo.md\".";
+const LAST_DAYS: &str = "The last 14 days";
+const WITH_AGENTS: &str = "Say where agents worked";
+const WITHOUT_AGENTS: &str = "Without agents";
 /// How many stories or pictures a message names.
 const MOST_NAMED: usize = 3;
 
@@ -37,10 +41,7 @@ impl App {
     pub(super) fn run_slides(&mut self, cmd: SlidesCmd) {
         self.help = None;
         match cmd {
-            SlidesCmd::Open => {
-                let of = self.usual_report();
-                self.read_slides(of);
-            }
+            SlidesCmd::Open => self.open_usual_slides(),
             SlidesCmd::Save => self.offer_slides(),
         }
     }
@@ -62,12 +63,39 @@ impl App {
         }
     }
 
+    /// Teams often end a sprint before they show it. So the user is asked if these slides
+    /// were about another one before.
+    fn open_usual_slides(&mut self) {
+        let usual = self.usual_report();
+        let zone = self.time_zone.clone();
+        let screen = self.slides_screen();
+        let before = screen.zip(usual.as_ref());
+        let before = before.map_or(Vec::new(), |(screen, usual)| screen.before(usual, &zone));
+        let Some(usual) = usual.filter(|_| !before.is_empty()) else {
+            return self.read_slides(self.usual_report());
+        };
+        let name = clean(&self.name_of_usual(&usual));
+        let all = before.into_iter().chain([(name, usual)]);
+        let entries = all.map(|(name, of)| (name, Target::OpenSlides(of)));
+        self.list_choices("Which slides?", entries.collect());
+    }
+
+    fn name_of_usual(&self, of: &ReportOf) -> String {
+        let sprints = self.snapshot.iter().flat_map(|snapshot| &snapshot.sprints);
+        let sprint = match of {
+            ReportOf::Sprint(id, _) => sprints.into_iter().find(|sprint| sprint.id == *id),
+            ReportOf::Days(_) => None,
+        };
+        sprint.map_or_else(|| LAST_DAYS.into(), |sprint| sprint.name.clone())
+    }
+
     /// Shows the slides about this and reads anew what they can be about.
-    fn read_slides(&mut self, of: Option<ReportOf>) {
+    pub(super) fn read_slides(&mut self, of: Option<ReportOf>) {
         self.show(ScreenId::Slides);
         let Some(of) = of else {
             return;
         };
+        self.note_usual_slides(&of);
         if let Some(screen) = self.slides_screen() {
             screen.open(of.clone());
         }
@@ -79,12 +107,40 @@ impl App {
 
     /// They have to be about something, also before the first data and after another login.
     pub(super) fn settle_slides(&mut self) {
+        let mut pages = self.pages.iter_mut();
+        let screen = pages.find_map(|page| page.screen.slides_mut());
+        if let Some((screen, snapshot)) = screen.zip(self.snapshot.as_ref()) {
+            screen.follow_sprints(snapshot);
+        }
         let usual = self.usual_report();
         if let Some(screen) = self.slides_screen()
             && screen.of().is_none()
             && let Some(of) = usual
         {
             screen.open(of);
+        }
+        // Whoever never looks at them isn't asked about an old sprint.
+        let shown = self.open_slides().and_then(SlidesScreen::of).cloned();
+        if let Some(of) = shown {
+            self.note_usual_slides(&of);
+        }
+    }
+
+    fn note_usual_slides(&mut self, of: &ReportOf) {
+        if self.usual_report().as_ref() != Some(of) {
+            return;
+        }
+        let name = self.name_of_usual(of);
+        if let Some(screen) = self.slides_screen() {
+            screen.note_usual(of, &name);
+        }
+    }
+
+    /// Somebody else is logged in on GitHub. The board and its stories are the same, so what
+    /// the user has chosen and written stays.
+    pub(super) fn read_slides_anew(&mut self) {
+        if let Some(screen) = self.slides_screen() {
+            screen.drop_read();
         }
     }
 
@@ -195,26 +251,26 @@ impl App {
             name_of_file(&deck.title),
             Format::Markdown.ending()
         );
-        self.offer_file(&name, &deck);
-    }
-
-    fn offer_file(&mut self, name: &str, deck: &Deck) {
-        let path = self.path_of(name);
-        let entry = |what: &str, agents| {
-            let label = format!("{}{what}", clean(name));
-            (label, Target::SaveSlides(path.clone(), agents))
-        };
-        let entries = if knows_of_agents(deck) {
-            vec![
-                entry(" (says where agents worked)", AgentsOnSlides::Named),
-                entry(" (without agents)", AgentsOnSlides::LeftOut),
-            ]
-        } else {
-            vec![entry("", AgentsOnSlides::Named)]
-        };
+        let path = self.path_of(&name);
+        if knows_of_agents(&deck) {
+            return self.offer_agents(&path);
+        }
+        let entries = vec![(name, Target::SaveSlides(path, None))];
         self.list_choices(&self.save_in(), entries);
     }
 
+    /// The user has to know what others will read, so each choice says only that.
+    fn offer_agents(&mut self, path: &Path) {
+        let entry = |label: &str, agents| {
+            let target = Target::SaveSlides(path.to_path_buf(), Some(agents));
+            (label.to_string(), target)
+        };
+        let entries = vec![
+            entry(WITH_AGENTS, AgentsOnSlides::Named),
+            entry(WITHOUT_AGENTS, AgentsOnSlides::LeftOut),
+        ];
+        self.list_choices(&format!("Save as {}", end_of(path)), entries);
+    }
     fn save_slides_as(&mut self, name: &str) -> Vec<Effect> {
         let path = self.path_of(name);
         let format = Format::of(&path).filter(|_| !name.ends_with('/'));
@@ -222,22 +278,24 @@ impl App {
             self.messages.fail(OTHER_ENDING);
             return Vec::new();
         }
-        let Some(deck) = self.deck_to_give() else {
-            return Vec::new();
-        };
-        if knows_of_agents(&deck) {
-            self.offer_file(name, &deck);
-            return Vec::new();
-        }
-        self.write_slides(path, AgentsOnSlides::Named)
+        self.write_slides(path, None)
     }
 
-    /// As they are now, which can be another moment than that of the question.
-    pub(super) fn write_slides(&mut self, path: PathBuf, agents: AgentsOnSlides) -> Vec<Effect> {
+    /// As they are now, which can be another moment than that of the question. `agents` is
+    /// `None` as long as nobody was asked about them.
+    pub(super) fn write_slides(
+        &mut self,
+        path: PathBuf,
+        agents: Option<AgentsOnSlides>,
+    ) -> Vec<Effect> {
         let Some(deck) = self.deck_to_give() else {
             return Vec::new();
         };
-        let text = deck.markdown(agents);
+        if agents.is_none() && knows_of_agents(&deck) {
+            self.offer_agents(&path);
+            return Vec::new();
+        }
+        let text = deck.markdown(agents.unwrap_or(AgentsOnSlides::Named));
         let dropped = deck.dropped.into_iter().map(|story| story.key);
         self.write(NewFile {
             path,
@@ -259,8 +317,8 @@ impl App {
         }
         let entry = |label: &str, agents| (label.to_string(), Target::CopySlides(agents));
         let entries = vec![
-            entry("Say where agents worked", AgentsOnSlides::Named),
-            entry("Without agents", AgentsOnSlides::LeftOut),
+            entry(WITH_AGENTS, AgentsOnSlides::Named),
+            entry(WITHOUT_AGENTS, AgentsOnSlides::LeftOut),
         ];
         self.list_choices("Copy the slides", entries);
         Vec::new()
@@ -319,11 +377,11 @@ fn with_dropped<'a>(said: String, dropped: impl Iterator<Item = &'a StoryKey>) -
     let keys: Vec<String> = dropped.map(|key| clean(&key.0)).collect();
     let they = match keys.len() {
         0 => return said,
-        1 => "it isn't",
-        _ => "they aren't",
+        1 => "it doesn't",
+        _ => "they don't",
     };
     let names = named(keys);
-    format!("{said} Without a slide, because {they} finished any more: {names}.")
+    format!("{said} Without a slide, because {they} count as finished now: {names}.")
 }
 
 /// Such as `PAY-1, PAY-2 and 3 others`.

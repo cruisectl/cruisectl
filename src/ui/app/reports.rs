@@ -179,6 +179,7 @@ impl App {
         let before = self.reports.owner.replace(me.id.clone());
         if before.is_some_and(|before| before != me.id) {
             self.forget_reports();
+            self.read_slides_anew();
         }
     }
 
@@ -189,7 +190,6 @@ impl App {
         if let Some(screen) = self.report_screen() {
             screen.forget();
         }
-        self.forget_slides();
     }
 
     /// For the pages that tell what was done.
@@ -354,8 +354,8 @@ impl App {
     }
 }
 
-/// The name of a folder, whose end says the most.
-fn end_of(folder: &Path) -> String {
+/// The name of a folder or a file, whose end says the most.
+pub(super) fn end_of(folder: &Path) -> String {
     let name = clean(&folder.to_string_lossy());
     if width(&name) <= FOLDER {
         return name;
@@ -368,6 +368,17 @@ fn end_of(folder: &Path) -> String {
             break;
         }
         end = longer;
+    }
+    if end.is_empty() {
+        // Even the last part is too long.
+        let mut start = name.len();
+        for (at, _) in name.char_indices().rev() {
+            if width(&name[at..]) >= FOLDER {
+                break;
+            }
+            start = at;
+        }
+        end = name[start..].into();
     }
     format!("...{end}")
 }

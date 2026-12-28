@@ -37,6 +37,8 @@ pub const NOT_HERE: &str = "The slides aren't here yet.";
 const HAS_GAPS: &str = "Not everything could be read.";
 const FINISHED_SINCE: &str =
     "Some stories were finished since this was read. Read it again to see them here.";
+const ENDED_SINCE: &str = "The sprint has ended since this was read. Read it again to see what \
+    was finished by then.";
 const NOTHING_FINISHED: &str = "No story is finished yet, so there is nothing to save.";
 const NOTHING_CHOSEN: &str = "Pick a story first, with {select}.";
 const COLUMNS: [Column; 5] = [
@@ -52,6 +54,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
         list: ListState::new(),
         notice: None,
         of: None,
+        usual: Vec::new(),
         choice: RefCell::default(),
         seen: RefCell::new(None),
         in_editor: None,
@@ -63,12 +66,27 @@ pub struct SlidesScreen {
     notice: Option<String>,
     /// `None` until the user opens it.
     of: Option<ReportOf>,
+    /// What it was about without any days from the user. A sprint can have ended since.
+    usual: Vec<UsualSlides>,
     /// Follows what is read, which only a frame gets to see.
     choice: RefCell<SlideChoice>,
     /// From the last frame, since commands come without it.
     seen: RefCell<Option<SeenStories>>,
     /// The slide whose text the user changes now.
-    in_editor: Option<Slide>,
+    in_editor: Option<InEditor>,
+}
+
+struct UsualSlides {
+    of: ReportOf,
+    name: String,
+    /// The first data of the board that knew the sprint to be over.
+    ended: Option<Timestamp>,
+}
+
+struct InEditor {
+    slide: Slide,
+    /// It can be read anew before the user is ready.
+    material: DemoMaterial,
 }
 
 struct SeenStories {
@@ -98,12 +116,78 @@ impl SlidesScreen {
         self.list.set_filter(&filter);
     }
 
+    /// The user gets this without any days: a sprint with this name, or the last days.
+    pub fn note_usual(&mut self, of: &ReportOf, name: &str) {
+        if self.usual.iter().any(|usual| usual.of == *of) {
+            return;
+        }
+        let is_days = |of: &ReportOf| matches!(of, ReportOf::Days(_));
+        let mut all = self.usual.iter_mut();
+        if let Some(before) = all.find(|usual| is_days(&usual.of) && is_days(of)) {
+            self.choice.get_mut().go_on(&before.of, of);
+            if self.of.as_ref() == Some(&before.of) {
+                self.of = Some(of.clone());
+            }
+            before.of = of.clone();
+            return;
+        }
+        self.usual.push(UsualSlides {
+            of: of.clone(),
+            name: name.into(),
+            ended: None,
+        });
+    }
+
+    /// Notices which sprints have ended.
+    pub fn follow_sprints(&mut self, snapshot: &Snapshot) {
+        for usual in &mut self.usual {
+            if let ReportOf::Sprint(id, _) = usual.of
+                && !is_active(id, snapshot)
+            {
+                usual.ended = usual.ended.or(snapshot.synced_at);
+            }
+        }
+    }
+
+    /// What this page was about before `now` became usual, the last one first. An older one
+    /// counts only if the user has chosen something for it.
+    pub fn before(&self, now: &ReportOf, zone: &TimeZone) -> Vec<(String, ReportOf)> {
+        let is_other = |usual: &&UsualSlides| match (&usual.of, now) {
+            // They only go on.
+            (ReportOf::Days(_), ReportOf::Days(_)) => false,
+            (of, now) => of != now,
+        };
+        let others = self.usual.iter().rev().filter(is_other).enumerate();
+        let choice = self.choice.borrow();
+        let others = others.filter(|(index, usual)| *index == 0 || choice.is_own_for(&usual.of));
+        let named = others.map(|(_, usual)| {
+            let name = days_of(&usual.of, zone).unwrap_or_else(|| clean(&usual.name));
+            let ended = usual.ended.map_or("", |_| " (has ended)");
+            (format!("{name}{ended}"), usual.of.clone())
+        });
+        named.collect()
+    }
+
+    /// Whether the sprint ended after this.
+    fn has_ended_since(&self, read_at: Timestamp) -> bool {
+        let mut all = self.usual.iter();
+        let usual = all.find(|usual| self.of.as_ref() == Some(&usual.of));
+        let ended = usual.and_then(|usual| usual.ended);
+        ended.is_some_and(|ended| ended > read_at)
+    }
+
     /// Also the texts of the user: the same key can be another story now.
     pub fn forget(&mut self) {
         self.of = None;
+        self.usual.clear();
         self.seen.take();
         self.choice.take();
         self.in_editor = None;
+    }
+
+    /// What was read isn't for this login, but the user's own choice and texts are.
+    pub fn drop_read(&mut self) {
+        self.seen.take();
     }
 
     pub fn is_here(&self) -> bool {
@@ -183,19 +267,20 @@ impl SlidesScreen {
         };
         let slide = self.choice.borrow().slide(story, &seen.now);
         let text = slide.to_text();
-        self.in_editor = Some(slide);
+        let material = seen.now.clone();
+        self.in_editor = Some(InEditor { slide, material });
         Ok(text)
     }
 
     /// Without a text, the editor failed. `false` if no slide was in it.
     pub fn on_edited(&mut self, text: Option<&str>) -> bool {
-        let Some(slide) = self.in_editor.take() else {
+        let Some(InEditor { slide, material }) = self.in_editor.take() else {
             return false;
         };
         let seen = self.seen.borrow();
-        if let Some((text, seen)) = text.zip(seen.as_ref()) {
-            let choice = self.choice.get_mut();
-            choice.edit(slide.with_text(text), &seen.now);
+        if let Some(text) = text {
+            let now = seen.as_ref().map_or(&material, |seen| &seen.now);
+            self.choice.get_mut().edit(slide.with_text(text), now);
         }
         true
     }
@@ -348,6 +433,9 @@ impl SlidesScreen {
         if !seen.now.unread.is_empty() {
             say(&format!("{LOOK} {HAS_GAPS}"), theme.warning());
         }
+        if self.has_ended_since(seen.read_at) {
+            say(ENDED_SINCE, theme.here());
+        }
         if seen.has_finished {
             say(FINISHED_SINCE, theme.here());
         }
@@ -378,10 +466,7 @@ fn since(
     // What is finished after its end isn't finished in it, and Jira may still refuse a change.
     // To read the stories again wouldn't help then.
     let is_over = match of {
-        Some(ReportOf::Sprint(id, _)) => {
-            let mut sprints = snapshot.sprints.iter();
-            !sprints.any(|sprint| sprint.active && sprint.id == *id)
-        }
+        Some(ReportOf::Sprint(id, _)) => !is_active(*id, snapshot),
         Some(ReportOf::Days(_)) | None => false,
     };
     let is_settled = |key: &StoryKey| !snapshot.pending.contains(key);
@@ -398,6 +483,11 @@ fn since(
         }
     }
     (reopened, has_finished)
+}
+
+fn is_active(id: u64, snapshot: &Snapshot) -> bool {
+    let mut sprints = snapshot.sprints.iter();
+    sprints.any(|sprint| sprint.active && sprint.id == id)
 }
 
 /// The days that the user asked for. A sprint has a name of its own.
@@ -430,7 +520,8 @@ fn why_no_slide(row: &Row) -> String {
         Part::Unknown => {
             format!("{key} doesn't count as finished. The top of the list says why.")
         }
-        Part::Next | Part::Dropped => format!("{key} isn't finished, so it gets no slide."),
+        Part::Next => format!("{key} isn't finished, so it gets no slide."),
+        Part::Dropped => format!("{key} doesn't count as finished now, so it gets no slide."),
         _ => format!("{key} has no slide. Press {{select}} to give it one."),
     }
 }

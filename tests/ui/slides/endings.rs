@@ -1,0 +1,176 @@
+//! The sprint ends, or a day does, and the slides are still needed.
+
+use crossterm::event::KeyCode;
+
+use super::*;
+
+/// Sprint 42 is over. `next` has begun, if there is one.
+fn after_the_end(next: Option<u64>) -> Snapshot {
+    let mut data = synced_later(real_snapshot());
+    for sprint in &mut data.sprints {
+        sprint.active = Some(sprint.id) == next;
+    }
+    // Its finished stories have left the board with it.
+    data.stories.retain(|story| story.key.0 != "PAY-130");
+    data
+}
+
+fn write_and_move(ui: &mut Ui) {
+    go_to(ui, "OLD-1");
+    write(ui, "Refund by mail", "Money comes back");
+    ui.keys("J");
+}
+
+fn assert_own(ui: &Ui) {
+    let order = [
+        "1  PAY-130  Audit log endpoint",
+        "2  OLD-1  Money comes back",
+    ];
+    assert_shows(ui, &order);
+}
+
+/// Many teams end a sprint just before they show it.
+#[test]
+fn the_slides_of_a_sprint_that_has_ended_are_still_there() {
+    for (next, name) in [(Some(43), "Sprint 43"), (None, "The last 14 days")] {
+        let mut ui = showing(material());
+        write_and_move(&mut ui);
+        receive(&mut ui, after_the_end(next));
+        ui.command(":board");
+        ui.command(":demo save demo.md");
+        assert_shows(&ui, &["Open the slides first, with :demo."]);
+
+        ui.command(":demo");
+        assert_shows(
+            &ui,
+            &[
+                "Which slides?",
+                "1  Sprint 42 (has ended)",
+                &format!("2  {name}"),
+            ],
+        );
+        ui.click(&format!("2  {name}"));
+        assert_ne!(answer(&mut ui, Ok(material())), sprint(42));
+        assert_shows(&ui, &["1  OLD-1  Money comes back"]);
+        ui.command(":demo");
+        ui.click("(has ended)");
+        assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
+
+        assert_own(&ui);
+        let file = saved(&mut ui);
+        assert_eq!(
+            titles(&file.text)[1..3],
+            ["Audit log endpoint", "Money comes back"]
+        );
+        ui.app.on_saved(file, Ok(SavedFile::Done));
+        assert!(ui.command(":q").contains(&Effect::Quit));
+    }
+}
+
+#[test]
+fn nobody_is_asked_about_slides_that_never_were_there() {
+    let mut ui = open(":board", real_snapshot());
+    receive(&mut ui, after_the_end(Some(43)));
+    ui.command(":demo");
+    assert_eq!(answer(&mut ui, Ok(material())), sprint(43));
+
+    ui.command(":demo");
+    assert!(!ui.shows("Which slides?"), "{}", ui.text());
+    // Those days were typed, and can be typed again.
+    ui.command(":demo 2026-01-05");
+    ui.command(":demo");
+    assert!(!ui.shows("Which slides?"), "{}", ui.text());
+}
+
+/// Otherwise the list would grow with each sprint.
+#[test]
+fn an_older_sprint_is_only_offered_if_the_user_chose_something_for_it() {
+    for is_own in [true, false] {
+        let mut ui = showing(material());
+        if is_own {
+            write_and_move(&mut ui);
+        }
+        receive(&mut ui, after_the_end(Some(43)));
+        ui.command(":demo");
+        ui.click("2  Sprint 43");
+        answer(&mut ui, Ok(material()));
+        receive(&mut ui, after_the_end(None));
+        ui.command(":demo");
+        assert_shows(&ui, &["1  Sprint 43 (has ended)", "The last 14 days"]);
+        assert_eq!(ui.shows("Sprint 42 (has ended)"), is_own, "{}", ui.text());
+    }
+}
+
+#[test]
+fn another_login_forgets_the_old_sprints_too() {
+    let mut ui = showing(material());
+    receive(&mut ui, after_the_end(Some(43)));
+    ui.command(":demo");
+    let other = Snapshot {
+        me: other_login().me,
+        ..after_the_end(Some(43))
+    };
+    receive(&mut ui, other);
+    assert!(!ui.shows("Which slides?"), "{}", ui.text());
+    ui.command(":demo");
+    assert!(!ui.shows("Which slides?"), "{}", ui.text());
+    assert_eq!(answer(&mut ui, Ok(material())), sprint(43));
+}
+
+/// Without sprints, `:demo` means other days after midnight.
+#[test]
+fn the_choice_for_the_last_days_goes_on_with_them() {
+    let without = Snapshot {
+        sprints: Vec::new(),
+        ..real_snapshot()
+    };
+    for is_elsewhere in [false, true] {
+        let mut ui = open(":demo", without.clone());
+        let before = answer(&mut ui, Ok(material()));
+        write_and_move(&mut ui);
+        if is_elsewhere {
+            ui.command(":demo 2026-01-05");
+            answer(&mut ui, Ok(material()));
+        }
+        let tomorrow = now() + SignedDuration::from_hours(24);
+        for key in ":demo".chars().map(KeyCode::Char).chain([ENTER]) {
+            ui.buffer_at(tomorrow);
+            ui.blind_key(key);
+        }
+        assert!(!ui.shows("Which slides?"), "{}", ui.text());
+
+        assert_ne!(answer(&mut ui, Ok(material())), before);
+        assert_own(&ui);
+    }
+}
+
+/// Nobody may read "Next: Audit log endpoint" about something that is finished.
+#[test]
+fn what_was_read_before_the_end_can_lack_finished_stories() {
+    let hint = "The sprint has ended since this was read. Read it again";
+    let mut ui = showing(material());
+    receive(&mut ui, synced_later(real_snapshot()));
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+    let mut over = after_the_end(Some(43));
+    receive(&mut ui, over.clone());
+    assert_shows(&ui, &[hint]);
+
+    // Later data doesn't move the end.
+    let minutes = |minutes| Some(now() + SignedDuration::from_mins(minutes));
+    over.synced_at = minutes(5);
+    receive(&mut ui, over.clone());
+    ui.keys("R");
+    let (ask, at) = ui
+        .looks_for(now() + SignedDuration::from_mins(2))
+        .expect("a question");
+    let content = Ok(Box::new(Content::Slides(Box::new(material()))));
+    ui.app.on_message(ToUi::Look {
+        ask,
+        at,
+        answer: content,
+    });
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+    over.synced_at = minutes(9);
+    receive(&mut ui, over);
+    assert!(!ui.shows("has ended"), "{}", ui.text());
+}

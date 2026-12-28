@@ -16,6 +16,7 @@ use super::Cmd;
 use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
+use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, ItemRef, Snapshot, StoryKey};
 use crate::protocol::UndoOffer;
@@ -57,9 +58,11 @@ pub enum Target {
     Item(ItemRef),
     /// Saves the open page of the report as such a file.
     SaveReport(Format),
-    /// Writes the slides into this file.
-    SaveSlides(PathBuf, AgentsOnSlides),
+    /// Writes the slides into this file. `None` if nobody was asked about agents yet.
+    SaveSlides(PathBuf, Option<AgentsOnSlides>),
     CopySlides(AgentsOnSlides),
+    /// Shows the slides about this.
+    OpenSlides(ReportOf),
     /// Opens a shell in this folder.
     Folder(PathBuf),
     /// The option of a dialog with this ID.
