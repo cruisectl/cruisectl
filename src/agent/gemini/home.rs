@@ -12,8 +12,9 @@ use uuid::Uuid;
 use super::key;
 use super::settings::{self, Mode, RULES};
 use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
+use crate::agent::leak::{self, LoginValues};
 use crate::agent::{plain, steps};
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -72,7 +73,7 @@ pub(super) fn open(
     folder: &str,
     mode: Mode,
     kept: Option<(WorkId, Conversation)>,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::Gemini)?;
     let all = folders.lock()?;
     steps::tidy(&folders)?;
@@ -82,11 +83,15 @@ pub(super) fn open(
     let key = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     // One that doesn't look like a key could not be found in a result later.
     let values = leak::one(&key).ok_or(HomeError::NoKey(SERVICE))?;
-    let own = kept.map(|(work, conversation)| {
-        let own = folders.own(&work, conversation.id);
-        begin_or_go_on(&own, conversation).map(|()| own)
-    });
-    let own = own.transpose()?;
+    let own = match kept {
+        Some((work, conversation)) => {
+            had::note(&folders, &work, &values)?;
+            let own = folders.own(&work, conversation.id);
+            begin_or_go_on(&own, conversation)?;
+            Some(own)
+        }
+        None => None,
+    };
     let (of_step, lock) = steps::begin(&folders)?;
     drop(all);
     let step = StepHome {
