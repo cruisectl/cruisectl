@@ -43,7 +43,6 @@ const DELETED: &str = "This comment was deleted in Jira. Write a new one instead
 const CHANGED_ELSEWHERE: &str = "This was changed in another window meanwhile, so it was \
     not thrown away. Look at it again first.";
 
-/// Such as `Your comment on PAY-142`.
 /// The user threw it away, or the service has it.
 fn gone(account: &Account) -> String {
     StoryService::of(account.as_ref()).says(GONE)
@@ -55,6 +54,7 @@ impl State {
     }
 }
 
+/// Such as `Your comment on PAY-142`.
 fn title_of(draft: &PostDraft) -> String {
     let what = match draft.kind {
         PostKind::Comment | PostKind::Edit(_) => "comment",

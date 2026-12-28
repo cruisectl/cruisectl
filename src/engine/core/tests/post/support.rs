@@ -124,7 +124,7 @@ impl Window {
 }
 
 impl Writer {
-    async fn begin(&self) {
+    pub async fn begin(&self) {
         let desk = Desk::new(self.store(), None);
         self.t.engine.keep_drafts(desk).await;
     }
