@@ -134,9 +134,11 @@ fn each_file_has_its_own_time() {
     assert_eq!(report.until, end);
 }
 
+/// Whoever shows them cuts them to what fits together, but only once it's clear which files are
+/// asked about. Or a file that isn't would take the room of one that is.
 #[test]
-fn a_question_shows_no_more_than_some_lines_of_all_files() {
-    let many = "a line\n".repeat(20);
+fn a_file_shows_the_same_lines_however_many_others_there_are() {
+    let many = "a line\n".repeat(26);
     let mut solution = Solution::default();
     for file in 0..12 {
         let texts = ["1\n", many.as_str(), &many, &many, "1\n"];
@@ -145,16 +147,15 @@ fn a_question_shows_no_more_than_some_lines_of_all_files() {
     }
     let shown = solution.found(Instant::now() + FAR);
     let shown = shown.iter().map(|what| match what {
-        Missing::Lines { places, .. } => {
+        Missing::Lines { places, more, .. } => {
             let lines = places.iter();
-            lines
-                .map(|place| place.added.len() + place.removed.len())
-                .sum()
+            let lines = lines.map(|place| place.added.len() + place.removed.len());
+            (lines.sum(), *more)
         }
-        _ => 0,
+        _ => (0, 0),
     });
-    let shown: Vec<usize> = shown.collect();
-    assert_eq!((shown.len(), shown.iter().sum::<usize>()), (12, 200));
+    // 26 new lines, and the old one is still there.
+    assert_eq!(shown.collect::<Vec<_>>(), [(20, 7); 12]);
 }
 
 /// Put together, or scanners take this file for one with keys.

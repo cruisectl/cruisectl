@@ -23,6 +23,17 @@ pub enum TokenFrom {
     Own,
 }
 
+impl TokenFrom {
+    /// As the settings call it. For [`Self::Any`] they say nothing.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Any => "",
+            Self::Gh => "gh",
+            Self::Own => "own",
+        }
+    }
+}
+
 impl Default for GitHubConfig {
     fn default() -> Self {
         Self {

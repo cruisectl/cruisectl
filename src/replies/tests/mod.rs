@@ -5,8 +5,10 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::domain::replies::{Proposed, Replies, ThreadGap};
 use crate::domain::{
-    Answered, FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, ThreadKind, ThreadRights,
+    Answered, FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, Thread, ThreadId, ThreadKind,
+    ThreadRights,
 };
 
 const ME: &str = "me";
@@ -97,6 +99,7 @@ fn talk(threads: Vec<Thread>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -111,7 +114,7 @@ fn with<T>(talk: &Talk, run: impl FnOnce(&ToAnswer) -> T) -> T {
 }
 
 fn question(threads: Vec<Thread>) -> Option<Question> {
-    with(&talk(threads), replies_question)
+    with(&talk(threads), replies_question).ok()
 }
 
 /// What the AI gets about these threads.

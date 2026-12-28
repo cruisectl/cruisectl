@@ -1,3 +1,4 @@
+use std::fs;
 use std::sync::mpsc;
 use std::thread;
 
@@ -5,8 +6,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::engine::lock::{holder, wait_until_free};
-use crate::secrets::SecretStore;
 use crate::secrets::tests::Locked;
+use crate::secrets::{Secret, SecretStore};
 
 /// Notes whether the lock was still held when it went away.
 struct Witness {
@@ -123,4 +124,18 @@ fn deleting_a_missing_database_is_fine() {
     delete_database(&database).expect("should delete");
 
     assert_eq!(fs::read_dir(folder.path()).expect("list").count(), 0);
+}
+
+#[tokio::test]
+async fn a_new_engine_knows_the_logins_that_must_not_be_kept() {
+    let folder = TempDir::new().expect("temp dir");
+    let store = Store::open(&folder.path().join("test.db")).expect("store");
+    let hidden = Hidden::default();
+    let ports = demo::ports(Timestamp::UNIX_EPOCH);
+
+    let engine = engine_that_hides(&hidden, ports, store, true);
+
+    // Most logins turn up later.
+    hidden.add(vec![Secret::new("hunter")]);
+    assert_eq!(engine.hidden_in_comments().redact("hunter"), "***");
 }

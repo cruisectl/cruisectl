@@ -1,6 +1,7 @@
 //! Runs the [`App`] in the real terminal, and puts the terminal back in order
 //! however it ends.
 
+mod asking;
 mod editing;
 mod kind;
 mod late;
@@ -10,7 +11,7 @@ mod pace;
 mod parked;
 mod write;
 
-use std::io::{self, BufWriter, stdout};
+use std::io::{self, BufWriter, Stdout, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -24,14 +25,16 @@ use jiff::tz::TimeZone;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
 
-use super::app::{App, Effect, Scene};
+use super::app::{App, Effect, Leaving, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
+use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
+pub use asking::{can_ask, for_questions};
 use editing::Gate;
 use late::Late;
-use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
-pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
+use lifecycle::{ALONE, Modes, Session, listen_for_signals};
+pub use lifecycle::{end_on_ctrl_c, end_on_panic, end_program, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
 pub(crate) use write::copy;
@@ -68,6 +71,8 @@ pub enum Input {
     LateEngine,
     /// This address could not be opened.
     NoBrowser(String),
+    /// What became of a file that the user wanted. The error is for the user.
+    Saved(Box<NewFile>, Result<SavedFile, String>),
     /// The arrangement of the panes could not be kept, and why.
     NotKept(String),
     /// The terminal can no longer be read.
@@ -86,7 +91,7 @@ pub fn is_in_zellij() -> bool {
 /// Shows the app until the user quits. Blocks the thread.
 ///
 /// Keys go through `sender` as well, so give a clone of it to whatever listens
-/// to the engine. `on_effect` gets every effect except [`Effect::Quit`]. It
+/// to the engine. `on_effect` gets every effect except those that close the UI. It
 /// must not block, or the screen freezes.
 pub fn run(
     app: App,
@@ -94,7 +99,7 @@ pub fn run(
     inputs: &Receiver,
     editor: &Editor,
     mut on_effect: impl FnMut(Effect),
-) -> io::Result<()> {
+) -> io::Result<Leaving> {
     let app = app
         .with_time_zone(TimeZone::system())
         .in_zellij(is_in_zellij());
@@ -102,9 +107,7 @@ pub fn run(
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
-    let mut terminal = ManuallyDrop::new(Terminal::new(Parked::new(CrosstermBackend::new(
-        BufWriter::with_capacity(FRAME, stdout()),
-    )))?);
+    let mut terminal = ManuallyDrop::new(screen()?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -117,7 +120,6 @@ pub fn run(
         mouse,
         exact_keys: answers.outer.has_exact_keys,
     };
-    let variable = |name: &str| Some(env::var_os(name)?.to_string_lossy().into_owned());
     let theme = kind::theme(variable, &answers.outer.colors);
     let mut app = app.with_theme(theme).with_outer(answers.outer);
     let mut drawn = None;
@@ -138,6 +140,18 @@ pub fn run(
     });
     gate.leave();
     ended
+}
+
+type Screen = Terminal<Parked<CrosstermBackend<BufWriter<Stdout>>>>;
+
+fn screen() -> io::Result<Screen> {
+    let out = BufWriter::with_capacity(FRAME, stdout());
+    Terminal::new(Parked::new(CrosstermBackend::new(out)))
+}
+
+/// The value of a variable, also if it isn't valid text.
+fn variable(name: &str) -> Option<String> {
+    Some(env::var_os(name)?.to_string_lossy().into_owned())
 }
 
 /// Usually only what has changed is written. Another scene is written in full,
@@ -171,7 +185,7 @@ fn event_loop(
     mut draw: impl FnMut(&App) -> io::Result<()>,
     mut edit: impl FnMut(What) -> io::Result<Edited>,
     mut on_effect: impl FnMut(Effect),
-) -> io::Result<()> {
+) -> io::Result<Leaving> {
     // When the editor had the keys, which then were for it.
     let mut away = None;
     let mut pace = Pace::default();
@@ -197,7 +211,8 @@ fn event_loop(
         };
         loop {
             // Everything that waits already is handled before the next drawing.
-            for input in iter::once(first).chain(inputs.try_iter()) {
+            let mut waiting = iter::once(first).chain(inputs.try_iter());
+            while let Some(input) = waiting.next() {
                 if is_for_editor(&input, away.as_ref()) {
                     continue;
                 }
@@ -205,7 +220,11 @@ fn event_loop(
                 for effect in handle(app, input)? {
                     match lend(app, effect, &mut edit)? {
                         Lent::Over(when) => away = Some(when),
-                        Lent::Not(Effect::Quit) => return Ok(()),
+                        Lent::Not(Effect::Quit) => return Ok(Leaving::ForGood),
+                        Lent::Not(Effect::SetUp) if tell_to_end(&mut waiting) => {
+                            return Ok(Leaving::ForGood);
+                        }
+                        Lent::Not(Effect::SetUp) => return Ok(Leaving::ForSetup),
                         Lent::Not(effect) => on_effect(effect),
                     }
                 }
@@ -218,6 +237,13 @@ fn event_loop(
             }
         }
     }
+}
+
+/// Whether the program was asked to end by one of them. Whoever goes on after the UI has to
+/// look for that in all that the UI left unread.
+pub fn tell_to_end(inputs: impl IntoIterator<Item = Input>) -> bool {
+    let mut inputs = inputs.into_iter();
+    inputs.any(|input| matches!(input, Input::Ended))
 }
 
 enum Lent {
@@ -267,6 +293,7 @@ pub(super) fn handle(app: &mut App, input: Input) -> io::Result<Vec<Effect>> {
         Input::NotRestarted(why) => app.on_failed_restart(&why),
         Input::LateEngine => app.on_late_engine(),
         Input::NoBrowser(address) => app.on_no_browser(&address),
+        Input::Saved(file, saved) => app.on_saved(*file, saved),
         Input::NotKept(why) => app.on_not_kept(&why),
         Input::Broken(error) => return Err(error),
         Input::Ended => {

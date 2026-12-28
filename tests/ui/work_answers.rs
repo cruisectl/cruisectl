@@ -3,12 +3,14 @@
 use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use cruisectl::domain::agreed::{Agreed, read_checks, read_objections, read_replies};
 use cruisectl::domain::work::{
     Change, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage, WorkRequest,
     WorkView,
 };
 use cruisectl::domain::{Person, Readiness, ReadyAnswer, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
+use serde_json::json;
 
 use super::detail_support::*;
 use super::support::*;
@@ -386,7 +388,7 @@ fn a_question_does_not_promise_that_all_is_deleted() {
     for part in [
         "takes it off its lists and forgets how far it was",
         "Its steps, with the plan and the words of the agent, stay in the database on this computer.",
-        "So do the name of the agent, the price and why it stopped.",
+        "So do the name of the agent, the price and why it stopped. Its branch",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }
@@ -394,6 +396,20 @@ fn a_question_does_not_promise_that_all_is_deleted() {
     for part in ["may be only here", "Nothing here tells you"] {
         assert!(!text.contains(part), "{part}\n{text}");
     }
+}
+
+#[test]
+fn a_question_says_that_the_findings_in_a_pull_request_stay() {
+    let mut ui = opened(one(|x| {
+        x.phase = Phase::Dropped;
+        x.since = ago(9);
+        x.pr = Some(pr_id(88));
+    }));
+    ui.keys("x");
+    let part = "why it stopped. What the reviewer has found in its code stays there too, for \
+        about a year.";
+    let text = question(&ui);
+    assert!(text.contains(part), "{text}");
 }
 
 #[test]
@@ -775,6 +791,40 @@ fn whoever_answers_about_a_story_sees_every_question() {
     for text in ["│ Who pays?", "│ And when?"] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
+}
+
+/// Two agents have settled the first criterion and don't agree about the second one.
+fn checks_open() -> Hold {
+    let checks = json!([
+        { "number": 1, "check": {
+            "kind": "test", "what": "Visa pays", "path": "tests/pay.rs",
+        } },
+        { "number": 2, "check": { "kind": "look", "what": "the receipt", "path": null } },
+    ]);
+    let objections = json!([
+        { "number": 1, "objection": null },
+        { "number": 2, "objection": "A test can show that." },
+    ]);
+    let replies = json!([{ "number": 2, "check": null, "reason": "The bank prints it." }]);
+    let list = Agreed::of(&[
+        "Visa works".into(),
+        "\u{1b}No card number\nis printed".into(),
+    ]);
+    let answers = read_checks(&checks, &list).expect("checks");
+    let list = list.with(&answers);
+    let answers = read_objections(&objections, &list).expect("objections");
+    let list = list.with(&answers);
+    let answers = read_replies(&replies, &list).expect("replies");
+    Hold::Needs(Need::ChecksOpen(list.with(&answers)))
+}
+
+#[test]
+fn whoever_decides_about_the_checks_sees_both_sides() {
+    let mut ui = opened(asking(checks_open()));
+    ui.size = (80, 45);
+    insta::assert_snapshot!("checks_open", ui.text());
+    ui.keys("C");
+    insta::assert_snapshot!("checks_open_answer", ui.text());
 }
 
 /// The code of its pull request is on another tab.

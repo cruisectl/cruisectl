@@ -8,7 +8,8 @@ use fastrand::Rng;
 use uuid::Uuid;
 
 use super::contents::{Contents, Mark, mark};
-use super::support::{files, good, last_files};
+use super::support::{changed, files, good, last_files, with_answers};
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{CopilotReview, PrId, Readiness, Sha};
@@ -104,13 +105,15 @@ impl World {
 
     /// The same GitHub, but the work has lost a part of what it knew.
     pub fn after_damage(self, work: &Work) -> Self {
+        let world = Self::of(work);
         Self {
+            contents: world.contents.with_names_of(&self.contents),
             runs: self.runs,
             reruns: self.reruns,
             asked: self.asked,
             breaks_off: self.breaks_off,
             pr: self.pr,
-            ..Self::of(work)
+            ..world
         }
     }
 
@@ -205,6 +208,8 @@ impl World {
                 self.is_new_round = true;
             }
             (_, Yield::Commit(None)) => self.is_new_round = true,
+            // The agent puts back what the merge lacks, still in the same round.
+            (_, Yield::Lacks { .. }) => self.is_new_round = false,
             (_, Yield::MergedMain(merged)) => {
                 self.is_new_round = true;
                 if let Merged::Done { commit, .. } = merged {
@@ -275,11 +280,25 @@ impl World {
                 passed: !rarely,
             },
             Step::ReadFolder => Yield::Read(self.folder.clone()),
+            Step::Prepare => Yield::Prepared {
+                tree: self.folder.clone(),
+                to_know: None,
+            },
             Step::Build | Step::Fix => self.agent(work, record, random),
             // What an end that got lost has committed is still there.
             Step::Commit if self.folder == self.files_of(self.head.as_ref()) => {
                 let is_new = self.head != record.before.head;
                 Yield::Commit(self.head.clone().filter(|_| is_new))
+            }
+            Step::Commit if rarely => {
+                let file = |id| LostFile {
+                    id: LostId(format!("{id}")),
+                    name: format!("{id}.rs"),
+                };
+                Yield::Lacks {
+                    files: (0..=random.u8(..2)).map(file).collect(),
+                    main: Sha("main".into()),
+                }
             }
             Step::Inspect if rarely => {
                 let ids = (0..=random.u8(..2)).map(|id| WeakId(id.to_string()));
@@ -308,6 +327,19 @@ impl World {
                 Yield::Judged(Readiness::Unclear(why).into())
             }
             Step::Plan if rarely => Yield::Outdated,
+            Step::Plan if !self.is_calm && random.bool() => {
+                Yield::PlanWithChecks("First the form".into())
+            }
+            Step::Agree if rarely => {
+                let list = Agreed::of(&["Visa works".into()]);
+                let all = [
+                    ChecksLeft::Plan,
+                    ChecksLeft::Decision(list),
+                    ChecksLeft::Unread,
+                ];
+                Yield::Checks(all[random.usize(..all.len())].clone())
+            }
+            Step::Agree if random.bool() => Yield::Checks(ChecksLeft::Reply),
             Step::MergeMain if rarely => Yield::MergedMain(Merged::Nothing),
             Step::MergeMain if !self.is_calm && random.bool() => {
                 // The same conflict looks the same each time.
@@ -351,8 +383,16 @@ impl World {
                 to_know: None,
             },
             _ => {
-                let done = told.iter().filter_map(mark);
-                files(self.contents.change(&self.folder, done))
+                let is_done = |_: &&Open| self.is_calm || random.u8(..3) > 0;
+                let (notes, others): (Vec<&Open>, Vec<&Open>) = told
+                    .iter()
+                    .partition(|point| matches!(point, Open::Noted { .. }));
+                let (done, left): (Vec<&Open>, Vec<&Open>) = notes.into_iter().partition(is_done);
+                let marks = others.into_iter().chain(done.iter().copied());
+                let tree = self.contents.change(&self.folder, marks.filter_map(mark));
+                let refused = left.into_iter().filter(|_| random.bool()).map(rejection);
+                let done = done.into_iter().filter_map(changed);
+                with_answers(tree, done.chain(refused).collect())
             }
         }
     }

@@ -12,6 +12,8 @@ use super::services::Service;
 pub enum AiError {
     #[error("Your settings don't allow {}. Choose another AI program.", .0.name())]
     NotAllowed(Program),
+    #[error("{} can't write stories. Choose another AI program.", .0.name())]
+    NoWriter(Program),
     #[error(
         "{} isn't installed, or its folder isn't in PATH. Install it, or choose another AI program.",
         .0.name()

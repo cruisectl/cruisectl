@@ -1,6 +1,9 @@
 //! Commands: what a key or a `:` command asks the UI to do.
 
+use jiff::civil::Date;
+
 use super::layout::{Arrangement, Direction, Flow};
+use super::suggest::meant_by;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenId {
@@ -12,6 +15,10 @@ pub enum ScreenId {
     /// The works of agents that build stories by themselves.
     Queue,
     Log,
+    /// What was done on each day.
+    Report,
+    /// The slides for the demo of a sprint.
+    Slides,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -59,6 +66,28 @@ pub enum ReadyCmd {
     Sprint,
     /// Ends all checks.
     Stop,
+}
+
+/// What a typed command does with the report of what was done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportCmd {
+    /// Reads the one about the active sprint.
+    Open,
+    /// Lets the user choose the kind of file.
+    Save,
+    /// Leaves out what a client needn't see.
+    Client,
+    /// Shows everything again.
+    Full,
+}
+
+/// What a typed command does with the slides for a demo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlidesCmd {
+    /// Reads what the active sprint has to show.
+    Open,
+    /// Offers a name for the file.
+    Save,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +143,8 @@ pub enum Cmd {
     LogTime,
     /// The comments and the time that Jira doesn't have yet.
     Unsent,
+    /// Lists what holds up the story or the pull request.
+    Why,
     Edit,
     Status,
     Rerun,
@@ -131,9 +162,19 @@ pub enum Cmd {
     AskAi,
     /// Let an AI rewrite a story. The note comes with [`improve`].
     Improve,
+    /// Let an AI say what to look at in the changes of a pull request.
+    Hints,
     Redraw,
     Show(ScreenId),
     Sync,
+    /// No notifications, or notifications again.
+    Mute,
+    /// Opens what the last message of the engine is about.
+    OpenNews,
+    /// Leads to the setup, also from the demo.
+    Connect,
+    /// The next entry of what needs the user.
+    NextNeed,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -150,6 +191,8 @@ pub enum Cmd {
     Sprints,
     Sprint(SprintCmd),
     Ready(ReadyCmd),
+    Report(ReportCmd),
+    Slides(SlidesCmd),
     /// Says which story a pull request belongs to.
     Link,
     Merge,
@@ -157,8 +200,6 @@ pub enum Cmd {
     OpenPr,
     /// Starts a workflow.
     StartRun,
-    /// A known command that comes later.
-    NotReady(&'static str),
 }
 
 impl Cmd {
@@ -208,26 +249,20 @@ impl Cmd {
                 | Cmd::NewStory
                 | Cmd::Edit
                 | Cmd::Unsent
+                | Cmd::Why
                 | Cmd::Redraw
                 | Cmd::Show(_)
                 | Cmd::Sprints
                 | Cmd::Sprint(_)
                 | Cmd::Sync
+                | Cmd::OpenNews
+                | Cmd::NextNeed
+                | Cmd::Report(_)
+                | Cmd::Slides(_)
+                | Cmd::Connect
                 | Cmd::Quit
         )
     }
-
-    /// What to tell the user instead of running a command that comes later.
-    pub fn notice(self) -> Option<String> {
-        match self {
-            Cmd::NotReady(name) => Some(not_yet(name)),
-            _ => None,
-        }
-    }
-}
-
-fn not_yet(name: &str) -> String {
-    format!("\":{name}\" isn't available yet.")
 }
 
 /// A command that can be typed.
@@ -260,17 +295,25 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
+    command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
     command(Cmd::Merge, &["merge"], "Merge a pull request"),
     command(Cmd::StartRun, &["run"], "Start a workflow"),
     command(Cmd::Show(ScreenId::Log), &["log"], "Open the log"),
+    command(Cmd::Report(ReportCmd::Open), &["report"], "Show what was done"),
+    command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
+    command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
+    command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
+    command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
+    command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -281,12 +324,11 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Create), &["sprint create"], "Create a sprint"),
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
+    command(Cmd::Connect, &["connect"], "Connect your accounts"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
+    command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
-
-/// Commands that come later. They are known but not offered.
-const LATER: [&str; 2] = ["demo", "report"];
 
 /// How other programs are left. They work but are not offered.
 const OTHER_WAYS_TO_QUIT: [&str; 5] = ["q!", "qa", "wq", "x", "exit"];
@@ -326,6 +368,45 @@ pub fn improve(input: &str) -> Option<String> {
     note_in(after("improve", input)?)
 }
 
+/// `:report` or `:demo` with something behind it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DaysCommand {
+    /// The first and the last day.
+    Days(Date, Date),
+    /// Into the file with this name, as typed.
+    Save(String),
+}
+
+/// Reads `:report` with its days or a file. `None` if this is another command, or one
+/// without them. The error is the message to show.
+pub fn report(input: &str) -> Option<Result<DaysCommand, String>> {
+    with_days("report", input)
+}
+
+/// The same for `:demo`.
+pub fn slides(input: &str) -> Option<Result<DaysCommand, String>> {
+    with_days("demo", input)
+}
+
+fn with_days(name: &str, input: &str) -> Option<Result<DaysCommand, String>> {
+    let rest = note_in(after(name, input)?)?;
+    if rest.is_empty() || parse(input).is_ok() {
+        return None;
+    }
+    if let Some(file) = rest.strip_prefix("save").and_then(note_in) {
+        return Some(Ok(DaysCommand::Save(file)));
+    }
+    let days: Result<Vec<Date>, _> = rest.split_whitespace().map(str::parse).collect();
+    Some(match days.as_deref() {
+        Ok(&[day]) => Ok(DaysCommand::Days(day, day)),
+        Ok(&[first, last]) => Ok(DaysCommand::Days(first, last)),
+        _ => Err(format!(
+            "Write a day like 2026-12-01, and the last one behind it: \":{name} 2026-12-01 \
+             2026-12-14\"."
+        )),
+    })
+}
+
 fn after<'a>(name: &str, input: &'a str) -> Option<&'a str> {
     let input = input.trim();
     let input = input.strip_prefix(':').unwrap_or(input).trim_start();
@@ -344,14 +425,25 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
     if OTHER_WAYS_TO_QUIT.contains(&name.as_str()) {
         return Ok(Cmd::Quit);
     }
-    if let Some(later) = LATER.iter().find(|later| **later == name) {
-        return Ok(Cmd::NotReady(later));
-    }
     COMMANDS
         .iter()
         .find(|command| command.names.contains(&name.as_str()))
         .map(|command| command.cmd)
-        .ok_or_else(|| format!("Unknown command \"{name}\". Press ? for help."))
+        .ok_or_else(|| unknown(&name))
+}
+
+/// The command that a mistyped one is close to.
+pub fn meant(input: &str) -> Option<&'static str> {
+    let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    meant_by(&name_in(input), names)
+}
+
+fn unknown(name: &str) -> String {
+    let help = match meant(name) {
+        Some(meant) => format!("Did you mean \":{meant}\"?"),
+        None => "Press ? for help.".to_string(),
+    };
+    format!("Unknown command \"{name}\". {help}")
 }
 
 /// The usable commands that start with what was typed, sorted by name. Those of
@@ -392,6 +484,7 @@ mod tests {
             (":new", Cmd::NewStory),
             (":log-time", Cmd::LogTime),
             (":unsent", Cmd::Unsent),
+            (":why", Cmd::Why),
             (":sprint", Cmd::Sprints),
             (":sprint create", Cmd::Sprint(SprintCmd::Create)),
             (":sprint start", Cmd::Sprint(SprintCmd::Start)),
@@ -404,6 +497,12 @@ mod tests {
             (":ready sprint", Cmd::Ready(ReadyCmd::Sprint)),
             (":ready stop", Cmd::Ready(ReadyCmd::Stop)),
             (":ready yes", Cmd::Ready(ReadyCmd::Yes)),
+            (":report", Cmd::Report(ReportCmd::Open)),
+            (":report save", Cmd::Report(ReportCmd::Save)),
+            (":report client", Cmd::Report(ReportCmd::Client)),
+            (":report full", Cmd::Report(ReportCmd::Full)),
+            (":demo", Cmd::Slides(SlidesCmd::Open)),
+            (":demo save", Cmd::Slides(SlidesCmd::Save)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),
             (":shell", Cmd::Shell),
@@ -470,14 +569,82 @@ mod tests {
     }
 
     #[test]
-    fn later_commands_say_they_are_not_available() {
-        for name in ["report", "demo"] {
-            let cmd = Cmd::NotReady(name);
-            assert_eq!(parse(&format!(":{name}")), Ok(cmd));
-            let notice = format!("\":{name}\" isn't available yet.");
-            assert_eq!(cmd.notice(), Some(notice));
+    fn a_mistyped_command_gets_the_closest_one_suggested() {
+        for (typed, meant) in [
+            (":pipelne", "pipelines"),
+            (":Board", "board"),
+            (":boadr", "board"),
+            (":qiut", "quit"),
+            (":Q", "q"),
+            (":logtime", "log-time"),
+            (": sprint   satrt", "sprint start"),
+            (":sprintstart", "sprint start"),
+            (":log time", "log-time"),
+            (":emrge", "merge"),
+            (":improev", "improve"),
+            // Two swapped letters are one slip, also at the beginning.
+            (":shlel", "shell"),
+            (":ready eys", "ready yes"),
+            (":dmeo", "demo"),
+        ] {
+            let name = name_in(typed);
+            assert_eq!(
+                parse(typed),
+                Err(format!(
+                    "Unknown command \"{name}\". Did you mean \":{meant}\"?"
+                ))
+            );
         }
-        assert_eq!(Cmd::Quit.notice(), None);
+    }
+
+    #[test]
+    fn what_is_like_no_command_gets_no_suggestion() {
+        for typed in [":foo", ":z", ":", ":board now"] {
+            let message = parse(typed).expect_err(typed);
+            assert!(message.ends_with("Press ? for help."), "{message}");
+        }
+    }
+
+    #[test]
+    fn another_word_gets_no_suggestion() {
+        for typed in [
+            ":edit",
+            ":approve",
+            ":send",
+            ":sent",
+            ":sort",
+            ":look",
+            ":lock",
+            ":card",
+            ":purge",
+            ":vi",
+            ":hi",
+            ":at",
+            ":reply",
+            ":retry",
+            ":spent",
+            ":split",
+            ":sprint state",
+            ":shelve",
+            ":reader",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+    }
+
+    /// `:ready no` counts at once, and it's the opposite of what somebody may have meant.
+    #[test]
+    fn no_is_never_suggested_for_another_word() {
+        for typed in [
+            ":ready now",
+            ":ready to",
+            ":ready on",
+            ":ready y",
+            ":ready n",
+        ] {
+            assert_eq!(meant(typed), None, "{typed}");
+        }
+        assert_eq!(meant(":erady no"), Some("ready no"));
     }
 
     #[test]
@@ -503,13 +670,17 @@ mod tests {
                 "ai",
                 "backlog",
                 "board",
+                "connect",
+                "demo",
                 "help",
+                "hints",
                 "improve",
                 "link",
                 "log",
                 "log-time",
                 "menu",
                 "merge",
+                "mute",
                 "new",
                 "pipelines",
                 "pr",
@@ -517,12 +688,14 @@ mod tests {
                 "queue",
                 "quit",
                 "ready",
+                "report",
                 "run",
                 "shell",
                 "shutdown",
                 "sprint",
                 "sync",
                 "unsent",
+                "why",
                 "work"
             ]
         );

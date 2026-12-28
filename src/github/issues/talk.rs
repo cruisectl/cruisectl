@@ -28,10 +28,10 @@ use crate::ports::{
 /// Nobody finds a name in a longer list, and each hundred costs a request.
 const MOST_PEOPLE: usize = 500;
 /// For so long, what was read right before a change counts as true.
-const FRESH: Duration = Duration::from_secs(3);
+pub(super) const FRESH: Duration = Duration::from_secs(3);
 /// For what is read before a change. The engine waits for 20 seconds, and after that nobody
 /// would know that nothing was sent.
-const READ: Duration = Duration::from_secs(8);
+pub(super) const READ: Duration = Duration::from_secs(8);
 /// An answer that waited longer than this since the start isn't sent any more.
 const SEND: Duration = Duration::from_secs(14);
 const _: () = assert!(READ.as_secs() + FRESH.as_secs() <= SEND.as_secs());

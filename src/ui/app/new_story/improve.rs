@@ -76,6 +76,9 @@ impl App {
     }
 
     fn story_to_improve(&mut self) -> Option<StoryKey> {
+        if self.says_gap(Cmd::Improve) {
+            return None;
+        }
         let why = if self.shows_no_item() {
             NOT_HERE
         } else if self.detail.is_none() && self.subject().is_several() {
@@ -101,7 +104,8 @@ impl App {
 
     /// The hints have no room for it.
     pub(in crate::ui::app) fn improve_entry(&self) -> Option<(String, Target)> {
-        if self.shows_no_item() || self.detail.is_none() && self.subject().is_several() {
+        let is_for_none = self.shows_no_item() || self.gap(Cmd::Improve).is_some();
+        if is_for_none || self.detail.is_none() && self.subject().is_several() {
             return None;
         }
         let key = self.story_to_comment()?;

@@ -10,7 +10,7 @@ expression: ui.text()
 
  Comment >
 
- ▌ production  waits for you
+ ❯ production  waits for you
    staging     waits for you
 
  New in "production": 12 commits. It has 1d2c3b4 now, deployed 2d ago.

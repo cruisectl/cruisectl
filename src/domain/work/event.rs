@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, Noted, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId,
-    Why, Work, Yield,
+    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
+    StepRecord, Tree, WeakId, Why, Work, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -158,6 +158,12 @@ pub enum Wish {
         /// It has to be fixed, whatever the agent says. Otherwise nobody has to do anything
         /// about it.
         is_wanted: bool,
+    },
+    /// What the user says about a file that lacks something of the main branch.
+    DecideLoss {
+        file: LostFile,
+        /// It may stay as they saw it. `None` if the agent has to put back what is missing.
+        agreed: Option<LostSeal>,
     },
     /// Ask Copilot, or ask it once more. The user knows that this can cost money.
     AskCopilot,

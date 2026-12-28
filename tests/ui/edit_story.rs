@@ -255,6 +255,14 @@ fn closing_keeps_a_change_but_drops_a_story_that_was_only_looked_at() {
 }
 
 #[test]
+fn a_story_without_a_change_closes_without_a_question() {
+    let mut ui = edited_form();
+    let (_, request) = asked(&ui.ctrl('x'));
+    assert!(matches!(request, StoryRequest::Drop { .. }), "{request:?}");
+    assert!(!ui.shows("Ctrl+s Save"), "{}", ui.text());
+}
+
+#[test]
 fn a_change_goes_only_after_a_yes() {
     let mut ui = edited_form();
     ui.keys("!");

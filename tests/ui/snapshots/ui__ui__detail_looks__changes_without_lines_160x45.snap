@@ -9,7 +9,7 @@ expression: ui.text()
 
  #83 Add audit log endpoint   open
 
-▌3 files   +2622 -12
+❯3 files   +2622 -12
    src/audit.rs    +5 -0
    docs/audit.md   +0 -0
    Cargo.lock      +2617 -12
@@ -46,4 +46,4 @@ expression: ui.text()
 
 
 
- Esc Back   a Review   o Browser   ]c Next change   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys               synced just now
+ Esc Back   a Review   o Browser   ) Next change   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys

@@ -6,11 +6,11 @@ expression: look(size).ui.text()
  1 shell in alpha  2 Sessions
 ─ NAVIGATION ─ Sessions ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Running  8, 2 shown
-   ●    claude     PAY-151  Add rate limit           billing-api    working     12m
-   ●    copilot    PAY-148  Fix date parsing         billing-api    working      4m
+   ● claude     PAY-151    Add rate limit           shop/billing-api    working     12m
+   ● copilot    PAY-148    Fix date parsing         shop/billing-api    working      4m
 
  Ended  1
-   ✓    claude     PAY-142  Retry failed webhooks    billing-api    finished    35m
+ ❯ ✓ claude     PAY-142    Retry failed webhooks    shop/billing-api    finished    35m
 
 
 
@@ -61,4 +61,4 @@ expression: look(size).ui.text()
 
  Filter: PAY                                                                                                                                                                                                                             3 of 3
 
- gs Go to its story   Esc Clear the filter   Enter Open   S New shell   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w q Close   Ctrl+w t New tab   Ctrl+w n Next tab   Space Menu   ? Keys                          synced just now
+ gs Go to its story   Esc Clear the filter   Enter Open   S New shell   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w q Close   Ctrl+w t New tab   Ctrl+w n Next tab   W Why stuck   Space Menu   ? Keys            synced just now

@@ -100,13 +100,14 @@ impl Engine {
         if let Some(why) = turns.closed() {
             return Err(why);
         }
+        let service = self.lock().service().name();
         let answer = tokio::select! {
             // First, so that nothing of an old account is ever told.
             biased;
             () = self.until_other_login(login) => {
                 return Err(PortError::Other(LOGIN_CHANGED.into()));
             }
-            answer = fetch(limit, "Jira", ask) => answer,
+            answer = fetch(limit, service, ask) => answer,
         };
         if let Err(why) = &answer
             && why.closes_service()

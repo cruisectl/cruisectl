@@ -48,6 +48,16 @@ pub enum Refused {
         listed(files_of(.0).into_iter())
     )]
     Dropped(Vec<MissingChange>),
+    /// Nothing was made. Without a path, the part has no file at all.
+    #[error("{} Look at the pull request again, then split it anew.", not_in_change(.0))]
+    NotInChange(Vec<PathBuf>),
+    /// Nothing was made. A file of the part is where these are now, for example because a
+    /// folder becomes a file.
+    #[error(
+        "This part would also delete {}, which it doesn't name. Put them into the same part.",
+        listed(.0.iter().map(PathBuf::as_path))
+    )]
+    AlsoGone(Vec<PathBuf>),
     /// Files that Git doesn't know, or was told not to look at.
     #[error("These files are in the way: {}. Move them elsewhere first.", listed(.0.iter().map(PathBuf::as_path)))]
     InTheWay(Vec<PathBuf>),
@@ -93,6 +103,14 @@ pub enum Refused {
     FileTooBig(PathBuf),
     #[error("The changed files have more than 1 GB together. Let Git ignore some of them.")]
     TooMuch,
+}
+
+fn not_in_change(files: &[PathBuf]) -> String {
+    if files.is_empty() {
+        return "This part has no files.".into();
+    }
+    let files = listed(files.iter().map(PathBuf::as_path));
+    format!("The finished change has no such files: {files}.")
 }
 
 /// A file that the user should look at before it gets into the branch for good.

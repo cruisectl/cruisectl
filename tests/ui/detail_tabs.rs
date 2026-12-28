@@ -97,7 +97,7 @@ fn parts_that_were_not_read_as_criteria_are_named_below_them() {
 fn the_agent_tab_shows_the_recorded_output() {
     let ui = tab(snapshot(), story(151), "3");
 
-    assert!(ui.shows("claude   ● working   12m   billing-api"));
+    assert!(ui.shows("claude   ● working   12m   shop/billing-api"));
     assert!(ui.shows("Recorded output. Live terminals are in :agents."));
     // The space at the start of a line is kept.
     assert!(ui.shows("  +     per_minute: u32,"), "{}", ui.text());
@@ -119,7 +119,7 @@ fn new_output_is_followed_until_you_move() {
     let longer = format!("{}last\nnewer", "line\n".repeat(50));
     show(&mut ui, more(&longer));
     assert!(!cursor(&ui).contains("newer"), "{}", ui.text());
-    assert_eq!(cursor(&ui), "▌line", "{before}");
+    assert_eq!(cursor(&ui), "❯line", "{before}");
     ui.keys("G");
     show(&mut ui, more(&format!("{longer}\nnewest")));
     assert!(cursor(&ui).contains("newest"));

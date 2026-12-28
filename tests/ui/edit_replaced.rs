@@ -275,6 +275,16 @@ fn what_was_replaced_in_another_account_stays_there() {
     assert!(!is_shown(&ui.keys("y")));
 }
 
+/// The form shows nothing of it, so only the question can say it.
+#[test]
+fn an_untouched_form_asks_as_long_as_an_older_change_can_arrive() {
+    let mut page = edit_page(&[], false);
+    page.edit.as_mut().expect("an edit").may_arrive = true;
+    let mut ui = form_of(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw your change away?"), "{}", ui.text());
+}
+
 /// Nothing was typed, but an older change can still arrive.
 #[test]
 fn closing_never_says_that_an_older_change_is_not_in_jira() {

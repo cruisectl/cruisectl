@@ -17,14 +17,15 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Session, Sha,
-    Snapshot,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Preparing, Session,
+    Sha, Snapshot,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
@@ -89,6 +90,7 @@ pub struct Now {
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
+    pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -132,6 +134,7 @@ impl Fake {
             takes_over: Ok(None),
             about_login: None,
             models: HashMap::new(),
+            lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -244,6 +247,7 @@ impl LiveFolders for Fake {
             how,
             lost: now.lost.clone(),
             notes: now.about_files.clone(),
+            new_secrets: Vec::new(),
         })
     }
 
@@ -322,6 +326,11 @@ impl LiveAgents for Arc<Fake> {
             Some(found) => found,
             None => std::future::pending().await,
         }
+    }
+
+    fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
+        let lacks = self.now().lacks_login == Some(program);
+        lacks.then(|| format!("{} needs a key.", program.name()))
     }
 }
 
@@ -421,7 +430,7 @@ impl Stage {
         self.engine.set_host(self.host().with_live(live));
     }
 
-    fn host(&self) -> Host {
+    pub fn host(&self) -> Host {
         let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
         let read = move |_| {
             let text = settings.lock().expect("no panic").clone();
@@ -534,11 +543,12 @@ impl Stage {
             words: None,
             asks_copilot: false,
             only_here: false,
+            prepare: Preparing::default(),
         }
     }
 
     pub async fn hand_over(&self, branch: &str) -> ActionOutcome {
-        let request = WorkRequest::Start(self.handing_over(branch));
+        let request = WorkRequest::Start(Box::new(self.handing_over(branch)));
         self.engine.work(request).await
     }
 

@@ -110,7 +110,13 @@ impl State {
     pub fn finish(&mut self, id: u64, check: Round) -> ActionOutcome {
         let checked = check == Round::Worked;
         let Some(at) = self.changes.iter().position(|change| change.id == id) else {
-            let why = text::unclear("Your change", None, false, text::NOT_CHECKED);
+            let why = text::unclear(
+                self.service(),
+                "Your change",
+                None,
+                false,
+                text::NOT_CHECKED,
+            );
             return ActionOutcome::Failed(why);
         };
         let mut change = self.changes.remove(at);
@@ -200,8 +206,8 @@ impl State {
         let made = found.and_then(|back| back.made(stories));
         let in_part = checked && step.is_some_and(|step| step.holds_for_any(stories));
         // After a plain refusal, the user may try the same undo again.
-        let spent =
-            worked || failure.is_changed() || !change.done.is_empty() || (unclear && in_part);
+        let is_over = failure.is_changed() || failure.is_final();
+        let spent = worked || is_over || !change.done.is_empty() || (unclear && in_part);
         let undo = made.map(|back| Undo::of(change, self.log.id_of(change.id), back));
         self.update_undo(change, undo, spent);
         if worked {
@@ -264,6 +270,7 @@ impl State {
         unclear: bool,
         checked: bool,
     ) -> String {
+        let service = text::service_of(&change.keys);
         let error = match failure {
             Failure::NotSent if change.done.is_empty() => {
                 let next = if change.undoes.is_some() {
@@ -271,14 +278,16 @@ impl State {
                 } else {
                     text::NEXT_START.into()
                 };
-                return format!("{} {next}", text::unchanged(text::NOT_SENT));
+                return format!("{} {next}", text::unchanged(&service.says(text::NOT_SENT)));
             }
             Failure::NotSent => return self.with_rest("", change, 0),
             Failure::Overtaken => {
                 let why = self.with_rest(text::OVERTAKEN, change, 0);
                 return format!("{why} {}", text::LOOK_AGAIN);
             }
-            Failure::NotLogged(why) => return text::unchanged(&text::not_logged(why)),
+            Failure::NotLogged(why) => {
+                return text::unchanged(&text::not_logged_for(service, why));
+            }
             Failure::NoAnswer => None,
             Failure::Port(error) => Some(error),
         };
@@ -344,12 +353,13 @@ impl State {
         } else {
             self.name(step)
         };
+        let service = text::service_of(&change.keys);
         let next = match step {
-            _ if !checked => text::NOT_CHECKED,
-            Step::Rank { .. } => text::RANK_CHECKED,
-            _ => text::CHECKED,
+            _ if !checked => text::NOT_CHECKED.into(),
+            Step::Rank { .. } => text::RANK_CHECKED.into(),
+            _ => service.says(text::CHECKED),
         };
-        let why = text::unclear(&target, error, step.is_divisible(), next);
+        let why = text::unclear(service, &target, error, step.is_divisible(), &next);
         self.with_rest(&why, change, 1)
     }
 

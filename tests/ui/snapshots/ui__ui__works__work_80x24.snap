@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ? asks you   27m   shop/billing-api
+❯claude   ? asks you   27m   shop/billing-api
 
  The tests failed 3 times in a row. Go on to run them again, and for more tries
  if they still fail, tell the agent what to try, or take over.
@@ -25,4 +25,4 @@ expression: ui.text()
  Branch        feat/PAY-155
                                                                      1-16 of 32
 
- a Go on   Esc Back   C Answer   x Drop   Space Menu   ? Keys   synced just now
+ a Go on   Esc Back   C Answer   x Drop   W Why stuck   Space Menu   ? Keys

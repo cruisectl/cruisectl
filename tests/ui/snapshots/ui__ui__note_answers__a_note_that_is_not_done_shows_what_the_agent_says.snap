@@ -1,0 +1,28 @@
+---
+source: tests/ui/note_answers.rs
+expression: ui.text()
+---
+[My work 6] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Note that isn't done 1 of 2 in PAY-155
+
+ You wrote this at src/pay.rs:12:
+ │ Rename x to amount
+
+ The agent (claude) says why it did nothing:
+ │ The name is used in the API too.
+
+
+
+
+
+
+
+
+
+
+
+
+ a Leave it   x Do it   → Next   Esc Close
+
+                                                                synced just now

@@ -28,7 +28,7 @@ fn a_killed_engine_comes_back_with_r() {
     let home = Home::new();
     let mut ui = demo(&home);
     ui.command(":board");
-    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
+    ui.wait_for(&["To Do 3", "❯ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["To Do 2", "In Progress 4", "Moved PAY-155"]);
     // This message goes with the next key and would hide the one about the engine.
@@ -49,7 +49,7 @@ fn a_killed_engine_comes_back_with_r() {
     assert!(!ui.shows("engine"), "{}", ui.text());
     // It takes orders again.
     ui.press("/PAY-155\r");
-    ui.wait_for(&["1 of ", "▌ ○ PAY-155"]);
+    ui.wait_for(&["1 of ", "❯ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["Moved PAY-155 to In Progress."]);
     ui.quit();

@@ -8,7 +8,7 @@ use super::differ::Change;
 use super::hunks::{Lines, Part, parts};
 use super::lacking::{Content, Entries, Texts};
 use super::listing::{Entry, Listing};
-use super::missing::{Found, Missing, MissingChange, limited, shown, shown_besides};
+use super::missing::{Found, Missing, MissingChange, shown, shown_besides};
 use super::moved::MovedTo;
 use super::named_changes::NamedChanges;
 use super::place::Lacks;
@@ -306,7 +306,7 @@ impl Solution {
                 add(shown_besides(besides), Vec::new());
             }
         }
-        limited(changes)
+        changes
     }
 
     /// Main's file, whatever name it has in the solution. If main has it under yet

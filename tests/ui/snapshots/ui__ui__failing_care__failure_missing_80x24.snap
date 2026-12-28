@@ -6,7 +6,7 @@ expression: form.text()
 ────────────────────────────────────────────────────────────────────────────────
  ✗ CI   failed   shop/billing-api   PAY-148-fix-date-parsing
 
-▌✗ unit tests   Run tests
+❯✗ unit tests   Run tests
    Probably why it failed   src/date.rs:41
      parse_date_utc FAILED
        expected 2026-03-29T01:00

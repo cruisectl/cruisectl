@@ -1,0 +1,28 @@
+---
+source: tests/ui/guide.rs
+expression: frame
+---
+ cruisectl  First start                                             step 1 of 4
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ? Jira     you choose now
+   ○ Board    later
+   ○ Repos    later
+   ○ GitHub   later
+
+ Jira didn't accept this login. The token may be wrong or expired. Create a new
+ one at https://id.atlassian.com/manage-profile/security/api-tokens, then run:
+ cruisectl login jira
+ You can try again here.
+
+ Your Jira site, such as example.atlassian.net
+ It is what your browser shows after https:// when Jira is open.
+
+ ❯ example.atlassian.net
+
+   Go on                                                                  Enter
+   Skip this step                                                           Esc
+
+
+
+ Enter Go on   Esc Skip   Ctrl+c Stop, and go on later

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use jiff::Timestamp;
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
@@ -21,13 +22,13 @@ const CHANGED: &str = "This has changed, so nothing was done.";
 impl App {
     /// On a selected story it is for the whole selection, and on another one
     /// only for that. Names and hints stand for no item, so they have no list.
-    pub(super) fn on_right_click(&mut self, place: Position) -> Vec<Effect> {
+    pub(super) fn on_right_click(&mut self, place: Position, now: Timestamp) -> Vec<Effect> {
         let is_name =
             |target: &Target| matches!(target, Target::Spot(Spot::Near(_) | Spot::Column(_)));
         if self.hits.at(place).is_none_or(|hit| is_name(&hit.target)) {
             return Vec::new();
         }
-        let Some(hit) = self.take_hit(place) else {
+        let Some(hit) = self.take_hit(place, now) else {
             return Vec::new();
         };
         if self.prompt.is_some() && !hit.target.is_for_text() {
@@ -62,7 +63,11 @@ impl App {
         }
         self.follow_typing();
         let subject = self.subject();
-        let (optional, fixed) = self.hints_behind();
+        let (mut optional, fixed) = self.hints_behind();
+        if self.leads_to_screen() {
+            // The way back is for no item, and it would move the numbers of the others.
+            optional.retain(|hint| hint.target != Some(Target::Cmd(Cmd::Back)));
+        }
         let entry = |hint: Hint| {
             let label = format!("{} ({})", hint.what, hint.keys);
             let target = hint.target.filter(|target| subject.is_meant_by(target));
@@ -78,6 +83,7 @@ impl App {
         // Below the rest, because a small window shows only the first ones at once.
         let entries = entries
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         let title = subject.name().unwrap_or_else(|| "What to do".into());
         let entries = entries.collect();

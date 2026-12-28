@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::unchanged;
+use crate::domain::work::Noted;
 use crate::domain::{
     Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
 };
@@ -34,6 +35,8 @@ const OTHER_COMMIT: &str = "Your other notes are about another commit by now. Cl
 const OTHER_TEXT: &str = "Another window has changed this note. Close this and open it again.";
 const SENT: &str = "This note went out with your review. Change or delete it on GitHub.";
 const OTHER_NOTES: &str = "Your notes have changed since. Close this and open it again.";
+const GIVEN_OTHERS: &str = "Your notes have changed since the agent got them, so the changed ones stay \
+    on the list.";
 const NOTES_NOT_SAVED: &str = "Your notes are kept for now, but they aren't saved yet. If the \
     engine stops before that, they are lost.";
 
@@ -202,6 +205,14 @@ impl Engine {
                     state.move_notes(&was, *now);
                     was.pr
                 }
+                DraftRequest::Give { pr, session, notes } => {
+                    state.give_notes(&pr, session, &notes)?;
+                    pr
+                }
+                DraftRequest::Forget { pr, note } => {
+                    state.forget_given(&pr, note);
+                    pr
+                }
                 DraftRequest::KeepText { .. } | DraftRequest::DropText(_) => return Ok(None),
             };
             self.publish(&mut state);
@@ -271,8 +282,13 @@ impl State {
             body: String::new(),
             lines: Vec::new(),
             lost: Vec::new(),
+            given: Vec::new(),
             at: Timestamp::now(),
         });
+        // Those that an agent got know their own commit.
+        if draft.lines.is_empty() && draft.lost.is_empty() && draft.body.is_empty() {
+            draft.head = head.clone();
+        }
         if draft.head != *head {
             return Err(OTHER_COMMIT);
         }
@@ -309,7 +325,8 @@ impl State {
                 if !draft.lines.iter().any(is_it) {
                     // It stays the same note, so that its old text is known if that went out.
                     let old = was.map(|was| was.id).filter(|id| !id.is_nil());
-                    let mut all = draft.lines.iter().chain(&draft.lost);
+                    let given = draft.given.iter().map(|given| &given.note);
+                    let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
                     let is_free = |id: &Uuid| !all.any(|note| note.id == *id);
                     let id = old.filter(is_free).unwrap_or_else(Uuid::new_v4);
                     let now = LineRemark { id, ..now };
@@ -326,7 +343,10 @@ impl State {
 
     fn move_notes(&mut self, was: &ReviewDraft, now: ReviewDraft) {
         let is_same = |known: &ReviewDraft| {
-            known.head == was.head && known.lines == was.lines && known.lost == was.lost
+            known.head == was.head
+                && known.lines == was.lines
+                && known.lost == was.lost
+                && known.given == was.given
         };
         if self.reviews.of(&was.pr).is_some_and(is_same) {
             self.keep_review(now);
@@ -335,7 +355,9 @@ impl State {
 
     /// Without anything in it, it goes.
     fn keep_review(&mut self, draft: ReviewDraft) {
-        let is_empty = draft.lines.is_empty() && draft.lost.is_empty() && draft.body.is_empty();
+        let has_notes =
+            !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty());
+        let is_empty = !has_notes && draft.body.is_empty();
         let pr = draft.pr.clone();
         let at = Timestamp::now();
         let draft = (!is_empty).then_some(ReviewDraft { at, ..draft });
@@ -352,6 +374,32 @@ impl State {
             retain_others(&mut draft.lines, notes);
             retain_others(&mut draft.lost, notes);
         });
+    }
+
+    /// An agent has these in its terminal now. They leave the review, but not the computer.
+    fn give_notes(
+        &mut self,
+        pr: &PrId,
+        session: Uuid,
+        notes: &[Noted],
+    ) -> Result<(), &'static str> {
+        let draft = self.reviews.of(pr).cloned();
+        let has = |draft: &ReviewDraft, note: &LineRemark| {
+            let given = draft.given.iter().map(|given| &given.note);
+            let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
+            all.any(|its| its.is_same(note))
+        };
+        let draft = draft.ok_or(GIVEN_OTHERS)?;
+        let is_whole = notes.iter().all(|one| has(&draft, &one.note));
+        self.keep_review(draft.with_given(notes, session, Timestamp::now()));
+        if is_whole { Ok(()) } else { Err(GIVEN_OTHERS) }
+    }
+
+    fn forget_given(&mut self, pr: &PrId, note: Uuid) {
+        if let Some(mut draft) = self.reviews.of(pr).cloned() {
+            draft.given.retain(|given| given.note.id != note);
+            self.keep_review(draft);
+        }
     }
 
     fn take_notes(&mut self, pr: &PrId, take: impl FnOnce(&mut ReviewDraft)) {

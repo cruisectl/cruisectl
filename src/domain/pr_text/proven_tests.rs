@@ -427,3 +427,18 @@ fn what_looks_like_a_secret_is_never_told() {
     assert!(!text.contains(&secret), "{text}");
     assert!(text.contains("a check passed."), "{text}");
 }
+
+#[test]
+fn a_criterion_with_a_private_key_is_left_out() {
+    let dashes = "-----";
+    let lines = "a1B2".repeat(16);
+    let name = "**PRIVATE KEY**";
+    let mut names = names();
+    names[0] = format!("Takes {dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}");
+    let proofs = [0, 1].map(|at| proof(at, Some(check()), ProofState::Missing(Why::Failed)));
+
+    let told = told(&proofs, Some(&names[..2]));
+
+    assert!(!told.text.contains(&lines), "{}", told.text);
+    assert!(told.text.contains("Amex works"), "{}", told.text);
+}

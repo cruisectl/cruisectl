@@ -139,7 +139,10 @@ fn long_names_of_runs_and_agents_keep_their_states() {
 
     let ui = tab(s.clone(), story(148), "3");
     let agent = line(&ui, "● working");
-    assert!(agent.ends_with("● working   4m   billing-api"), "{agent}");
+    assert!(
+        agent.ends_with("● working   4m   shop/billing-api"),
+        "{agent}"
+    );
 
     let ui = tab(s, story(148), "1");
     assert!(line(&ui, "Agent         ").ends_with("● working   4m"));
@@ -237,7 +240,7 @@ fn many_reviewers_take_several_rows() {
     }
     // The further rows start below the first value.
     let second = line(&ui, "✗ Marta");
-    let start = second.trim_start_matches(['▌', ' ']);
+    let start = second.trim_start_matches(['❯', ' ']);
     let first = line(&ui, "Reviews");
     assert_eq!(column(&second, start), column(&first, "✗ Lena"));
 }

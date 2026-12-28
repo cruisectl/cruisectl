@@ -38,6 +38,44 @@ async fn a_reviewer_reads_exactly_the_commit() {
     assert_eq!(site.read("later.rs").await, "in no commit\n");
 }
 
+/// It can be of another service than the one that builds, and nobody has agreed to that.
+#[tokio::test]
+async fn the_second_agent_gets_all_changes_but_no_copy_of_an_ignored_file() {
+    let more = "setup = \"echo made > made.log\"\ncopy_files = [\".env.test\"]";
+    let site = Site::with(more).await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.main_moves(".gitignore", "*.log\n.env*\n");
+    site.world.write("repo/.env.test", "of the user\n");
+    site.make().await;
+    let folder = site.folder().await;
+    let stop = CancellationToken::new();
+    let prepared = Folders::prepare(&site.folders, &place(), &[".env.test".into()], stop).await;
+    assert!(matches!(prepared.expect("ready").how, Ok(Cut::Done(_))));
+    assert_eq!(site.read(".env.test").await, "of the user\n");
+    site.write("new.rs", "in no commit\n").await;
+
+    let copy = site.folders.reading_place(&place()).await.expect("a place");
+
+    let read = |name: &str| fs::read_to_string(copy.folder.join(name)).ok();
+    assert_eq!(read("new.rs").as_deref(), Some("in no commit\n"));
+    assert_eq!((read(".env.test"), read("made.log")), (None, None));
+    assert_ne!(copy.folder, folder);
+    assert!(!copy.reads.iter().any(|path| path.starts_with(&folder)));
+    site.folders.leave_place(&copy).await;
+    assert_eq!(site.temps(), 0);
+
+    // Under another name, it would be one that Git doesn't ignore.
+    let long = "of the user, and long enough to count\n";
+    fs::write(folder.join(".env.test"), long).expect("write");
+    fs::write(folder.join("moved.txt"), long).expect("write");
+    let refused = site.folders.reading_place(&place()).await;
+    let why = refused.expect_err("a copy").why;
+    assert!(why.contains("moved.txt"), "{why}");
+    assert_eq!(site.temps(), 0, "nothing is left");
+}
+
 #[tokio::test]
 async fn the_folder_of_the_work_stays_when_its_agent_is_done() {
     let site = Site::new().await;

@@ -8,12 +8,13 @@ use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
-use super::cache::{ACCOUNT_KIND, META_KIND};
+use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
-use super::hints::{DELETE_HINTS, HINTS};
+use super::rules::{COMMENTS, DELETE_COMMENTS};
+use super::said::{SAID, delete_all};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
-use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
-use crate::files;
+use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
+use crate::files::{self, remove_if_there};
 
 /// What to do with the copies that upgrades left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,13 +86,6 @@ pub fn is_github_marked(database: &Path) -> bool {
     OldGitHub::of(database).is_some()
 }
 
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
 const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";
 /// What of the cache goes together.
 type Kinds = [&'static str; 4];
@@ -110,12 +104,13 @@ impl Store {
             tracing::warn!("could not note that a board has to go: {}", error.kind());
         }
         self.conn.execute(DELETE, BOARD)?;
-        self.forget_all_hints()?;
+        self.forget_all_of_ai()?;
         self.wipe_rest()
     }
 
     /// Deletes all that GitHub told, such as after a logout. Of the copies that
-    /// upgrades left, the rest stays: the board in them is still the user's.
+    /// upgrades left, the rest stays: a board of Jira in them is still the user's. Only the
+    /// copy can know that a board was one of issues, since an upgrade empties the database.
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
         self.old_github = Some(OldGitHub::All);
         if let Err(error) = mark_github(&self.path) {
@@ -158,7 +153,7 @@ impl Store {
         };
         if old == OldGitHub::All {
             self.conn.execute(DELETE, GITHUB)?;
-            self.forget_all_hints()?;
+            self.forget_all_of_ai()?;
             self.old_github_is_replaced()?;
         }
         // First, since a copy can fail.
@@ -178,6 +173,7 @@ impl Store {
         if self.old_github != Some(OldGitHub::All) {
             return Ok(());
         }
+        self.conn.execute(DELETE_COMMENTS, [])?;
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {
@@ -263,6 +259,13 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
 
 /// Whether GitHub told anything of this to somebody else, or nobody knows to whom.
 fn is_of_others(conn: &Connection, me: &Person) -> rusqlite::Result<bool> {
+    // An upgrade empties the cache, but not these. Older copies don't have them.
+    if conn.table_exists(None, COMMENTS)? {
+        let sql = "SELECT EXISTS (SELECT 1 FROM review_comments WHERE whose <> ?1)";
+        if conn.query_row(sql, [&me.id], |row| row.get(0))? {
+            return Ok(true);
+        }
+    }
     let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind IN (?1, ?2, ?3, ?4))
         AND NOT EXISTS (SELECT 1 FROM cache WHERE kind = ?5 AND id = ?6)";
     let [a, b, c, d] = GITHUB;
@@ -279,6 +282,13 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
     };
     // Even a look can move what is in its WAL file into the copy.
     keeping_its_date(copy, look).unwrap_or(true)
+}
+
+/// Whether GitHub told the board too. One of an account that can't be read is from a newer
+/// version, so nobody knows.
+fn has_issues(conn: &Connection) -> rusqlite::Result<bool> {
+    let is_on_github = |account: Option<JiraAccount>| account.is_none_or(|x| x.is_on_github());
+    Ok(of_account(conn, is_on_github)?.unwrap_or(false))
 }
 
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
@@ -327,10 +337,18 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
+    if kinds == GITHUB && has_issues(&conn)? {
+        conn.execute(DELETE, BOARD)?;
+    }
     conn.execute(DELETE, kinds)?;
-    // Older copies don't have it.
-    if conn.table_exists(None, HINTS)? {
-        conn.execute(DELETE_HINTS, [])?;
+    for table in SAID {
+        // Older copies don't have it.
+        if conn.table_exists(None, table)? {
+            conn.execute(&delete_all(table), [])?;
+        }
+    }
+    if kinds == GITHUB && conn.table_exists(None, COMMENTS)? {
+        conn.execute(DELETE_COMMENTS, [])?;
     }
     empty_wal(&conn)
 }

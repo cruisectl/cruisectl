@@ -71,6 +71,7 @@ fn nothing_goes_to_an_ai_before_a_yes() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = StoryAnswer::NeedsAiConsent {
         question: "May Claude Code check stories?".into(),
@@ -522,6 +523,7 @@ fn a_late_question_goes_with_its_account() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let changed = StoryAnswer::HasChanged {
         question: title.into(),
@@ -593,6 +595,7 @@ fn a_late_question_about_a_note_is_still_asked() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
 
     let consent = StoryAnswer::NeedsAiConsent {

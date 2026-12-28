@@ -20,12 +20,13 @@ use crate::ui::hits::{Pane, Spot};
 use crate::ui::text::{clean, cut_rows, wrap};
 use crate::ui::theme::Theme;
 
-const COLUMNS: [Column; 6] = [
+const COLUMNS: [Column; 7] = [
+    Column::Sign,
     Column::Left,
-    Column::Left,
+    Column::Name,
     Column::Title,
-    Column::Left,
-    Column::Left,
+    Column::Extra,
+    Column::Reason,
     Column::Right,
 ];
 const EMPTY: &str = "Nothing runs yet. Type :shell to open a shell.";
@@ -51,6 +52,8 @@ struct Row<'a> {
     id: Uuid,
     /// The name of the program.
     what: String,
+    /// The key of the story. A shell has none.
+    key: String,
     title: String,
     place: String,
     state: &'a SessionState,
@@ -72,18 +75,22 @@ impl Entry for Row<'_> {
 
     fn texts(&self) -> Vec<&str> {
         let mark = session_mark(self.state, Theme::default());
-        vec![&self.what, &self.title, &self.place, mark.word]
+        vec![&self.what, &self.key, &self.title, &self.place, mark.word]
+    }
+
+    fn is_over(&self) -> bool {
+        let is_fine = !matches!(self.state, SessionState::Failed(_)) && self.notes.is_empty();
+        self.state.is_over() && is_fine
     }
 }
 
 impl<'a> Row<'a> {
     fn of_agent(session: &'a Session, s: &Snapshot) -> Self {
-        let title = story(session, s).map_or_else(String::new, story_title);
-        let title = format!("{}  {title}", clean(&s.story_of(session)));
         Self {
             id: session.id,
             what: clean(&session.agent),
-            title: title.trim_end().into(),
+            key: clean(&s.story_of(session)),
+            title: story(session, s).map_or_else(String::new, story_title),
             place: clean(&session.repo),
             state: &session.state,
             since: session.since,
@@ -96,6 +103,7 @@ impl<'a> Row<'a> {
         Self {
             id: shell.id,
             what: "shell".into(),
+            key: String::new(),
             title: folder_name(&shell.folder),
             place: String::new(),
             state: &shell.state,
@@ -247,6 +255,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
     vec![
         Span::styled(symbol, style),
         Span::raw(what),
+        Span::raw(row.key.clone()),
         Span::raw(row.title.clone()),
         Span::styled(row.place.clone(), dim),
         Span::styled(format!("{word}{noted}"), word_style),
@@ -267,7 +276,7 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
         }
     };
     vec![
-        group("Needs you", "Nothing waits for you.", &needs_user),
+        group("Needs you", "No agent waits for you.", &needs_user),
         group(
             "Running",
             "Nothing is running.",

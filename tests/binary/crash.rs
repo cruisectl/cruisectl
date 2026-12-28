@@ -38,6 +38,7 @@ pub fn run_ui(sender: Sender, inputs: &Receiver, on_effect: impl FnMut(Effect)) 
         &editor,
         on_effect,
     )
+    .map(drop)
 }
 
 /// `:sync` starts a thread that panics once the file `panic` is there.

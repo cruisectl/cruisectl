@@ -43,7 +43,8 @@ pub(super) struct About {
     pub if_outdated: &'static str,
     /// Asks for the version, without any folder of ours.
     pub version: fn() -> Launch,
-    pub writer: fn(&Host, &Choice) -> NewWriter,
+    /// `None` if it writes no stories.
+    pub writer: Option<fn(&Host, &Choice) -> NewWriter>,
 }
 
 pub(super) const UPDATE: &str = "Update it and try again.";

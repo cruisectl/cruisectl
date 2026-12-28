@@ -8,13 +8,14 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::consent::{AskFirst, Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine};
 use crate::ai::{AiError, Answer, Choice};
 use crate::clean::clean;
 use crate::domain::{
     AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails, StoryKey,
-    StoryRequest, quoted,
+    StoryRequest, StoryService, quoted,
 };
 use crate::engine::works::number_of_save;
 use crate::ports::PortError;
@@ -181,7 +182,9 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let rules = desk.rules(project).await?;
-        ai.choose(account, (named, Purpose::Check), &rules, agreed)
+        // The question hides them.
+        let none = ShownSecrets::default();
+        ai.choose(account, (named, Purpose::Check), &rules, agreed, &none)
             .await
     }
 
@@ -225,9 +228,10 @@ impl Engine {
         let story = story.map_err(|trouble| trouble.why)?;
         if is_ready {
             let Some(updated) = story.details.updated else {
+                let service = StoryService::of(account.as_ref()).name();
                 return Err(format!(
-                    "Jira didn't say when {key} last changed, so cruisectl can't tell whether \
-                     you have seen it as it is now. Try again."
+                    "{service} didn't say when {key} last changed, so cruisectl can't tell \
+                     whether you have seen it as it is now. Try again."
                 ));
             };
             if seen.is_none_or(|seen| updated > seen) {
@@ -272,7 +276,7 @@ impl Engine {
         let site = match account {
             Some(account) => account.site.clone(),
             None if self.lock().demo => String::new(),
-            None => return Err(NOBODY_KNOWS.into()),
+            None => return Err(self.lock().service().says(NOBODY_KNOWS).into()),
         };
         let asked = key.clone();
         let details = self.ask_jira(account, async move |jira| jira.details(&asked, None).await);
@@ -293,12 +297,15 @@ impl Engine {
         account: &Account,
         key: &StoryKey,
     ) -> Result<First, Trouble> {
+        let service = StoryService::of(account.as_ref());
         let story = self.read_to_check(account, key).await?;
         let kept = story.known.as_ref().filter(|kept| {
             kept.is_about(&story.print) && kept.answer.readiness != Readiness::Unknown
         });
         if let Some(mine) = kept.filter(|kept| kept.by == ReadyBy::Me) {
-            return Ok(First::Known(self.tell_again(&story, mine.clone()).await));
+            return Ok(First::Known(
+                self.tell_again(service, &story, mine.clone()).await,
+            ));
         }
         match rules(&story.details) {
             Some(Readiness::Unknown) => {
@@ -323,17 +330,19 @@ impl Engine {
                 }))
             }
             None => match kept.filter(|kept| kept.by != ReadyBy::Rules) {
-                Some(kept) => Ok(First::Known(self.tell_again(&story, kept.clone()).await)),
+                Some(kept) => Ok(First::Known(
+                    self.tell_again(service, &story, kept.clone()).await,
+                )),
                 None => Ok(First::Ask(Box::new(story))),
             },
         }
     }
 
     /// Nothing has changed since this answer, so it holds again.
-    async fn tell_again(&self, story: &Story, kept: ReadyRecord) -> Told {
+    async fn tell_again(&self, service: StoryService, story: &Story, kept: ReadyRecord) -> Told {
         let since = match kept.asked {
-            Some(_) => "you asked in Jira",
-            None => "the last check",
+            Some(_) => service.says("you asked in Jira"),
+            None => "the last check".into(),
         };
         let text = format!(
             "Nothing has changed since {since}: {}",

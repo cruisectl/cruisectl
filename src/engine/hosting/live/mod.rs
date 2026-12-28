@@ -7,6 +7,7 @@ mod demo;
 mod follow;
 mod left;
 mod local;
+mod notes;
 mod offer;
 mod prepare;
 mod resume;
@@ -19,8 +20,9 @@ use std::time::{Duration, Instant};
 
 use tokio_util::task::TaskTracker;
 
-use self::local::add_local_notes;
+use self::notes::add_notes;
 use self::offer::Offer;
+pub(super) use self::prepare::preparing;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
@@ -91,24 +93,32 @@ struct Taken(Arc<Mutex<HashMap<Part, Option<Instant>>>>);
 /// Nobody else gets this work folder or this story in the same repo while somebody has this.
 pub(super) struct Claim {
     taken: Taken,
-    parts: [Part; 2],
+    parts: Vec<Part>,
 }
 
-fn parts(repo: &str, branch: &str, story: &StoryKey) -> [Part; 2] {
-    let repo = repo.to_ascii_lowercase();
-    let parts = [Place::Branch(branch.into()), Place::Story(story.clone())];
-    parts.map(|part| (repo.clone(), part))
+fn parts(repo: &str, branch: &str, story: &StoryKey) -> Vec<Part> {
+    let mut parts = branch_alone(repo, branch);
+    parts.push((repo.to_ascii_lowercase(), Place::Story(story.clone())));
+    parts
+}
+
+/// For something that has no story.
+fn branch_alone(repo: &str, branch: &str) -> Vec<Part> {
+    vec![(repo.to_ascii_lowercase(), Place::Branch(branch.into()))]
 }
 
 impl Taken {
     /// `None` if somebody has one of them already.
     fn claim(&self, repo: &str, branch: &str, story: &StoryKey) -> Option<Claim> {
-        let parts = parts(repo, branch, story);
+        self.claim_all(parts(repo, branch, story))
+    }
+
+    fn claim_all(&self, parts: Vec<Part>) -> Option<Claim> {
         let mut taken = self.lock();
         if parts.iter().any(|part| taken.contains_key(part)) {
             return None;
         }
-        taken.extend(parts.clone().map(|part| (part, None)));
+        taken.extend(parts.iter().cloned().map(|part| (part, None)));
         Some(Claim {
             taken: self.clone(),
             parts,
@@ -117,11 +127,13 @@ impl Taken {
 
     /// For the user, if there is no [`Claim`].
     fn why_not(&self, repo: &str, branch: &str, story: &StoryKey) -> String {
-        let taken = self.lock();
-        let ends = parts(repo, branch, story)
-            .iter()
-            .find_map(|part| *taken.get(part)?);
         let of = format!("{story} or on the branch {}", clean(branch));
+        self.who_has(&parts(repo, branch, story), &of)
+    }
+
+    fn who_has(&self, parts: &[Part], of: &str) -> String {
+        let taken = self.lock();
+        let ends = parts.iter().find_map(|part| *taken.get(part)?);
         let Some(end) = ends else {
             return format!(
                 "Another agent still works on {of}, or its work is being put away. Look at \
@@ -148,7 +160,7 @@ impl Claim {
     fn sets_up(&self, limit: Option<Duration>) {
         let end = limit.and_then(|limit| Instant::now().checked_add(limit));
         let mut taken = self.taken.lock();
-        taken.extend(self.parts.clone().map(|part| (part, end)));
+        taken.extend(self.parts.iter().cloned().map(|part| (part, end)));
     }
 }
 
@@ -177,7 +189,7 @@ impl Engine {
                     let offer = self.offer(host, live, account.as_ref(), &story).await;
                     match offer {
                         Ok(Offer { mut shown, .. }) => {
-                            add_local_notes(&live.agents, &mut shown).await;
+                            add_notes(&live.agents, &mut shown).await;
                             Ok(AgentAnswer::Offer(Box::new(shown)))
                         }
                         Err(why) => Err(why),
@@ -238,6 +250,19 @@ impl Host {
         claim
             .map(Some)
             .ok_or_else(|| live.taken.why_not(repo, branch, story))
+    }
+
+    /// The same for a branch whose story nobody knows for sure.
+    pub(super) fn claim_branch(&self, repo: &str, branch: &str) -> Result<Option<Claim>, String> {
+        let Some(live) = &self.live else {
+            return Ok(None);
+        };
+        let parts = branch_alone(repo, branch);
+        let of = format!("the branch {}", clean(branch));
+        let claim = live.taken.claim_all(parts.clone());
+        claim
+            .map(Some)
+            .ok_or_else(|| live.taken.who_has(&parts, &of))
     }
 
     /// Waits until the agents that have just ended are looked after.

@@ -9,7 +9,7 @@ expression: ui.text()
 
  #90 Fix date parsing   draft
 
-▌Reviewers
+❯Reviewers
  Nobody was asked yet.
 
  Open  2
@@ -25,4 +25,4 @@ expression: ui.text()
    should happen then.
 
 
- Esc Back   c Comment   e Edit   o Browser   Space Menu   ? Keys
+ Esc Back   c Comment   e Edit   o Browser   W Why stuck   Space Menu   ? Keys

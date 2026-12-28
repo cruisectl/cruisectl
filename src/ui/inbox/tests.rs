@@ -151,6 +151,18 @@ fn both_ends_notice_when_the_other_one_is_gone() {
 }
 
 #[test]
+fn whatever_comes_before_the_end_is_handed_over_and_the_rest_is_refused() {
+    let (sender, receiver) = channel();
+    sender.send(key('a')).expect("somebody receives");
+
+    let mut left = receiver.close();
+
+    assert!(sender.send(key('b')).is_err());
+    assert!(matches!(left.next(), Some(Input::Terminal(..))));
+    assert!(left.next().is_none());
+}
+
+#[test]
 fn whoever_waits_wakes_up() {
     let (sender, receiver) = channel();
     let waits = std::thread::spawn(move || receiver.recv_timeout(Duration::from_secs(60)));
