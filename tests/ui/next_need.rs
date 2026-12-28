@@ -7,7 +7,7 @@ use super::detail_support::{body, show};
 use super::lists::without_data;
 use super::split_support::{LARGE, Split};
 use super::support::*;
-use super::way_back::{first, follow};
+use super::way_back::{first, follow, read};
 
 /// In the order of My work, as the data of the demo has it, and what the open page shows.
 const NEEDS: [(&str, &str); 6] = [
@@ -172,6 +172,7 @@ fn behind_the_end_it_begins_again() {
 fn a_link_from_the_open_entry_doesnt_begin_anew() {
     let mut ui = ui();
     ui.keys("gngngn");
+    read(&mut ui, 142, &[151]);
     follow(&mut ui, 151);
     ui.keys("gn");
     assert_at(&ui, 3);
@@ -183,18 +184,17 @@ fn a_link_from_the_open_entry_doesnt_begin_anew() {
 fn from_a_link_it_leads_back_to_the_only_entry() {
     let mut data = quiet();
     let stories = snapshot().stories.into_iter();
-    let is_linked = |key: &str| ["PAY-142", "PAY-151"].contains(&key);
+    let is_linked = |key: &str| ["PAY-157", "PAY-151"].contains(&key);
     data.stories = stories.filter(|story| is_linked(&story.key.0)).collect();
-    data.columns = snapshot().columns;
     let needs = work_list(&data).needs_you;
     assert_eq!(needs.len(), 1, "{needs:?}");
     let mut ui = Ui::showing(data);
     ui.size = (120, 30);
     ui.keys("gn");
-    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    read(&mut ui, 157, &[151]);
     follow(&mut ui, 151);
     ui.keys("gn");
-    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    assert!(body(&ui)[0].contains("PAY-157"), "{}", ui.text());
 }
 
 /// Everything was read, and there is nothing to do.
