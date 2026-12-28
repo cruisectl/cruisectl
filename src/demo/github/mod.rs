@@ -138,6 +138,7 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Hints(_)
+        | Subject::Repo(_)
         | Subject::Report(_) => None,
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))

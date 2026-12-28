@@ -723,3 +723,27 @@ fn answers_about_a_suggested_setup_go_with_the_logout_from_github() {
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
 }
+
+/// Its output can have the code of the repo.
+#[test]
+fn the_last_run_of_the_tests_goes_with_the_logout_from_github() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut run = samples::last_run();
+    run.tests.as_mut().expect("they ran").seen.output = TITLE.into();
+    let run = SavedMainRun::new("shop/pay", String::new(), run);
+    let mut store = Store::open(&path).expect("open");
+    store.save_main_run(&run).expect("save");
+    drop(store);
+    // What an update keeps of the old file holds it too.
+    let mut store = open_next(&path);
+    store.save_main_run(&run).expect("save");
+    store.forget_board(Copies::KeepLog).expect("log out");
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, [run]);
+
+    store.forget_github().expect("log out");
+
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, []);
+    drop(store);
+    assert!(!files_hold(dir.path(), TITLE));
+}

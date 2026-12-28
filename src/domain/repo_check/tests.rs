@@ -233,7 +233,7 @@ fn a_missing_guide_says_what_belongs_into_a_short_one() {
     let facts = bare();
     let point = point(&facts, RepoNeed::Guide);
     assert_eq!(point.state, Gap);
-    assert_eq!(point.way, Some(RepoWay::NewFile("AGENTS.md")));
+    assert_eq!(point.way, Some(RepoWay::NewFile("AGENTS.md".into())));
     let help = point.help.expect("help");
     // There can be one that has only headings.
     assert!(help.starts_with("Write a short `AGENTS.md`"), "{help}");
@@ -355,7 +355,10 @@ fn a_repo_without_a_lock_file_may_need_no_setup() {
     });
     let point = point(&facts, RepoNeed::Setup);
     assert_eq!(point.state, Gap);
-    assert_eq!(point.way, Some(RepoWay::Setting("setup = \"npm ci\"")));
+    assert_eq!(
+        point.way,
+        Some(RepoWay::Setting("setup = \"npm ci\"".into()))
+    );
     assert!(point.help.expect("help").contains("package-lock.json"));
     let facts = with(|facts| {
         facts.commands = NO_SETUP;
@@ -382,8 +385,8 @@ fn only_a_repo_for_npm_gets_a_line_to_copy() {
         assert_eq!(has_npm, ways.each_ref().map(Option::is_some), "{files:?}");
         ways
     };
-    let setup = Some(RepoWay::Setting("setup = \"npm ci\""));
-    let test = Some(RepoWay::Setting("test = \"npm test\""));
+    let setup = Some(RepoWay::Setting("setup = \"npm ci\"".into()));
+    let test = Some(RepoWay::Setting("test = \"npm test\"".into()));
     assert_eq!(ways(&["package-lock.json"]), [setup, test]);
     for files in [
         &[][..],
@@ -423,7 +426,10 @@ fn without_a_command_nobody_can_run_the_tests() {
     let facts = with(|facts| facts.commands = NO_TEST);
     let tests = point(&facts, RepoNeed::Tests);
     assert_eq!(tests.state, Gap);
-    assert_eq!(tests.way, Some(RepoWay::Setting("test = \"npm test\"")));
+    assert_eq!(
+        tests.way,
+        Some(RepoWay::Setting("test = \"npm test\"".into()))
+    );
     // An old run says nothing any more.
     let run = point(&facts, RepoNeed::MainRun);
     assert_eq!((run.state, run.way), (NotRun, None));

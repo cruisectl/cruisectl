@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
+use super::checks::RepoChecks;
 use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup};
 use super::sources::Now;
@@ -31,6 +32,7 @@ impl Host {
         let folders = GitFolders::new(&paths.data_dir, runner.clone(), settings.clone());
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), &paths.data_dir);
+        let checks = RepoChecks::new(folders.clone());
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -55,6 +57,7 @@ impl Host {
         let host = Self::new(outside, runner, settings);
         host.closed(NOT_YET)
             .with_live(live)
+            .with_checks(checks)
             .saving_setups(saver_of(paths.config_file.clone()))
     }
 }

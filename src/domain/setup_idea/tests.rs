@@ -9,6 +9,7 @@ fn root(files: &[&str], container: Option<&str>) -> RepoRoot {
             path: FILE.into(),
             text: Some(text.into()),
         }),
+        ..RepoRoot::default()
     }
 }
 

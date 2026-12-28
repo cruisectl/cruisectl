@@ -16,6 +16,7 @@ use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
 use crate::cli::Service;
+use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
     Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
@@ -209,8 +210,10 @@ impl Server {
                         .await;
                 }
                 Some(ToEngine::Work { id, request }) => {
-                    let place = place_in(&outcomes)?;
-                    self.ask_of_works(id, *request, place).await;
+                    self.ask_of_works(id, *request, place_in(&outcomes)?).await;
+                }
+                Some(ToEngine::Repo { id, request }) => {
+                    self.ask_of_repo(id, request, place_in(&outcomes)?).await;
                 }
                 Some(ToEngine::Settle { id, at, is_there }) => {
                     let engine = self.engine.clone();
@@ -285,6 +288,15 @@ impl Server {
         let engine = self.engine.clone();
         self.begin(async move {
             let outcome = Box::pin(engine.work(request)).await;
+            place.send(ToUi::Outcome { id, outcome });
+        })
+        .await;
+    }
+
+    async fn ask_of_repo(&self, id: u64, request: RepoRequest, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let outcome = engine.ask_of_repo(request).await;
             place.send(ToUi::Outcome { id, outcome });
         })
         .await;

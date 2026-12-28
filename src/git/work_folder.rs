@@ -65,6 +65,14 @@ impl WorkFolders {
         &self.store
     }
 
+    /// The same repo, but with work folders, locks and a trash of its own in the folder `data`.
+    /// It is for something that nobody goes on with: whoever deletes that folder has deleted all
+    /// of it, and no other work folder is touched.
+    #[must_use]
+    pub fn apart(&self, data: &Path) -> Self {
+        Self::new(self.store.clone().with_work_in(data))
+    }
+
     /// The folder that every clone reads its older commits from.
     pub(super) fn objects(&self) -> PathBuf {
         self.store.objects()

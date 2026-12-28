@@ -7,6 +7,6 @@ mod prepared;
 mod real;
 mod resume;
 mod shells;
-mod stage;
+pub(in crate::engine::hosting) mod stage;
 mod suggested;
 mod together;

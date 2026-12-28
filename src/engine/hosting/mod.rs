@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod checks;
 mod criteria;
 mod folders;
 mod live;
@@ -21,6 +22,7 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::checks::RepoChecks;
 use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
@@ -56,6 +58,8 @@ pub struct Host {
     closed: Option<&'static str>,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// Looks what repos lack. Without it, nobody can ask for that.
+    checks: Option<RepoChecks>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
     save_setup: Option<SaveSetup>,
     ending: CancellationToken,
@@ -75,6 +79,7 @@ impl Host {
             has_waiting: AtomicBool::new(true),
             closed: None,
             live: None,
+            checks: None,
             save_setup: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
@@ -150,7 +155,12 @@ impl Engine {
     pub(super) async fn close_works(&self) {
         if let Some(host) = self.host() {
             host.ending.cancel();
-            tokio::join!(host.works.close(), host.close_live());
+            let checks = async {
+                if let Some(checks) = &host.checks {
+                    checks.close().await;
+                }
+            };
+            tokio::join!(host.works.close(), host.close_live(), checks);
             self.show_works(&host);
         }
     }

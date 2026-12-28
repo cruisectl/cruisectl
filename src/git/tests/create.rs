@@ -250,3 +250,32 @@ async fn a_login_does_not_reach_the_work_folder() {
     let config = fs::read_to_string(folder.path().join(".git/config")).expect("config");
     assert!(config.contains("url = \"https://remote\""), "{config}");
 }
+
+/// Nobody goes on with it, so nothing of it may stay.
+#[tokio::test]
+async fn a_work_folder_apart_leaves_no_trace_in_the_others() {
+    let world = World::new().await;
+    let base = world.commit_of("remote", "main");
+    let other = world.create().await;
+    let before = world.git_in("repo", &["for-each-ref"]);
+    let names = || {
+        let all = fs::read_dir(world.path("data")).expect("list");
+        let mut names: Vec<_> = all.map(|one| one.expect("entry").file_name()).collect();
+        names.sort();
+        names
+    };
+    let (data, aside) = (names(), world.path("aside"));
+    fs::create_dir(&aside).expect("folder");
+
+    let folders = world.folders.apart(&aside);
+    // The same branch isn't in the way there.
+    let made = folders.create(BRANCH, &base).await.expect("create").folder;
+
+    assert!(made.path().starts_with(&aside), "{}", made.path().display());
+    assert_eq!(world.commit_of(made.path(), "HEAD"), base);
+    assert_eq!(world.folders.list().await, Ok(vec![other.clone()]));
+    assert_eq!(names(), data);
+    assert_eq!(world.git_in("repo", &["for-each-ref"]), before);
+    fs::remove_dir_all(&aside).expect("delete");
+    assert_eq!(world.folders.find(BRANCH).await, Ok(Some(other)));
+}

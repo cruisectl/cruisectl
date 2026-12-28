@@ -22,6 +22,7 @@ use crate::config::edit::save_setup;
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
+use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
@@ -95,6 +96,8 @@ pub struct Now {
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
     /// What GitHub says about the root of a repo. Without it, it never answers.
     pub root: Option<Result<RepoRoot, PortError>>,
+    /// The same about the rules of its main branch.
+    pub rules: Result<BranchRules, PortError>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -139,6 +142,7 @@ impl Fake {
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
+            rules: Err(PortError::Refused("Nobody has asked for them.".into())),
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -397,6 +401,14 @@ impl GitHub for WithFiles {
             None => std::future::pending().await,
         }
     }
+
+    async fn branch_rules(&self, _: &str, branch: &str) -> Result<BranchRules, PortError> {
+        let rules = self.fake.now().rules.clone();
+        rules.map(|rules| BranchRules {
+            branch: branch.into(),
+            ..rules
+        })
+    }
 }
 
 /// An engine with agents in terminals. Works by themselves are made up too.
@@ -465,7 +477,7 @@ impl Stage {
         self.engine.set_host(self.host().with_live(live));
     }
 
-    fn host(&self) -> Host {
+    pub fn host(&self) -> Host {
         let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
         let read = move |_| {
             let text = settings.lock().expect("no panic").clone();

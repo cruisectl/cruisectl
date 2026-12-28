@@ -141,7 +141,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
-pub use setup_idea::{DevContainer, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
+pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, ON_BOARD, Pause, Right, Snapshot,
     Sprint, Stage, list_name,

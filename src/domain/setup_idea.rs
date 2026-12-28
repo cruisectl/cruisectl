@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::Sha;
+use super::repo_check::RepoGuides;
 use crate::clean::in_one_line;
 
 /// In characters. The user has to see all of a command before they agree to it.
@@ -21,6 +23,10 @@ const LOCK_FILES: [(&str, &str); 8] = [
     ("uv.lock", "uv sync --locked"),
     ("composer.lock", "composer install"),
 ];
+
+/// Others whose packages somebody has to install before the tests. The right command for them
+/// depends on more than this file. Cargo, Go and others load what they need by themselves.
+const OTHER_LOCK_FILES: [&str; 4] = ["Gemfile.lock", "Pipfile.lock", "pdm.lock", "poetry.lock"];
 
 /// Newer versions of Yarn have this file. They keep the packages in the home folder.
 const NEWER_YARN: &str = ".yarnrc.yml";
@@ -68,13 +74,34 @@ pub enum SetupAnswer {
     Never,
 }
 
-/// What the default branch of a repo has that can tell of a setup.
+/// What the root of a repo has on its default branch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RepoRoot {
     /// The names of all files in the root.
     pub files: Vec<String>,
     /// The settings for a container to work in.
     pub devcontainer: Option<DevContainer>,
+    pub guides: RepoGuides,
+    /// `None` if nobody has pushed anything yet.
+    pub head: Option<RepoHead>,
+}
+
+/// The default branch of a repo, whatever its name is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoHead {
+    pub branch: String,
+    pub commit: Sha,
+}
+
+impl RepoRoot {
+    /// The files that tell of packages which somebody has to install first.
+    pub fn lock_files(&self) -> Vec<String> {
+        let known = LOCK_FILES.iter().map(|(file, _)| *file);
+        let known: Vec<&str> = known.chain(OTHER_LOCK_FILES).collect();
+        let files = self.files.iter();
+        let files = files.filter(|file| known.contains(&file.as_str()));
+        files.cloned().collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

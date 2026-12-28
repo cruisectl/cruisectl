@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 
 use super::{ROOT, read};
-use crate::domain::{DevContainer, RepoRoot};
+use crate::domain::repo_check::{RepoGuides, UnreadGuide};
+use crate::domain::{DevContainer, RepoHead, RepoRoot, Sha};
 use crate::github::error::Failed;
 use crate::github::fake::{Data, Reply};
 use crate::github::reader::Reader;
@@ -9,7 +10,7 @@ use crate::github::tests::start;
 
 fn repo() -> Value {
     json!({
-        "defaultBranchRef": {"name": "trunk"},
+        "defaultBranchRef": {"name": "trunk", "target": {"oid": "a1b2c3"}},
         "root": {"entries": [
             {"name": "src", "type": "tree"},
             {"name": "package-lock.json", "type": "blob"},
@@ -18,6 +19,8 @@ fn repo() -> Value {
         ]},
         "inFolder": null,
         "inRoot": null,
+        "agents": null,
+        "claude": null,
     })
 }
 
@@ -98,4 +101,49 @@ async fn an_empty_repo_has_no_files_and_a_gap_is_no_answer() {
     let error = ("FORBIDDEN", "repository.root");
     let reply = Reply::graph(&json!({"repository": repo()}), &[error]);
     assert!(answered(reply).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_newest_commit_comes_with_the_name_of_its_branch() {
+    let root = root(&repo()).await.expect("an answer");
+    let head = RepoHead {
+        branch: "trunk".into(),
+        commit: Sha("a1b2c3".into()),
+    };
+    assert_eq!(root.head, Some(head));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_guide_that_cannot_be_read_is_not_missing() {
+    let mut repo = repo();
+    assert_eq!(
+        root(&repo).await.expect("an answer").guides,
+        RepoGuides::default()
+    );
+    repo["agents"] = json!({"text": "Run make.", "isTruncated": false});
+    repo["claude"] = json!({"text": "AGENTS.md", "isTruncated": false});
+    let guides = root(&repo).await.expect("an answer").guides;
+    assert_eq!(guides.texts, ["Run make.", "AGENTS.md"]);
+    assert_eq!(guides.left_out, []);
+
+    // A part of it could leave out what matters.
+    repo["agents"] = json!({"text": "Run", "isTruncated": true});
+    repo["claude"] = json!({"text": null, "isTruncated": false});
+    let guides = root(&repo).await.expect("an answer").guides;
+    let unread = |name: &str, why: &str| UnreadGuide {
+        name: name.into(),
+        why: why.into(),
+    };
+    assert_eq!(guides.texts, [""; 0]);
+    let expected = [
+        unread("AGENTS.md", "it is too large"),
+        unread("CLAUDE.md", "it isn't a text"),
+    ];
+    assert_eq!(guides.left_out, expected);
+
+    // A folder with this name.
+    repo["agents"] = json!({});
+    repo["claude"] = json!({});
+    let guides = root(&repo).await.expect("an answer").guides;
+    assert_eq!(guides, RepoGuides::default());
 }

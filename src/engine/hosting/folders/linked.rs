@@ -58,6 +58,14 @@ impl Linked {
         Ok((config, of))
     }
 
+    /// The same without a story: the first folder of the repo counts.
+    pub async fn settings_for(&self, repo: &str) -> Result<(Config, RepoConfig), Failure> {
+        let config = self.config().await?;
+        let of = repos_of(&config, repo).next().cloned();
+        let of = of.ok_or_else(|| not_there(&config, repo))?;
+        Ok((config, of))
+    }
+
     async fn config(&self) -> Result<Config, Failure> {
         // There is a work, so there were settings.
         let config = self.settings.read(true).await;
