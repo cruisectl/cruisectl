@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
-
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 
@@ -44,5 +42,8 @@ expression: ui.text()
      log line 173
      log line 174
      log line 175
- Search: needle   1 of 1                                                                                                                         141-176 of 301
+     log line 176
+ Search: needle   1 of 1                                                                                                                         141-177 of 301
  n Next   N Previous   / Search   Esc End search
+
+                                                                                                                                                synced just now

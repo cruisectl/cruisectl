@@ -2,9 +2,7 @@
 source: tests/ui/browser.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -12,6 +10,7 @@ expression: ui.text()
 ▌Description
  As a payment operator I want failed webhooks retried so that customers don't
  miss events.
+
  ─ No browser could be started ────────────────────────────────────────────────
  Copy the address and open it yourself. Hold Shift to select it:
 
@@ -19,9 +18,11 @@ expression: ui.text()
 
  Esc Close
  ──────────────────────────────────────────────────────────────────────────────
- 3. Raise an alert after the last try
     Use the channel that Priya set up.
 
  Delays
 
-                                                                     1-15 of 65
+ Try    │ Wait before it      │ What the customer sees
+                                                                     1-16 of 65
+
+                                                                synced just now

@@ -9,7 +9,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
-use crate::agent::AgentPlace;
+use crate::agent::{AgentPlace, LoginValues};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
@@ -17,7 +17,7 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, Prepared, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, Newest, Readied, RepoTemplate, Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -98,6 +98,18 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.tree_of_agent(&work).await })
+            .await
+    }
+
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.logins_of(&work).await })
+            .await
+    }
+
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (work, since) = (work.clone(), since.clone());
         self.run(|inner| async move { inner.given_back(&work, &since).await })
@@ -167,11 +179,7 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         note(cleaned.await);
     }
 
-    async fn prepare(
-        &self,
-        work: &WorkPlace,
-        stop: CancellationToken,
-    ) -> Result<Cut<Prepared>, Failure> {
+    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.prepare(&work, stop).await })
             .await

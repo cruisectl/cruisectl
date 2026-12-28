@@ -111,6 +111,34 @@ pub fn clean_lines(text: &str) -> String {
     text.split('\n').map(clean).collect::<Vec<_>>().join("\n")
 }
 
+/// The same with the tabs, for a text that is read before it is shown.
+pub fn clean_but_tabs(text: &str) -> String {
+    let parts = |line: &str| line.split('\t').map(clean).collect::<Vec<_>>().join("\t");
+    let text = text.replace("\r\n", "\n");
+    text.split('\n').map(parts).collect::<Vec<_>>().join("\n")
+}
+
+/// The text without what [`clean`] leaves of codes for colors, such as `[31m`, and of those
+/// that programs write beside them. Only for a look at what stands around them: `[main]`
+/// loses two letters here.
+pub(crate) fn without_colors(cleaned: &str) -> String {
+    let mut parts = cleaned.split('[');
+    let mut plain = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part.trim_start_matches(|c: char| c.is_ascii_digit() || ";:".contains(c));
+        if let Some(rest) = end.strip_prefix(['m', 'K']) {
+            // From the code for the usual letters.
+            let before = plain.strip_suffix("(B").unwrap_or(&plain).len();
+            plain.truncate(before);
+            plain += rest;
+        } else {
+            plain.push('[');
+            plain += part;
+        }
+    }
+    plain
+}
+
 /// The same for a text that the user goes on writing. Tabs become spaces, since
 /// nobody would see where they end.
 pub fn clean_draft(text: &str) -> String {
@@ -137,6 +165,12 @@ pub fn show_hidden(text: &str) -> String {
 pub fn clean_code(text: &str) -> String {
     let text = show_hidden(&text.replace("\r\n", "\n"));
     clean_lines(&text.replace('\r', "<U+000D>").replace('\t', "    "))
+}
+
+/// The same for a name or a command that has only one line of room. A line break has a name
+/// there too.
+pub fn in_one_line(text: &str) -> String {
+    clean_code(text.trim_end_matches('\n')).replace('\n', " <U+000A> ")
 }
 
 /// Whether a character can stay in some text. The rest depends on the

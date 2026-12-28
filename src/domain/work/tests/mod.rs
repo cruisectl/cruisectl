@@ -1,3 +1,4 @@
+mod agree_tests;
 mod answer_tests;
 mod contents;
 mod copilot_tests;
@@ -10,6 +11,7 @@ mod judge_tests;
 mod ledger;
 mod left_tests;
 mod life;
+mod noted_tests;
 mod pick_tests;
 mod progress_tests;
 mod promises;

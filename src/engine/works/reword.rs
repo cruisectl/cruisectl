@@ -15,8 +15,8 @@ use super::saying::Saying;
 use super::sent::Kept;
 use super::words::{Briefing, Words, unread};
 use crate::domain::work::{FixOrder, Open, Settled, Spent, StepEnd, StepRecord, Work, Yield};
-use crate::engine::log::Hidden;
 use crate::ports::PrTexts;
+use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, StepLine, StepPart, StepResult};
 
 const TEXTS: &str = "- `pull_request`: the title and the description of your pull request, as \

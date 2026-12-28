@@ -26,6 +26,7 @@ use crate::ui::theme::Theme;
 const NO_STORY: &str = "Agents work on stories. Open one, or go to one in a list.";
 const LOOKING: &str = "Asking Jira for the story.";
 const STARTING: &str = "Starting. A new work folder can take some minutes.";
+const SETTING_UP: &str = "Starting. The setup can take up to";
 const HANDING_OVER: &str = "Handing it over.";
 const STILL_HANDED: &str = "The story is still being handed over. You'll see here how that ends.";
 const STARTED: &str = "The agent has started.";
@@ -68,6 +69,8 @@ pub(super) struct Agents {
     told: HashMap<(Option<JiraAccount>, StoryKey), Told>,
     /// What follows a start.
     to_move: Vec<Action>,
+    /// Ended sessions that go on once their setup has run, with the longest time for that.
+    pub set_up: Vec<(StoryKey, Uuid, u32)>,
 }
 
 #[derive(Debug)]
@@ -101,7 +104,10 @@ impl Starting {
             Some(sheet) => {
                 let what = match self.waits_for {
                     Some((Question::Work(_), _)) => HANDING_OVER,
-                    _ => STARTING,
+                    _ => match sheet.setup_minutes() {
+                        Some(minutes) => &format!("{SETTING_UP} {minutes} min."),
+                        None => STARTING,
+                    },
                 };
                 let doing = seconds.map(|seconds| format!("{what} ({seconds} s)"));
                 sheet.draw(frame, body, theme, hits, doing.as_deref());
@@ -150,7 +156,9 @@ impl App {
     ) -> Effect {
         let (told, resumes) = match &request {
             AgentRequest::Start(start) => (Some(start.instructions.clone()), None),
-            AgentRequest::Resume(session) => (None, Some(*session)),
+            AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
+                (None, Some(*session))
+            }
             AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
         };
         let effect = self.send_to_agents(request);
@@ -422,14 +430,7 @@ impl App {
                 why,
                 command,
                 notes,
-            } if is_awaited => {
-                if let Some(starting) = self.starting() {
-                    starting.waits_for = None;
-                    if let Some(sheet) = &mut starting.sheet {
-                        sheet.say_login(&why, command, &notes);
-                    }
-                }
-            }
+            } if is_awaited => self.say_in_form(|sheet| sheet.say_login(&why, command, &notes)),
             AgentAnswer::NeedsFresh { why, instead } if is_awaited => {
                 if let Some(starting) = self.starting() {
                     starting.waits_for = None;
@@ -440,11 +441,18 @@ impl App {
                     }
                 }
             }
+            AgentAnswer::NotPrepared { run, lost, notes } if is_awaited => {
+                self.say_in_form(|sheet| sheet.say_unprepared(&run, lost.as_deref(), &notes));
+            }
             AgentAnswer::NeedsLogin {
                 why,
                 command,
                 notes,
             } if asked.resumes.is_some() => self.on_no_login(&why, command, &notes),
+            AgentAnswer::SetsUp { minutes } if asked.resumes.is_some() => {
+                let session = asked.resumes.unwrap_or_default();
+                self.on_sets_up(asked.story, session, minutes);
+            }
             AgentAnswer::Started(session) => match asked.resumes {
                 Some(old) => self.on_gone_on(old, session, &asked),
                 None => self.on_agent_started(session, asked, is_awaited),
@@ -467,6 +475,16 @@ impl App {
                 "No agent has started for {}. {why} Start it again to go on without that.",
                 asked.story
             )),
+            AgentAnswer::NotPrepared { lost, notes, .. } if asked.starts => {
+                let lost = lost.map_or_else(String::new, |lost| format!("{lost} "));
+                let text = format!(
+                    "{lost}No agent has started for {}, because the setup failed. Start it again \
+                     to run that once more and see what it writes. {}",
+                    asked.story,
+                    notes.join(" ")
+                );
+                self.messages.fail(text.trim_end());
+            }
             AgentAnswer::Failed(why) if asked.starts => self
                 .messages
                 .fail(&format!("No agent has started for {}. {why}", asked.story)),
@@ -474,8 +492,20 @@ impl App {
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
+            | AgentAnswer::NotPrepared { .. }
+            | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_)
             | AgentAnswer::OpenWork(_) => {}
+        }
+    }
+
+    /// The user can go on in the form after that.
+    fn say_in_form(&mut self, say: impl FnOnce(&mut AgentSheet)) {
+        if let Some(starting) = self.starting() {
+            starting.waits_for = None;
+            if let Some(sheet) = &mut starting.sheet {
+                say(sheet);
+            }
         }
     }
 

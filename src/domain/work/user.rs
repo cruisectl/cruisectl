@@ -31,6 +31,7 @@ impl Turn<'_> {
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
+            Wish::SendNotes { text, notes } => self.send_notes(work, text, notes),
             Wish::Pick(comment) => self.pick(work, comment),
             Wish::Sent(told) => self.sent(work, told),
             Wish::StandStill => Self::stand_still(work),
@@ -182,17 +183,18 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let text = text.to_owned();
-        self.begin_with(work, |id| Open::Wish { id, text })
+        self.begin_with(work, |work| with_order(work, |id| Open::Wish { id, text }))
     }
 
-    /// An agent begins with this order and with all that is open.
-    pub(super) fn begin_with(self, work: Work, order: impl FnOnce(OrderId) -> Open) -> Next {
+    /// An agent begins with the orders that `add` gives the work, and with all that is open.
+    pub(super) fn begin_with(self, work: Work, add: impl FnOnce(Work) -> Work) -> Next {
         // Whoever sends it back from there knows that people read it.
         let is_finishing = work.is_finishing
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
-        let work = with_order(work, order);
+        let without_checks = work.hold == Some(Hold::Needs(Need::ChecksUnread));
+        let work = add(work);
         let work = Work {
             is_finishing,
             round: 0,
@@ -200,13 +202,20 @@ impl Turn<'_> {
             ..start_afresh(work)
         };
         match work.step.clone() {
-            // First it has to be clear what this step did.
-            Some(record) if !record.is_left && work.phase == Phase::Doing(record.step) => {
+            // First it has to be clear what this step did. Another plan comes in place of those
+            // two, whatever they did.
+            Some(record)
+                if !record.is_left
+                    && work.phase == Phase::Doing(record.step)
+                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+            {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
                 Self::look(Work { round, ..work }, record)
             }
             _ if is_answer => self.go_to(work, Step::Plan),
+            // Another plan would only lead to the same question.
+            _ if without_checks => self.go_to(work, Step::Build),
             _ if work.pushed.is_some() => self.carry_out_orders(work),
             _ => self.repair(work),
         }
@@ -301,6 +310,7 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
+            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),

@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ✗ CI   failed   shop/billing-api   PAY-148-fix-date-parsing
 
@@ -23,5 +21,8 @@ expression: ui.text()
         Compiling billing-api v2.14.0
          Finished `test` profile in 41.20s
           Running unittests src/lib.rs
-                                                                     1-15 of 28
+     running 48 tests
+                                                                     1-16 of 28
  Enter Whole log   / Search   Esc Close
+
+                                                                synced just now

@@ -2,9 +2,7 @@
 source: tests/ui/going_on.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            5 need you   1 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 5  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  0
    Nothing waits for you.
@@ -23,3 +21,8 @@ expression: ui.text()
           │                                                          │
           │ y Yes   n No                                             │
           └──────────────────────────────────────────────────────────┘
+
+
+
+
+                                                                synced just now

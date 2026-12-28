@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agree;
 mod agreed;
 mod answers;
 mod book;
@@ -31,6 +32,7 @@ mod proofs;
 mod questions;
 mod readiness;
 mod reasons;
+mod record;
 mod review;
 mod reword;
 mod saying;
@@ -44,6 +46,7 @@ mod texts;
 mod wake;
 mod words;
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -58,22 +61,23 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Prepared, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings,
-    Start, TestRun, Tested,
+    Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate, Reviewer, Script,
+    Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::review::Decision;
 use crate::domain::work::{
-    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
-    WorkId,
+    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
+    WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -81,6 +85,10 @@ use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
 const ENDING: &str = "cruisectl is ending, so nothing was changed. Try again after the next start.";
+const TOO_MANY_NOTES: &str =
+    "The agent can have 30 notes at once. Leave some out and send them later.";
+const TOO_LONG_NOTES: &str = "The agent can have 40,000 characters of notes at once. Leave some \
+    out or make them shorter.";
 const NOT_OVER: &str = "This work isn't over. Drop it first.";
 /// For an answer to what the user saw, if it is something else by now.
 pub const MOVED_ON: &str =
@@ -136,6 +144,7 @@ impl Works {
         let book = &self.hub.outside.book;
         let works = book.works().await?;
         let lost = book.lost().await?;
+        let records = book.records().await?;
         let queue = book.queue().await.unwrap_or_else(|_| Loaded {
             items: Vec::new(),
             problems: vec![NO_QUEUE.into()],
@@ -145,8 +154,15 @@ impl Works {
         }
         self.hub.set_queue(queue.items);
         self.hub.set_lost(lost);
+        if !records.problems.is_empty() {
+            // Whoever looks at the figures hears of it.
+            tracing::warn!("some records of works can't be read");
+        }
+        let records = records.items.into_iter();
+        let mut records: HashMap<_, _> = records.map(|record| (record.work, record)).collect();
         for saved in works.items {
-            self.drive(saved, Driver::after_restart);
+            let record = records.remove(&saved.work.id);
+            self.drive(saved, |driver| driver.after_restart(record));
         }
         self.spawn(wake::wake(self.hub.clone()));
         self.spawn(old::forget_old(self.hub.clone()));
@@ -214,6 +230,7 @@ impl Works {
             saved: saved.clone(),
             lines: Vec::new(),
             notes: Vec::new(),
+            record: None,
         };
         let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;
@@ -347,6 +364,33 @@ impl Works {
         self.wish(id, Wish::Pick(comment)).await
     }
 
+    /// Sends a work back with these notes of the user, and with a text if there is one. Those
+    /// that its agent has already are not given again.
+    pub async fn send_notes(
+        &self,
+        id: WorkId,
+        text: String,
+        notes: Vec<Noted>,
+    ) -> Result<(), String> {
+        self.check_loaded()?;
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        let notes = work.new_notes(notes);
+        if let Some(why) = work.why_not_noted(&notes) {
+            return Err(match why {
+                NotNoted::NotNow => NOTHING_CHANGED,
+                NotNoted::TooMany => TOO_MANY_NOTES,
+                NotNoted::TooLong => TOO_LONG_NOTES,
+            }
+            .into());
+        }
+        if notes.is_empty() && clean(&text).trim().is_empty() {
+            return Ok(());
+        }
+        self.wish(id, Wish::SendNotes { text, notes }).await
+    }
+
     /// Gives a work back that the user had taken over, with the files that are in its
     /// folder now.
     pub async fn hand_back(&self, id: WorkId) -> Result<(), String> {
@@ -374,8 +418,8 @@ impl Works {
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:
-    /// it still is as it was at `seen`, with this `left`. Its steps stay in the database. It
-    /// touches no folder, no branch and no pull request.
+    /// it still is as it was at `seen`, with this `left`. Its steps and its record stay in
+    /// the database. It touches no folder, no branch and no pull request.
     pub async fn forget(
         &self,
         id: WorkId,

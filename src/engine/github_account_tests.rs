@@ -8,9 +8,9 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::domain::PrId;
 use crate::domain::samples::deeds;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::github::fake::{API, Data, Fake, Reply};
 use crate::github::tests::{no_gh, node, web};
@@ -816,6 +816,18 @@ async fn a_look_for_the_deed_of_somebody_else_costs_no_login() {
     repos(&account).await.expect("data");
 
     assert_eq!(world.logins(), 1);
+}
+
+/// It would cost more, and an organization with its own login could refuse a part.
+#[tokio::test]
+async fn with_a_board_of_jira_nobody_asks_which_issues_get_closed() {
+    let world = World::new();
+    repos(&world.account()).await.expect("an answer");
+    let seen = world.fake.seen();
+    let questions = seen.iter().filter(|seen| seen.url.path() == "/graphql");
+    let variables = questions.map(|seen| seen.json()["variables"].clone());
+    let closes: Vec<_> = variables.filter_map(|x| x.get("closes").cloned()).collect();
+    assert_eq!(closes, [json!(false)]);
 }
 
 #[tokio::test]

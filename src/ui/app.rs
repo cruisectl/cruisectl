@@ -29,6 +29,7 @@ mod messages;
 mod mouse;
 mod names;
 mod new_story;
+mod next_step;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -60,7 +61,9 @@ mod terminals;
 mod together;
 mod typed;
 mod undoing;
+mod unheard;
 mod way;
+mod ways_out;
 mod works;
 
 pub(super) use choices::list::List;
@@ -92,7 +95,7 @@ use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
 use dialogs::{Dialog, Sent};
-use engine::{Engine, WorksNews};
+use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
 use names::Names;
@@ -181,6 +184,8 @@ pub struct App {
     theme: Theme,
     time_zone: TimeZone,
     demo: bool,
+    /// The option of the profile for commands in a shell.
+    flags: String,
     mouse: bool,
     pages: Vec<Page>,
     /// Index of the open screen in `pages`.
@@ -241,6 +246,7 @@ pub struct App {
     /// How many drafts of other accounts the user has heard of.
     elsewhere: usize,
     works_news: WorksNews,
+    offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
     /// What the engine hasn't answered about new stories.
@@ -298,6 +304,7 @@ impl App {
             theme: Theme::default(),
             time_zone: TimeZone::UTC,
             demo: false,
+            flags: String::new(),
             mouse: true,
             pages,
             open: 0,
@@ -333,6 +340,7 @@ impl App {
             on_screen: None,
             elsewhere: 0,
             works_news: WorksNews::Known,
+            offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
@@ -368,6 +376,13 @@ impl App {
     #[must_use]
     pub fn for_demo(self, demo: bool) -> Self {
         Self { demo, ..self }
+    }
+
+    /// The option of the profile, with a space in front, or nothing.
+    #[must_use]
+    pub fn with_flags(self, flags: &str) -> Self {
+        let flags = flags.into();
+        Self { flags, ..self }
     }
 
     /// Whether the terminal sends clicks, which then can't select text there.
@@ -447,6 +462,7 @@ impl App {
                 self.follow_stories();
                 self.tell_unsent();
                 self.tell_works();
+                self.offer_when_idle();
                 self.leave_missing_panes();
                 self.follow_notes();
                 self.follow_story_held();
@@ -490,7 +506,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::Bye => self.on_disconnect(),
+            ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }
     }

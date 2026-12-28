@@ -589,6 +589,35 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Hints": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "head": "c0ffee",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -949,6 +978,17 @@
               "00000000-0000-0000-0000-000000000001",
               "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6"
             ]
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Hints": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
           }
         }
       },
@@ -2354,6 +2394,43 @@
             }
           }
         }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "SendNotes": {
+                  "notes": [
+                    {
+                      "commit": "a1b2c3",
+                      "may_not_fit": true,
+                      "note": {
+                        "body": "Why twice?",
+                        "code": "pay();",
+                        "from": 1,
+                        "id": "00000000-0000-0000-0000-000000000002",
+                        "line": 3,
+                        "near": {
+                          "after": null,
+                          "before": "if open {",
+                          "is_alone": true
+                        },
+                        "path": "src/card.rs",
+                        "side": "New",
+                        "written_at": 2
+                      }
+                    }
+                  ],
+                  "text": "Also for Visa"
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
       }
     ],
     [
@@ -3004,6 +3081,16 @@
               "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
+              "prepare": {
+                "files": [
+                  {
+                    "may_be_secret": true,
+                    "path": ".env.test"
+                  }
+                ],
+                "minutes": 15,
+                "setup": "npm ci"
+              },
               "repo": "shop/pay",
               "story": "PAY-1",
               "task": "# Rules"
@@ -3025,6 +3112,26 @@
           "ask": 1,
           "request": {
             "Resume": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "ResumeAfterSetup": {
+              "minutes": 15,
+              "session": "00000000-0000-0000-0000-000000000000"
+            }
           },
           "size": {
             "columns": 80,
@@ -3168,6 +3275,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "is_at_work": true,
         "is_cut": true,
         "last_looks": [
           {
@@ -6237,6 +6345,115 @@
             ],
             "state": "Open",
             "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 20,
+              "repo": "shop/pay"
+            },
+            "issues": {
+              "knows_closed": true,
+              "named": [
+                [
+                  "shop/pay#7",
+                  "Closes"
+                ],
+                [
+                  "shop/web#9",
+                  "Guess"
+                ]
+              ]
+            },
+            "link": "Closes",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 21,
+              "repo": "shop/pay"
+            },
+            "link": "Number",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 22,
+              "repo": "shop/pay"
+            },
+            "link": "Unread",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": null,
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
@@ -9902,6 +10119,96 @@
             "has_begun": true,
             "hold": {
               "Needs": {
+                "ChecksOpen": {
+                  "gone": [],
+                  "points": [
+                    {
+                      "criterion": "Visa works",
+                      "state": "Open"
+                    }
+                  ]
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002a",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "ChecksUnread"
+            },
+            "id": "00000000-0000-0000-0000-00000000002b",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
                 "CheckElsewhere": {
                   "more": [
                     "vercel"
@@ -9911,7 +10218,7 @@
                 }
               }
             },
-            "id": "00000000-0000-0000-0000-00000000002a",
+            "id": "00000000-0000-0000-0000-00000000002c",
             "last_run": null,
             "left": null,
             "me": null,
@@ -14358,6 +14665,162 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Hints": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Hints": {
+                "at": "1970-01-01T00:00:05Z",
+                "by": "Claude Code",
+                "head": "a1b2c3",
+                "hints": {
+                  "criteria": [
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "Yes",
+                      "path": "src/card.rs",
+                      "words": "The form takes it."
+                    },
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "No",
+                      "path": null,
+                      "words": "The form takes it."
+                    },
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "Unsure",
+                      "path": null,
+                      "words": null
+                    }
+                  ],
+                  "gaps": [
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Private"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "TooLarge"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Binary"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Unread"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "NoRoom"
+                      }
+                    },
+                    {
+                      "PartOfFile": {
+                        "path": "src/card.rs"
+                      }
+                    },
+                    "MoreFiles",
+                    "TitleOfPr",
+                    "TextOfPr",
+                    {
+                      "Story": "Description"
+                    },
+                    "Comments",
+                    "Attachments",
+                    {
+                      "PerhapsStories": [
+                        "OPS-12"
+                      ]
+                    }
+                  ],
+                  "made_up": 1,
+                  "places": [
+                    {
+                      "at": {
+                        "Line": [
+                          "src/card.rs",
+                          {
+                            "number": 7,
+                            "side": "New"
+                          }
+                        ]
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "Line": [
+                          "src/card.rs",
+                          {
+                            "number": 7,
+                            "side": "Old"
+                          }
+                        ]
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "File": "src/card.rs"
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "UnknownLine": "src/card.rs"
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": "Texts",
+                      "words": "A second click pays twice."
+                    }
+                  ],
+                  "summary": "Shops can take cards."
+                },
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "ToReview": {
                 "Goes": {
                   "account": null,
@@ -15965,7 +16428,17 @@
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 },
                 {
                   "agents": [
@@ -15984,7 +16457,17 @@
                     "Err": "That can't be a branch."
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 }
               ],
               "story": "PAY-1",
@@ -16038,7 +16521,17 @@
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 },
                 {
                   "agents": [
@@ -16057,7 +16550,17 @@
                     "Err": "That can't be a branch."
                   },
                   "has_tests": true,
-                  "name": "shop/pay"
+                  "name": "shop/pay",
+                  "prepare": {
+                    "files": [
+                      {
+                        "may_be_secret": true,
+                        "path": ".env.test"
+                      }
+                    ],
+                    "minutes": 15,
+                    "setup": "npm ci"
+                  }
                 }
               ],
               "story": "PAY-1",
@@ -16109,6 +16612,42 @@
             "NeedsFresh": {
               "instead": "Merge it.",
               "why": "The agent before has a commit."
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "NotPrepared": {
+              "lost": "All changes in a.rs are gone.",
+              "notes": [
+                "The branch was there already."
+              ],
+              "run": {
+                "at": "1970-01-01T00:00:02Z",
+                "blocked": [
+                  "example.com"
+                ],
+                "command": "npm ci",
+                "how": {
+                  "Code": 1
+                },
+                "is_memory_open": true,
+                "is_setup": true,
+                "output": "1 failed"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "SetsUp": {
+              "minutes": 15
             }
           },
           "ask": 1

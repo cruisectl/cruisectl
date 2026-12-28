@@ -28,16 +28,15 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::answer::{Denied, GitHubAnswer, Missing};
 use super::client::Client;
 use super::error::Failed;
 use super::fake::{API, Data, Fake, Reply, Seen};
-use super::found::{Denied, Found, Missing};
 use super::gh::Gh;
 use super::line::Webs;
 use super::login::{Token, connect_over};
-use crate::engine::log::Hidden;
 use crate::http::web::Web;
-use crate::secrets::Secret;
+use crate::secrets::{Hidden, Secret};
 
 const MINE: &str = "ghp_made-up-by-alex";
 const ALEX: &str = "101";
@@ -112,7 +111,7 @@ async fn read(client: &Client) -> Result<Named, Failed> {
     Ok(whole(repo.into_inner().as_ref().clone()))
 }
 
-fn whole<T>(found: Found<T>) -> T {
+fn whole<T>(found: GitHubAnswer<T>) -> T {
     let (value, missing) = found.split();
     assert_eq!(missing, None);
     value

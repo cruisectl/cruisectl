@@ -163,6 +163,10 @@ fn all_reruns() -> u8 {
 
 /// A count that a saved work lacks counts as used up, so the user is asked the
 /// next time that it matters.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own, and any of them go together"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default = "Counts::used_up")]
 pub struct Counts {
@@ -187,6 +191,19 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
+    /// All rounds so far whose fix has begun. Nothing sets it back, unlike [`Work::round`].
+    /// The loop decides nothing with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rounds: u32,
+    /// Whether a round is planned that isn't in `rounds` yet. Before an agent is free, the
+    /// user can plan it anew as often as they like.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_round_due: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Counts {
@@ -203,6 +220,8 @@ impl Counts {
             is_merged: true,
             is_retitled: true,
             more: 0,
+            rounds: 0,
+            is_round_due: false,
         }
     }
 }

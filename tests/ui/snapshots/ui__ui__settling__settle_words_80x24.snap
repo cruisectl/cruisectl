@@ -2,9 +2,7 @@
 source: tests/ui/settling.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     6 need you   0 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                        Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Wrong title or description in PAY-155
 
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  a Leave it   x Go on   Esc Close
+
+                                                                synced just now

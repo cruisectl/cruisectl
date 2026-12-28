@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::{AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
-use crate::domain::work::{FindingId, Open, Picked};
-use crate::domain::{Remark, RemarkId, TalkAnswers};
+use crate::domain::review::{AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer};
+use crate::domain::work::{FindingId, Noted, Open, Picked};
+use crate::domain::{Remark, RemarkId, Side, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = LONGEST_COMMENT;
@@ -14,6 +14,8 @@ const LONGEST: usize = LONGEST_COMMENT;
 const MOST_REPLIES: usize = 5;
 /// In characters.
 const LONGEST_REPLY: usize = 1_000;
+/// In characters. The agent has the file, so it only has to find the place.
+const LONGEST_CODE: usize = 1_000;
 const OLD_PLACE: &str = "The lines may have changed since, so the place may be another one";
 
 /// Which comments come first.
@@ -154,10 +156,10 @@ fn of_finding(
     if let Some(place) = &finding.place {
         add_place(&mut data, &place.path, place.line, texts);
         let note = match place.found {
-            Found::Yes => None,
-            Found::NoFile => Some("The pull request doesn't change such a file"),
-            Found::NoLine => Some("The file has no such line"),
-            Found::Unread => Some("Nobody could look whether the file has this line"),
+            PlaceFound::Yes => None,
+            PlaceFound::NoFile => Some("The pull request doesn't change such a file"),
+            PlaceFound::NoLine => Some("The file has no such line"),
+            PlaceFound::Unread => Some("Nobody could look whether the file has this line"),
         };
         // The newest review was unsure about it, so the place is an older one.
         let is_old = finding.seen != review.commit;
@@ -224,6 +226,30 @@ pub(super) fn picked(comment: &Picked, texts: &Texts) -> Value {
     let mut data = with_text(&text, is_whole && !comment.is_cut);
     if let Some(place) = &comment.place {
         add_place(&mut data, &place.path, place.line, texts);
+    }
+    data
+}
+
+/// A note of the user. Nothing of its text is cut.
+pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
+    let note = &noted.note;
+    let mut data = json!({ "text": texts.whole(&note.body).trim_end() });
+    add_place(&mut data, &note.path, Some(note.line), texts);
+    if let Some(from) = note.from {
+        data["from_line"] = from.into();
+    }
+    if note.side == Side::Old {
+        data["removed"] = true.into();
+    }
+    // A draft of an old version doesn't know it.
+    if !note.code.is_empty() {
+        data["code"] = texts.start(&note.code, LONGEST_CODE).0.into();
+    }
+    if let Some(commit) = &noted.commit {
+        data["commit"] = texts.line(&commit.0).into();
+    }
+    if noted.may_not_fit {
+        data["may_not_fit"] = true.into();
     }
     data
 }

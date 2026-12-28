@@ -3,9 +3,12 @@
 use toml::de::{DeTable, DeValue};
 
 use super::Checker;
-use crate::config::Notifications;
+use crate::config::{Notifications, Quiet};
 
 const MESSAGE: &str = "\"notifications\" must be true or false, or a table like [notifications].";
+
+const QUIET_MESSAGE: &str = "\"quiet\" must be a time of the day from when to when, like \
+    \"22:00-07:00\".";
 
 impl Checker<'_> {
     pub(super) fn notifications(&mut self, document: &DeTable<'_>) -> Notifications {
@@ -31,6 +34,7 @@ impl Checker<'_> {
                 "comments",
                 "pipelines",
                 "sounds",
+                "quiet",
             ],
         );
         Notifications {
@@ -40,6 +44,16 @@ impl Checker<'_> {
             reviews: self.flag(table, "reviews", usual.reviews),
             comments: self.flag(table, "comments", usual.comments),
             pipelines: self.flag(table, "pipelines", usual.pipelines),
+            quiet: self.quiet(table),
         }
+    }
+
+    fn quiet(&mut self, table: &DeTable<'_>) -> Option<Quiet> {
+        let value = table.get("quiet")?;
+        let quiet = value.get_ref().as_str().and_then(Quiet::parse);
+        if quiet.is_none() {
+            self.report(value.span().start, QUIET_MESSAGE);
+        }
+        quiet
     }
 }

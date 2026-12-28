@@ -65,6 +65,41 @@ async fn a_reason_never_names_a_login_or_a_folder_of_this_computer() {
     assert!(!shown.contains("alex"), "{shown}");
 }
 
+/// What the agent said is harmless, but our own way to write it would make the login whole.
+#[tokio::test(start_paused = true)]
+async fn a_reason_never_brings_the_login_of_an_agent_to_github() {
+    const VALUE: &str = "xmade-up-value-0123456789";
+    let (stage, _, pr) = rejected(false).await;
+    stage.world.truth().plan.agents_login = Some(VALUE);
+    let ways = [
+        VALUE.to_string(),
+        VALUE.replace('-', r"\-"),
+        VALUE.replace("made", "**made**"),
+        VALUE.replace("made", "&#109;ade"),
+        VALUE.replace("made", "ma\u{200b}de"),
+        VALUE.replace("-up", "-/home/alex/works/feat/pay-1/up"),
+    ];
+    for way in ways {
+        let text = format!("The key {way} is only for tests.");
+        let shown = reasons(&stage, &pr, &[&text, WHY]).await;
+        let first = shown[0].clone().unwrap_or_default();
+        let letters: String = first.chars().filter(|c| c.is_alphanumeric()).collect();
+        assert!(
+            !letters.contains("xmadeupvalue0123456789"),
+            "{way}: {first}"
+        );
+        assert_eq!(shown[1].as_deref(), Some(WHY));
+    }
+}
+
+/// Then nobody can say whether one of them is in it.
+#[tokio::test(start_paused = true)]
+async fn no_reason_is_shown_while_nobody_knows_the_logins_of_agents() {
+    let (stage, _, pr) = rejected(false).await;
+    stage.world.truth().plan.hides_logins = true;
+    assert_eq!(reasons(&stage, &pr, &[WHY]).await, [None]);
+}
+
 /// Nobody knows whether everybody can read it.
 #[tokio::test(start_paused = true)]
 async fn a_repo_that_nobody_could_look_at_counts_as_public() {

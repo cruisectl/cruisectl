@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha};
@@ -41,6 +42,9 @@ fn ends_of_steps_are_kept() {
         }),
         Yield::NotJudged("no answer".into()),
         Yield::Plan("First the form".into()),
+        Yield::PlanWithChecks("First the form".into()),
+        Yield::Checks(ChecksLeft::Reply),
+        Yield::Checks(ChecksLeft::Decision(Agreed::of(&["Visa works".into()]))),
         Yield::Outdated,
         Yield::Files {
             tree: tree(),
@@ -147,6 +151,8 @@ fn questions_are_kept() {
             questions: vec!["Who pays?".into()],
         })),
         Hold::Needs(Need::NotChecked("no answer".into())),
+        Hold::Needs(Need::ChecksOpen(Agreed::of(&["Visa works".into()]))),
+        Hold::Needs(Need::ChecksUnread),
         Hold::Needs(Need::MergesUsed),
         Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
         Hold::Needs(Need::NotFinished {

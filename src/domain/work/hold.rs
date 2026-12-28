@@ -3,7 +3,8 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LimitKind, Picked, Step};
+use super::{LimitKind, Noted, Picked, Step};
+use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
@@ -69,6 +70,11 @@ pub enum Need {
     NotReady(ReadyAnswer),
     /// Why nobody could tell whether the story is ready.
     NotChecked(String),
+    /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
+    /// is the list as the user has to see it.
+    ChecksOpen(Agreed),
+    /// This version can't read how they will be checked.
+    ChecksUnread,
     StepFailed {
         step: Step,
         #[serde(default)]
@@ -228,6 +234,11 @@ pub enum Open {
         id: OrderId,
         comment: Picked,
     },
+    /// What the user wants to be changed at some lines.
+    Noted {
+        id: OrderId,
+        note: Noted,
+    },
 }
 
 impl Open {
@@ -235,7 +246,10 @@ impl Open {
     /// settled.
     pub fn order(&self) -> Option<OrderId> {
         match self {
-            Self::Wish { id, .. } | Self::Undo { id, .. } | Self::Picked { id, .. } => Some(*id),
+            Self::Wish { id, .. }
+            | Self::Undo { id, .. }
+            | Self::Picked { id, .. }
+            | Self::Noted { id, .. } => Some(*id),
             _ => None,
         }
     }
