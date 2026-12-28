@@ -22,6 +22,7 @@ use crate::ui::theme::Theme;
 const ENTER: &str = "\r";
 const ESC: &str = "\x1b";
 const DOWN: &str = "\t";
+const UP: &str = "\x0b";
 /// These two are pressed while the setup is at work.
 const STOP: &str = "\x03";
 const LEAVE: &str = "\x18";
@@ -75,6 +76,7 @@ impl GuideWindow for Screen {
                 return Ok(Some(Event::Key(stop)));
             }
             '\t' => KeyCode::Down,
+            '\x0b' => KeyCode::Up,
             c => KeyCode::Char(c),
         };
         Ok(Some(Event::Key(KeyEvent::from(code))))
@@ -540,7 +542,8 @@ fn a_search_that_hangs_can_be_left() {
     let world = new_user();
     hang(&world, "slow");
     let keys = [
-        ESC, "~/work", ENTER, DOWN, DOWN, ENTER, "~/slow", ENTER, LEAVE, ESC, ENTER, ENTER, ENTER,
+        ESC, "~/work", ENTER, DOWN, DOWN, ENTER, "~/slow", ENTER, LEAVE, ESC, UP, ENTER, ENTER,
+        ENTER,
     ];
     let shown = on_screen(&world, &keys, set_up);
     assert_eq!(shown.outcome.result, Ok(()));
@@ -609,7 +612,7 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
             ENTER,
         ],
         &[token, ENTER, "~/work", ENTER, DOWN, DOWN, ENTER],
-        &[token, ENTER, "~/work", ENTER, ESC],
+        &[token, ENTER, DOWN, DOWN, ENTER, "~/work", ENTER, ESC],
     ]
     .concat();
     let shown = on_screen(&world, &keys, set_up);

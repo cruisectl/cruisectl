@@ -328,8 +328,8 @@ impl Talk for Guide<'_> {
         wait: Wait,
         mut work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError> {
-        // Without an answer of the keyring, nothing was tried yet.
-        if wait != Wait::Keyring {
+        // These only prepare the next question.
+        if !matches!(wait, Wait::Keyring | Wait::Folders) {
             self.said.on_try();
         }
         loop {

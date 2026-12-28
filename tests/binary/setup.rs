@@ -1,6 +1,7 @@
 //! The questions of the setup, in a real terminal. No token is typed here: it could reach
 //! the real keyring.
 
+use rustix::fs::{CWD, Mode, mkfifoat};
 use rustix::process::Signal;
 
 use super::home::Home;
@@ -46,6 +47,26 @@ fn a_stop_gives_the_terminal_back() {
         assert_ne!(ui.ended(), 0, "{signal:?}");
         ui.assert_normal_terminal();
     }
+}
+
+/// Such as a folder of another computer that is off.
+#[test]
+fn a_folder_that_does_not_answer_can_be_left_behind() {
+    let home = Home::new();
+    let git = home.path().join("slow/repo/.git");
+    std::fs::create_dir_all(&git).expect("create");
+    // Nobody ever writes into it, so whoever opens it waits.
+    mkfifoat(CWD, git.join("config"), Mode::RUSR | Mode::WUSR).expect("a pipe");
+    let mut ui = home.open(&["setup"]);
+    ui.wait_for(&["Your Jira site"]);
+    ui.press(ESC);
+    ui.wait_for(&["Folder to search"]);
+    ui.press("~/slow\r");
+    ui.wait_for(&["Looking for repos...", "Ctrl+c Stop"]);
+    ui.press("\x03");
+    assert_eq!(ui.ended(), 1);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["Setup was cancelled. Jira isn't connected yet."]);
 }
 
 /// One after the other, in the same program.

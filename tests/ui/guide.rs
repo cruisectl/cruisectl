@@ -947,6 +947,21 @@ fn a_reason_stays_until_the_next_try() {
     let frame = person.frame_with("Email");
     assert!(frame.contains("Jira said no."), "{frame}");
     assert!(!frame.contains("That is no site."), "{frame}");
+
+    // These waits try nothing that a reason belongs to.
+    for wait in [Wait::Keyring, Wait::Folders] {
+        let person = Person::new(SMALL, [key(ENTER), key(ENTER), key(ENTER)]);
+        let mut guide = person.guide();
+        guide.ask("Site", None).expect("answered");
+        wait_for(&mut guide, &runtime, wait, async {}).expect("done");
+        guide.say("That is not a folder.").expect("said");
+        guide.ask("Folder", None).expect("answered");
+        guide.ask("Projects", None).expect("answered");
+        let frame = person.frame_with("Folder");
+        assert!(frame.contains("That is not a folder."), "{frame}");
+        let frame = person.frame_with("Projects");
+        assert!(!frame.contains("That is not a folder."), "{frame}");
+    }
     assert!(person.frame_with("Site again").contains("That is no site."));
 
     wait_for(&mut guide, &runtime, Wait::JiraLogin, async {}).expect("done");

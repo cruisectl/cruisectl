@@ -237,6 +237,22 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
     }
 }
 
+/// Else it would keep the disk busy for nobody.
+#[test]
+fn a_search_ends_once_nobody_waits_for_it() {
+    let root = tempfile::tempdir().expect("a folder");
+    for name in ["a", "b", "c"] {
+        fs::create_dir(root.path().join(name)).expect("create");
+    }
+    let asked = std::cell::Cell::new(0);
+    let found = find_repos_while(root.path(), 3, &|| {
+        asked.set(asked.get() + 1);
+        asked.get() < 2
+    });
+    assert!(found.is_empty());
+    assert_eq!(asked.get(), 2);
+}
+
 #[test]
 fn wrong_answers_are_asked_again() {
     let home = Home::new();
