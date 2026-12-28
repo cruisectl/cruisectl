@@ -209,6 +209,36 @@ async fn a_line_that_the_user_left_out_is_not_put_back() {
     is_asked_again(&stage, id).await;
 }
 
+/// The change of the user breaks the tests, and an agent repairs them.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_repairs_the_tests_is_not_told_to_put_a_line_back() {
+    let nothing = || Turn::answers(json!({ "cannot": null, "answers": [] }));
+    let green = "+green";
+    let turns = [
+        finds_nothing(),
+        solves(),
+        nothing(),
+        nothing(),
+        Turn::fixes(green),
+    ];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    change_by_hand(&stage);
+    stage.world.truth().plan.tests_want = Some(green.into());
+    let before = jobs(&stage).len();
+
+    stage.wish(id, Wish::Go).await;
+
+    let hold = stage.until_held(id).await;
+    assert_eq!(needs_lines(&hold).len(), 1);
+    let [fix] = &jobs(&stage)[before..] else {
+        panic!("one more job");
+    };
+    assert!(is_missing(&fix.data, "lost_in_merge"));
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("mine"), "{remote}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_line_that_the_user_left_out_of_their_own_merge_is_not_put_back() {
     let (stage, id) = asked_without_a_reason().await;

@@ -263,7 +263,7 @@ fn the_question_names_the_files_and_the_reason() {
         text.contains("in \"a\", \"b\", \"c\" and 2 more files."),
         "{text}"
     );
-    assert!(text.contains("The agent gave no reason."), "{text}");
+    assert!(text.contains("No reason is known."), "{text}");
     assert_eq!(
         hold.details(),
         ["a", "b", "c", "d", "e"].map(|name| format!("\"{name}\""))
@@ -410,4 +410,42 @@ fn after_a_hand_back_what_is_missing_is_a_question_at_once() {
     let next = lacks(&commit, &["a.rs"]);
 
     assert_eq!(need(&next), &question(vec![left("a.rs", None)]));
+}
+
+fn red(work: &Work) -> Work {
+    let tested = Yield::Tested {
+        tree: last_files(work),
+        passed: false,
+    };
+    send(work, &ends(work, StepEnd::Done(tested))).work
+}
+
+/// It repairs the tests. The order must not tell it to put back what the user has left out.
+#[test]
+fn an_agent_that_repairs_the_tests_hears_nothing_of_what_the_user_left_out() {
+    let fix = goes_back(&solved(), &["a.rs"]);
+    let commit = until(insists(&fix, &["a.rs"]), Step::Commit);
+    let asked = lacks(&commit, &["a.rs"]);
+    let on = looked(wish(&asked, Wish::Go)).work;
+
+    let fix = until(red(&on), Step::Fix);
+
+    assert_eq!(before(&fix), []);
+    let again = lacks(&until(fix, Step::Commit), &["a.rs"]);
+    assert_eq!(need(&again), &question(vec![left("a.rs", Some(MEANT))]));
+}
+
+/// The user can have changed the files before they went on.
+#[test]
+fn after_a_login_in_between_what_is_missing_is_a_question_too() {
+    let fix = goes_back(&solved(), &["a.rs"]);
+    let login = StepEnd::Login("claude login".into());
+    let asked = send(&fix, &ends(&fix, login)).work;
+    let on = wish(&asked, Wish::Go).work;
+    assert_eq!(on.open, []);
+
+    let next = lacks(&until(on, Step::Commit), &["a.rs"]);
+
+    let text = need(&next).to_string();
+    assert!(text.contains("No reason is known."), "{text}");
 }

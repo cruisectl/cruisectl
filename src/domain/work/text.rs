@@ -237,7 +237,8 @@ fn lines_lost(left: &[LeftWithout], main: &Sha) -> String {
     let explained = files.iter().filter(|(name, _)| has_all(name)).count();
     let has_some = left.iter().any(|one| one.reason.is_some());
     let says = match (&files[..], explained) {
-        _ if !has_some => "The agent gave no reason.".into(),
+        // Nobody may have asked it, for example after the user has changed the merge.
+        _ if !has_some => "No reason is known.".into(),
         ([(_, reasons)], 1) if reasons.len() == 1 => {
             format!("The agent left it so and says: {}.", quoted(reasons[0]))
         }
