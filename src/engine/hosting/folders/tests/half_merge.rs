@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
-    UndoneMerge, WaitingMerge,
+    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark, MergeStage,
+    OpenInMerge, UndoneMerge, WaitingMerge,
 };
 use crate::domain::put_aside::FirstOf;
 use crate::engine::hosting::HalfMerges;
@@ -51,8 +51,13 @@ async fn in_conflict() -> (Site, Sha) {
 }
 
 impl Site {
+    async fn look(&self) -> MergeFolder {
+        let look = self.folders.look_at_merge(&at()).await.expect("a look");
+        look.expect("a folder")
+    }
+
     async fn waiting(&self) -> Option<WaitingMerge> {
-        self.folders.waiting(&at()).await.expect("a look")
+        self.look().await.waiting
     }
 
     async fn end(&self, how: MergeEnd) -> MergeEnded {
@@ -80,15 +85,22 @@ impl Site {
 #[tokio::test]
 async fn a_merge_that_waits_is_named_with_its_files() {
     let (site, _) = in_conflict().await;
-    let path = site.folder().await.display().to_string();
+    let look = site.look().await;
+    assert_eq!(look.path, site.folder().await.display().to_string());
+    assert_eq!(
+        look.kept,
+        FirstOf {
+            first: vec![],
+            total: 0
+        }
+    );
     let expected = WaitingMerge {
-        path,
         stage: MergeStage::InConflict,
         files: names(&[TOTAL]),
         commits: 0,
         in_the_way: None,
     };
-    assert_eq!(site.waiting().await, Some(expected.clone()));
+    assert_eq!(look.waiting, Some(expected.clone()));
 
     // As if the computer had stopped while the files were written.
     let note = site.note().await;
@@ -119,7 +131,7 @@ async fn a_merge_that_waits_is_named_with_its_files() {
 async fn without_a_merge_there_is_nothing_to_show_or_to_end() {
     let site = Site::new().await;
     let no_store = Err(question(NO_STORE));
-    assert_eq!(site.folders.waiting(&at()).await, no_store);
+    assert_eq!(site.folders.look_at_merge(&at()).await, no_store);
     site.make().await;
 
     assert_eq!(site.waiting().await, None);
@@ -129,9 +141,10 @@ async fn without_a_merge_there_is_nothing_to_show_or_to_end() {
     }
     let gone = site.folder().await;
     fs::rename(&gone, site.world.path("elsewhere")).expect("move");
-    let looked = site.folders.waiting(&at()).await;
+    assert_eq!(site.folders.look_at_merge(&at()).await, Ok(None));
+    let ended = site.folders.end(&at(), &MergeEnd::Undo).await;
     let why = "The work folder is gone. It was moved or deleted";
-    assert_eq!(looked, Err(question(why)));
+    assert_eq!(ended, Err(question(why)));
 }
 
 #[tokio::test]
@@ -167,7 +180,33 @@ async fn an_undo_says_where_everything_is_that_was_not_committed() {
     assert_eq!(show("new.rs").trim(), "also work");
     let named = ["for-each-ref", "--format=%(objectname)", "refs/agent/kept"];
     assert!(site.git(&folder, &named).contains(&kept.0));
-    assert_eq!(site.waiting().await, None);
+    let look = site.look().await;
+    assert_eq!(look.waiting, None);
+    assert_eq!(look.kept.total, 1);
+    assert_eq!(look.kept.first[0].id, *kept);
+    assert_eq!(
+        look.kept.first[0].title,
+        format!("Open changes in {BRANCH}")
+    );
+}
+
+/// Whoever kept it can have chosen any title.
+#[tokio::test]
+async fn what_was_kept_is_safe_to_show() {
+    let site = Site::new().await;
+    site.make().await;
+    let folder = site.folder().await;
+    let title = "\u{202e}work";
+    let words = ["commit", "--quiet", "--allow-empty", "-m", title];
+    site.git(&folder, &words);
+    let commit = site.git(&folder, &["rev-parse", "HEAD"]);
+    let name = format!("refs/agent/kept/{}", commit.trim());
+    site.git(&folder, &["update-ref", &name, commit.trim()]);
+
+    let kept = site.look().await.kept;
+
+    assert_eq!(kept.first[0].title, "work");
+    assert!(kept.first[0].date.is_some());
 }
 
 #[tokio::test]
@@ -403,7 +442,7 @@ async fn a_note_that_nobody_can_read_says_how_to_go_on() {
     let note = site.note().await;
     fs::write(&note, "").expect("write");
 
-    let looked = site.folders.waiting(&at()).await;
+    let looked = site.folders.look_at_merge(&at()).await;
 
     let failure = looked.expect_err("it is broken");
     let start = "Could not read the note about the merge of the main branch, ";
@@ -473,7 +512,7 @@ async fn nothing_says_that_a_work_could_be_dropped() {
     let why =
         "Your settings have no repo shop/pay any more, or its folder is missing. Bring it back";
 
-    let looked = folders.waiting(&at()).await;
+    let looked = folders.look_at_merge(&at()).await;
     let ended = folders.end(&at(), &MergeEnd::Undo).await;
 
     assert_eq!(looked, Err(question(why)));
