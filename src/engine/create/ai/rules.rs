@@ -23,21 +23,24 @@ pub(super) struct Rules {
 
 /// What a pull request names, by the projects or the repos of issues.
 pub(super) struct NamedProjects {
-    /// That of its story, whose text can go along.
-    pub of_story: Option<String>,
+    /// Their limits count also if no entry in the settings names them: that of its story,
+    /// whose text can go along. All of them as long as nobody can tell which one that is.
+    pub of_story: Vec<String>,
     pub mentioned: Vec<String>,
 }
 
 impl NamedProjects {
     pub fn of(named: &NamedByPr) -> Self {
         let of = |key: &StoryKey| key.project().map(String::from);
-        let story = match &named.story {
-            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => Some(key),
-            StoryOfPr::None | StoryOfPr::Unsure | StoryOfPr::Unread => None,
+        let mentioned: Vec<_> = named.keys.iter().filter_map(of).collect();
+        let of_story = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key).into_iter().collect(),
+            StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
+            StoryOfPr::Unread => mentioned.clone(),
         };
         Self {
-            of_story: story.and_then(of),
-            mentioned: named.keys.iter().filter_map(of).collect(),
+            of_story,
+            mentioned,
         }
     }
 }

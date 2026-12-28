@@ -24,6 +24,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+mod given;
 mod hint;
 mod issue_gap;
 mod last_look;
@@ -116,6 +117,7 @@ pub use edit::{
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
 };
 pub use entries::{Entries, valid_line, valid_row};
+pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
 pub use hint::{
     CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
 };

@@ -4,10 +4,12 @@ use uuid::Uuid;
 
 use super::App;
 use super::panes::LIST;
+use super::pasted::STILL_LISTED;
 use crate::protocol::ToUi;
 use crate::ui::Cmd;
 use crate::ui::pane::{Listed, Pane};
 use crate::ui::screens::detail::Detail;
+use crate::ui::text::clean;
 
 const HAS_ENDED: &str = "The program has ended. Press Esc to go back.";
 const IS_GONE: &str = "This terminal ended with the engine.";
@@ -74,7 +76,12 @@ impl App {
 
     /// An agent that has no terminal has at least its recorded output.
     fn on_refused(&mut self, session: Uuid, why: &str) {
-        self.messages.inform(why);
+        if self.panes.pasted.take_notes(session) {
+            self.messages
+                .inform(&format!("{} {STILL_LISTED}", clean(why)));
+        } else {
+            self.messages.inform(why);
+        }
         let Some(pane) = self.panes.of(session) else {
             return;
         };

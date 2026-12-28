@@ -51,7 +51,9 @@ use super::queue::keys_for;
 use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
 use crate::domain::work::WorkView;
-use crate::domain::{self, Closed, ItemRef, Pr, PrId, Snapshot, StoryDetails, StoryKey, Unread};
+use crate::domain::{
+    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::text::clean;
@@ -71,6 +73,15 @@ use tab::first_place;
 
 pub use doc::Link;
 pub use tab::Tab;
+
+/// Why an agent in a terminal can't get notes on lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum NotTold {
+    /// The story has no open pull request.
+    NoPr,
+    /// It has some, but the agent works in another repo.
+    OtherRepo,
+}
 
 /// What the texts of the tabs depend on besides the item.
 #[derive(Clone, Copy)]
@@ -462,6 +473,12 @@ impl Detail {
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
             (
+                Cmd::Answer,
+                self.session(s).is_some_and(|session| {
+                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
+                }),
+            ),
+            (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
             ),
@@ -548,6 +565,43 @@ impl Detail {
         }
         let is_at = |work: &&&WorkView| part.starts_with(&work::part(work.id));
         works.iter().find(is_at).or(works.first()).copied()
+    }
+
+    /// The terminal under the cursor on the tab of agents. Above the first one it is the newest.
+    pub(in crate::ui) fn session<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
+        if self.tab != Tab::Agent || self.work(s).is_some() {
+            return None;
+        }
+        let sessions = Subject::find(&self.item, s)?.sessions;
+        let part = self.row(s).map(|row| row.part).unwrap_or_default();
+        let is_at = |session: &&&Session| part == format!("session {}", session.id);
+        sessions.iter().find(is_at).or(sessions.last()).copied()
+    }
+
+    /// The pull request whose notes the agent in this terminal can get: one of its repo that has
+    /// any, at best the one that was shown last.
+    pub(in crate::ui) fn pr_to_tell<'a>(
+        &self,
+        s: &'a Snapshot,
+        session: &Session,
+    ) -> Result<&'a Pr, NotTold> {
+        let prs = Subject::find(&self.item, s).map_or_else(Vec::new, |subject| subject.prs);
+        let mut open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
+        if open.is_empty() {
+            return Err(NotTold::NoPr);
+        }
+        open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
+        let has_notes = |pr: &&&Pr| {
+            let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
+            drafts.any(|draft| {
+                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
+            })
+        };
+        let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
+        let noted = shown.filter(has_notes);
+        let noted = noted.or_else(|| open.iter().find(has_notes));
+        let found = noted.or(shown).or(open.first()).copied();
+        found.ok_or(NotTold::OtherRepo)
     }
 
     /// The pull request whose page the browser opens here. In front of the texts
