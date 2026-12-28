@@ -35,6 +35,7 @@ mod readiness;
 mod reasons;
 mod record;
 mod review;
+mod reword;
 mod saying;
 mod sent;
 mod settle;

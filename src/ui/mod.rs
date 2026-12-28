@@ -10,6 +10,7 @@ pub mod editor;
 mod entries;
 pub mod find;
 pub mod forms;
+pub mod guide;
 pub mod hits;
 pub mod inbox;
 pub mod keeper;
