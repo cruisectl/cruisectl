@@ -94,7 +94,7 @@ impl App {
                 let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board)),
+                    None => Some(Help::new(&self.keymap, board, self.service())),
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,

@@ -2,7 +2,7 @@
 
 use super::App;
 use crate::domain::{IssueGap, StoryService};
-use crate::ui::Cmd;
+use crate::ui::{Cmd, ScreenId};
 
 /// `None` if it works with an issue too.
 fn gap_of(cmd: Cmd) -> Option<IssueGap> {
@@ -32,6 +32,8 @@ impl App {
         let is_other = match cmd {
             Cmd::Edit => self.code_at_cursor().is_some(),
             Cmd::StartAgent => self.can_give_comment(),
+            // Works stay from a time with Jira.
+            Cmd::RankDown | Cmd::RankUp => self.is_on(ScreenId::Queue),
             _ => false,
         };
         (!is_other).then_some(gap)

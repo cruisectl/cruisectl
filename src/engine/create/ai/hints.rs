@@ -17,7 +17,7 @@ use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, BadHints, Choice, Job, ToReviewWithHints, hints_job, read_hints};
 use crate::domain::{
     AiTarget, Changes, Content, KnownHints, PrId, ReviewHints, Sha, StoryAnswer, StoryDetails,
-    StoryKey, Subject,
+    StoryKey, StoryService, Subject,
 };
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
@@ -219,7 +219,7 @@ impl Engine {
         let texts = async move { github.pr_texts(&asked).await };
         let texts = self.ask_github_for_user(logins.github, texts).await?;
         let story = match story {
-            StoryOfPr::Unread => return Err(unread(pr, &keys)),
+            StoryOfPr::Unread => return Err(unread(StoryService::of(account.as_ref()), pr, &keys)),
             StoryOfPr::None | StoryOfPr::Unsure => None,
             StoryOfPr::Known(key) => Some(self.story_for_hints(account, pr, key, "").await?),
             StoryOfPr::Elsewhere(key) => {
@@ -410,12 +410,13 @@ async fn hints_of(
     read.await?.map_err(|bad| bad.to_string())
 }
 
-fn unread(pr: &PrId, keys: &[StoryKey]) -> String {
+fn unread(service: StoryService, pr: &PrId, keys: &[StoryKey]) -> String {
     let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
     format!(
-        "{pr} names {}, and Jira hasn't said yet what is on your board, so nothing was sent to an \
+        "{pr} names {}, and {} hasn't said yet what is on your board, so nothing was sent to an \
          AI. Sync, then ask again.",
-        keys.join(", ")
+        keys.join(", "),
+        service.name()
     )
 }
 

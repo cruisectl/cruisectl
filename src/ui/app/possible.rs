@@ -436,7 +436,7 @@ impl App {
         }
     }
 
-    fn is_on(&self, id: ScreenId) -> bool {
+    pub(super) fn is_on(&self, id: ScreenId) -> bool {
         let page = self.pages.get(self.open).filter(|_| self.detail.is_none());
         page.is_some_and(|page| page.id == id)
     }

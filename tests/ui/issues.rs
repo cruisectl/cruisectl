@@ -15,6 +15,7 @@ use super::lists::*;
 use super::split_support::UP;
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
+use super::works_support::queue;
 
 const NO_MOVE: &str = "cruisectl can't move issues yet. Move this one on GitHub.";
 const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
@@ -289,4 +290,26 @@ fn the_menu_says_why_it_is_not_possible() {
     ] {
         assert!(is_there(name, why), "{name}\n{}", ui.text());
     }
+}
+
+/// Works from a time with Jira are still there, and these keys move no issue.
+#[test]
+fn works_in_the_queue_still_change_their_order() {
+    let mut ui = open(":queue", on_github(queue()));
+    go_to(&mut ui, "PAY-158");
+    let sent = ui.keys("K");
+    assert!(
+        matches!(&sent[..], [Effect::Send(ToEngine::Work { .. })]),
+        "{sent:?}\n{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn the_help_speaks_of_github() {
+    let mut ui = board();
+    ui.size = (160, 200);
+    ui.command(":help");
+    says(&ui, "Show what isn't on GitHub yet");
+    assert!(!ui.text().contains("Jira"), "{}", ui.text());
 }

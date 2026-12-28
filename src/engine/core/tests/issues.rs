@@ -10,8 +10,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryDetails, StoryService,
-    Subject,
+    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryAnswer, StoryDetails,
+    StoryRequest, StoryService, Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -739,4 +739,25 @@ async fn a_report_has_the_pages_of_issues_and_says_what_it_lacks() {
     let answers = "Answered comments in issues: Not yet.";
     assert!(lines.contains(&answers.into()), "{lines:?}");
     assert!(!lines.join("\n").contains("Jira"), "{lines:?}");
+}
+
+/// Nobody is connected, so only the settings say where the stories are.
+#[tokio::test]
+async fn without_a_login_github_has_not_said_whose_issues_these_are() {
+    let profile = Profile::new(ISSUES);
+    profile.both.world.fake.disappear();
+    let engine = profile.synced().await;
+    engine
+        .keep_drafts(Desk::new(drafts(&profile.dir), None))
+        .await;
+    let request = StoryRequest::SayReady {
+        key: StoryKey("shop/pay#1".into()),
+        is_ready: true,
+        seen: None,
+    };
+
+    let answer = engine.new_story(None, request).await;
+
+    let why = "GitHub hasn't said yet whose stories these are. Try again later.";
+    assert_eq!(answer, StoryAnswer::Failed(why.into()));
 }

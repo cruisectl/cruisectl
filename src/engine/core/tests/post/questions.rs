@@ -21,7 +21,10 @@ async fn unclear() -> Writer {
 }
 
 async fn unclear_about(questions: &[&str]) -> Writer {
-    let w = writer().await;
+    unclear_for(writer().await, questions).await
+}
+
+async fn unclear_for(w: Writer, questions: &[&str]) -> Writer {
     let story = w.t.engine.details(StoryKey(STORY.into()), None).await;
     let story = story.expect("a story");
     let answer = ReadyAnswer {
@@ -32,7 +35,10 @@ async fn unclear_about(questions: &[&str]) -> Writer {
     let at = jiff::Timestamp::UNIX_EPOCH;
     let record = ReadyRecord::by_agent(print, "Codex".into(), answer, Vec::new(), at);
     let saved = SavedReady {
-        site: String::new(),
+        site: w
+            .account
+            .as_ref()
+            .map_or(String::new(), |it| it.site.clone()),
         story: StoryKey(STORY.into()),
         record: record.with_updated(story.updated),
     };
@@ -59,7 +65,8 @@ async fn checked(w: &Writer) -> StoryAnswer {
         story: StoryKey(STORY.into()),
         agreed: None,
     };
-    w.t.engine.new_story(None, StoryRequest::Ai(check)).await
+    let request = StoryRequest::Ai(check);
+    w.t.engine.new_story(w.account.clone(), request).await
 }
 
 fn is_still_unclear(w: &Writer) {
@@ -82,6 +89,19 @@ async fn after_asking_the_story_is_still_unclear() {
     let start = "Nothing has changed since you asked in Jira: PAY-142 is unclear";
     assert!(text.starts_with(start), "{text}");
     assert!(!text.contains(":ready ask"), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_asking_about_an_issue_the_story_waits_for_github() {
+    let w = unclear_for(writer_of_issues().await, &["Who may pay?"]).await;
+
+    send(&w, ASKED).await;
+
+    let StoryAnswer::Done(text) = checked(&w).await else {
+        panic!("no other check");
+    };
+    let start = "Nothing has changed since you asked on GitHub: PAY-142 is unclear";
+    assert!(text.starts_with(start), "{text}");
 }
 
 #[tokio::test(start_paused = true)]
