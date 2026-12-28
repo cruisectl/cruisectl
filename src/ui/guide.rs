@@ -220,6 +220,10 @@ impl<'a> Guide<'a> {
 }
 
 impl Talk for Guide<'_> {
+    fn has_screen(&self) -> bool {
+        true
+    }
+
     fn plan(&mut self, title: &'static str, steps: &[SetupStep]) {
         self.progress = SetupProgress::new(title, steps);
     }
@@ -229,6 +233,10 @@ impl Talk for Guide<'_> {
     }
 
     fn end(&mut self, step: SetupStep, end: StepEnd) {
+        if end == StepEnd::skipped() {
+            // What was said for its questions would confuse at the next ones.
+            self.said.on_try();
+        }
         self.progress.end(step, end);
     }
 
@@ -283,7 +291,9 @@ impl Talk for Guide<'_> {
 
     fn choose(&mut self, what: &str, options: &[String]) -> Result<usize, SetupError> {
         let question = format!("Choose {what}");
-        match self.answer(&question, GuideAnswer::One(OneOf::new(options)))? {
+        let mut one = OneOf::new(options);
+        one.at = self.about.first.min(options.len().saturating_sub(1));
+        match self.answer(&question, GuideAnswer::One(one))? {
             GuideAnswer::One(one) => Ok(one.at),
             _ => Err(SetupError::Cancelled),
         }
@@ -328,8 +338,8 @@ impl Talk for Guide<'_> {
         wait: Wait,
         mut work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError> {
-        // These only prepare the next question.
-        if !matches!(wait, Wait::Keyring | Wait::Folders | Wait::OtherFolder) {
+        // The others only prepare the next question, or look at one repo after the other.
+        if matches!(wait, Wait::JiraLogin | Wait::JiraBoards | Wait::GitHubLogin) {
             self.said.on_try();
         }
         loop {

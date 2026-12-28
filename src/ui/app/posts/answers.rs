@@ -123,7 +123,7 @@ impl App {
                 let rest = self.rest_of_post(asked.account.as_ref(), id);
                 let kept = asked.kept.as_ref().map(|kept| match rest {
                     // Another window was faster with the same text.
-                    Rest::OnItsWay | Rest::InJira => where_it_is(rest),
+                    Rest::OnItsWay | Rest::InJira => where_it_is(rest, self.service()),
                     _ => kept.clone(),
                 });
                 self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
@@ -178,7 +178,7 @@ impl App {
             self.say_unknown_save();
         }
         if is_unknown {
-            self.messages.fail(UNKNOWN);
+            self.messages.fail(&self.says(UNKNOWN));
         }
     }
 

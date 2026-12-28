@@ -65,6 +65,7 @@ mod finishing;
 mod hold;
 mod judge;
 mod learn;
+mod lost;
 mod next;
 mod noted;
 mod order_text;
@@ -108,6 +109,9 @@ pub use hold::{
     Waited, Waiting, Why,
 };
 pub use judge::{Verdict, judge};
+pub use lost::{
+    LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostInMerge, LostPlace, LostWhat,
+};
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};
 pub use order_text::{
