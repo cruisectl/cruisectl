@@ -96,4 +96,9 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn the_closest_of_several_is_meant() {
+        assert_eq!(meant_by("bords", ["board", "bord"]), Some("bord"));
+    }
 }
