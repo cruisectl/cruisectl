@@ -84,7 +84,7 @@ const KNOWN: [AgentModel; 13] = [
         "MXFP4",
     ),
     model(
-        "qwen3-coder-next:latest",
+        "qwen3-coder-next:q4_K_M",
         51_741_611_333,
         79,
         "Qwen/Qwen3-Coder-Next",
@@ -100,7 +100,7 @@ const KNOWN: [AgentModel; 13] = [
     model(
         "nemotron-3.5-lightning:30b",
         25_430_749_137,
-        31,
+        32,
         "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
         "Q4_K_M",
     ),
@@ -114,7 +114,7 @@ const KNOWN: [AgentModel; 13] = [
     model(
         "muse-glimmer-1.5:30b",
         19_234_564_456,
-        29,
+        27,
         "meta-models/Muse-Glimmer-1.5-30B",
         "Q4_K_M",
     ),
@@ -162,17 +162,27 @@ const KNOWN: [AgentModel; 13] = [
 pub struct SeenComputer {
     pub memory: f64,
     pub card: Option<SeenCard>,
-    /// Whether the graphics card has no memory of its own.
-    pub is_shared: bool,
 }
 
-/// The graphics card with the most memory, and those of the same kind.
+/// The graphics card that helps the most, and those of the same kind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SeenCard {
     pub name: String,
     pub count: u32,
-    /// Of each one.
-    pub memory: f64,
+    pub memory: CardMemory,
+}
+
+/// What a graphics card has for a model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CardMemory {
+    /// So many gibibytes on each card.
+    Own(f64),
+    /// It uses the memory of the computer.
+    Shared,
+    /// It does so too, but Ollama leaves it out unless the user says otherwise.
+    Unused,
+    /// llmfit doesn't say how much there is.
+    Unknown,
 }
 
 /// Where a model runs.
@@ -202,6 +212,17 @@ struct Needs {
     ways: Vec<Way>,
 }
 
+impl Needs {
+    fn way(&self, place: ModelPlace) -> Option<Way> {
+        self.ways.iter().find(|way| way.place == place).copied()
+    }
+
+    /// In gibibytes, with what the file of Ollama has more than the one that llmfit counts.
+    fn memory(&self, model: &AgentModel, way: Way) -> f64 {
+        way.memory + (in_gibibytes(model.download) - self.file).max(0.0)
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct SuitedModel {
     pub model: &'static AgentModel,
@@ -225,39 +246,60 @@ pub struct SuitedModels {
     pub unknown: Vec<&'static str>,
 }
 
-/// The fastest way in which this model runs here, if there is one.
+/// How this model runs here, if it has room. Ollama puts as much of it on the graphics card
+/// as it can, so the speeds don't decide where it runs.
 fn judge(
     model: &'static AgentModel,
     computer: &SeenComputer,
     needs: &Needs,
 ) -> Option<SuitedModel> {
-    let ways = needs.ways.iter();
-    let ways = ways.filter(|way| way.speed >= SLOWEST && has_room(computer, needs, model, **way));
-    let best = ways.max_by(|one, other| one.speed.total_cmp(&other.speed))?;
-    Some(SuitedModel {
+    let places = [ModelPlace::Card, ModelPlace::Both, ModelPlace::Memory];
+    let mut ways = places.into_iter().filter_map(|place| needs.way(place));
+    let way = ways.find(|way| has_room(computer, needs, model, *way))?;
+    let speed = match way.place {
+        ModelPlace::Both => way.speed.min(speed_of_both(computer, needs, model)),
+        ModelPlace::Card | ModelPlace::Memory => way.speed,
+    };
+    (speed >= SLOWEST).then_some(SuitedModel {
         model,
-        place: best.place,
-        speed: best.speed,
+        place: way.place,
+        speed,
     })
 }
 
+/// llmfit can take a model for one that is wholly on the card, although Ollama has no room
+/// there for all of it. Each token goes through both parts, one after the other.
+fn speed_of_both(computer: &SeenComputer, needs: &Needs, model: &AgentModel) -> f64 {
+    let ways = [ModelPlace::Card, ModelPlace::Memory].map(|place| needs.way(place));
+    let (Some(SeenCard { count, memory, .. }), [Some(fast), Some(slow)]) = (&computer.card, ways)
+    else {
+        return f64::INFINITY;
+    };
+    let CardMemory::Own(memory) = memory else {
+        return f64::INFINITY;
+    };
+    let room = (memory - KEPT_ON_CARD).max(0.0) * f64::from(*count);
+    let on_card = (room / needs.memory(model, fast)).min(1.0);
+    1.0 / (on_card / fast.speed + (1.0 - on_card) / slow.speed)
+}
+
 fn has_room(computer: &SeenComputer, needs: &Needs, model: &AgentModel, way: Way) -> bool {
-    let whole_file = in_gibibytes(model.download);
-    let model = way.memory + (whole_file - needs.file).max(0.0);
+    let model = needs.memory(model, way);
     let usable = computer.memory * USABLE - KEPT_IN_MEMORY;
     match (way.place, &computer.card) {
         (ModelPlace::Memory, _) => model <= usable,
         (ModelPlace::Card, Some(card)) => {
             let count = f64::from(card.count);
             let model = model + KEPT_ON_CARD * count;
-            if computer.is_shared {
-                model <= usable
-            } else {
-                model <= card.memory * count && usable >= 0.0
+            match card.memory {
+                CardMemory::Own(memory) => model <= memory * count && usable >= 0.0,
+                CardMemory::Shared => model <= usable,
+                CardMemory::Unused | CardMemory::Unknown => false,
             }
         }
         (ModelPlace::Both, Some(card)) => {
-            !computer.is_shared && card.memory >= SMALLEST_CARD && model <= usable
+            matches!(card.memory, CardMemory::Own(memory) if memory >= SMALLEST_CARD)
+                && model <= usable
         }
         (ModelPlace::Card | ModelPlace::Both, None) => false,
     }

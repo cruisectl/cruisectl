@@ -7,7 +7,8 @@ use tokio::runtime::Builder;
 use super::cannot_write;
 use crate::ai::local::{ENOUGH_TOKENS, grouped};
 use crate::ai::{
-    Environment, LlmfitError, ModelPlace, SeenComputer, SuitedModel, SuitedModels, suited_models,
+    CardMemory, Environment, LlmfitError, ModelPlace, SeenCard, SeenComputer, SuitedModel,
+    SuitedModels, suited_models,
 };
 use crate::columns::width;
 
@@ -47,7 +48,7 @@ fn list(found: &SuitedModels) -> String {
         let name = first.model.name;
         parts.push(format!(
             "To let agents use {name}:\n\
-             1. Download it: ollama pull {name}\n\
+             1. Download it with the newest Ollama (https://ollama.com): ollama pull {name}\n\
              2. Start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}\n\
              3. Add it to a repo in your settings: agents = [\"opencode: ollama/{name}\"]"
         ));
@@ -66,18 +67,35 @@ fn list(found: &SuitedModels) -> String {
 /// What the list is based on, so that the user notices a card that llmfit has missed.
 fn computer(seen: &SeenComputer) -> String {
     let memory = gigabytes(seen.memory);
-    let card = match &seen.card {
-        None => " and no graphics card".into(),
-        Some(card) if seen.is_shared => format!(", which the graphics card shares: {}", card.name),
-        Some(card) => {
-            let (name, size) = (&card.name, gigabytes(card.memory));
-            match card.count {
-                0 | 1 => format!(" and a graphics card with {size}: {name}"),
-                count => format!(" and {count} graphics cards with {size} each: {name}"),
+    let card = seen
+        .card
+        .as_ref()
+        .map_or_else(|| " and no graphics card".into(), card);
+    format!("llmfit sees {memory} of memory{card}")
+}
+
+fn card(card: &SeenCard) -> String {
+    let SeenCard { name, count, .. } = card;
+    match card.memory {
+        CardMemory::Own(size) => {
+            let size = gigabytes(size);
+            if *count == 1 {
+                format!(" and a graphics card with {size}: {name}")
+            } else {
+                format!(" and {count} graphics cards with {size} each: {name}")
             }
         }
-    };
-    format!("llmfit sees {memory} of memory{card}")
+        CardMemory::Shared => format!(", which the graphics card shares: {name}"),
+        CardMemory::Unused => format!(
+            " and integrated graphics: {name}\n\
+             Ollama doesn't use them by default, so only the memory counts here."
+        ),
+        CardMemory::Unknown => format!(
+            " and a graphics card: {name}\n\
+             llmfit can't tell how much memory this card has, so only the computer's memory \
+             counts here."
+        ),
+    }
 }
 
 /// A small size with one digit behind the point, unless that is a zero.
@@ -133,7 +151,7 @@ fn notes(models: &[SuitedModel]) -> String {
     let has_small = models.iter().any(|found| found.model.is_small());
     let has_slow = models.iter().any(SuitedModel::is_slow);
     format!(
-        "{}{}The speed is an estimate of llmfit. Nothing was downloaded.",
+        "{}{}The speeds are estimates, based on llmfit, and can be much lower. Nothing was downloaded.",
         if has_small { small } else { "" },
         if has_slow { slow } else { "" }
     )
@@ -153,28 +171,28 @@ fn unknown(names: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::{AgentModel, SeenCard};
+    use crate::ai::AgentModel;
 
     const SMALL: AgentModel = AgentModel::made_up("small:9b", 6_550_825_373, 9);
     const BIG: AgentModel = AgentModel::made_up("quite-big:20b", 13_793_441_427, 20);
 
     fn found(card: Option<SeenCard>, models: Vec<SuitedModel>) -> SuitedModels {
         SuitedModels {
-            computer: SeenComputer {
-                memory: 31.2,
-                card,
-                is_shared: false,
-            },
+            computer: SeenComputer { memory: 31.2, card },
             models,
             unknown: Vec::new(),
         }
     }
 
     fn card() -> SeenCard {
+        with_memory(CardMemory::Own(10.0))
+    }
+
+    fn with_memory(memory: CardMemory) -> SeenCard {
         SeenCard {
             name: "A card".into(),
             count: 1,
-            memory: 10.0,
+            memory,
         }
     }
 
@@ -209,10 +227,10 @@ small:9b       6.6 GB    memory                    about 3          small, slow
 
 Small: agents with these models often need your help, even in a small story.
 Slow: even a small story can take hours.
-The speed is an estimate of llmfit. Nothing was downloaded.
+The speeds are estimates, based on llmfit, and can be much lower. Nothing was downloaded.
 
 To let agents use quite-big:20b:
-1. Download it: ollama pull quite-big:20b
+1. Download it with the newest Ollama (https://ollama.com): ollama pull quite-big:20b
 2. Start Ollama with OLLAMA_CONTEXT_LENGTH=64000
 3. Add it to a repo in your settings: agents = [\"opencode: ollama/quite-big:20b\"]
 "
@@ -249,18 +267,28 @@ To let agents use quite-big:20b:
     }
 
     #[test]
-    fn a_card_without_its_own_memory_is_named_as_such() {
-        let mut found = found(Some(card()), Vec::new());
-        found.computer.is_shared = true;
-
-        let text = list(&found);
-
-        assert!(
-            text.starts_with(
-                "llmfit sees 31 GB of memory, which the graphics card shares: A card\n"
+    fn a_card_that_counts_differently_says_why() {
+        for (memory, expected) in [
+            (
+                CardMemory::Shared,
+                "llmfit sees 31 GB of memory, which the graphics card shares: A card\n\n",
             ),
-            "{text}"
-        );
+            (
+                CardMemory::Unused,
+                "llmfit sees 31 GB of memory and integrated graphics: A card\n\
+                 Ollama doesn't use them by default, so only the memory counts here.\n\n",
+            ),
+            (
+                CardMemory::Unknown,
+                "llmfit sees 31 GB of memory and a graphics card: A card\n\
+                 llmfit can't tell how much memory this card has, so only the computer's \
+                 memory counts here.\n\n",
+            ),
+        ] {
+            let text = list(&found(Some(with_memory(memory)), Vec::new()));
+
+            assert!(text.starts_with(expected), "{text}");
+        }
     }
 
     #[test]
