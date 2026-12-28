@@ -595,6 +595,31 @@ async fn comments_stay_here_after_a_promise() {
     }
 }
 
+/// Nobody knows what the user was told then.
+#[tokio::test(start_paused = true)]
+async fn comments_stay_here_if_a_work_of_the_repo_can_not_be_read() {
+    for (repo, stays) in [("Shop/Billing-API", true), ("shop/other", false)] {
+        let r = reviewed(&three()).await;
+        r.a.hands_over("PAY-1", |saved| {
+            saved.work.repo = repo.into();
+            saved.work.pr = None;
+        });
+        let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
+        let sql = "UPDATE works SET id = 'broken'";
+        assert_eq!(disk.execute(sql, []).expect("break it"), 1);
+
+        let answer = r.asks().await;
+
+        if stays {
+            let why = failed(answer);
+            assert!(why.contains("can't be read any more"), "{why}");
+            assert!(r.a.sent().is_empty());
+        } else {
+            assert_eq!(answer, done(LOOKED));
+        }
+    }
+}
+
 /// The promise is about the story, wherever its code is.
 #[tokio::test(start_paused = true)]
 async fn a_comment_about_a_promised_story_stays_here() {
