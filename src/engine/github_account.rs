@@ -135,6 +135,20 @@ fn review_column(config: &Config, repo: &str) -> Result<Option<String>, PortErro
     Ok(first.cloned())
 }
 
+/// With more changed lines, a change of this repo is too big. If two folders have the same
+/// repo, the smaller number counts, and 0 only if none has another one.
+fn most_lines(config: &Config, repo: &str) -> Option<u32> {
+    let folders = config.repos.iter();
+    let folders = folders.filter_map(|of| Some((of.github.as_ref()?, of.most_lines?)));
+    let missing = config.missing_repos.iter();
+    let missing = missing.filter_map(|of| Some((&of.github, of.most_lines?)));
+    folders
+        .chain(missing)
+        .filter(|(name, _)| name.eq_ignore_ascii_case(repo))
+        .map(|(_, most)| most)
+        .min_by_key(|most| (*most == 0, *most))
+}
+
 impl GitHubAccess {
     /// Each repo has its name on GitHub if it has one. Fails if the disk is too slow.
     fn config(&self, look: Look) -> Result<Result<Config, PortError>, NoAnswer> {
@@ -503,6 +517,18 @@ impl Login {
     }
 }
 
+impl GitHubAccount {
+    /// Read again each time: whoever corrects them wants that to count at once.
+    fn newest_settings(&self) -> Result<Config, PortError> {
+        let login = self.login().clone();
+        let new = self.access.config(Look::Strict).map_err(too_slow)??;
+        if !is_same_login(&new.github, &login.settings()?.github) {
+            return Err(PortError::Refused(OTHER_SETTINGS.into()));
+        }
+        Ok(new)
+    }
+}
+
 #[async_trait]
 impl GitHub for GitHubAccount {
     async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError> {
@@ -601,14 +627,12 @@ impl GitHub for GitHubAccount {
         quick_environments(&new, repo)
     }
 
-    /// Read again for the same reason: whoever corrects it wants the next story to go there.
     fn review_column(&self, repo: &str) -> Result<Option<String>, PortError> {
-        let login = self.login().clone();
-        let new = self.access.config(Look::Strict).map_err(too_slow)??;
-        if !is_same_login(&new.github, &login.settings()?.github) {
-            return Err(PortError::Refused(OTHER_SETTINGS.into()));
-        }
-        review_column(&new, repo)
+        review_column(&self.newest_settings()?, repo)
+    }
+
+    fn most_lines(&self, repo: &str) -> Result<Option<u32>, PortError> {
+        Ok(most_lines(&self.newest_settings()?, repo))
     }
 }
 
