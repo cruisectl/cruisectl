@@ -179,6 +179,19 @@ fn the_page_knows_what_its_pull_requests_name() {
     });
     let of = page.to_tell(Detail::ForClient, &without_commits);
     assert_eq!(of.named, ["OPS-3", "UTF-8"].map(key));
+
+    let of_repo = |repo: &str| PrNames {
+        pr: PrId {
+            repo: repo.into(),
+            number: 7,
+        },
+        commits: Vec::new(),
+        ..names(7, &["OPS-3"])
+    };
+    let of = page.to_tell(Detail::All, &[of_repo("Shop/Pay")]);
+    assert_eq!(of.named, [key("OPS-3")]);
+    let of = page.to_tell(Detail::All, &[of_repo("shop/web")]);
+    assert_eq!(of.named, []);
 }
 
 #[test]

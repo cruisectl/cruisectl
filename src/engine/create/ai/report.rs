@@ -67,7 +67,6 @@ impl Engine {
             is_same.then_some(()).ok_or(OTHER_LOGIN)
         };
         let choose = async || {
-            is_same_login()?;
             let about = About::new(self, page);
             let mut rules = desk.rules_for_report(about.places).await?;
             if rules.stays_here.is_none() {
@@ -158,8 +157,7 @@ impl About {
         let mut keys: Vec<StoryKey> = Vec::new();
         let project_of = |key: &StoryKey| key.project().map(String::from);
         for (story, item) in page.entries() {
-            let own = story.map(|story| &story.key).into_iter().chain(&item.story);
-            add(&mut keys, own.cloned());
+            add(&mut keys, story.map(|story| story.key.clone()));
             add(&mut places.own, item.done.repo().map(String::from));
             add(&mut prs, item.done.pr().cloned());
         }

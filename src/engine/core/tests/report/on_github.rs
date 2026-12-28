@@ -448,13 +448,13 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         let is_unread = |unread: &&Unread| unread.what == Missing::Stories;
         let unread = facts.unread.iter().find(is_unread);
         let unread = unread.map(|unread| unread.place.clone().expect("a repo"));
-        found.push((item.story.clone(), unread));
+        found.push((item.story.clone(), unread, facts.names[0].is_whole));
     }
     let expected = [
-        (Some(key("shop/pay#3")), None),
-        (None, None),
-        (None, Some(REPO.to_string())),
-        (Some(key("shop/pay#3")), None),
+        (Some(key("shop/pay#3")), None, true),
+        (None, None, true),
+        (None, Some(REPO.to_string()), false),
+        (Some(key("shop/pay#3")), None, true),
     ];
     assert_eq!(found, expected);
 }
