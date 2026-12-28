@@ -106,6 +106,7 @@ mod ui {
     mod ready_many;
     mod refreshing;
     mod report;
+    mod report_hours;
     mod reviewing;
     mod reviewing_team;
     mod rows;
