@@ -96,7 +96,7 @@ struct Named {
 
 impl Named {
     /// Reads code of this module, without what is only for tests.
-    fn read(&mut self, code: TokenStream, module: &Module) {
+    fn read(&mut self, code: TokenStream, module: &[String]) {
         let code: Vec<_> = code.into_iter().collect();
         let mut rest = &code[..];
         while let Some((first, behind)) = rest.split_first() {
@@ -118,7 +118,7 @@ impl Named {
                 (TokenTree::Ident(word), [TokenTree::Ident(name), next, behind @ ..])
                     if word == "mod" =>
                 {
-                    let inner = [module.clone(), vec![name.to_string()]].concat();
+                    let inner = [module, &[name.to_string()]].concat();
                     match next {
                         TokenTree::Group(group) => self.read(group.stream(), &inner),
                         _ => self.modules.push(inner),
@@ -126,7 +126,7 @@ impl Named {
                     rest = behind;
                 }
                 (TokenTree::Ident(word), _) if word == "crate" => {
-                    rest = self.follow(behind, Module::new());
+                    rest = self.follow(behind, &[]);
                 }
                 (TokenTree::Ident(word), _) if word == "super" => {
                     rest = self.follow(behind, above(module));
@@ -137,7 +137,7 @@ impl Named {
     }
 
     /// Some name code in a text, as in `#[serde(with = "crate::a")]`.
-    fn read_attribute(&mut self, attribute: TokenStream, module: &Module) {
+    fn read_attribute(&mut self, attribute: TokenStream, module: &[String]) {
         for token in attribute {
             match token {
                 // What a comment for the documentation becomes.
@@ -154,7 +154,7 @@ impl Named {
 
     /// Follows a path that has come to this module, up to the next name. Returns what
     /// is behind that.
-    fn follow<'a>(&mut self, code: &'a [TokenTree], module: Module) -> &'a [TokenTree] {
+    fn follow<'a>(&mut self, code: &'a [TokenTree], module: &[String]) -> &'a [TokenTree] {
         match code {
             [a, b, next, rest @ ..] if is_sign(a, ':') && is_sign(b, ':') => {
                 self.step(next, rest, module)
@@ -167,15 +167,15 @@ impl Named {
         &mut self,
         next: &TokenTree,
         rest: &'a [TokenTree],
-        module: Module,
+        module: &[String],
     ) -> &'a [TokenTree] {
         match next {
-            TokenTree::Ident(word) if word == "super" => return self.follow(rest, above(&module)),
+            TokenTree::Ident(word) if word == "super" => return self.follow(rest, above(module)),
             TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
                 let group: Vec<_> = group.stream().into_iter().collect();
                 for path in group.split(|sign| is_sign(sign, ',')) {
                     if let [next, rest @ ..] = path {
-                        self.step(next, rest, module.clone());
+                        self.step(next, rest, module);
                     }
                 }
             }
@@ -188,9 +188,8 @@ impl Named {
     }
 }
 
-fn above(module: &Module) -> Module {
-    let above = module.split_last();
-    above.map(|(_, above)| above.to_vec()).unwrap_or_default()
+fn above(module: &[String]) -> &[String] {
+    module.split_last().map_or(&[], |(_, above)| above)
 }
 
 fn is_sign(token: &TokenTree, sign: char) -> bool {
@@ -256,12 +255,12 @@ fn behind_item(code: &[TokenTree]) -> &[TokenTree] {
     let words: Vec<_> = words.take(2).collect();
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let (block_ends, comma_ends) = match words[..] {
-        ["const", "fn" | "unsafe" | "async" | "extern"] => (true, false),
-        ["use" | "let" | "const" | "static" | "type", ..] => (false, false),
-        [
+        ["const", "fn" | "unsafe" | "async" | "extern"]
+        | [
             "fn" | "impl" | "struct" | "enum" | "trait" | "mod" | "unsafe" | "async" | "extern",
             ..,
         ] => (true, false),
+        ["use" | "let" | "const" | "static" | "type", ..] => (false, false),
         _ => (true, true),
     };
     let end = code.iter().position(|token| match token {
