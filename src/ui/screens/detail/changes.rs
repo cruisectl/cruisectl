@@ -13,6 +13,7 @@ use super::hints::{self, Hints, Missing};
 use super::said::{self, ByFile, Said};
 use super::shorten::{Long, fit_path};
 use super::since::{Lost, Shown};
+use super::split;
 use super::words::{age, count};
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, LineRemark, Person, Pr, ReviewDraft, SeenCommit,
@@ -72,7 +73,18 @@ pub fn draw(
     };
     let talk = looks.talk(&pr.id);
     draw_state_of_talk(doc, pr, looks, context);
-    hints::draw_problem(doc, looks, &pr.id, context);
+    hints::draw_problem(
+        doc,
+        looks,
+        ("Hints", Subject::Hints(pr.id.clone())),
+        context,
+    );
+    hints::draw_problem(
+        doc,
+        looks,
+        ("Split", Subject::Split(pr.id.clone())),
+        context,
+    );
     let all = match shown {
         Shown::Only { all, .. } => all,
         _ => changes,
@@ -94,6 +106,7 @@ pub fn draw(
         doc.part("hints");
         hints.draw(doc, context);
     }
+    split::draw(doc, looks, &pr.id, context);
     // Always, so that the cursor stays on its file when hints come above it.
     doc.part("files");
     let beside = Beside {

@@ -106,6 +106,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
 | `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
 | `:hints` | Let an AI look at the changes of the open pull request and say where to look closely, or stop that. Only you see [its hints](guide.md#hints-for-a-review) |
+| `:split` | Let an AI say how the open pull request could become several smaller ones, or stop that. Only you see [what it says](guide.md#a-pull-request-that-is-too-big) |
 | `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
 | `:link` | Choose the story of a pull request |

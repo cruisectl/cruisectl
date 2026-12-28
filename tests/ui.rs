@@ -97,6 +97,7 @@ mod ui {
     mod posts_support;
     mod prompt;
     mod proofs;
+    mod proposed_split;
     mod pull_requests;
     mod put_aside;
     mod put_aside_page;

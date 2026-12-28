@@ -2,6 +2,7 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::review_hints::Advice;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
@@ -98,7 +99,13 @@ impl App {
                 self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Ready(_)
+            | Cmd::Hints
+            | Cmd::ProposeSplit
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -304,7 +311,8 @@ impl App {
     fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
-            Cmd::Hints => Some(self.run_hints()),
+            Cmd::Hints => Some(self.run_advice(Advice::Hints)),
+            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
             _ => self.turn_hint(cmd),
         }
     }

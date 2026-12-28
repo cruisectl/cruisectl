@@ -7,7 +7,7 @@ use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
-    PrId, PutAway, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    PutAway, StoryAnswer, StoryKey, StoryRequest, Subject, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -28,6 +28,7 @@ const CHECKS_MANY: &str =
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
+const LOST_SPLIT: &str = "The engine stopped while an AI was looking. Type :split to start again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -62,10 +63,11 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// The pull request that an AI was to look at.
-    pub fn pr_for_hints(&self) -> Option<&PrId> {
+    /// Where the answer stands if it is about the changes of a pull request.
+    pub fn shown_at(&self) -> Option<Subject> {
         match &self.wanted {
-            AiRequest::Hints { pr, .. } => Some(pr),
+            AiRequest::Hints { pr, .. } => Some(Subject::Hints(pr.clone())),
+            AiRequest::Split { pr, .. } => Some(Subject::Split(pr.clone())),
             _ => None,
         }
     }
@@ -129,6 +131,11 @@ impl App {
             )),
             AiRequest::Hints { pr, .. } => self.messages.inform(&format!(
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
+                pr.number
+            )),
+            AiRequest::Split { pr, .. } => self.messages.inform(&format!(
+                "The AI looks at how to split #{}. Only you see what it says. :split again stops \
+                 it.",
                 pr.number
             )),
             _ => self.messages.inform(STARTS),
@@ -298,6 +305,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
             return Some("AI looks at a pull request".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Split { .. })) {
+            return Some("AI looks at how to split".into());
         }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
@@ -562,6 +573,8 @@ impl App {
             LOST_IMPROVED
         } else if matches!(request, AiRequest::Hints { .. }) {
             LOST_HINTS
+        } else if matches!(request, AiRequest::Split { .. }) {
+            LOST_SPLIT
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {

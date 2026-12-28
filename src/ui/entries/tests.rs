@@ -104,6 +104,7 @@ fn every_cmd() -> Vec<Cmd> {
             AskAi,
             Improve,
             Hints,
+            ProposeSplit,
             Redraw,
             Sync,
             Mute,

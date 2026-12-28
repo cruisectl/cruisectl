@@ -61,15 +61,21 @@ fn asks_for(ui: &mut Ui, seconds: i64, wanted: &Subject) -> Question {
     question
 }
 
+fn split(number: u32) -> Subject {
+    Subject::Split(pr_id(number))
+}
+
 /// All that this tab reads, in the order of the questions.
-fn all() -> [Subject; 6] {
+fn all() -> [Subject; 8] {
     [
         changes(88),
         talk(88),
         hints(88),
+        split(88),
         changes(90),
         talk(90),
         hints(90),
+        split(90),
     ]
 }
 
@@ -139,7 +145,7 @@ fn a_pull_request_in_another_tab_is_asked_for_again_once_it_shows() {
 #[test]
 fn a_form_leaves_no_neighbor_without_an_answer() {
     let mut ui = two(true);
-    for wanted in [changes(88), talk(88), hints(88)] {
+    for wanted in [changes(88), talk(88), hints(88), split(88)] {
         let question = asks_for(&mut ui, 1, &wanted);
         reply(&mut ui, question);
     }
