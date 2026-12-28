@@ -4,7 +4,8 @@ use super::sha;
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Said, Weight,
 };
 use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
@@ -110,7 +111,12 @@ fn asked_points() -> Vec<AskedPoint> {
         About::NotDescribed,
         About::NotNeeded,
     ];
-    let places = [Found::Yes, Found::NoFile, Found::NoLine, Found::Unread];
+    let places = [
+        PlaceFound::Yes,
+        PlaceFound::NoFile,
+        PlaceFound::NoLine,
+        PlaceFound::Unread,
+    ];
     let decisions = [
         None,
         Some(Decision::Wants),
@@ -124,7 +130,7 @@ fn asked_points() -> Vec<AskedPoint> {
                 id,
                 about: abouts[number % 4],
                 criterion: Some(CriterionId::of("Yen are fine")),
-                place: Some(Place {
+                place: Some(FindingPlace {
                     path: "src/pay.rs".into(),
                     line: Some(12),
                     found: places[number % 4],

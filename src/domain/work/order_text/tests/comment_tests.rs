@@ -334,12 +334,12 @@ fn a_place_that_nobody_found_is_called_that() {
         assert_eq!(told["file"], "src/pay.rs");
         told["note"].clone()
     };
-    assert_eq!(note(Found::Yes), Value::Null);
+    assert_eq!(note(PlaceFound::Yes), Value::Null);
     let no_file = "The pull request doesn't change such a file";
-    assert_eq!(note(Found::NoFile), no_file);
-    assert_eq!(note(Found::NoLine), "The file has no such line");
+    assert_eq!(note(PlaceFound::NoFile), no_file);
+    assert_eq!(note(PlaceFound::NoLine), "The file has no such line");
     assert_eq!(
-        note(Found::Unread),
+        note(PlaceFound::Unread),
         "Nobody could look whether the file has this line"
     );
 }
@@ -354,9 +354,9 @@ fn a_place_in_an_older_commit_is_called_old() {
         first(&Case::with_findings(vec![old]))["note"].clone()
     };
     let old = "The lines may have changed since, so the place may be another one";
-    assert_eq!(note(Found::Yes), old);
+    assert_eq!(note(PlaceFound::Yes), old);
     assert_eq!(
-        note(Found::NoLine),
+        note(PlaceFound::NoLine),
         format!("The file has no such line. {old}")
     );
 

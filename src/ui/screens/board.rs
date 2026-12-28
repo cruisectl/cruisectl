@@ -17,7 +17,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{before_jira, denied, not_connected, notice};
+use super::words::{CLEAR_FILTER, before_jira, denied, not_connected, notice};
 use super::{Screen, View};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
@@ -121,6 +121,10 @@ impl Screen for BoardScreen {
 
     fn has_match(&self, snapshot: &Snapshot) -> bool {
         !self.filter.is_empty() && self.current(snapshot).is_some()
+    }
+
+    fn name_of_back(&self) -> Option<&'static str> {
+        (!self.filter.is_empty()).then_some(CLEAR_FILTER)
     }
 
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {

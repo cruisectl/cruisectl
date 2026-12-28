@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
-use crate::domain::review::{About, AiFinding, Decision, Found, LONGEST_COMMENT, ReviewAnswer};
+use crate::domain::review::{
+    About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer,
+};
 use crate::domain::work::{FindingId, Noted, Open, Picked};
 use crate::domain::{Remark, RemarkId, Side, TalkAnswers};
 
@@ -126,10 +128,10 @@ fn of_finding(
     if let Some(place) = &finding.place {
         add_place(&mut data, &place.path, place.line, texts);
         let note = match place.found {
-            Found::Yes => None,
-            Found::NoFile => Some("The pull request doesn't change such a file"),
-            Found::NoLine => Some("The file has no such line"),
-            Found::Unread => Some("Nobody could look whether the file has this line"),
+            PlaceFound::Yes => None,
+            PlaceFound::NoFile => Some("The pull request doesn't change such a file"),
+            PlaceFound::NoLine => Some("The file has no such line"),
+            PlaceFound::Unread => Some("Nobody could look whether the file has this line"),
         };
         // The newest review was unsure about it, so the place is an older one.
         let is_old = finding.seen != review.commit;

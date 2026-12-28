@@ -29,7 +29,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::Open;
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -312,17 +312,13 @@ impl Texts<'_> {
 
     /// So many characters of the text, and whether that is all of it.
     fn start(&self, text: &str, most: usize) -> (String, bool) {
-        cut(self.whole(text).trim_end(), most)
+        let text = self.whole(text);
+        let text = text.trim_end();
+        let is_whole = text.chars().nth(most).is_none();
+        (cut_after(text, most), is_whole)
     }
 
     fn start_of_line(&self, text: &str, most: usize) -> String {
-        cut(&self.line(text), most).0
-    }
-}
-
-fn cut(text: &str, most: usize) -> (String, bool) {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => (format!("{}…", &text[..end]), false),
-        None => (text.to_owned(), true),
+        cut_after(&self.line(text), most)
     }
 }

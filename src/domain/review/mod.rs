@@ -44,7 +44,7 @@ pub const LONGEST_COMMENT: usize = 4_000;
 /// What the reviewer was given. Its answer names criteria and earlier findings by
 /// their number in these lists, from 1.
 #[derive(Clone, Copy, Debug)]
-pub struct Asked<'a> {
+pub struct AskedReview<'a> {
     /// The commit that it read. Take it from the step.
     pub commit: &'a Sha,
     /// The criteria of the story, as [`criteria`](super::criteria()) gives them.
@@ -113,7 +113,7 @@ pub struct AiFinding {
     /// The criterion that isn't met because of it.
     pub criterion: Option<CriterionId>,
     /// `None` if the reviewer names no file.
-    pub place: Option<Place>,
+    pub place: Option<FindingPlace>,
     pub words: Said,
     pub weight: Weight,
     /// What the writer and the reviewer say.
@@ -142,18 +142,18 @@ pub enum About {
 }
 
 /// Where a finding is. The path comes from an agent or from the repo, so clean
-/// it before you show it, and never open one that isn't [`Found::Yes`].
+/// it before you show it, and never open one that isn't [`PlaceFound::Yes`].
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Place {
+pub struct FindingPlace {
     pub path: String,
     /// In the file as the commit has it.
     pub line: Option<u32>,
-    pub found: Found,
+    pub found: PlaceFound,
 }
 
 /// Whether we could look the place up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Found {
+pub enum PlaceFound {
     /// The pull request changes this file, and the file has this line. The line
     /// itself may be an old one.
     Yes,
@@ -337,9 +337,9 @@ fn is_blank(text: &str) -> bool {
 }
 
 /// Leaves out the path, because it can come from an agent.
-impl fmt::Debug for Place {
+impl fmt::Debug for FindingPlace {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Place")
+        f.debug_struct("FindingPlace")
             .field("line", &self.line)
             .field("found", &self.found)
             .finish_non_exhaustive()

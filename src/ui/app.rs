@@ -29,6 +29,7 @@ mod messages;
 mod mouse;
 mod names;
 mod new_story;
+mod next_step;
 mod on_screen;
 mod pane_frame;
 mod pane_input;

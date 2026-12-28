@@ -27,7 +27,7 @@ fn sample() -> ReviewAnswer {
     let criterion = CriterionId("visa".into());
     let words = |text: &str| Said::of(text).expect("words");
     let place = |line, found| {
-        Some(Place {
+        Some(FindingPlace {
             path: PAY.into(),
             line,
             found,
@@ -41,18 +41,22 @@ fn sample() -> ReviewAnswer {
     let code = About::Code;
     let gone = |fixed| FindingState::Gone { fixed };
     let findings = [
-        (code, place(Some(2), Found::Yes), FindingState::Open),
+        (code, place(Some(2), PlaceFound::Yes), FindingState::Open),
         (
             About::NotDone,
-            place(None, Found::NoFile),
+            place(None, PlaceFound::NoFile),
             FindingState::Fixed(commit.clone()),
         ),
         (
             About::NotDescribed,
-            place(Some(9), Found::NoLine),
+            place(Some(9), PlaceFound::NoLine),
             rejected(Reply::NotYet),
         ),
-        (code, place(Some(9), Found::Unread), rejected(Reply::No)),
+        (
+            code,
+            place(Some(9), PlaceFound::Unread),
+            rejected(Reply::No),
+        ),
         (code, None, rejected(Reply::Agrees)),
         (code, None, gone(Some(commit.clone()))),
         (code, None, gone(None)),

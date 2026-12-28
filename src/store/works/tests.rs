@@ -99,6 +99,8 @@ fn full() -> Work {
             is_merged: true,
             is_retitled: false,
             more: 1,
+            rounds: 0,
+            is_round_due: false,
         },
         ..queued(1)
     }
@@ -384,6 +386,21 @@ fn works_with_title() -> [SavedWork; 2] {
     [retitled, knows_checks]
 }
 
+/// One that also counts the rounds from before the user allowed more.
+fn work_with_rounds() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            counts: Counts {
+                rounds: 4,
+                ..Counts::default()
+            },
+            ..queued(402)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -472,6 +489,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_price(),
         failed_elsewhere(),
         with_note(),
+        work_with_rounds(),
     ];
     works.chain(last).collect()
 }
@@ -957,7 +975,9 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
     ];
 
     let lines = &step_lines()[..2];
-    store.save_work_with(&saved, lines, &both).expect("save");
+    store
+        .save_work_with(&saved, lines, &both, None)
+        .expect("save");
 
     let id = saved.work.id;
     assert_eq!(
