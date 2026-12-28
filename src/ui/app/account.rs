@@ -25,6 +25,7 @@ impl App {
         self.close_agent_form();
         self.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
+        self.forget_slides();
         self.offers.retain(|offer| !offer.is_about_story());
         self.way.clear();
         let detail = self.detail.as_ref();

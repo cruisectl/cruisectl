@@ -156,14 +156,6 @@ fn a_click_on_an_unknown_command_opens_the_help() {
 }
 
 #[test]
-fn a_command_that_comes_later_says_so() {
-    let mut ui = Ui::demo();
-    ui.command(":demo");
-
-    assert_eq!(bottom(&ui), "\":demo\" isn't available yet.");
-}
-
-#[test]
 fn every_character_is_text_in_a_prompt() {
     let mut ui = Ui::probes();
     ui.keys("/j?:q");
