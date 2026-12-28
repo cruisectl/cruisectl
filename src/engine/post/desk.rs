@@ -23,8 +23,6 @@ const MOST_GONE: usize = 50;
 /// A request is over by then, so what Jira doesn't show now was never sent.
 const PROOF: SignedDuration = SignedDuration::from_secs(45);
 
-/// How the day and time of logged work are typed.
-
 /// Held by whoever saves or sends one.
 type Turn = Arc<Mutex<()>>;
 

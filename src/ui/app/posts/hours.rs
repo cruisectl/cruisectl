@@ -1,7 +1,7 @@
 //! Hours that the user enters in the report: only there, or in Jira too. The form is the one
 //! for logged time.
 
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use uuid::Uuid;
 
 use super::{App, Effect, Engine, PostSheet, PostYes, Question, title};
@@ -40,7 +40,7 @@ impl HoursForm {
     pub fn fill_in(&mut self, page: &mut PostPage) {
         let input = &mut page.input;
         if page.is_kept {
-            let begins = work_start(&input.started).map(|at| at.date());
+            let begins = work_start(&input.started).map(DateTime::date);
             self.entered
                 .take_if(|entered| begins.as_ref() != Ok(&entered.day));
             page.form.notes.insert(0, FROM_BEFORE.into());
