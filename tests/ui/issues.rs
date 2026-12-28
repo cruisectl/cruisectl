@@ -563,8 +563,13 @@ fn between_two_sprints_nobody_is_sent_to_a_command_that_does_not_work() {
     for sprint in &mut data.sprints {
         sprint.active = false;
     }
-    for screen in [":board", ":work"] {
-        let ui = open(screen, data.clone());
+    // My work only says it if it has nothing to list.
+    let mut idle = without_data(data.clone());
+    idle.stories = data.stories.clone();
+    let mine = ["shop/pay#139", "shop/pay#157"];
+    idle.stories.retain(|story| !mine.contains(&&*story.key.0));
+    for (screen, data) in [(":board", data.clone()), (":work", idle)] {
+        let ui = open(screen, data);
         says(
             &ui,
             "No sprint of the Project runs today. Its issues are in :backlog.",
