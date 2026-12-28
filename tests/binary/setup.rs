@@ -125,6 +125,44 @@ fn the_demo_opens_from_the_first_question() {
     assert!(home.run(&["stop", "--demo"]).status.success());
 }
 
+/// From there, one command leads on to the first questions of the setup.
+#[test]
+fn the_demo_leads_to_the_own_account() {
+    let home = Home::new();
+    let mut ui = home.open(&["--profile", "try"]);
+    ui.wait_for(&["What do you want to do first?"]);
+    ui.press("\r");
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui.command(":connect");
+    ui.wait_for(&["First start", "Your Jira site"]);
+    assert!(ui.has_mouse());
+    // Every key is for the setup now, none for the UI from before.
+    ui.press("shop-of-the-example");
+    ui.wait_for(&["shop-of-the-example"]);
+    ui.press(ESC);
+    ui.wait_for(&["Folder to search", "skipped"]);
+    ui.press(ESC);
+
+    assert_eq!(ui.ended(), 0);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["To connect it, run: cruisectl setup --profile try"]);
+    assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
+/// The setup is a new start of the program, which has to clean up like any other.
+#[test]
+fn a_signal_ends_the_setup_that_the_ui_has_opened() {
+    let home = Home::new();
+    let mut ui = home.open(&["--demo"]);
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui.command(":connect");
+    ui.wait_for(&["Your Jira site"]);
+    ui.signal(Signal::TERM);
+    ui.ended();
+    ui.assert_normal_terminal();
+    assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
 /// The same choice for whoever has no more than lines of text.
 #[test]
 fn the_demo_opens_from_lines_of_text_too() {

@@ -205,11 +205,11 @@ pub(super) fn set_up(context: &mut Context) -> Result<Next, String> {
     if let Some(jira) = now.account.as_ref().filter(|_| now.has_board()) {
         match token::look(context, &runtime, jira) {
             Ok(JiraToken::Stored(_) | JiraToken::Variable(_)) => {
-                return add_more(context, jira, TokenIs::There).map(|()| Next::End);
+                return add_more(context, jira, TokenIs::There);
             }
             Err(error) => {
                 say(context, &or_variable(error, Service::Jira))?;
-                return add_more(context, jira, TokenIs::Unread).map(|()| Next::End);
+                return add_more(context, jira, TokenIs::Unread);
             }
             Ok(_) if !context.interactive => {
                 github::set_up(context, &with_settings(jira, TokenIs::Skipped))?;
@@ -223,11 +223,16 @@ pub(super) fn set_up(context: &mut Context) -> Result<Next, String> {
     context.talk(|talk| talk.plan(now.title(), &now.steps(true)));
     let reached = add_jira(context, &runtime, &now, found, true)?;
     set_up_repos(context, &reached)?;
-    if reached.has_work() && context.has_guide() && wants_work(context, &reached)? {
+    if offers_work(context, &reached) && wants_work(context, &reached)? {
         return Ok(Next::Work);
     }
     say(context, &reached.text(&context.flags))?;
     Ok(Next::End)
+}
+
+/// Lines of text only name the command.
+fn offers_work(context: &mut Context, reached: &Reached) -> bool {
+    reached.has_work() && context.has_guide()
 }
 
 /// What the repos need once they are in the settings.
@@ -282,16 +287,26 @@ fn no_jira(flags: &str) -> String {
 }
 
 /// There can always be more repos, but nothing has to be asked.
-fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<(), String> {
-    context.talk(|talk| talk.plan(SET_UP, &REPO_STEPS));
+fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<Next, String> {
+    let reached = with_settings(jira, token);
+    let offers_work = token == TokenIs::There && offers_work(context, &reached);
+    let last = offers_work.then_some(SetupStep::Work);
+    let steps: Vec<_> = REPO_STEPS.into_iter().chain(last).collect();
+    context.talk(|talk| talk.plan(SET_UP, &steps));
     let flags = &context.flags;
     let text = "Your settings have a Jira board already. For a new token, run:";
     say(context, &format!("{text} cruisectl login jira{flags}"))?;
     if context.interactive {
         ask_repos(context, Some(jira), token)?;
     }
-    set_up_repos(context, &with_settings(jira, token))?;
-    token.result(&context.flags)
+    set_up_repos(context, &reached)?;
+    if offers_work {
+        if wants_work(context, &reached)? {
+            return Ok(Next::Work);
+        }
+        say(context, &reached.text(&context.flags))?;
+    }
+    token.result(&context.flags).map(|()| Next::End)
 }
 
 fn with_settings(jira: &JiraConfig, token: TokenIs) -> Reached {

@@ -8,7 +8,7 @@ use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
-use crate::ui::app::{App, Effect};
+use crate::ui::app::{App, Effect, Leaving};
 use crate::ui::editor::Editor;
 use crate::ui::inbox::{Sender, channel};
 use crate::ui::keeper::{self, Keeper};
@@ -70,8 +70,12 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     let result = terminal::run(app, sender, &inputs, &editor, on_effect);
     close(keeper, context.output);
     link.close();
-    result.map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
-    Ok(Next::End)
+    let leaving = result
+        .map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
+    Ok(match leaving {
+        Leaving::ForGood => Next::End,
+        Leaving::ForSetup => Next::SetUp,
+    })
 }
 
 /// Offers what the settings lack. Returns those that the UI starts with, or `None` if the

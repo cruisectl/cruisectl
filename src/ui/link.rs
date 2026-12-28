@@ -123,6 +123,7 @@ impl Link {
             Effect::Save(file) => return self.save(*file),
             // These are for the terminal and the keeper.
             Effect::Quit
+            | Effect::SetUp
             | Effect::Edit(_)
             | Effect::EditPost(_)
             | Effect::EditText(_)

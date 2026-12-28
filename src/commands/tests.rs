@@ -415,16 +415,56 @@ fn demo_mode_asks_for_nothing() {
 #[test]
 fn the_work_opens_in_the_same_profile_and_the_demo_in_none() {
     let args = ["cruisectl", "--profile", "work", "setup"];
-    let cli = Cli::try_parse_checked(args).expect("should parse");
+    let start = || Start::of(Cli::try_parse_checked(args).expect("should parse"));
 
-    let work = what_follows(&cli, Next::Work).expect("the UI");
+    let work = start().then(Next::Work).expect("the UI").cli;
     assert_eq!(work.profile.as_deref(), Some("work"));
     assert!(!work.demo && work.command.is_none());
 
-    let demo = what_follows(&cli, Next::Demo).expect("the demo");
+    let demo = start().then(Next::Demo).expect("the demo").cli;
     assert!(demo.demo && demo.profile.is_none() && demo.command.is_none());
 
-    assert!(what_follows(&cli, Next::End).is_none());
+    assert!(start().then(Next::End).is_none());
+}
+
+#[test]
+fn the_setup_is_for_the_profile_that_the_demo_was_opened_from() {
+    let setup = |args: &[&str], next: &[Next]| {
+        let cli = Cli::try_parse_checked(args).expect("should parse");
+        let mut start = Start::of(cli);
+        for next in next {
+            start = start.then(*next).expect("goes on");
+        }
+        let command = start.setup("/bin/cruisectl".into());
+        let args = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned());
+        args.collect::<Vec<_>>().join(" ")
+    };
+    let work = ["cruisectl", "--profile", "work"];
+
+    assert_eq!(setup(&["cruisectl"], &[]), "setup");
+    assert_eq!(setup(&["cruisectl", "--demo"], &[]), "setup");
+    assert_eq!(setup(&work, &[]), "setup --profile work");
+    assert_eq!(setup(&work, &[Next::Demo]), "setup --profile work");
+    assert_eq!(setup(&["cruisectl"], &[Next::Demo]), "setup");
+}
+
+/// Such as after an update of cruisectl.
+#[test]
+fn a_setup_that_does_not_open_names_its_command() {
+    let error = io::Error::from(io::ErrorKind::NotFound);
+    for (args, command) in [
+        (&["cruisectl", "--demo"][..], "cruisectl setup"),
+        (
+            &["cruisectl", "--profile", "work"],
+            "cruisectl setup --profile work",
+        ),
+    ] {
+        let start = Start::of(Cli::try_parse_checked(args).expect("should parse"));
+        let expected = format!("Could not open the setup: entity not found. Run: {command}");
+        assert_eq!(start.without_setup(&error), expected);
+    }
 }
 
 #[test]

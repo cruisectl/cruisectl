@@ -49,7 +49,7 @@ fn screen(app: &App) -> String {
 
 /// Runs the loop until it ends. Returns its result, the effects and the frames.
 /// `on_frame` gets the number of each frame and may send more.
-fn run_with(on_frame: impl Fn(usize, &Sender)) -> (io::Result<()>, Vec<Effect>, Vec<String>) {
+fn run_with(on_frame: impl Fn(usize, &Sender)) -> (io::Result<Leaving>, Vec<Effect>, Vec<String>) {
     let (sender, receiver) = channel();
     let mut app = App::new(KeyMap::default());
     let (mut effects, mut frames) = (Vec::new(), Vec::new());
@@ -107,7 +107,19 @@ fn quitting_ends_the_loop_after_the_earlier_effects() {
         type_command(inputs, ":sync");
     });
 
-    assert!(result.is_ok());
+    assert_eq!(result.expect("no error"), Leaving::ForGood);
+    assert_eq!(effects, [Effect::Send(ToEngine::Sync)]);
+}
+
+#[test]
+fn whoever_opened_the_ui_hears_that_the_setup_is_wanted() {
+    let (result, effects, _) = run_with(|_, inputs| {
+        type_command(inputs, ":sync");
+        type_command(inputs, ":connect");
+        type_command(inputs, ":sync");
+    });
+
+    assert_eq!(result.expect("no error"), Leaving::ForSetup);
     assert_eq!(effects, [Effect::Send(ToEngine::Sync)]);
 }
 

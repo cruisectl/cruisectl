@@ -7,8 +7,9 @@ mod start;
 mod typing;
 
 use std::io::{self, BufRead, IsTerminal, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{self, ExitCode};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -108,6 +109,8 @@ enum Next {
     Demo,
     /// The UI opens with the settings of now.
     Work,
+    /// The setup, for which the UI has closed.
+    SetUp,
 }
 
 /// Whether the command may ask something, and the user can see more than lines of text.
@@ -130,16 +133,33 @@ fn open_guide<'a>(paths: &Paths, home: Option<&Path>) -> io::Result<Box<dyn Guid
 }
 
 /// Runs the command with the real terminal, folders and keyring.
-pub fn run(cli: &Cli) -> ExitCode {
+pub fn run(cli: Cli) -> ExitCode {
     // It runs in a sandbox, where none of the folders below exist.
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
     }
     // It has to work without a home folder.
-    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(cli)) {
+    if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
     }
-    let next = profile_of(cli)
+    let mut start = Start::of(cli);
+    loop {
+        let next = match run_once(&start.cli) {
+            Ok(next) => next,
+            Err(message) => return end(Err(message)),
+        };
+        if next == Next::SetUp {
+            return end(Err(start.become_setup()));
+        }
+        match start.then(next) {
+            Some(after) => start = after,
+            None => return ExitCode::SUCCESS,
+        }
+    }
+}
+
+fn run_once(cli: &Cli) -> Result<Next, String> {
+    profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
         .map_err(|error| error.to_string())
         .and_then(|(paths, profile)| {
@@ -170,25 +190,64 @@ pub fn run(cli: &Cli) -> ExitCode {
             // First, so that why it failed comes last.
             let ended = context.end_talk();
             result.and_then(|next| ended.map(|()| next))
-        });
-    match next.map(|next| what_follows(cli, next)) {
-        Ok(Some(cli)) => run(&cli),
-        other => end(other.map(drop)),
-    }
+        })
 }
 
-/// What the program does after this, as if the user had typed it.
-fn what_follows(cli: &Cli, next: Next) -> Option<Cli> {
-    let (demo, profile) = match next {
-        Next::End => return None,
-        Next::Demo => (true, None),
-        Next::Work => (false, cli.profile.clone()),
-    };
-    Some(Cli {
-        demo,
-        profile,
-        command: None,
-    })
+/// What the program does, as if the user had typed it.
+struct Start {
+    cli: Cli,
+    /// The setup is for this profile. The demo has none that could be set up.
+    own_profile: Option<String>,
+}
+
+impl Start {
+    fn of(cli: Cli) -> Self {
+        let own_profile = cli.profile.clone();
+        Self { cli, own_profile }
+    }
+
+    /// `None` if the program ends.
+    fn then(self, next: Next) -> Option<Self> {
+        let (demo, profile) = match next {
+            Next::End | Next::SetUp => return None,
+            Next::Demo => (true, None),
+            Next::Work => (false, self.own_profile.clone()),
+        };
+        let cli = Cli {
+            demo,
+            profile,
+            command: None,
+        };
+        Some(Self { cli, ..self })
+    }
+
+    /// Replaces this process, since the threads of the UI go on: they would take keys and
+    /// signals from the setup. Returns only if that fails, and why.
+    fn become_setup(&self) -> String {
+        let error = match std::env::current_exe() {
+            Ok(program) => self.setup(program).exec(),
+            Err(error) => error,
+        };
+        self.without_setup(&error)
+    }
+
+    /// Such as after an update, which has put another program in the place of this one.
+    fn without_setup(&self, error: &io::Error) -> String {
+        let profile = self.own_profile.as_deref().map(Profile::parse);
+        let flags = profile.and_then(Result::ok).map(|profile| profile.flags());
+        let flags = flags.unwrap_or_default();
+        let kind = error.kind();
+        format!("Could not open the setup: {kind}. Run: cruisectl setup{flags}")
+    }
+
+    fn setup(&self, program: PathBuf) -> process::Command {
+        let mut command = process::Command::new(program);
+        command.arg("setup");
+        if let Some(profile) = &self.own_profile {
+            command.args(["--profile", profile]);
+        }
+        command
+    }
 }
 
 fn end(result: Result<(), String>) -> ExitCode {

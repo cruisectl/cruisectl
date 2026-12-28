@@ -133,7 +133,7 @@ impl App {
             | Answer::Story(_)
             | Answer::Post(_)
             | Answer::Sprint(_)
-            | Answer::Quit
+            | Answer::Leave(_)
             | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText

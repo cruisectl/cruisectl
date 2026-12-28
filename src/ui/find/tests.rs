@@ -258,6 +258,13 @@ fn ticket_finds_story() {
     assert_eq!(found("pr")[..3], [Cmd::OpenPr, Cmd::Link, Cmd::Merge]);
 }
 
+#[test]
+fn the_setup_is_found_by_every_name_for_it() {
+    for typed in ["setup", "set up", "settings", "login", "log in", "account"] {
+        assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
+    }
+}
+
 /// How other programs call it.
 #[test]
 fn words_that_people_bring_along_find_it() {

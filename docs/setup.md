@@ -24,11 +24,13 @@ The next steps are:
 - **Repos:** it looks for repos that are on GitHub, in the folder where you started it and in `work`, `src`, `code`, `projects`, `dev`, `git` and `repos` in your home folder. It adds those that you tick, and asks for each which Jira projects belong to it. For others, name their folder.
 - **GitHub:** you choose the login of gh or a token of your own, see [below](#connect-github).
 - **Agents:** for each agent that is installed, you tick the repos that it may work on. Only repos that have no agent yet are listed. OpenCode needs a model, so you allow it [in the settings](reference.md#agents-that-work-by-themselves). No agent may see any code before you allow it.
-- **Your work:** you can open cruisectl at once.
+- **Your work:** you can open cruisectl at once, also after a setup that only added something.
 
 `Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
 
 If the window is smaller than 40 columns and 12 rows, or your terminal calls itself `dumb`, the setup asks with lines of text. To get those anywhere, run `TERM=dumb cruisectl setup`. They ask for less: you name the folder of your repos, GitHub is used as your settings say, and you allow agents in the settings.
+
+In cruisectl, also in the demo, `:connect` closes it and opens the setup. Agents and shells go on meanwhile.
 
 Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them.
 

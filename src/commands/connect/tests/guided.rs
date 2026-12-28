@@ -35,6 +35,11 @@ fn on_screen<T>(
     (shown, result)
 }
 
+/// The setup when there is a board already. The last question is left with a no.
+fn add_more(world: &World, keys: &[&str]) -> (Shown, Option<Next>) {
+    on_screen(world, &[keys, &[ESC]].concat(), set_up_all)
+}
+
 /// With one board, all the programs and two repos, of which GitHub shows only `pay`.
 fn with_everything() -> World {
     let mut world = known();
@@ -86,7 +91,7 @@ fn the_demo_needs_no_answer_but_one() {
         "Connect Jira",
         "No Jira, and don't ask again",
         "Not now",
-        "The demo needs no account.",
+        "The demo needs no account, and :connect leads on from there.",
         "○ Your work",
     ] {
         assert!(frame.contains(part), "{part}:\n{frame}");
@@ -321,7 +326,7 @@ fn gh_is_not_asked_before_a_yes() {
     let world = with_repos("");
     let before = world.settings();
     // No more repos, no answer about gh, and no agent.
-    let (shown, _) = on_screen(&world, &[ESC, ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ESC, ESC]);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(tried(&world).is_empty());
@@ -329,19 +334,19 @@ fn gh_is_not_asked_before_a_yes() {
     assert_eq!(world.settings(), before);
     assert!(!shown.has("GitHub isn't connected."));
     let frame = shown.frame("Which repos may Claude Code work on?");
-    assert!(frame.contains("– GitHub   skipped"), "{frame}");
+    assert!(frame.contains("– GitHub      skipped"), "{frame}");
 
     let world = with_repos("");
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(tried(&world), [TokenFrom::Gh]);
     assert!(world.settings().ends_with(HAS_GH), "{}", world.settings());
     let frame = shown.frame("Which repos may Claude Code work on?");
-    let reached = "! GitHub   connected as alex, but 1 repo can't be read";
+    let reached = "! GitHub      connected as alex, but 1 repo can't be read";
     assert!(frame.contains(reached), "{frame}");
 
     // The settings say it by now.
-    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("How should cruisectl log in"));
 }
@@ -421,7 +426,7 @@ fn a_token_that_nobody_typed_changes_nothing() {
         let again = if gh.is_some() { &[ENTER][..] } else { &[] };
         let keys = [&empty[..], again, &[ESC, ESC]].concat();
 
-        let (shown, _) = on_screen(&world, &keys, set_up_all);
+        let (shown, _) = add_more(&world, &keys);
 
         assert_eq!(shown.outcome.result, Ok(()));
         assert_eq!(world.settings(), before);
@@ -435,10 +440,10 @@ fn a_token_that_nobody_typed_changes_nothing() {
 fn a_wait_for_github_can_be_left() {
     let mut world = with_repos("");
     world.gh = Some("typed-token; sleep 5");
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, LEAVE, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, LEAVE, ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     let frame = shown.frame("Which repos may Claude Code work on?");
-    assert!(frame.contains("– GitHub   not checked"), "{frame}");
+    assert!(frame.contains("– GitHub      not checked"), "{frame}");
 }
 
 #[test]
@@ -452,7 +457,7 @@ fn a_token_for_github_is_tested_and_saved() {
     ]
     .concat();
 
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let settings = world.settings();
@@ -478,7 +483,7 @@ fn a_token_for_github_is_tested_and_saved() {
     let without = settings.replace(&HAS_GH.replace("gh", "own"), "");
     world.write(&without);
     let keys = [ESC, DOWN, ENTER, ESC];
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("GitHub API token"));
     assert!(shown.has("with your own token."));
@@ -488,7 +493,7 @@ fn a_token_for_github_is_tested_and_saved() {
 #[test]
 fn a_wrong_token_names_no_command_in_another_profile_either() {
     let world = with_repos("");
-    let keys = [ESC, DOWN, ENTER, "made-up-one", ENTER, ESC, ESC];
+    let keys = [ESC, DOWN, ENTER, "made-up-one", ENTER, ESC, ESC, ESC];
 
     let (shown, _) = on_screen(&world, &keys, |context| {
         context.flags = " --profile work".into();
@@ -508,7 +513,7 @@ fn wrong_tokens_for_github_do_not_go_on_forever() {
     let again = [ENTER, "made-up-one", ENTER];
     let keys = [&[ESC, DOWN, ENTER][..], &wrong, &again, &again, &[ESC]].concat();
 
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(world.token(Service::Github), None);
@@ -516,7 +521,7 @@ fn wrong_tokens_for_github_do_not_go_on_forever() {
     assert_eq!(world.settings(), before, "what worked before still does");
     assert!(shown.has("then run: cruisectl login github"));
     let frame = shown.frame("Which repos may Claude Code work on?");
-    assert!(frame.contains("– GitHub   not connected"), "{frame}");
+    assert!(frame.contains("– GitHub      not connected"), "{frame}");
 }
 
 /// Only wrong tokens can lock the user out, and gh may be logged in by now.
@@ -526,7 +531,7 @@ fn gh_can_be_tried_again_and_again() {
     world.gh = Some("made-up-one");
     let keys = [ESC, ENTER, ENTER, ENTER, ENTER, ESC, ESC];
 
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(tried(&world), [TokenFrom::Gh; 4]);
@@ -540,7 +545,7 @@ fn without_gh_the_token_is_asked_for_at_once() {
     world.gh = None;
     let keys = [ESC, "typed-token", ENTER, ESC];
 
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("How should cruisectl log in"));
@@ -552,7 +557,7 @@ fn without_gh_the_token_is_asked_for_at_once() {
 fn a_login_in_the_settings_that_fails_can_be_changed() {
     // There is no token of the user, and gh is there.
     let world = with_repos("[github]\nlogin = \"own\" # mine\n");
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     let settings = world.settings();
     assert!(settings.contains("login = \"gh\" # mine\n"), "{settings}");
@@ -561,7 +566,7 @@ fn a_login_in_the_settings_that_fails_can_be_changed() {
     // GitHub doesn't know this login of gh. Nobody has taken back the yes for it.
     let mut world = with_repos("[github]\nlogin = \"gh\"\n");
     world.gh = Some("made-up-one");
-    let (shown, _) = on_screen(&world, &[ESC, ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ESC, ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     let asked = shown.frame("How should cruisectl log in to GitHub?");
     assert!(asked.contains("GitHub is not connected yet."), "{asked}");
@@ -591,7 +596,7 @@ fn a_saved_token_for_github_that_fails_can_be_replaced() {
     // The arrow is on the way that failed.
     let keys = [ESC, ENTER, "typed-token", ENTER, ESC];
 
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(tried(&world), [TokenFrom::Own, TokenFrom::Own]);
@@ -611,7 +616,7 @@ fn a_token_for_another_host_is_not_sent() {
     let other = crate::secrets::github::entry("github.com", &Secret::new("typed-token"));
     world.store.set(Service::Github, &other).expect("save");
 
-    let (shown, _) = on_screen(&world, &[ESC, DOWN, ENTER, ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, DOWN, ENTER, ESC, ESC]);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let asked = shown.frame("How should cruisectl log in to GitHub?");
@@ -632,7 +637,7 @@ fn a_running_engine_hears_of_the_answer_about_github() {
     let world = with_repos("");
     let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
 
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, ESC]);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let heard = engine.join().expect("engine");
@@ -647,7 +652,7 @@ fn an_answer_that_can_not_be_saved_is_said() {
     let only_read = std::fs::Permissions::from_mode(0o400);
     std::fs::set_permissions(file, only_read).expect("chmod");
 
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, " ", ENTER, ENTER], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, " ", ENTER, ENTER]);
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(shown.has("Set login = \"gh\" below [github]."));
@@ -659,7 +664,7 @@ fn an_answer_that_can_not_be_saved_is_said() {
 #[test]
 fn no_agent_is_allowed_without_a_tick() {
     let world = with_repos("[github]\nlogin = \"gh\"\n");
-    let (shown, _) = on_screen(&world, &[ESC, ENTER, ENTER], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ENTER, ENTER]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(agents(&world), ["agents = []", "agents = []"]);
     assert!(shown.has(NO_AGENT));
@@ -677,7 +682,7 @@ fn no_agent_is_allowed_without_a_tick() {
     assert!(!asked.contains("Another folder"), "{asked}");
 
     let keys = [ESC, DOWN, " ", ENTER, " ", ENTER];
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
     assert_eq!(shown.outcome.result, Ok(()));
     let allowed = ["agents = [\"codex\"]", "agents = [\"claude\"]"];
     assert_eq!(agents(&world), allowed);
@@ -686,7 +691,7 @@ fn no_agent_is_allowed_without_a_tick() {
     assert!(!shown.has(NO_AGENT));
 
     // Every repo has somebody by now.
-    let (shown, _) = on_screen(&world, &[ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("Which repos may"));
 }
@@ -704,7 +709,7 @@ fn who_gets_the_code_is_there_in_every_window() {
         let repos: String = (0..9).map(repo).collect();
         world.write(&format!("{JIRA}board = 7\n{HAS_GH}{repos}"));
 
-        let keys = [ESC, "\t\t\t\t", " ", ESC];
+        let keys = [ESC, "\t\t\t\t", " ", ESC, ESC];
         let shown = on_screen_sized(size, &world, &keys, |context| set_up_all(context).map(drop));
 
         assert_eq!(shown.outcome.result, Ok(()));
@@ -773,7 +778,7 @@ fn an_agent_is_allowed_in_every_folder_of_a_repo() {
     world.write(&(world.settings() + more));
 
     let keys = [ESC, DOWN, " ", ENTER, DOWN, " ", ENTER];
-    let (shown, _) = on_screen(&world, &keys, set_up_all);
+    let (shown, _) = add_more(&world, &keys);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let both = "agents = [\"claude\", \"codex\"]";
@@ -791,7 +796,7 @@ fn a_repo_with_an_agent_in_one_of_its_folders_is_not_offered() {
     let gone = "[[repos]]\npath = \"~/gone\"\ngithub = \"shop/pay\"\nagents = [\"claude\"]\n";
     world.write(&(world.settings() + gone));
 
-    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ESC]);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let asked = shown.frame("Which repos may Claude Code work on?");
@@ -805,7 +810,7 @@ fn a_repo_with_an_agent_in_one_of_its_folders_is_not_offered() {
 fn only_agents_that_can_start_are_offered() {
     let mut world = with_repos("[github]\nlogin = \"gh\"\n");
     world.programs = vec!["opencode", "copilot"];
-    let (shown, _) = on_screen(&world, &[ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("Which repos may"));
     let model = "OpenCode needs a model. To let it work on a repo, name one in the settings: \
@@ -816,7 +821,7 @@ fn only_agents_that_can_start_are_offered() {
 
     world.programs = Vec::new();
     std::fs::remove_dir_all(world.temp.path().join("bin")).expect("remove");
-    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+    let (shown, _) = add_more(&world, &[ESC, ESC]);
     assert!(shown.has("No program was found that can work as an agent."));
 
     let outcome = world.with(String::new(), "", |context| {
@@ -853,6 +858,44 @@ fn the_work_opens_after_a_yes() {
     let (shown, _) = on_screen(&world, &keys, set_up_all);
     let saved = "Setup was cancelled. Your Jira account and your board are saved.";
     assert_eq!(failure(shown.outcome), saved);
+}
+
+/// Whoever comes from the open UI only wanted to add something.
+#[test]
+fn the_work_opens_after_more_was_added_too() {
+    for (key, wanted) in [(ENTER, Next::Work), (ESC, Next::End)] {
+        let world = with_repos("[github]\nlogin = \"gh\"\n");
+        let (shown, next) = on_screen(&world, &[ESC, ESC, key], set_up_all);
+        assert_eq!(shown.outcome.result, Ok(()));
+        assert_eq!(next, Some(wanted));
+        let asked = shown.frame("Open your work now?");
+        assert!(asked.contains("step 4 of 4"), "{asked}");
+        let end = "To see your board, run: cruisectl";
+        assert_eq!(shown.has(end), wanted == Next::End);
+    }
+
+    let world = with_repos("[github]\nlogin = \"gh\"\n");
+    let (shown, _) = on_screen(&world, &[ESC, ESC, STOP_THERE], set_up_all);
+    let saved = "Your Jira account, your board and 2 repos are saved.";
+    assert_eq!(
+        failure(shown.outcome),
+        format!("Setup was cancelled. {saved}")
+    );
+}
+
+/// The UI would have nothing to show but this problem.
+#[test]
+fn no_work_is_offered_without_a_token_that_can_be_read() {
+    let mut world = with_repos("[github]\nlogin = \"gh\"\n");
+    world.store = Arc::new(MemoryStore::broken());
+    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+    assert!(failure(shown.outcome).starts_with("Your Jira token can't be read."));
+    assert!(
+        !shown
+            .frames
+            .iter()
+            .any(|frame| frame.contains("Open your work"))
+    );
 }
 
 #[test]

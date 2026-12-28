@@ -25,7 +25,7 @@ use jiff::tz::TimeZone;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
 
-use super::app::{App, Effect, Scene};
+use super::app::{App, Effect, Leaving, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
 use super::saving::{NewFile, SavedFile};
@@ -91,7 +91,7 @@ pub fn is_in_zellij() -> bool {
 /// Shows the app until the user quits. Blocks the thread.
 ///
 /// Keys go through `sender` as well, so give a clone of it to whatever listens
-/// to the engine. `on_effect` gets every effect except [`Effect::Quit`]. It
+/// to the engine. `on_effect` gets every effect except those that close the UI. It
 /// must not block, or the screen freezes.
 pub fn run(
     app: App,
@@ -99,7 +99,7 @@ pub fn run(
     inputs: &Receiver,
     editor: &Editor,
     mut on_effect: impl FnMut(Effect),
-) -> io::Result<()> {
+) -> io::Result<Leaving> {
     let app = app
         .with_time_zone(TimeZone::system())
         .in_zellij(is_in_zellij());
@@ -185,7 +185,7 @@ fn event_loop(
     mut draw: impl FnMut(&App) -> io::Result<()>,
     mut edit: impl FnMut(What) -> io::Result<Edited>,
     mut on_effect: impl FnMut(Effect),
-) -> io::Result<()> {
+) -> io::Result<Leaving> {
     // When the editor had the keys, which then were for it.
     let mut away = None;
     let mut pace = Pace::default();
@@ -219,7 +219,8 @@ fn event_loop(
                 for effect in handle(app, input)? {
                     match lend(app, effect, &mut edit)? {
                         Lent::Over(when) => away = Some(when),
-                        Lent::Not(Effect::Quit) => return Ok(()),
+                        Lent::Not(Effect::Quit) => return Ok(Leaving::ForGood),
+                        Lent::Not(Effect::SetUp) => return Ok(Leaving::ForSetup),
                         Lent::Not(effect) => on_effect(effect),
                     }
                 }
