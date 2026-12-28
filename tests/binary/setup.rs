@@ -127,7 +127,7 @@ fn the_demo_opens_from_lines_of_text_too() {
     let mut env = home.env();
     env.retain(|(name, _)| *name != "TERM");
     env.push(("TERM", "dumb".to_string()));
-    let mut ui = Ui::start(home.program(), &[], &env, 80, 24);
+    let mut ui = Ui::start(home.program(), &["--profile", "work"], &env, 80, 24);
     ui.wait_for(&[
         "1. See a demo with made-up stories",
         "Number of your first step:",
@@ -135,6 +135,12 @@ fn the_demo_opens_from_lines_of_text_too() {
     ui.press("1\r");
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.quit();
+    // It is no part of the other profile.
+    let engine = home.engine_command();
+    assert!(
+        engine.contains("--demo") && !engine.contains("work"),
+        "{engine}"
+    );
     assert!(home.run(&["stop", "--demo"]).status.success());
 }
 
