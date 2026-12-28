@@ -9,8 +9,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot, StoryKey,
-    Subject, ToReview, ToTeam, in_quotes, is_copilot,
+    Cleanliness, Content, Deed, Effort, Errand, IssueGap, Link, Pr, PrId, Review, Sha, Snapshot,
+    StoryKey, StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND};
@@ -68,6 +68,9 @@ impl Its {
             return Self::Nothing(Some(format!(
                 "{why}, so the story stays where it is. To have it moved, link them first."
             )));
+        }
+        if s.service == StoryService::GitHub {
+            return Self::Nothing(Some(IssueGap::Move.why().into()));
         }
         if s.stories.iter().all(|story| story.key != *key) {
             let why = format!("The board doesn't show {key}, so the story stays where it is.");

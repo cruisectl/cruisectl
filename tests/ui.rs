@@ -53,6 +53,8 @@ mod ui {
     mod held_keys;
     mod help;
     mod improve;
+    mod issue_texts;
+    mod issues;
     mod kanban;
     mod keeping;
     mod links;

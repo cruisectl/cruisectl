@@ -1,0 +1,292 @@
+//! A board with issues of GitHub. What can't be done with them yet isn't offered, and
+//! whoever tries it learns why.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::{
+    BoardId, IssueParts, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
+};
+use cruisectl::protocol::ToEngine;
+use cruisectl::ui::app::Effect;
+
+use super::detail_support::{detail, pr, show};
+use super::dragging::carry;
+use super::giving_comments::{review, with_work};
+use super::lists::*;
+use super::split_support::UP;
+use super::support::*;
+use super::terminal_support::{Running, with_shell};
+
+const NO_MOVE: &str = "cruisectl can't move issues yet. Move this one on GitHub.";
+const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
+const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
+const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
+const NO_TIME: &str = "GitHub can't log time on an issue. Write a comment instead.";
+const NO_AGENTS: &str = "cruisectl can't start agents for issues yet.";
+
+/// The key of an issue for that of a story.
+fn issue(key: &StoryKey) -> StoryKey {
+    StoryKey(key.0.replace("PAY-", "shop/pay#"))
+}
+
+/// The same data as if its stories came from GitHub.
+pub fn on_github(mut data: Snapshot) -> Snapshot {
+    for story in &mut data.stories {
+        story.key = issue(&story.key);
+        story.epic = story.epic.as_ref().map(issue);
+        story.on_github = Some(Box::new(IssueParts::default()));
+    }
+    for pr in &mut data.prs {
+        pr.story = pr.story.as_ref().map(issue);
+        pr.also = pr.also.iter().map(issue).collect();
+    }
+    Snapshot {
+        service: StoryService::GitHub,
+        account: Some(JiraAccount {
+            site: "github.com".into(),
+            email: "alex".into(),
+            board: BoardId::of_issues(Some("shop/7")),
+        }),
+        sessions: Vec::new(),
+        ..data
+    }
+}
+
+fn board() -> Ui {
+    let mut ui = open(":board", on_github(real_snapshot()));
+    ui.size = (160, 45);
+    ui
+}
+
+fn backlog() -> Ui {
+    let mut ui = open(":backlog", on_github(real_snapshot()));
+    ui.size = (100, 30);
+    ui
+}
+
+/// With the details of this issue open.
+pub fn reading(key: &str) -> Ui {
+    let mut ui = backlog();
+    go_to(&mut ui, key);
+    ui.key(ENTER);
+    ui
+}
+
+pub fn says(ui: &Ui, why: &str) {
+    assert!(ui.text().contains(why), "{why}\n{}", ui.text());
+}
+
+#[test]
+fn what_can_not_be_done_with_an_issue_says_so() {
+    let at_board: &[(&str, &str)] = &[("L", NO_MOVE), ("H", NO_MOVE), ("m", NO_MOVE)];
+    let everywhere: &[(&str, &str)] = &[
+        ("J", NO_MOVE),
+        ("K", NO_MOVE),
+        ("M", NO_MOVE),
+        ("b", NO_MOVE),
+        ("e", NO_EDIT),
+        ("w", NO_NEW),
+        ("B", NO_SPRINTS),
+        ("T", NO_TIME),
+        ("s", NO_AGENTS),
+    ];
+    for (open, keys) in [
+        (board as fn() -> Ui, at_board),
+        (board, &everywhere[4..]),
+        (backlog, everywhere),
+        (|| reading("shop/pay#155"), &everywhere[4..]),
+    ] {
+        for (key, why) in keys {
+            let mut ui = open();
+            assert_eq!(ui.keys(key), [], "{key}");
+            says(&ui, why);
+        }
+    }
+    for (command, why) in [
+        (":new", NO_NEW),
+        (":sprint create", NO_SPRINTS),
+        (":sprint start", NO_SPRINTS),
+        (":sprint close", NO_SPRINTS),
+        (":log-time", NO_TIME),
+        (":improve", NO_EDIT),
+        (":improve shorter", NO_EDIT),
+        (":ai", NO_NEW),
+        (":ai Pay by invoice", NO_NEW),
+    ] {
+        let mut ui = board();
+        assert_eq!(ui.command(command), [], "{command}");
+        says(&ui, why);
+    }
+}
+
+#[test]
+fn no_hint_offers_it() {
+    for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
+        let mut ui = open();
+        ui.size = (300, 45);
+        for name in [
+            "Edit", "New", "Sprints", "Log time", "agent", "Rank", "Move",
+        ] {
+            assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
+        }
+        assert!(ui.hints().contains("Comment"), "{}", ui.hints());
+    }
+}
+
+#[test]
+fn a_right_click_does_not_offer_it() {
+    for mut ui in [board(), backlog()] {
+        ui.right_click("shop/pay#155");
+        assert_shows(&ui, &["shop/pay#155", "Comment", "Check if it's ready"]);
+        for name in ["Edit", "Log time", "agent", "Rewrite", "Move", ":improve"] {
+            assert!(!ui.text().contains(name), "{name}\n{}", ui.text());
+        }
+    }
+}
+
+#[test]
+fn an_issue_can_not_be_dragged() {
+    let mut ui = board();
+    let to = carry(&mut ui, "shop/pay#155", "Done 1");
+    assert_eq!(ui.mouse(UP, to), []);
+    says(&ui, NO_MOVE);
+
+    for onto in ["shop/pay#142", "Sprint 43  2"] {
+        let mut ui = backlog();
+        let to = carry(&mut ui, "shop/pay#155", onto);
+        assert_eq!(ui.mouse(UP, to), [], "{onto}");
+        says(&ui, NO_MOVE);
+    }
+}
+
+/// Also one that is new and that nobody thought of here.
+#[test]
+fn no_key_changes_an_issue() {
+    for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
+        for key in ('a'..='z').chain('A'..='Z') {
+            let mut ui = open();
+            let sent = ui.keys(&key.to_string());
+            let changes = sent.iter().filter(|effect| {
+                matches!(
+                    effect,
+                    Effect::Send(
+                        ToEngine::Act { .. } | ToEngine::NewStory { .. } | ToEngine::Agent { .. }
+                    )
+                )
+            });
+            assert_eq!(changes.count(), 0, "{key}: {sent:?}");
+        }
+    }
+}
+
+#[test]
+fn an_issue_stays_when_its_pull_request_goes_to_the_team() {
+    let data = on_github(snapshot());
+    let mut prs = data.prs.iter();
+    let of_issue = |pr: &&Pr| pr.draft && pr.story.is_some() && pr.link.is_sure();
+    let number = prs.find(of_issue).expect("a draft").id.number;
+    let mut ui = detail(data, pr(number));
+    ui.keys("p");
+    says(&ui, NO_MOVE);
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
+}
+
+#[test]
+fn the_details_show_what_only_an_issue_has() {
+    let mut data = on_github(real_snapshot());
+    let jonas = Person {
+        id: "jonas".into(),
+        name: "Jonas\u{202e}".into(),
+    };
+    let story = data.stories.iter_mut();
+    let mut story = story.filter(|story| story.key.0 == "shop/pay#155");
+    story.next().expect("an issue").on_github = Some(Box::new(IssueParts {
+        labels: vec!["bug".into(), "good first issue".into()],
+        milestone: Some("Spring".into()),
+        also_assigned: vec![jonas],
+    }));
+    let mut ui = open(":backlog", data);
+    ui.size = (100, 40);
+    go_to(&mut ui, "shop/pay#155");
+    ui.key(ENTER);
+    ui.keys("1");
+    let row = |label: &str| {
+        let lines = ui.lines();
+        let mut rows = lines.iter().filter_map(|line| line.split_once(label));
+        rows.next().map(|(_, rest)| rest.trim().to_string())
+    };
+    assert_eq!(row("Labels").as_deref(), Some("bug, good first issue"));
+    assert_eq!(row("Milestone").as_deref(), Some("Spring"));
+    assert_eq!(row("Also assigned").as_deref(), Some("Jonas"));
+
+    let mut plain = reading("shop/pay#155");
+    plain.keys("1");
+    says(&plain, "Readiness");
+    for label in ["Labels", "Milestone", "Also assigned"] {
+        assert!(!plain.shows(label), "{}", plain.text());
+    }
+}
+
+/// These keys do something else there, which works with issues too.
+#[test]
+fn code_opens_and_agents_get_comments() {
+    let mut ui = reading("shop/pay#142");
+    ui.size = (100, 90);
+    ui.keys("4");
+    ui.read();
+    ui.click("for attempt in");
+    assert!(ui.hints().contains("e Open in editor"), "{}", ui.hints());
+    assert_eq!(ui.keys("e").len(), 1);
+
+    let mut ui = review(on_github(with_work(|_| {})), |_| {});
+    assert!(ui.hints().contains("s Give to agent"), "{}", ui.hints());
+    ui.keys("s");
+    says(&ui, "Give this comment to the agent?");
+}
+
+#[test]
+fn a_terminal_offers_no_new_issue() {
+    let mut open = Running::open("$ ", (100, 30));
+    let data = on_github(with_shell());
+    show(&mut open.ui, data);
+    assert_eq!(open.ui.keys("w"), []);
+    says(&open.ui, NO_NEW);
+}
+
+/// What the menu says where a key does nothing.
+#[test]
+fn the_menu_says_why_it_is_not_possible() {
+    let mut ui = board();
+    ui.size = (100, 230);
+    ui.key(KeyCode::Char(' '));
+    let lines = ui.lines();
+    let is_there = |name: &str, why: &str| {
+        let mut lines = lines.iter();
+        lines.any(|line| line.trim().starts_with(name) && line.contains(why))
+    };
+    let on_github = [
+        "Card left",
+        "Card right",
+        "Rank up",
+        "Rank down",
+        "Toggle sprint",
+        "Move to a column",
+        "Move to a sprint",
+        "Edit a story or code",
+        "Let an AI rewrite the story",
+        "Write a new story",
+        "Let an AI write new stories",
+        "What you can do with sprints",
+        "Create a sprint",
+        "Start a sprint",
+        "Complete a sprint",
+    ];
+    for name in on_github {
+        assert!(is_there(name, "only on GitHub"), "{name}\n{}", ui.text());
+    }
+    for (name, why) in [
+        ("Log time on the story", "GitHub has no logged time"),
+        ("Start an agent", "not for issues yet"),
+    ] {
+        assert!(is_there(name, why), "{name}\n{}", ui.text());
+    }
+}

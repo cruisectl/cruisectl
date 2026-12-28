@@ -313,6 +313,7 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 

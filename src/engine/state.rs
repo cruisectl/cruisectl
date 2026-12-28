@@ -277,6 +277,7 @@ impl State {
             elsewhere: self.new_stories.elsewhere(account),
             revision: self.revision,
             demo: self.demo,
+            service: self.service(),
             account: self.whose.account.clone(),
             me: self.board.me.clone(),
             github_me: self.github.data.me.clone(),

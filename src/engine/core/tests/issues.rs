@@ -10,7 +10,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryDetails, Subject,
+    BoardId, Content, LogEntry, PostAnswer, PostKind, PostRequest, StoryDetails, StoryService,
+    Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -70,6 +71,10 @@ fn keys(engine: &Engine) -> Vec<String> {
         .iter()
         .map(|story| story.key.0.clone())
         .collect()
+}
+
+fn shown_service(engine: &Engine) -> StoryService {
+    engine.subscribe().borrow().service
 }
 
 fn account_of(engine: &Engine) -> AccountNow {
@@ -271,6 +276,7 @@ async fn a_sync_by_hand_takes_the_other_source() {
     let profile = Profile::new(JIRA);
     let engine = profile.synced().await;
     assert_eq!(engine.lock().service().name(), "Jira");
+    assert_eq!(shown_service(&engine), StoryService::Jira);
     profile.both.world.write(ISSUES, &[]);
 
     engine.try_login_again();
@@ -279,6 +285,20 @@ async fn a_sync_by_hand_takes_the_other_source() {
     assert_eq!(keys(&engine), ["shop/pay#1"]);
     assert_eq!(account_of(&engine), of("alex"));
     assert_eq!(engine.lock().service().name(), "GitHub");
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
+}
+
+/// The screens then don't tell the user to connect Jira.
+#[tokio::test]
+async fn the_screens_know_the_service_before_anybody_is_connected() {
+    let profile = Profile::new(ISSUES);
+    profile.both.world.fake.disappear();
+
+    let engine = profile.start();
+
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
+    engine.sync().await;
+    assert_eq!(shown_service(&engine), StoryService::GitHub);
 }
 
 /// What the setup and a login to Jira tell the engine.

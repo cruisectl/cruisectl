@@ -174,7 +174,7 @@ impl App {
                 self.check_together();
                 self.follow_typing();
             }
-            Cmd::Undo => self.messages.inform(NO_UNDO_HERE),
+            Cmd::Undo => self.messages.inform(&self.says(NO_UNDO_HERE)),
             Cmd::Reload => return self.reset_terminal(),
             _ => {
                 let pane = self.panes.open_mut();

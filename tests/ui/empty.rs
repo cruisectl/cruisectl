@@ -98,7 +98,7 @@ fn data_from_before_stays_visible_without_a_connection() {
 }
 
 /// The engine has started, and nothing has answered yet.
-fn never_synced() -> Snapshot {
+pub fn never_synced() -> Snapshot {
     Snapshot {
         synced_at: None,
         repos: Vec::new(),

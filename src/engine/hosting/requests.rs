@@ -17,7 +17,7 @@ use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{LineRemark, Story, StoryKey};
+use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -123,6 +123,7 @@ impl Engine {
         if let Some(why) = host.closed {
             return Err(why.into());
         }
+        self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
@@ -193,6 +194,14 @@ impl Engine {
             });
         }
         looks.join_all().await.into_iter().flatten().collect()
+    }
+
+    /// Whether agents can work on the stories at all, also those in a terminal.
+    pub(super) fn starts_agents(&self) -> Result<(), String> {
+        match self.lock().service() {
+            StoryService::Jira => Ok(()),
+            StoryService::GitHub => Err(IssueGap::Agents.why().into()),
+        }
     }
 
     /// The story, if the user still has the accounts that they saw.

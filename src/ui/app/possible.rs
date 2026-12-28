@@ -230,6 +230,9 @@ impl App {
     /// `None` if it is possible, or else what is missing. It is only a word for the user:
     /// whether something may be done is decided once they do it.
     pub(super) fn why_not(&self, cmd: Cmd, offers: &Offers) -> Option<&'static str> {
+        if let Some(gap) = self.gap(cmd) {
+            return Some(gap.in_short());
+        }
         match cmd {
             Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
