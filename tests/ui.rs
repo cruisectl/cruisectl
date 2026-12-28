@@ -126,6 +126,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
     mod sub_tasks;

@@ -1,0 +1,152 @@
+//! What the chosen repo lacks, on the form before an agent starts.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::repo_check::{RepoPage, RepoPointState};
+use cruisectl::domain::{Content, Subject};
+use cruisectl::protocol::ToUi;
+use jiff::SignedDuration;
+
+use super::starting::*;
+use super::support::*;
+
+const SAYS_WHAT_TO_DO: &str = ":repos says what to do.";
+
+fn page_of(repo: &str) -> RepoPage {
+    let at = Subject::Repo(repo.into());
+    match wait(cruisectl::demo::ports(now()).github.look(&at)) {
+        Ok(Content::Repo(page)) => *page,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The form asks about its repo, and gets the page of the demo after this change.
+#[track_caller]
+fn tell(ui: &mut Ui, repo: &str, change: impl Fn(&mut RepoPage)) {
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    assert_eq!(at, Subject::Repo(repo.into()));
+    let mut page = page_of(repo);
+    change(&mut page);
+    let answer = Ok(Box::new(Content::Repo(Box::new(page))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+}
+
+/// The gaps take a row that was empty, and all others stay as they were.
+#[track_caller]
+fn assert_same_but_for_an_empty_row(before: &[String], after: &[String]) {
+    assert_eq!(before.len(), after.len());
+    let changed: Vec<_> = before.iter().zip(after).filter(|(x, y)| x != y).collect();
+    let [(before, after)] = changed[..] else {
+        panic!("{changed:#?}");
+    };
+    assert_eq!(before.trim_matches([' ', '\u{2502}']), "");
+    assert!(after.contains(SAYS_WHAT_TO_DO), "{after}");
+}
+
+#[test]
+fn the_form_says_what_the_chosen_repo_lacks() {
+    let mut ui = form();
+    tell(&mut ui, "shop/billing-api", |_| {});
+    assert!(ui.shows("1 gap. :repos says"), "{}", ui.text());
+
+    // The other repo has gaps of its own, and until they are known, nobody names any.
+    ui.key(KeyCode::Right);
+    assert!(!ui.shows(SAYS_WHAT_TO_DO), "{}", ui.text());
+    tell(&mut ui, "shop/web-shop", |_| {});
+    assert!(ui.shows("3 gaps, 2 not read. :repos"), "{}", ui.text());
+}
+
+#[test]
+fn gaps_never_stop_a_start() {
+    // Before the answer.
+    let mut ui = form();
+    assert!(ui.looks_for(now()).is_some());
+    starts(&ui.ctrl('s'));
+    // After it.
+    let mut ui = form();
+    tell(&mut ui, "shop/billing-api", |_| {});
+    starts(&ui.ctrl('s'));
+    // And if nobody could check it.
+    let mut ui = form();
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Err("The disk is full.".into());
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(!ui.shows("The disk is full."), "{}", ui.text());
+    starts(&ui.ctrl('s'));
+}
+
+/// The answer can come right before a click.
+#[test]
+fn the_gaps_move_nothing_on_the_form() {
+    for size in [(80, 24), (160, 45)] {
+        let mut ui = form();
+        ui.size = size;
+        let before = ui.lines();
+        tell(&mut ui, "shop/billing-api", |_| {});
+        assert_same_but_for_an_empty_row(&before, &ui.lines());
+    }
+}
+
+/// What the user agrees to needs the room more.
+#[test]
+fn without_room_the_form_leaves_the_gaps_out() {
+    let mut are_shown = Vec::new();
+    for length in (100..800).step_by(66) {
+        let mut long = offer(STORY);
+        long.repos.truncate(1);
+        long.repos[0].branch = Ok(format!("feat/{STORY}-{}-end", "x".repeat(length)));
+        let mut ui = with_form(long);
+        ui.size = (80, 24);
+        let before = ui.lines();
+        let can_start = ui.shows("Ctrl+s Start");
+        tell(&mut ui, "shop/billing-api", |_| {});
+        let is_shown = ui.shows(SAYS_WHAT_TO_DO);
+        if is_shown {
+            assert_same_but_for_an_empty_row(&before, &ui.lines());
+        } else {
+            assert_eq!(ui.lines(), before);
+        }
+        are_shown.push((is_shown, can_start));
+    }
+    // With room, without it, and where nobody can agree to all of it.
+    are_shown.dedup();
+    assert_eq!(are_shown, [(true, true), (false, true), (false, false)]);
+}
+
+#[test]
+fn a_repo_without_a_gap_says_nothing() {
+    let mut ui = form();
+    let before = ui.text();
+    tell(&mut ui, "shop/billing-api", |page| {
+        for point in &mut page.points {
+            point.state = RepoPointState::Hint;
+        }
+        // Some logins may never read the rules, and nobody can do something about it.
+        page.points[0].state = RepoPointState::NotRead("Nobody knows.".into());
+    });
+    assert_eq!(ui.text(), before);
+}
+
+/// The engine answers only the last question, and the screen behind asks again and again.
+#[test]
+fn the_screen_behind_does_not_take_the_question_away() {
+    let mut ui = form();
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let later = now() + SignedDuration::from_secs(50);
+    assert_eq!(ui.looks_for(later), None);
+    let page = Box::new(page_of("shop/billing-api"));
+    let answer = Ok(Box::new(Content::Repo(page)));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(ui.shows(SAYS_WHAT_TO_DO), "{}", ui.text());
+}
+
+/// Nobody answers the question of before.
+#[test]
+fn after_a_lost_connection_the_form_asks_again() {
+    let mut ui = form();
+    let first = ui.looks_for(now()).expect("a question");
+    ui.app.on_disconnect();
+    ui.app.on_message(same_version());
+    let again = ui.looks_for(now()).expect("a question");
+    assert_eq!(again.1, first.1);
+    assert_ne!(again.0, first.0);
+}

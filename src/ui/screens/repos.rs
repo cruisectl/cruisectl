@@ -23,6 +23,7 @@ use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
 use crate::ui::text::wrap;
 use rows::Row;
+pub(in crate::ui) use rows::gaps;
 
 const COLUMNS: [Column; 5] = [
     Column::Sign,

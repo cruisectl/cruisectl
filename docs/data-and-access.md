@@ -25,7 +25,7 @@ An AI that looks at a pull request before your review is almost ready: the engin
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, what you answered when a repo suggested a setup, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, what you answered when a repo suggested a setup, the end of what the last run of the setup and the tests from `:repos` has printed, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them has changed or their repo isn't in your settings any more.
@@ -95,7 +95,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 ## What each login can do
 
 - **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, and for `:report` the history and the logged time of issues in its projects. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
-- **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, to look whether a repo of your settings suggests a setup when you start an agent, and for what you do there, such as a review, a merge or a rerun.
+- **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, to look whether a repo of your settings suggests a setup when you start an agent, to read the guides for agents and the rules of the main branch when you open `:repos` or the form before the start of an agent, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
 - **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode, Codex and Gemini CLI an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
@@ -107,7 +107,7 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code and Codex also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
-- `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also into the work folder of the one that builds, and to where its tests run. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
+- `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also into the work folder of the one that builds, and to where its tests run. If you run the tests of a repo from `:repos`, they are copied for that run too. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues and look at pull requests.
 - `notifications = false` at the top turns off notifications.
 
@@ -155,7 +155,7 @@ The login of `gh` stays, and so does a login that Copilot has put into your keyr
 A logout alone deletes less. Each of the two also deletes what an AI said about pull requests:
 
 - `cruisectl logout jira` deletes the Jira token, the saved board and the older copies of the database.
-- `cruisectl logout github` deletes the GitHub token, the saved pull requests and runs, also in older copies of the database, and the read-only copies of files for your editor.
+- `cruisectl logout github` deletes the GitHub token, the saved pull requests and runs, what the tests from `:repos` have printed, also in older copies of the database, and the read-only copies of files for your editor.
 
 Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 

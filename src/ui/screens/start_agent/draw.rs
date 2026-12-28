@@ -82,14 +82,15 @@ struct Value {
 }
 
 impl AgentSheet {
-    /// `doing` stands in the place of the keys while the user waits.
+    /// `doing` stands in the place of the keys while the user waits. `gaps` is what the repo
+    /// lacks, if somebody knows that already.
     pub fn draw(
         &self,
         frame: &mut Frame,
         body: Rect,
         theme: Theme,
         hits: &Hits,
-        doing: Option<&str>,
+        (doing, gaps): (Option<&str>, Option<&str>),
     ) {
         let inside = draw_frame(frame, body, theme, &title(&self.offer.story.0));
         hits.add(inside, Target::Pane(Pane::Dialog));
@@ -130,7 +131,7 @@ impl AgentSheet {
         let [
             top,
             branch,
-            _,
+            between,
             above,
             told_name,
             told,
@@ -156,6 +157,13 @@ impl AgentSheet {
             self.draw_value(frame, &mut rows, value, theme, hits);
         }
         self.draw_branch(frame, branch, theme);
+        // It comes later than the rest, so it takes a row that is empty without it. Otherwise
+        // a click could meet something else.
+        if let Some(gaps) = gaps {
+            let name = Span::styled(format!(" {}", pad("Check", LABELS - 1)), theme.dim());
+            let text = fit(gaps, columns.saturating_sub(LABELS));
+            frame.render_widget(Line::from(vec![name, Span::raw(text)]), between);
+        }
         let about: Vec<Line> = about.into_iter().map(Line::raw).collect();
         frame.render_widget(Paragraph::new(about), indented(above));
         let title = self.draw_told(frame, told, hits);

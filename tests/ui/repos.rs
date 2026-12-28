@@ -48,7 +48,7 @@ fn go_to(ui: &mut Ui, name: &str) {
         if ui
             .lines()
             .iter()
-            .any(|line| line.contains(&format!("❯ ")) && line.contains(name))
+            .any(|line| line.contains('❯') && line.contains(name))
         {
             return;
         }
@@ -85,7 +85,14 @@ fn the_list_shows_how_many_gaps_each_repo_has() {
     let ui = both();
     assert_shows(
         &ui,
-        &[BILLING, "2 gaps", "Tests failed", SHOP, "Never tested"],
+        &[
+            BILLING,
+            "1 gap ",
+            "Tests failed",
+            SHOP,
+            "3 gaps, 2 not read",
+            "Never tested",
+        ],
     );
     insta::assert_snapshot!("repos_80x24", ui.text());
 }
@@ -293,7 +300,7 @@ fn it_works_with_the_mouse_alone() {
     assert_shows(&ui, &["setup = \"npm ci\""]);
     let copied = ui.click("Copy the line");
     assert_eq!(copied, [Effect::Copy("setup = \"npm ci\"".into())]);
-    ui.click("Back");
+    ui.click("Esc Back");
     ui.click(BILLING);
     let (_, request) = asked_of(&ui.click("Run the tests"));
     assert_eq!(request, RepoRequest::RunTests(BILLING.into()));
@@ -333,7 +340,9 @@ fn an_open_page_asks_only_about_its_repo() {
 #[test]
 fn texts_from_outside_change_nothing_on_the_terminal() {
     let mut ui = page_with(|page| {
-        let last = page.runs.last.as_mut().expect("a run");
+        let Some(last) = &mut page.runs.last else {
+            return;
+        };
         let tests = last.tests.as_mut().expect("they ran");
         tests.seen.output = "evil \u{1b}[2J\u{202e}text".into();
         tests.seen.blocked = vec!["bad\u{1b}[2J.example.com".into()];

@@ -764,3 +764,29 @@ async fn in_the_demo_the_repos_are_made_up_and_no_tests_run() {
         assert!(matches!(again, ActionOutcome::Done(_)), "{again:?}");
     }
 }
+
+/// No question comes before a run.
+#[tokio::test]
+async fn whoever_starts_a_run_hears_what_is_done_with_the_settings() {
+    let started = async |more: &str| {
+        let lab = Lab::new().await;
+        *lab.stage.settings.lock().expect("no panic") = of_repo(&format!("{TESTS}{more}"));
+        match lab.run().await {
+            ActionOutcome::Done(text) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    let alone =
+        "The tests of shop/billing-api run now in the sandbox, on a copy of its main branch.";
+    assert_eq!(started("").await, alone);
+    let more = "setup = \"npm ci\"\ncopy_files = [\".env.test\", \"local.json\"]\n";
+    let text = started(more).await;
+    assert!(
+        text.starts_with("The setup and the tests of shop/billing-api"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(", with your .env.test, local.json."),
+        "{text}"
+    );
+}

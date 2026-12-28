@@ -97,7 +97,12 @@ impl App {
         }
         let story = self.ask_for_story(now);
         let look = match self.ask_for_form(now) {
-            None if !self.has_form() => self.ask_for_look(now),
+            None if !self.has_form() => self.ask_for_gaps(now).or_else(|| {
+                // Another question would take the place of this one.
+                let looks = self.looks_at_gaps();
+                let is_free = looks.is_none_or(|looks| looks.awaited().is_none());
+                is_free.then(|| self.ask_for_look(now))?
+            }),
             look => look,
         };
         story.into_iter().chain(look).collect()
@@ -199,6 +204,9 @@ impl App {
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
         }
+        if let Some(looks) = self.looks_at_gaps().filter(|looks| !looks.waits_for(ask)) {
+            looks.forget_question();
+        }
     }
 
     /// The question may be from a story or from the screen behind it.
@@ -206,6 +214,10 @@ impl App {
         let Some(answer) = self.take_form_look(ask, answer) else {
             return;
         };
+        if let Some(looks) = self.looks_at_gaps().filter(|looks| looks.waits_for(ask)) {
+            looks.answer(ask, answer);
+            return;
+        }
         let others = self.panes.stories.values_mut();
         let others = others.map(|shelved| &mut shelved.detail);
         let mut stories = self.detail.iter_mut().chain(others);

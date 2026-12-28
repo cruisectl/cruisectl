@@ -99,7 +99,7 @@ fn about(
 ) -> Vec<Line<'static>> {
     let mut lines = vec![Line::styled(name_of(point.what), theme.title())];
     let mut say = |label: &str, text: &str, style: Style| {
-        lines.extend(labelled((label, text), width, style, theme));
+        lines.extend(labeled((label, text), width, style, theme));
     };
     say("Why", &point.why, Style::new());
     if let RepoPointState::NotRead(why) = &point.state {
@@ -138,7 +138,7 @@ fn about(
 }
 
 /// A text with its name on the left. Marks around code become a color.
-fn labelled(
+fn labeled(
     (label, text): (&str, &str),
     width: usize,
     style: Style,

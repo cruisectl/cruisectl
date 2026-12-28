@@ -96,6 +96,12 @@ impl Entry for Row {
     }
 }
 
+/// For whoever starts an agent there. `None` without a gap, which doesn't mean that all is fine.
+pub fn gaps(page: &RepoPage) -> Option<String> {
+    let has_gap = page.points.iter().any(|x| x.state == RepoPointState::Gap);
+    has_gap.then(|| format!("{}. :repos says what to do.", summary(page).words))
+}
+
 /// What nobody could read is never left out: it can hide another gap.
 fn summary(page: &RepoPage) -> Standing {
     let number = |is_it: fn(&RepoPointState) -> bool| {

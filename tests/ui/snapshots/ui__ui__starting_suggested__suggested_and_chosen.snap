@@ -7,7 +7,7 @@ expression: ui.text()
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
  │  Repo     ← shop/billing-api (1 of 2) →                                    │
  │  Agent    Claude Code                                                      │
- │ ▌Setup    ← as package-lock.json suggests, and saved in your settings →    │
+ │ ❯Setup    ← as package-lock.json suggests, and saved in your settings →    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
  │                                                                            │

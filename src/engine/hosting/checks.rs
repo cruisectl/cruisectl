@@ -338,7 +338,8 @@ impl Engine {
         let host = self.host().ok_or(NOT_HERE)?;
         let checks = host.checks.as_ref().ok_or(NOT_HERE)?;
         let (config, _) = host.settings.read(true).await?;
-        if repo_of(&config, repo)??.test.is_none() {
+        let of = repo_of(&config, repo)??;
+        if of.test.is_none() {
             return Err(format!("{NO_COMMAND}."));
         }
         // Before the way to the remote, which can take minutes.
@@ -368,7 +369,7 @@ impl Engine {
             });
             checks.tasks.token()
         };
-        let text = format!("The tests of {} run now, on its main branch.", clean(&name));
+        let text = what_runs(&name, of);
         let (engine, login) = (self.clone(), *self.github_logins().borrow());
         let (of_task, at_work) = (host.clone(), self.begin_work());
         tokio::spawn(async move {
@@ -532,6 +533,22 @@ fn repo_of<'a>(config: &'a Config, repo: &str) -> Result<Result<&'a RepoConfig, 
         Some(missing) => Ok(Err(format!("{}.", is_missing(missing)))),
         None => Err(format!("Your settings have no repo {}.", clean(repo))),
     }
+}
+
+/// Nobody is asked before a run, since all of it is in the user's own settings. So the answer
+/// says what is done with them.
+fn what_runs(name: &str, of: &RepoConfig) -> String {
+    let what = match &of.prepare.setup {
+        Some(_) => "setup and the tests",
+        None => "tests",
+    };
+    let files: Vec<_> = of.prepare.files.iter().map(|file| clean(file)).collect();
+    let with = match &files[..] {
+        [] => String::new(),
+        files => format!(", with your {}", files.join(", ")),
+    };
+    let name = clean(name);
+    format!("The {what} of {name} run now in the sandbox, on a copy of its main branch{with}.")
 }
 
 /// All that can change how a run ends. It stays on this computer.

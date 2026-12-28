@@ -93,7 +93,7 @@ fn last_run(now: Timestamp) -> LastRun {
         },
     };
     let mut tests = part("cargo test", false, TestsEnd::Code(101), 94, OUTPUT);
-    tests.seen.blocked = vec!["rates.example.com".into()];
+    tests.seen.blocked = vec!["rates.example.com isn't on the list of allowed hosts".into()];
     LastRun {
         commit: runs::head(MAIN),
         at,
