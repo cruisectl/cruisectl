@@ -8,26 +8,28 @@ use super::new_story_support::{answer, asked};
 use super::since::{added, head, known, read_with};
 use super::support::*;
 
-const FIRST: &str = "src/webhook/retry.rs";
+pub const FIRST: &str = "src/webhook/retry.rs";
 const SECOND: &str = "tests/webhook_retry.rs";
 /// Line 45 of the first file.
-const ALERT: &str = "self.alerts.raise(Alert::WebhookFailed(hook.id)).await;";
-const WORDS: &str = "Nobody hears when the alert fails.";
-const MARK: &str = "AI hint │ ";
+pub const ALERT: &str = "self.alerts.raise(Alert::WebhookFailed(hook.id)).await;";
+pub const WORDS: &str = "Nobody hears when the alert fails.";
+pub const MARK: &str = "AI hint │ ";
 const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is none.";
 
-fn line(path: &str, side: Side, number: u32) -> HintPlace {
+pub fn line(path: &str, side: Side, number: u32) -> HintPlace {
     HintPlace::Line(path.into(), HintLine { side, number })
 }
 
-fn place(at: HintPlace, words: &str) -> RiskyPlace {
+pub fn place(at: HintPlace, words: &str) -> RiskyPlace {
     RiskyPlace {
         at,
         words: words.into(),
+        line: None,
+        is_away: false,
     }
 }
 
-fn hints() -> KnownHints {
+pub fn hints() -> KnownHints {
     let criterion =
         |criterion: &str, is_there, path: Option<&str>, words: Option<&str>| CriterionHint {
             criterion: criterion.into(),
@@ -75,7 +77,7 @@ fn hints() -> KnownHints {
     }
 }
 
-fn knows(known: &KnownHints) -> impl Fn(&mut Content) {
+pub fn knows(known: &KnownHints) -> impl Fn(&mut Content) {
     move |content| {
         if let Content::Hints(hints) = content {
             *hints = Some(Box::new(known.clone()));
@@ -84,7 +86,7 @@ fn knows(known: &KnownHints) -> impl Fn(&mut Content) {
 }
 
 /// The changes of #88, for which an AI has said this.
-fn with_hints(change: impl FnOnce(&mut KnownHints)) -> Ui {
+pub fn with_hints(change: impl FnOnce(&mut KnownHints)) -> Ui {
     let mut known = hints();
     change(&mut known);
     let mut ui = tab_with(snapshot(), story(142), "4", knows(&known));
