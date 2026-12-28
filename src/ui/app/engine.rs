@@ -167,7 +167,7 @@ impl App {
             None => {
                 self.offer = RestartOffer::Nothing;
                 let question = Question::restart(&self.engine_version);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
             Some(why) if !self.messages.has_news() => self.offer_later(why),
             Some(_) => {}
@@ -236,7 +236,7 @@ impl App {
     pub(super) fn ask_to_replace(&mut self, running: &Running) {
         let works = self.works_at_stop(running);
         let question = Question::replace(&self.engine_version, running, works);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// For the key: asks first if that could end something.
@@ -276,7 +276,7 @@ impl App {
         let running = self.sessions_to_lose();
         let works = self.works_at_stop(&running);
         let question = Question::shutdown(running, works);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// Tells the user to wait for something that only the engine can bring. Without one,

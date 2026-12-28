@@ -30,9 +30,9 @@ const NEEDS_GIT: &str = "To get one back, use Git in this folder, for example \"
 const NO_GIT: &str = "Run no Git command inside of this folder: the agent could write its \
     settings, and Git starts programs that they name. Another clone of the repo can fetch from \
     it.";
-const NO_GIT_OF_AGENT: &str = "The agent has a Git folder of its own in this one. Run no Git \
-    command inside of that: the agent could write its settings, and Git starts programs that \
-    they name. Another clone of the repo can fetch from it.";
+const NO_GIT_OF_AGENT: &str = "The agent has a Git folder of its own in this one, .git/agent.git. \
+    Run no Git command inside of that: the agent could write its settings, and Git starts \
+    programs that they name. Another clone of the repo can fetch from it.";
 
 pub fn open(entry: AsideEntry) -> Box<dyn Form> {
     Box::new(AsidePage {
@@ -116,8 +116,10 @@ impl Form for AsidePage {
                 doc.part("problem");
                 doc.wrapped(Span::raw(""), &why, style);
             }
-            if let Some(only) = view.looks.only_aside(&self.entry.id) {
-                go_on(&mut doc, only, kind, view);
+            match view.looks.only_aside(&self.entry.id) {
+                Some(only) => go_on(&mut doc, only, kind, view),
+                // The search would say that something isn't there.
+                None => doc.is_partial = true,
             }
             Text::of(doc)
         };
@@ -177,6 +179,7 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, kind: AsideKind, view: &View) {
     doc.gap();
     for text in nobody_looked(only) {
         doc.wrapped(Span::raw(""), &text, view.theme.warning());
+        doc.is_partial = true;
     }
     if only.is_empty() {
         let text = format!("Nothing would be lost with it, {GOING_BY}.");

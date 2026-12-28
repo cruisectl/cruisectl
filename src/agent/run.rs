@@ -42,8 +42,8 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 /// **Call [`Runner::settle_logins`] when the engine starts.** If an engine ends while a
 /// step runs, the copy of its login stays until then. Show what it says.
 ///
-/// **Don't use it for the user yet.** Nobody has tried with the real program whether
-/// it renews its login as we expect, and what it writes beside it.
+/// Nobody has tried with the real program whether it renews its login as we expect, and
+/// what it writes beside it.
 ///
 /// One command of an agent can fill the disk within a moment, before anybody
 /// looks. It is ended then, but what it wrote stays.

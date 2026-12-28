@@ -33,14 +33,20 @@ pub(crate) struct Data {
     pages: HashMap<String, Value>,
     queries: HashMap<String, VecDeque<Reply>>,
     answers: HashMap<String, Answer>,
+    /// By method and path.
+    routes: HashMap<String, Route>,
     pub(crate) actions: Actions,
     /// What time it is for GitHub, which every answer says. `None` if a proxy takes
     /// that out.
     pub(crate) time: Option<Timestamp>,
+    /// After so many more requests, each gets only this answer.
+    pub(crate) away: Option<(usize, Reply)>,
 }
 
 /// Makes the answer to a question from its variables and its text.
 type Answer = Box<dyn FnMut(&Value, &str) -> Reply + Send>;
+/// Makes it from the whole request.
+type Route = Box<dyn FnMut(&Seen) -> Reply + Send>;
 
 impl Default for Data {
     fn default() -> Self {
@@ -50,8 +56,10 @@ impl Default for Data {
             pages: HashMap::default(),
             queries: HashMap::default(),
             answers: HashMap::default(),
+            routes: HashMap::default(),
             actions: Actions::default(),
             time: Some(Timestamp::now()),
+            away: None,
         }
     }
 }
@@ -114,6 +122,18 @@ impl Data {
         answer: impl FnMut(&Value, &str) -> Reply + Send + 'static,
     ) -> Self {
         self.answers.insert(name.into(), Box::new(answer));
+        self
+    }
+
+    /// The answer to a request over REST that can change what GitHub has.
+    pub(crate) fn route(
+        mut self,
+        method: &str,
+        path: &str,
+        answer: impl FnMut(&Seen) -> Reply + Send + 'static,
+    ) -> Self {
+        let route = format!("{method} {path}");
+        self.routes.insert(route, Box::new(answer));
         self
     }
 
@@ -224,6 +244,11 @@ fn has_scopes(token: &str) -> bool {
 
 impl Service for Data {
     fn refuses(&mut self, seen: &Seen) -> Option<Reply> {
+        match &mut self.away {
+            Some((0, reply)) => return Some(reply.clone()),
+            Some((left, _)) => *left -= 1,
+            None => {}
+        }
         let is_known = seen.bearer().is_some_and(|x| self.people.contains_key(x));
         let is_open = is_known || seen.url.host_str() == Some(STORAGE);
         (!is_open).then(|| Reply::says(401, "Bad credentials"))
@@ -235,7 +260,10 @@ impl Service for Data {
         }
         let token = seen.bearer()?;
         let person = self.people.get(token)?;
+        let route = format!("{} {}", seen.method, seen.url.path());
+        let special = self.routes.get_mut(&route).map(|answer| answer(seen));
         let reply = match (seen.method.as_str(), seen.url.path()) {
+            _ if special.is_some() => special,
             ("GET", "/user") => {
                 let reply = Reply::json(200, person);
                 Some(if has_scopes(token) {
@@ -282,6 +310,18 @@ impl Reply {
             json!({"type": kind, "path": path, "message": format!("Something is {kind}")})
         };
         let errors: Vec<_> = errors.iter().map(error).collect();
+        Self::json(200, &json!({"data": data, "errors": errors}))
+    }
+
+    /// The same without these files. They are pairs of the place in the answer, which is
+    /// `null`, and the name of the file, which GitHub repeats.
+    pub(crate) fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
+        let error = |(place, file): &(&str, &str)| {
+            let place: Vec<_> = place.split('.').collect();
+            let message = format!("Could not resolve file for path '{file}'.");
+            json!({"type": "NOT_FOUND", "path": place, "message": message})
+        };
+        let errors: Vec<_> = files.iter().map(error).collect();
         Self::json(200, &json!({"data": data, "errors": errors}))
     }
 }

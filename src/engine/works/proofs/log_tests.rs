@@ -1,7 +1,7 @@
 //! From the lines that real programs write to a proof. Each line is as they wrote it.
 
 use super::*;
-use crate::domain::proof::{HeadTest, verify};
+use crate::domain::proof::HeadTest;
 
 const PY: &str = "tests/test_pay.py";
 const GO: &str = "pay_test.go";

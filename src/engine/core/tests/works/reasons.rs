@@ -59,6 +59,7 @@ fn listed(id: &PrId) -> GitHubFetched {
                 right: RepoRight::Write,
                 synced_at: None,
                 knows_prs: true,
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             }],
             runs: Vec::new(),
