@@ -1998,6 +1998,28 @@
                 ],
                 "unread": "2 changed files have names that can't be read."
               },
+              "size": {
+                "Known": {
+                  "most": {
+                    "Set": 300
+                  },
+                  "size": {
+                    "files": 31,
+                    "generated": {
+                      "files": 3,
+                      "lines": 7800
+                    },
+                    "is_cut": true,
+                    "largest": [
+                      [
+                        "src/pay.rs",
+                        700
+                      ]
+                    ],
+                    "lines": 1240
+                  }
+                }
+              },
               "work": {
                 "accepted": [
                   {
@@ -15622,6 +15644,28 @@
                     "@lena"
                   ],
                   "unread": "2 changed files have names that can't be read."
+                },
+                "size": {
+                  "Known": {
+                    "most": {
+                      "Set": 300
+                    },
+                    "size": {
+                      "files": 31,
+                      "generated": {
+                        "files": 3,
+                        "lines": 7800
+                      },
+                      "is_cut": true,
+                      "largest": [
+                        [
+                          "src/pay.rs",
+                          700
+                        ]
+                      ],
+                      "lines": 1240
+                    }
+                  }
                 },
                 "work": {
                   "accepted": [

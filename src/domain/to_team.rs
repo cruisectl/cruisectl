@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::pr_text::left_out;
 use super::proof::{ProofPage, ProofState, SeenProof, Why};
 use super::quote::without_quotes;
+use super::size::HowBig;
 use super::work::{LeftOut, Open};
 
 const PROOFS_UNREAD: &str = "cruisectl couldn't read which criteria have a proof.";
@@ -15,6 +16,8 @@ const PROOFS_UNREAD: &str = "cruisectl couldn't read which criteria have a proof
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToTeam {
     pub owners: Owners,
+    #[serde(default)]
+    pub size: HowBig,
     /// `None` if no agent works on it.
     pub work: Option<AboutWork>,
 }
@@ -104,7 +107,9 @@ impl ToTeam {
     /// Each is a line of its own, and none of a text from outside.
     pub fn lines(&self) -> Vec<String> {
         let work = self.work.iter().flat_map(AboutWork::lines);
-        self.owners.lines().into_iter().chain(work).collect()
+        let size = self.size.lines();
+        let owners = self.owners.lines().into_iter();
+        owners.chain(size).chain(work).collect()
     }
 }
 

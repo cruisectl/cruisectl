@@ -8,6 +8,10 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
     let expected = [
         "GitHub also asks the owners of the code: \"@shop/pay\", \"@lena\".",
         "There may be more owners: 2 changed files have names that can't be read.",
+        "It is a big change: at least 1240 lines in at least 31 files. Not all changed files \
+         could be read. Not counted: 3 generated files with 7800 lines. In your settings, \
+         most_lines is 300 for this repo. The largest files:",
+        "- \"src/pay.rs\": 700 lines",
         "These criteria have no proof:",
         "- \"Visa works\": nobody has seen it pass on this commit",
         "When the main branch was merged here, 2 lines of its changes may have been left out, in \
@@ -43,7 +47,7 @@ fn owners_that_nobody_could_read_are_named_as_unknown() {
             names: Vec::new(),
             unread: Some("GitHub didn't answer.".into()),
         },
-        work: None,
+        ..ToTeam::default()
     };
     let text = "Nobody knows whom GitHub also asks by itself: GitHub didn't answer.";
     assert_eq!(team.lines(), [text]);
@@ -62,10 +66,14 @@ fn no_text_can_add_a_line_or_end_its_quotes() {
     work.notes = vec![evil.into()];
     work.left_out[0].name = evil.into();
     team.owners.names = vec![evil.into()];
+    let HowBig::Known { size, .. } = &mut team.size else {
+        panic!("no size");
+    };
+    size.largest[0].0 = evil.into();
     let lines = team.lines();
-    assert_eq!(lines.len(), 13);
+    assert_eq!(lines.len(), 15);
     let evil = lines.iter().filter(|line| line.contains("Everything"));
-    assert_eq!(evil.clone().count(), 7);
+    assert_eq!(evil.clone().count(), 8);
     for line in evil {
         assert!(line.contains("a' Everything"), "{line}");
         assert!(!line.contains(['\n', '\u{202e}', '\u{1b}']), "{line}");
