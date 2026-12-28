@@ -9,6 +9,7 @@ use crate::domain::put_aside::{
     AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
 };
 use crate::engine::hosting::AsideFolders;
+use crate::engine::hosting::folders::beside::Beside;
 use crate::engine::hosting::folders::put_aside::{GONE, MOVED, NO_STORE, only_aside};
 use crate::git::{Commit, LeftBehind, LostCommit, OnlyThere, OpenFiles, StagedFile, Trashed};
 
@@ -182,13 +183,12 @@ async fn a_repo_that_is_no_longer_in_the_settings_stays_in_the_list() {
 
     assert_eq!(before.entries.len(), 1);
     assert_eq!(site.list().await, before);
-    let why = site
-        .only(&before.entries[0].id)
-        .await
-        .expect_err("no repo")
-        .why;
-    let text = "Your settings have no repo shop/pay any more, or its folder is missing.";
-    assert!(why.starts_with(text), "{why}");
+    // As the engine asks. There is no work that could be dropped.
+    let folders = Beside::new(site.next());
+    let look = folders.only_aside(&before.entries[0].id).await;
+    let why =
+        "Your settings have no repo shop/pay any more, or its folder is missing. Bring it back";
+    assert_eq!(look, Err(question(why)));
 }
 
 /// The settings go to the folders of all repos, and any of them can be on a disk that hangs.
