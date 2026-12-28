@@ -223,7 +223,7 @@ fn unittest_names_the_module_and_the_class() {
         "test_visa (tests.TestPay.test_visa)",
     ] {
         let file = path(line).flatten().expect(line);
-        assert!(!file.ends_with(".py"), "{line}: {file}");
+        assert!(!file.contains(".py"), "{line}: {file}");
     }
     for line in [
         "test_visa_later (tests.test_pay.TestPay.test_visa_later)",
