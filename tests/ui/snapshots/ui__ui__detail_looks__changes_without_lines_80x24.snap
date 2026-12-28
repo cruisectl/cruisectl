@@ -25,4 +25,4 @@ expression: ui.text()
         18 +     Ok(Json(admin.store.audit_entries(id).await?))
                                                                      1-14 of 23
 
- Esc Back   a Review   o Browser   ]c Next change   Space Menu   ? Keys
+ Esc Back   a Review   o Browser   ) Next change   Space Menu   ? Keys
