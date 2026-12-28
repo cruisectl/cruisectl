@@ -61,13 +61,15 @@ impl OpenFiles {
 }
 
 impl WorkFolders {
-    /// Looks into an entry of [`WorkFolders::trash`] or [`WorkFolders::old_agents`] and
-    /// changes nothing in it: that would count as new work, and it would stay forever. Doesn't
-    /// ask the remote. It is an error if any part can't be read.
+    /// Looks into an entry of [`WorkFolders::trash`], [`WorkFolders::old_agents`] or
+    /// [`TrashList::left_by_agents`](super::TrashList::left_by_agents) and changes nothing in
+    /// it: that would count as new work, and it would stay forever. Doesn't ask the remote. It
+    /// is an error if any part can't be read.
     pub async fn only_there(&self, trashed: &Trashed) -> Result<OnlyThere, GitError> {
         let missing = || GitError::Missing(trashed.path.clone());
         let place = trashed.path.parent();
-        let is_agent = place == Some(&self.place("git/old"));
+        let of_agents = [self.place("git/old"), self.place("agents")];
+        let is_agent = of_agents.iter().any(|of_agent| place == Some(of_agent));
         if !(is_agent || place == Some(&self.place("trash"))) || !is_there(&trashed.path)? {
             return Err(missing());
         }

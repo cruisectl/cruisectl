@@ -299,7 +299,10 @@ fn a_draft_about_an_older_comment_says_so() {
 
     // Lines that it is about can be others by now.
     let mut ui = prepared(|known| known.head = Sha("0ld".into()));
-    says(&ui, "The pull request has new commits since. :answers asks again.");
+    says(
+        &ui,
+        "The pull request has new commits since. :answers asks again.",
+    );
     ui.click(DRAFT);
     ui.keys("c");
     says(&ui, OLDER);
@@ -680,7 +683,13 @@ fn a_folded_conversation_folds_its_answer_too() {
     let mut ui = prepared(|_| {});
     ui.click(DRAFT);
     ui.key(ENTER);
-    hides(&ui, &[DRAFT, "Finance imports the old name. Can we keep both until March? AI"]);
+    hides(
+        &ui,
+        &[
+            DRAFT,
+            "Finance imports the old name. Can we keep both until March? AI",
+        ],
+    );
     assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
     ui.key(ENTER);
     shows(&ui, &[DRAFT]);

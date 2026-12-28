@@ -270,9 +270,9 @@ fn a_failed_login_asks_again_with_the_reason() {
     assert_eq!(shown.outcome.result, Ok(()));
     // Site and email are still there, and the reason stays until the login is tried again.
     for (question, typed) in [
-        ("Your Jira site", "▌ example.atlassian.net\n"),
-        ("Your Jira email", "▌ alex@example.com\n"),
-        ("Jira API token", "▌ •••••••••••\n"),
+        ("Your Jira site", "❯ example.atlassian.net\n"),
+        ("Your Jira email", "❯ alex@example.com\n"),
+        ("Jira API token", "❯ •••••••••••\n"),
     ] {
         let frame = shown.frame(question);
         assert!(frame.contains(typed), "{question}:\n{frame}");
@@ -407,7 +407,7 @@ fn wrong_answers_can_be_corrected() {
     assert!(!again.expect("asked again").contains("typed"));
     let folder = shown.frame("Folder to search");
     assert!(folder.contains("✓ Board       PAY, Payments"), "{folder}");
-    assert!(shown.frame("Folder to search").contains("▌ ~/wor\n"));
+    assert!(shown.frame("Folder to search").contains("❯ ~/wor\n"));
 }
 
 #[test]
@@ -427,9 +427,9 @@ fn the_steps_say_what_was_left_out() {
     assert!(frame.contains(reached), "{frame}");
 
     let world = with_a_repo();
-    let shown = on_screen(&world, &[ESC, ENTER], set_up);
+    let shown = on_screen(&world, &[ESC, ENTER, ESC], set_up);
     let frame = shown.frame("Asking GitHub...");
-    assert!(frame.contains("– Repos    none added"), "{frame}");
+    assert!(frame.contains("– Repos       none added"), "{frame}");
 }
 
 /// Everything is set up, with one of two repos.
@@ -447,7 +447,7 @@ fn with_a_repo() -> World {
 #[test]
 fn a_repo_that_is_there_already_is_not_offered() {
     let world = with_a_repo();
-    let keys = [DOWN, ENTER, "~/work", ENTER, ESC, ENTER];
+    let keys = [DOWN, ENTER, "~/work", ENTER, ESC, ENTER, ESC];
 
     let shown = on_screen(&world, &keys, set_up);
 
@@ -527,7 +527,7 @@ fn a_search_that_hangs_can_be_left() {
     let world = with_a_repo();
     std::fs::remove_dir_all(world.temp.path().join("work/api")).expect("remove");
     hang(&world, "slow");
-    let shown = on_screen(&world, &["~/slow", ENTER, LEAVE, ENTER], set_up);
+    let shown = on_screen(&world, &["~/slow", ENTER, LEAVE, ENTER, ESC], set_up);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(shown.has("You can add [[repos]] to the file later."));
     let waiting = shown.frame("Looking for repos...");
@@ -630,7 +630,7 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
         .iter()
         .find(|frame| frame.contains("That is not a folder.") && frame.contains("Which repos"));
     assert!(!list.expect("asked again").contains("made-up"));
-    assert!(!after("has no board").contains("▌ MADEUP"));
+    assert!(!after("has no board").contains("❯ MADEUP"));
     // Nor does it get to Jira as the name of a project.
     let asked = world.jira.paths().concat().to_uppercase();
     assert!(!asked.contains("MADE-UP"), "{asked}");

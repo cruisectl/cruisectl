@@ -52,7 +52,7 @@ impl Engine {
             .map_err(|why| whole(&why))
     }
 
-    fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
+    pub(super) fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
         let host = self.host();
         let aside = host.and_then(|host| host.aside.clone());
         aside.ok_or_else(|| NOTHING_ASIDE.into())
@@ -136,7 +136,7 @@ impl Engine {
 }
 
 /// A failure as a text of its own. It can have names in it that others chose.
-fn whole(failure: &Failure) -> String {
+pub(super) fn whole(failure: &Failure) -> String {
     sentence(&failure.why)
 }
 
@@ -243,7 +243,7 @@ mod tests {
                 branch: branch.into(),
                 story: None,
                 since: Timestamp::UNIX_EPOCH,
-                stays_until: Timestamp::UNIX_EPOCH,
+                stays_until: None,
                 path: String::new(),
             };
             story_of(&entry, &works, &stories).map(|key| key.0)

@@ -5,7 +5,7 @@ expression: ui.text()
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │ ▌Repo     ← shop/billing-api (1 of 2) →                                    │
+ │ ❯Repo     ← shop/billing-api (1 of 2) →                                    │
  │  Agent    Codex                                                            │
  │  Works    ← in a terminal, with you →                                      │
  │  Story    ← goes from To Do to In Progress →                               │

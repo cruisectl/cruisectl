@@ -250,6 +250,24 @@ impl WorkFolders {
         Ok(Some(old))
     }
 
+    /// Moves a folder to where it changes what the agent of this branch has, and the present Git
+    /// folder of the agent joins the old ones. Without the move, that one stays.
+    pub(super) async fn replace_agent(
+        &self,
+        branch: &str,
+        from: &Path,
+        to: &Path,
+    ) -> Result<(), GitError> {
+        let aside = self.set_aside(branch).await?;
+        let moved = rename(from, to).await;
+        if let (Err(_), Some(aside)) = (&moved, aside)
+            && let Err(error) = rename(&aside, &self.agent_of(branch)).await
+        {
+            tracing::warn!("the Git folder of the agent stays among the old ones: {error}");
+        }
+        moved
+    }
+
     /// Fails if the last agent has begun something, or has submodules or commits
     /// that are neither on its branch nor at the remote. Returns what only its
     /// reflog or its index knows.

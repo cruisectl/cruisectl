@@ -323,7 +323,7 @@ fn hints_about_an_older_commit_say_so() {
     ui.size.0 = 200;
     assert!(hints_at_top(&ui).contains("Enter Go to the file"));
     ui.key(ENTER);
-    assert_eq!(cursor(&ui), format!("▌▾ {FIRST}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {FIRST}"));
 }
 
 fn hints_at_top(ui: &Ui) -> String {
@@ -357,7 +357,7 @@ fn the_mouse_goes_to_the_line_too() {
 
     let mut ui = with_hints(|_| {});
     ui.double_click("It tests one failure only.");
-    assert_eq!(cursor(&ui), format!("▌▾ {SECOND}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {SECOND}"));
 
     ui.double_click("The title promises more.");
     assert!(cursor(&ui).contains("The title promises more."));

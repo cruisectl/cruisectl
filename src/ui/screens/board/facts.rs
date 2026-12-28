@@ -167,7 +167,7 @@ impl<'a> Facts<'a> {
             .filter(|since| *since < self.too_long_ago)
             // The reason says it already.
             .filter(|since| reasons.iter().all(|work| work.since != *since));
-        let late = late.map(|since| format!("waits too long: {}", age(self.now, since)));
+        let late = late.map(|since| format!("late: {}", age(self.now, since)));
         let failed = self.checks_failed(key) && !is_said(CHECKS_FAILED);
         let failed = failed.then(|| CHECKS_FAILED.into());
         let status = self.status(story).map(String::from);
