@@ -13,7 +13,7 @@ use crate::domain::{
     Subject, ToReview, ToTeam, in_quotes, is_copilot,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::{Fields, SEND, short};
+use crate::ui::forms::fields::{Fields, SEND};
 use crate::ui::forms::merge::doubts;
 use crate::ui::forms::start::page::{Page, hint};
 use crate::ui::forms::{After, Form, FormStep, Opened};
@@ -60,10 +60,13 @@ impl Its {
         let Some(key) = &pr.story else {
             return Self::Nothing(None);
         };
-        if matches!(pr.link, Link::Guess | Link::None) {
+        if !pr.link.is_sure() {
+            let why = match pr.link {
+                Link::Number => format!("Only the number in the branch fits {key}"),
+                _ => format!("Only the text of the pull request names {key}"),
+            };
             return Self::Nothing(Some(format!(
-                "Only the text of the pull request names {key}, so the story stays where it is. \
-                 To have it moved, link them first."
+                "{why}, so the story stays where it is. To have it moved, link them first."
             )));
         }
         if s.stories.iter().all(|story| story.key != *key) {
@@ -252,7 +255,7 @@ impl TeamForm {
         } else {
             "It is no draft any more."
         };
-        let mut about = vec![format!("Commit {}. {what}", short(&self.head))];
+        let mut about = vec![format!("Commit {}. {what}", self.head.short())];
         about.extend(doubts(&self.clean, &self.head));
         if let Some((people, number)) = &self.last
             && self.fields.text(PEOPLE) == people

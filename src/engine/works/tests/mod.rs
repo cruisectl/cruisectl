@@ -20,6 +20,7 @@ mod judged_tests;
 mod left_tests;
 mod login_tests;
 mod look_tests;
+mod noted_tests;
 mod old_tests;
 mod page_tests;
 mod people_tests;

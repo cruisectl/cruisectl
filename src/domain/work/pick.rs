@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::turn::Turn;
 use super::user::with_order;
 use super::{Hold, Next, Open, Phase, Step, Work};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::{FilePlace, RemarkId};
 
 /// A comment as the user has read it when they picked it. What its author changes afterwards
@@ -43,15 +43,13 @@ impl Picked {
     #[must_use]
     pub fn tidy(self) -> Self {
         let text = clean_lines(&self.text);
-        let cut = text.char_indices().nth(LONGEST);
-        let cut = cut.map(|(end, _)| format!("{}…", &text[..end]));
         let place = self.place.map(|place| FilePlace {
             path: clean(&place.path),
             ..place
         });
         Self {
-            is_cut: self.is_cut || cut.is_some(),
-            text: cut.unwrap_or(text),
+            is_cut: self.is_cut || text.chars().nth(LONGEST).is_some(),
+            text: cut_after(&text, LONGEST),
             place,
             ..self
         }
@@ -91,7 +89,7 @@ impl Turn<'_> {
         let comment = comment.clone();
         let order = |id| Open::Picked { id, comment };
         if work.takes_orders() {
-            return self.begin_with(work, order);
+            return self.begin_with(work, |work| with_order(work, order));
         }
         // The step that runs doesn't know of it, so it stays open until the next fix. If that
         // step is a fix, it counts as the first of the new rounds.

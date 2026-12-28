@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::Told;
+use crate::agent::goes_on_in_terminal;
 use crate::ai;
 use crate::domain::{Actor, How, JiraAccount, Limit, Session, SessionState, Shell, StoryKey, Why};
 use crate::engine::state::State;
@@ -18,9 +19,6 @@ use crate::store::{Program, SavedSession, Store};
 
 /// How many ended ones stay, of agents and of shells.
 const MAX_ENDED: [usize; 2] = [100, 20];
-
-/// The only program whose conversations can go on in a terminal so far.
-const GOES_ON: ai::Program = ai::Program::Claude;
 
 const BESIDE_AN_AGENT: &str = "An agent works in this folder. Don't switch branches or commit here \
      before it has ended, or cruisectl stops it.";
@@ -85,7 +83,7 @@ impl OwnSession {
     }
 
     fn can_resume(&self) -> bool {
-        let goes_on = |agent: &str| agent == GOES_ON.command();
+        let goes_on = |agent: &str| ai::Program::named(agent).is_some_and(goes_on_in_terminal);
         let is_one = matches!(&self.saved.program, Program::Agent { agent, .. } if goes_on(agent));
         let has_ended = self.saved.state.is_over() && !self.is_claimed;
         is_one && has_ended && self.saved.conversation.is_some()

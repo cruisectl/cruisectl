@@ -280,6 +280,22 @@ fn with_picked_comment() -> SavedWork {
     }
 }
 
+/// The user has sent it back with a note on some lines.
+fn with_note() -> SavedWork {
+    let note = Open::Noted {
+        id: OrderId(3),
+        note: noted(),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            open: vec![note],
+            ..queued(116)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_price(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::PriceUnknown { .. }))
 }
@@ -318,7 +334,7 @@ fn is_about_checks(hold: &Hold) -> bool {
 
 /// The questions about how the criteria will be checked.
 fn works_about_checks() -> impl Iterator<Item = SavedWork> {
-    let asking = holds().into_iter().filter(is_about_checks).zip(116..);
+    let asking = holds().into_iter().filter(is_about_checks).zip(120..);
     asking.map(|(hold, number)| SavedWork {
         work: Work {
             phase: Phase::Doing(Step::Agree),
@@ -473,6 +489,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_picked_comment(),
         without_price(),
         failed_elsewhere(),
+        with_note(),
     ];
     works.chain(last).chain(works_about_checks()).collect()
 }

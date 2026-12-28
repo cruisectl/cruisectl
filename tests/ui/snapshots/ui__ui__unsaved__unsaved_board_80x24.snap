@@ -2,9 +2,7 @@
 source: tests/ui/unsaved.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- / Filter   Enter Open   w New story   …   : Type a command   ? All keys
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 4]  In Progress 3   In Review 3   Done 1
 
@@ -19,3 +17,12 @@ expression: ui.text()
 
  ▌ ○ not saved …  Pay by card                                             3 pts
                   nobody has it · saving
+
+
+
+
+
+
+
+
+ / Filter   Enter Open   w New story   e Edit   Space Menu   ? Keys

@@ -357,6 +357,7 @@ fn name(point: &Open) -> String {
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
         Open::Picked { .. } => "a comment that you picked".into(),
+        Open::Noted { .. } => "a note of yours on a line".into(),
     }
 }
 

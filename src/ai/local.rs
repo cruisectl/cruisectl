@@ -189,14 +189,6 @@ fn grouped(number: u64) -> String {
     text
 }
 
-/// Asks the Ollama at this port of 127.0.0.1 about a model. `name` is as in the settings,
-/// without the service before it.
-pub async fn look_at(port: u16, name: &str) -> Result<LocalModel, LocalError> {
-    let web = Web::to_this_computer();
-    let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
-    look_with(&web, port, name).await
-}
-
 /// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.
 /// What the model can do isn't asked.
 pub(super) async fn runs_here(port: u16, name: &str, most: Duration) -> Result<(), LocalError> {

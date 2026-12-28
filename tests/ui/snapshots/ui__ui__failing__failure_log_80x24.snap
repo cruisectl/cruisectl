@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 
@@ -23,5 +21,8 @@ expression: ui.text()
        got      2026-03-29T02:00
      thread panicked at src/date.rs:41:5
      refund::never_exceeds_the_payment ... ok
-                                                                     1-15 of 18
+     webhook::is_sent_again_after_a_timeout ... ok
+                                                                     1-16 of 18
  / Search   Esc Back
+
+                                                                synced just now

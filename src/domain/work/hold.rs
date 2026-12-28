@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LimitKind, Picked, Step};
+use super::{LimitKind, Noted, Picked, Step};
 use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
@@ -234,6 +234,11 @@ pub enum Open {
         id: OrderId,
         comment: Picked,
     },
+    /// What the user wants to be changed at some lines.
+    Noted {
+        id: OrderId,
+        note: Noted,
+    },
 }
 
 impl Open {
@@ -241,7 +246,10 @@ impl Open {
     /// settled.
     pub fn order(&self) -> Option<OrderId> {
         match self {
-            Self::Wish { id, .. } | Self::Undo { id, .. } | Self::Picked { id, .. } => Some(*id),
+            Self::Wish { id, .. }
+            | Self::Undo { id, .. }
+            | Self::Picked { id, .. }
+            | Self::Noted { id, .. } => Some(*id),
             _ => None,
         }
     }

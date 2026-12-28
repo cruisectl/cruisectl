@@ -113,7 +113,7 @@ impl App {
         self.work_at_cursor()?.0.pr.as_ref()
     }
 
-    /// Whether the header says that the work under the cursor can go to the team.
+    /// Whether the hints say that the work under the cursor can go to the team.
     pub(super) fn offers_team(&self) -> bool {
         self.work_at_cursor()
             .is_some_and(|(work, _)| work.is_done())
@@ -205,7 +205,7 @@ impl App {
         };
         let question = match cmd {
             Cmd::Answer => {
-                let form = answer::open(work, &clean(&snapshot.story_of_work(work)));
+                let form = answer::open(work, snapshot);
                 return Some(self.show_form(form, None));
             }
             Cmd::Approve if work.hold == Some(Hold::Paused) => {
@@ -404,7 +404,7 @@ impl App {
     fn leaves_team(&self, request: &WorkRequest) -> Option<WorkId> {
         let WorkRequest::Tell {
             work,
-            what: UserWish::SendBack(_),
+            what: UserWish::SendBack(_) | UserWish::SendNotes { .. },
             ..
         } = request
         else {

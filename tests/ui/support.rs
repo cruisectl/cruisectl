@@ -66,6 +66,7 @@ pub fn snapshot() -> Snapshot {
         shells: Vec::new(),
         works: Some(Vec::new()),
         checks: None,
+        is_at_work: false,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),
@@ -95,6 +96,7 @@ pub fn real_snapshot() -> Snapshot {
 pub fn quiet_snapshot() -> Snapshot {
     Snapshot {
         sessions: Vec::new(),
+        works: Some(Vec::new()),
         ..real_snapshot()
     }
 }
@@ -427,6 +429,12 @@ impl Ui {
 
     /// The line for messages and the prompt.
     pub fn bottom(&self) -> String {
+        let mut lines = self.lines();
+        lines.swap_remove(lines.len() - 2)
+    }
+
+    /// The last line: the keys that work now, and the age of the data.
+    pub fn hints(&self) -> String {
         self.lines().pop().expect("a last line")
     }
 
