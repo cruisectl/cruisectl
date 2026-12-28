@@ -97,14 +97,20 @@ fn the_first_test_of_the_way_in_is_there() {
 
 #[test]
 fn the_other_tests_of_the_way_in_are_found() {
-    let commands = commands_in(WAY_IN, "cargo test");
-    let ours = |command: &&&str| option(command, "-p") == Some(env!("CARGO_PKG_NAME"));
-    assert_eq!(commands.iter().filter(ours).count(), 2, "{commands:?}");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for program in commands.iter().filter_map(|text| option(text, "--test")) {
-        let code = root.join(format!("tests/{program}.rs"));
-        assert!(code.is_file(), "CONTRIBUTING.md names the tests {program}");
+    // A command that doesn't fit its folder runs no test, and Cargo calls that fine.
+    for (folder, kind) in [("src", "--lib"), ("tests/ui", "--test ui")] {
+        let row = WAY_IN
+            .lines()
+            .find(|line| line.starts_with(&format!("| `{folder}`")) && line.contains("cargo test"))
+            .unwrap_or_else(|| panic!("CONTRIBUTING.md has no command for the tests in {folder}"));
+        let command = format!("`cargo test {kind} -p {} <name>`", env!("CARGO_PKG_NAME"));
+        assert!(row.contains(&command), "{row} should have {command}");
     }
+    assert!(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/ui.rs")
+            .is_file()
+    );
 }
 
 #[test]
