@@ -563,15 +563,21 @@ fn a_test_at_the_end_of_a_cut_output_is_no_proof() {
 fn a_line_that_was_cut_leaves_a_test_of_unittest_open() {
     let long = "x".repeat(2 * 1024 * 1024);
     for line in [
-        format!("{VISA} ... {long}skipped 'no bank'"),
+        format!("{VISA} ... {long}"),
         format!("{VISA} ... paid {}", LogLine::CUT),
-        format!("{VISA} ... ok\n{long}skipped 'no bank'"),
-        format!("{VISA}\nPays {long} ... skipped 'no bank'"),
+        format!("{VISA} ... ok\n{long}"),
+        format!("{VISA}\nPays {long}"),
     ] {
         let ran = tests_in(line.lines().chain([YEN_OK]).chain(SUM.lines()));
         assert!(ran.is_cut, "{}", &line[..100]);
         assert_eq!(names_of_passed(&ran.tests), [YEN], "{}", &line[..100]);
     }
+    let known = format!("{VISA} ... {long}skipped 'no bank'\n{SUM}");
+    let known = tests_in(known.lines());
+    assert_eq!(
+        (known.tests[0].end, known.is_cut),
+        (TestEnd::Skipped, false)
+    );
     let other = format!("{YEN_OK}\n{SUM}\nx {}", LogLine::CUT);
     assert!(!tests_in(other.lines()).is_cut);
 }
@@ -583,7 +589,7 @@ const YEN_OK: &str = "test_yen (tests.test_pay.TestPay.test_yen) ... ok";
 fn a_failure_in_the_words_of_pytest_counts_while_a_test_of_unittest_is_open() {
     let log = format!(
         "tests/test_pay.py::TestPay::test_visa PASSED\n{YEN} ... x\n\
-         tests/test_pay.py::TestPay::test_visa FAILED - expected failure"
+         FAILED tests/test_pay.py::TestPay::test_visa - expected failure"
     );
     assert_eq!(judged(PY, "test_visa", &log), failed());
 }
