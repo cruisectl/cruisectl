@@ -28,6 +28,10 @@ impl Engine {
                 let file = self.proof_file(*work, criterion).await?;
                 return Ok(Box::new(Content::Proof(file)));
             }
+            Subject::Hints(pr) => {
+                let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Hints(known.map(Box::new))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

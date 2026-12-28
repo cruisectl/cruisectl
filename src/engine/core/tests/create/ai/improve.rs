@@ -445,11 +445,13 @@ async fn a_stopped_ai_leaves_no_change() {
     a.ai.take(60);
     a.adds_a_line().await;
     let run = a.begin_to_improve().await;
+    assert!(a.w.t.now().is_at_work);
 
     a.window(StoryRequest::Ai(AiRequest::Stop { id: RUN }))
         .await;
 
     assert_eq!(failed(run.await.expect("no panic")), "You stopped the AI.");
+    assert!(!a.w.t.now().is_at_work);
     assert_eq!(a.stages(), []);
     assert_eq!(a.w.t.now().log[0].result, "stopped");
 }

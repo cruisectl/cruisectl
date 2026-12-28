@@ -80,8 +80,8 @@ pub struct Drafts {
     pub unreadable: Vec<UnreadableDraft>,
 }
 
-/// A file that is no draft we can read. It stays where it is until the user wants
-/// [`DraftStore::discard_unreadable`].
+/// A file that is no draft we can read. It stays where it is, since it may
+/// hold typed text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnreadableDraft {
     pub path: PathBuf,

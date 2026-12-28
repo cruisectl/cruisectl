@@ -36,6 +36,7 @@ pub struct Likeness {
     by_words: f64,
     by_letters: f64,
     is_same: bool,
+    is_in_order: bool,
 }
 
 impl Likeness {
@@ -47,6 +48,7 @@ impl Likeness {
                 by_words: 0.0,
                 by_letters: if is_equal { 1.0 } else { 0.0 },
                 is_same: is_equal,
+                is_in_order: is_equal,
             };
         }
         let words = (words(&one), words(&other));
@@ -54,6 +56,7 @@ impl Likeness {
             by_words: shared_words(&words.0, &words.1),
             by_letters: normalized_damerau_levenshtein(&one, &other),
             is_same: is_equal || has_same_words(&words.0, &words.1),
+            is_in_order: is_equal || has_same_order(&words.0, &words.1),
         }
     }
 
@@ -66,6 +69,12 @@ impl Likeness {
     /// story.
     pub fn is_same(self) -> bool {
         self.is_same
+    }
+
+    /// The same with the words in the same order. `Use tabs, not spaces` isn't `Use spaces,
+    /// not tabs`.
+    pub fn is_same_in_order(self) -> bool {
+        self.is_same && self.is_in_order
     }
 
     pub fn score(self) -> f64 {
@@ -166,6 +175,11 @@ fn has_same_words(one: &[Word], other: &[Word]) -> bool {
         && pairs(one, other, is_same) == one.len()
 }
 
+fn has_same_order(one: &[Word], other: &[Word]) -> bool {
+    let mut pairs = one.iter().zip(other);
+    pairs.all(|(one, other)| is_same_word(*one, *other))
+}
+
 fn shared_words(one: &[Word], other: &[Word]) -> f64 {
     let shared = pairs(one, other, is_related);
     // A single word is in many titles.
@@ -243,6 +257,21 @@ mod tests {
         ] {
             assert!(same(one, other), "{one} / {other}");
             assert!(same(other, one), "{other} / {one}");
+        }
+    }
+
+    #[test]
+    fn the_order_of_the_words_can_matter() {
+        let in_order = |one, other| Likeness::of(one, other).is_same_in_order();
+        assert!(in_order("Testing the login", "Test logins"));
+        assert!(in_order("Pay", "pay"));
+        for (one, other) in [
+            ("Use tabs, not spaces", "Use spaces, not tabs"),
+            ("Test the login", "Test the login twice"),
+            ("Test the login", "Test"),
+            ("Pay", "Pan"),
+        ] {
+            assert!(!in_order(one, other), "{one} / {other}");
         }
     }
 

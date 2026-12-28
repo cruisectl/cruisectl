@@ -9,6 +9,7 @@ mod check;
 mod check_many;
 mod compare;
 mod consent;
+mod hints;
 mod improve;
 mod notes;
 mod older;
@@ -99,6 +100,19 @@ impl Engine {
                 agreed,
             } => self.check_stories(account, id, stories, &agreed).await,
             AiRequest::StopChecks => Ok(self.stop_checks()),
+            AiRequest::Hints {
+                id,
+                pr,
+                head,
+                agreed,
+            } => {
+                let wanted = hints::Wanted {
+                    pr: &pr,
+                    head: &head,
+                    agreed: agreed.as_ref(),
+                };
+                self.look_for_reviewer(account, id, wanted).await
+            }
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,
