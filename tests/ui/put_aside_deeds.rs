@@ -466,16 +466,18 @@ fn what_nobody_could_read_is_neither_put_back_nor_deleted() {
 /// Perhaps nobody has read the list yet, so it doesn't say that there is none.
 #[test]
 fn without_an_entry_nobody_says_that_it_could_not_be_read() {
+    let says_so = |ui: &mut Ui| {
+        for key in ["x", "r"] {
+            assert_eq!(ui.keys(key), []);
+            assert_says(ui, "No saved work is chosen here.");
+        }
+    };
+    says_so(&mut showing(AsideList::default()));
+    says_so(&mut open(":saved", snapshot()));
     let mut filtered = showing(all());
     filtered.keys("/nowhere");
     filtered.key(KeyCode::Enter);
-    let unasked = open(":saved", snapshot());
-    for mut ui in [showing(AsideList::default()), filtered, unasked] {
-        for key in ["x", "r"] {
-            assert_eq!(ui.keys(key), []);
-            assert_says(&ui, "No saved work is chosen here.");
-        }
-    }
+    says_so(&mut filtered);
 }
 
 /// At this size, most of it is below the edge.
