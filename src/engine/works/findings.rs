@@ -567,7 +567,7 @@ impl Findings {
                     let reason = reason.clone();
                     claims.rejected.push(Rejection { point, reason });
                 }
-                Settled::Rejected(_) => {}
+                Settled::Rejected(_) | Settled::Changed(_) => {}
             }
         }
         let is_empty = claims.points.is_empty() && claims.rejected.is_empty();

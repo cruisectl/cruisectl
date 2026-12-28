@@ -162,12 +162,13 @@ fn the_example_for_templates_works() {
 }
 
 #[test]
-fn the_example_for_agents_has_the_usual_branch() {
+fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
     let home = tempfile::tempdir().expect("temp dir");
     std::fs::create_dir_all(home.path().join("work/web")).expect("create");
     let text = block_with(REFERENCE, "branch =");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
+    assert_eq!(config.repos[0].agent.as_deref(), Some("claude"));
 }
 
 #[test]

@@ -47,6 +47,16 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
         doc.part(format!("{name} tried"));
         draw_tries(doc, page, context);
     }
+    // Whoever answers a question about their notes has to see them.
+    let asks_about_notes = matches!(work.hold, Some(Hold::Needs(Need::NotesRefused(_))));
+    let notes = page.filter(|page| !page.notes.is_empty());
+    let draw_notes_of = |doc: &mut Doc, page| {
+        doc.part(format!("{name} answers"));
+        super::notes::draw(doc, page);
+    };
+    if let Some(page) = notes.filter(|_| asks_about_notes) {
+        draw_notes_of(doc, page);
+    }
     let tests = page.and_then(|page| page.tests.as_ref());
     // Whoever answers has to know what the tests lacked.
     let is_about_tests = asks_about_tests(work);
@@ -71,6 +81,9 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
             &format!("{} {text}", signs::LOOK),
             doc.theme.warning(),
         );
+    }
+    if let Some(page) = notes.filter(|_| !asks_about_notes) {
+        draw_notes_of(doc, page);
     }
     if let Some(notes) = &work.last_run {
         doc.part(format!("{name} notes"));
