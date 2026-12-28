@@ -348,6 +348,33 @@ async fn a_work_asks_before_it_copies_a_secret_that_the_user_has_not_heard_of() 
     assert_eq!(site.read("plain.log").await, key);
 }
 
+/// The yes counts for each of them.
+#[tokio::test]
+async fn a_question_names_every_file_that_may_hold_a_secret() {
+    let names: Vec<String> = (1..=5).map(|number| format!("k{number}.log")).collect();
+    let listed: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    let more = format!("copy_files = [{}]", listed.join(", "));
+    let Some(site) = site(&more).await else {
+        return;
+    };
+    // Put together, or scanners take these files for some with a key.
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    for name in &names {
+        site.world.write(&format!("repo/{name}"), &key);
+    }
+
+    let stop = CancellationToken::new();
+    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+
+    let readied = readied.expect("a folder");
+    assert_eq!(readied.new_secrets, names);
+    let why = readied.how.expect_err("a question").why;
+    assert!(
+        why.contains("k1.log, k2.log, k3.log, k4.log, k5.log. Go on"),
+        "{why}"
+    );
+}
+
 /// Then a commit would have it, and nobody has written it.
 #[tokio::test]
 async fn what_a_setup_changed_before_a_takeover_is_asked_about_after_it() {
