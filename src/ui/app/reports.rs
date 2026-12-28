@@ -192,8 +192,14 @@ impl App {
         self.forget_slides();
     }
 
+    /// For the pages that tell what was done.
+    pub(super) fn run_on_told(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let effects = self.run_on_report(cmd);
+        effects.or_else(|| self.run_on_slides(cmd))
+    }
+
     /// `None` if the command isn't for the report, or if the report can do it by itself.
-    pub(super) fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+    fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let screen = self.open_report()?;
         match cmd {
             Cmd::Browser => {

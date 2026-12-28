@@ -1,7 +1,6 @@
 //! What the README and the pages in `docs` promise about keys, commands and settings.
 
 use cruisectl::config::{Config, TokenFrom};
-use cruisectl::ui::Cmd;
 use cruisectl::ui::command;
 use cruisectl::ui::key::display;
 use cruisectl::ui::keymap::KeyMap;

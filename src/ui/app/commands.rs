@@ -176,8 +176,7 @@ impl App {
             return effects;
         }
         let effects = self.run_on_works(cmd);
-        let effects = effects.or_else(|| self.run_on_report(cmd));
-        if let Some(effects) = effects.or_else(|| self.run_on_slides(cmd)) {
+        if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its

@@ -64,8 +64,6 @@ impl App {
                     self.note = Some(Note::NoEngine);
                     return Some(Vec::new());
                 }
-                // A command names itself, as long as it can't do anything.
-                let why = why;
                 let offer = self.offer_in(&why);
                 let why = self.with_keys(why);
                 self.messages.inform_with(&why, offer);

@@ -302,7 +302,7 @@ impl App {
             };
             let name = |path: &PathBuf| clean(&path.to_string_lossy());
             let names = named(missing.iter().map(name).collect());
-            said += &format!(" {is}: {names}");
+            said = format!("{said} {is}: {names}");
         }
         self.messages.inform(&said);
     }
