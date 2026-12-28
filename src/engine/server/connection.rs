@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use jiff::Timestamp;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
@@ -18,7 +19,7 @@ use super::looking::Looking;
 use crate::domain::put_aside::AsideId;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
-    Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
+    Action, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
     StoryRequest,
 };
 use crate::engine::notify::WindowNews;
@@ -213,9 +214,7 @@ impl Server {
                     self.ask_of_works(id, *request, place).await;
                 }
                 Some(ToEngine::Settle { id, at, is_there }) => {
-                    let engine = self.engine.clone();
-                    self.begin(async move { engine.settle(&id, at, is_there).await })
-                        .await;
+                    self.settle(id, at, is_there).await;
                 }
                 Some(ToEngine::Draft { ask, request }) => {
                     self.draft(ask, request, place_in(&outcomes)?).await;
@@ -250,6 +249,12 @@ impl Server {
         }
         drop((outcomes, asking));
         pending().await
+    }
+
+    async fn settle(&self, id: DeedId, at: Timestamp, is_there: bool) {
+        let engine = self.engine.clone();
+        self.begin(async move { engine.settle(&id, at, is_there).await })
+            .await;
     }
 
     async fn draft(&self, ask: u64, request: DraftRequest, place: mpsc::OwnedPermit<ToUi>) {

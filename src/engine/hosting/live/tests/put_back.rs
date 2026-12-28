@@ -8,6 +8,7 @@ use tokio::sync::Notify;
 use super::stage::*;
 use crate::domain::AgentAnswer;
 use crate::domain::put_aside::{AsideId, AsideKind, AsideList, OnlyAside, PutBack};
+use crate::domain::work::{UserWish, WorkRequest};
 use crate::engine::hosting::AsideFolders;
 use crate::engine::works::Failure;
 use crate::protocol::ActionOutcome;
@@ -124,7 +125,34 @@ async fn nothing_is_put_back_beside_an_agent_that_works_by_itself() {
                Finish or drop that work first.";
     assert_eq!(answer, Err(why.into()));
     assert_eq!(aside.was_put_back(), []);
+    let work = stage.snapshot().works.clone().expect("loaded")[0].clone();
+    let request = WorkRequest::Tell {
+        work: work.id,
+        seen: work.since,
+        what: UserWish::Drop,
+    };
+    stage.engine.work(request).await;
+    stage
+        .until(|now| now.works.iter().flatten().all(|work| work.phase.is_over()))
+        .await;
+    assert_eq!(stage.engine.put_back(&id("one")).await, Ok(back()));
     stage.stop().await;
+}
+
+#[tokio::test]
+async fn nothing_is_put_back_while_nobody_knows_who_works_there() {
+    let (stage, aside) = with(OneAside::default()).await;
+    let database = rusqlite::Connection::open(stage.dir.path().join("data.db"));
+    let database = database.expect("a database");
+    let rename = "ALTER TABLE works RENAME TO away";
+    database.execute_batch(rename).expect("rename");
+
+    let answer = stage.engine.put_back(&id("one")).await;
+
+    let why = "The database can't be read, so nobody knows whether an agent works on that branch. \
+               Nothing was put back. Try again in a moment.";
+    assert_eq!(answer, Err(why.into()));
+    assert_eq!(aside.was_put_back(), []);
 }
 
 #[tokio::test]
@@ -142,6 +170,8 @@ async fn no_agent_starts_while_something_is_put_back() {
         let answer = stage.begin_with(seen).await;
         let outcome = stage.hand_over(BRANCH).await;
         let second = stage.engine.put_back(&id("two")).await;
+        // A window says so before it stops the engine.
+        assert!(stage.snapshot().is_at_work);
         aside.go_on.notify_one();
         (answer, outcome, second)
     };
