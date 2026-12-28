@@ -12,6 +12,13 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `gw` | Go to My work |
+| `gb` | Go to the board |
+| `gl` | Go to the backlog |
+| `gp` | Go to the pipelines |
+| `ga` | Go to the agents |
+| `gq` | Go to the queue |
+| `go` | Go to the log |
 | `Enter` | Open what is chosen |
 | `Esc` | Go back |
 | `/` | Filter or search |
@@ -45,6 +52,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `?` | Show all keys |
 
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
+
+After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
 
@@ -187,7 +196,8 @@ A repo can have more settings:
 ```toml
 [[repos]]
 path = "~/work/web"
-agents = ["claude"] # who may see the code, the usual one first; with several folders of a repo, all have to allow it
+agents = ["claude", "codex"] # who may see the code; with several folders of a repo, all have to allow it
+agent = "claude" # the one of them that is chosen first when you start an agent; without it, or if it can't start, that is the first one that can
 branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run
@@ -206,7 +216,7 @@ For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo on
 
 `most_lines` counts the added and the removed lines. Files whose names say that a program has written them don't count: lock files such as `Cargo.lock`, everything that ends with `.min.js`, `.min.css` or `.snap`, and what is in a folder `__snapshots__`. Without `most_lines`, or if your settings can't be read, more than 400 lines are too many. If you have the repo in several folders, the smallest number that you set counts, and `0` only if no folder has another one.
 
-If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. The branches and work folders of all its stories belong to the first one.
+If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
 
 Before anything is planned, cruisectl checks whether the story is ready: clear enough, with criteria that can be tested, and small enough for one pull request. What it can tell by itself, such as missing criteria, costs nothing. Otherwise an agent reads the story with its comments, sees the names of its files and its linked stories, and looks at the code. It can't change anything, and it doesn't get what you told the agent. If the story isn't ready, or if nobody can tell, cruisectl asks you and shows the reason and the open questions. Answer the agent, change the story and check again, or go on anyway. Whoever plans the story then hears the questions together with your answer. The result is kept until something about the story changes, also a comment, a file or a linked story. Until then, handing the story over to the same repo again costs nothing. If an agent couldn't finish the check, you can also check again, which costs something each time. If the text of a story that was ready changes before it's planned, it's checked again. If you went on although the story wasn't ready, only a change of the story itself brings the question back. The check counts for the time and money of the story and gets a quarter of both at most. If that isn't enough, cruisectl asks you.
 
@@ -258,7 +268,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 
 | Key | What it does there |
 |---|---|
-| `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, or the title or the description of the pull request is wrong, it opens the page where you decide |
+| `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, the agent did nothing about a note of yours, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
@@ -299,7 +309,9 @@ When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-
 
 Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
 
-Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all. If it can't do what a note asks for, cruisectl asks you.
+Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all.
+
+The agent has to answer each note, and the Agent tab shows what became of the newest 30: in which commit it changed something and what it says about that, or why it did nothing. That it changed something is only what it says, so look at the change yourself. Its answers are only for you, and none of them gets to GitHub. If it did nothing about a note, or gave no clear answer about it, cruisectl asks you once the rest is pushed: on the Agent tab, `a` opens a page with these notes, one after the other. `x` has a note done all the same, and `a` leaves it, without a reason. Both ask for a `y` first, because the agent never comes back to a note that you leave. The work goes on once you have decided all of them, and until then it doesn't wait for the checks on GitHub.
 
 Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. So does a short record of how it went, without any text of the story or the agent: when it began and ended, the agent and its model, the time and the price as far as they are known, how many rounds of fixes it took and why it stopped. Nothing shows these records yet. Agents can also say what they noticed outside of their stories, such as a bug in other code. They change nothing for it. cruisectl keeps up to five such notes of each step and doesn't delete them after the 30 days. The action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 

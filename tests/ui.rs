@@ -48,6 +48,7 @@ mod ui {
     mod foot;
     mod frame;
     mod giving_comments;
+    mod go_to;
     mod going_on;
     mod guide;
     mod guide_support;
@@ -74,6 +75,7 @@ mod ui {
     mod new_story_support;
     mod news;
     mod news_care;
+    mod note_answers;
     mod noticed;
     mod older_engine;
     mod on_screen;

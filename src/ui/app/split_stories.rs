@@ -68,7 +68,7 @@ impl App {
         if !self.panes.is_shown {
             return;
         }
-        let way = std::mem::take(&mut self.way);
+        let way = std::mem::take(&mut self.way.stories);
         if let Some(detail) = self.detail.take() {
             let pane = self.panes.focused();
             self.panes.stories.insert(pane, Shelved { detail, way });
@@ -84,7 +84,7 @@ impl App {
         let pane = self.panes.focused();
         if let Some(Shelved { detail, way }) = self.panes.stories.remove(&pane) {
             self.detail = Some(detail);
-            self.way = way;
+            self.way.stories = way;
         }
     }
 

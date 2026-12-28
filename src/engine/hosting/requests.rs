@@ -16,7 +16,7 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::work::{HandOver, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest};
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
@@ -281,6 +281,14 @@ impl Host {
                 }
                 return self.works.accept(work, checks, reason).await;
             }
+            // It is only between the user and the agent, so it needs no reason.
+            UserWish::Decide {
+                point: point @ Open::Noted { .. },
+                leave,
+            } => Wish::Decide {
+                point,
+                is_wanted: leave.is_none(),
+            },
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,

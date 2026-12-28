@@ -106,7 +106,21 @@ pub fn noted() -> Noted {
         note: review_draft().lines[1].clone(),
         commit: Some(sha()),
         may_not_fit: true,
+        is_wanted: false,
     }
+}
+
+pub fn refused_notes() -> Vec<RefusedNote> {
+    let reasons = [Some("The name is used elsewhere.".to_owned()), None];
+    let all = (3..).zip(reasons).map(|(number, reason)| RefusedNote {
+        id: OrderId(number),
+        note: Noted {
+            is_wanted: reason.is_none(),
+            ..noted()
+        },
+        reason,
+    });
+    all.collect()
 }
 
 pub fn undo() -> Open {
@@ -225,6 +239,7 @@ pub fn holds() -> Vec<Hold> {
             }],
             main: sha(),
         },
+        Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
     ];
     let others = [
         Hold::Paused,
@@ -384,6 +399,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::Decide {
             point: Open::Remark(RemarkId("r1".into())),
             leave: None,
+        },
+        UserWish::Decide {
+            point: refused_notes()[0].point(),
+            leave: Some(String::new()),
         },
         UserWish::Undo,
         UserWish::AskCopilot,
