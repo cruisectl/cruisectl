@@ -79,8 +79,12 @@ impl<'a> Hints<'a> {
             doc.prose_note(NO_PLACE);
         }
         for (index, place) in said.places.iter().enumerate() {
+            // Each is a part of its own. Otherwise, the cursor would end up on the next one once
+            // this one is put away and has fewer rows.
+            doc.part(format!("hint {index}"));
             draw_place(doc, index, place);
         }
+        doc.part("after hints");
         match said.made_up {
             0 => {}
             1 => doc.prose_note(ONE_MADE_UP),
