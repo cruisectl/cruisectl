@@ -5,6 +5,8 @@ use super::*;
 const UNKNOWN: &str = "This story isn't known here any more. It may be in Jira already, so look at \
                        the board first. Your text is a draft now.";
 const ALREADY: &str = "PAY-201 was created from this story already.";
+const SENT: &str =
+    "This story was sent to Jira meanwhile. What you typed is a draft of its own now.";
 const STALE: &str = "Another window changed this story meanwhile. Its text stays as it is, and \
                      yours is a draft of its own now.";
 
@@ -210,6 +212,46 @@ async fn two_windows_with_the_same_words_both_know_them() {
         panic!("saved, not {answer:?}")
     };
     assert_eq!(moved.as_deref(), Some(STALE));
+}
+
+/// As after a letter that was typed and deleted before anything was saved.
+#[tokio::test(start_paused = true)]
+async fn saving_the_same_story_again_disturbs_no_other_window() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    let before = w.on_disk()[0].version;
+    let answer = w.ask(two.keep()).await;
+    two.hear(&answer);
+    assert_eq!(w.on_disk()[0].version, before);
+
+    one.page.input.text = "More".into();
+    let answer = w.ask(one.keep()).await;
+
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+    assert_eq!(w.texts(), ["More"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_hears_that_the_other_one_has_sent_its_story() {
+    let w = writer().await;
+    w.t.fake.on_create(lost(0));
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    w.ask(one.send(true, true)).await;
+    assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+    // Its text is still the one that was sent.
+    let answer = w.ask(two.keep()).await;
+    two.hear(&answer);
+
+    two.page.input.text = "More".into();
+    let answer = w.ask(two.keep()).await;
+
+    let StoryAnswer::Kept { moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(SENT));
 }
 
 #[tokio::test(start_paused = true)]
