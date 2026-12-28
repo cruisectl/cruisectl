@@ -162,7 +162,7 @@ pub use subject::{
     Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
-pub use to_team::{AboutWork, Left, Owners, ToTeam, Unproven};
+pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,

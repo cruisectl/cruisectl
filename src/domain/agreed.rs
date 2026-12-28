@@ -20,7 +20,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::proof::CriterionId;
+use super::proof::{CheckBy, CriterionId, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
     Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
@@ -203,6 +203,29 @@ impl Point {
             | State::Settled(way)
             | State::ByUser(way)
             | State::AsTold(way) => Some(way),
+        }
+    }
+
+    /// The check as it stands beside the proof, which has this target.
+    pub fn beside(&self, target: Option<&Target>) -> SeenCheck {
+        let (way, by) = match &self.state {
+            State::Settled(way) => (way, CheckBy::Agents),
+            State::ByUser(way) => (way, CheckBy::User),
+            State::AsTold(way) => (way, CheckBy::AfterAnswer),
+            State::Changed { way, .. } => (way, CheckBy::AfterObjection),
+            State::Without => return SeenCheck::Without,
+            State::Open
+            | State::NotProposed
+            | State::Proposed(_)
+            | State::Objected { .. }
+            | State::NotRead(_)
+            | State::Disputed { .. }
+            | State::Told { .. } => return SeenCheck::Missing,
+        };
+        SeenCheck::Planned {
+            way: way.seen(),
+            by,
+            fit: target.map(|target| way.fit(target)),
         }
     }
 

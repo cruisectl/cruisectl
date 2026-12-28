@@ -1,5 +1,8 @@
 use super::*;
-use crate::domain::proof::{CriterionId, ProofPage, ProofState, Seen, SeenDispute, SeenProof, Why};
+use crate::domain::proof::{
+    CheckBy, CriterionId, Fit, ProofPage, ProofState, Seen, SeenCheck, SeenDispute, SeenProof,
+    SeenWay, Why,
+};
 use crate::domain::samples::to_team;
 
 #[test]
@@ -111,6 +114,7 @@ fn seen(text: &str, state: ProofState) -> SeenProof {
         words: None,
         doubt: None,
         disputes: Vec::new(),
+        check: None,
         opens: None,
     }
 }
@@ -174,4 +178,69 @@ fn proofs_that_nobody_could_read_are_named() {
     let silent = "cruisectl couldn't read which criteria have a proof.";
     assert_eq!(with_proofs(Ok(ProofPage::default())), [silent]);
     assert_eq!(with_proofs(Err("No disk.".into())), [silent, "No disk."]);
+}
+
+fn planned(way: SeenWay, fit: Option<Fit>) -> Option<SeenCheck> {
+    let by = CheckBy::Agents;
+    Some(SeenCheck::Planned { way, by, fit })
+}
+
+fn at_logo() -> SeenWay {
+    SeenWay::Look {
+        at: "The logo".into(),
+    }
+}
+
+fn with_criteria(criteria: Vec<SeenProof>) -> Vec<String> {
+    with_proofs(Ok(ProofPage {
+        criteria: Some(criteria),
+        ..ProofPage::default()
+    }))
+}
+
+/// Before anybody asks the team, the user hears what was planned otherwise.
+#[test]
+fn a_proof_that_is_not_as_planned_is_named() {
+    let run = || SeenWay::Run {
+        name: "build".into(),
+    };
+    let with = |proof: SeenProof, check| SeenProof { check, ..proof };
+    let criteria = vec![
+        with(seen("Fits", holds()), planned(run(), Some(Fit::Fits))),
+        with(seen("File", holds()), planned(run(), Some(Fit::OtherFile))),
+        with(seen("Nobody", holds()), Some(SeenCheck::Missing)),
+        with(seen("Without", holds()), Some(SeenCheck::Without)),
+        with(seen("Run", holds()), planned(run(), Some(Fit::OtherRun))),
+        with(seen("Kind", holds()), planned(run(), Some(Fit::OtherKind))),
+        with(seen("Look", holds()), planned(at_logo(), None)),
+        with(
+            disputed("Both", false),
+            planned(at_logo(), Some(Fit::OtherKind)),
+        ),
+        with(
+            seen("Old", ProofState::Old),
+            planned(run(), Some(Fit::OtherKind)),
+        ),
+    ];
+    let expected = [
+        "These criteria have no proof:",
+        "- \"Old\": the review was for an older commit",
+        "- \"Run\": it has a proof, but not the check that was planned",
+        "- \"Kind\": it has a proof, but not the check that was planned",
+        "- \"Look\": it has a proof, but you have to look at it yourself",
+        "- \"Both\": it has a proof, but that is disputed",
+    ];
+    assert_eq!(with_criteria(criteria), expected);
+}
+
+/// No agent can prove it, so the reason alone would send them looking for a test.
+#[test]
+fn what_only_the_user_can_see_says_so_without_a_proof() {
+    let proof = SeenProof {
+        check: planned(at_logo(), None),
+        ..seen("Logo", ProofState::Missing(Why::NoTarget))
+    };
+    let expected = "- \"Logo\": the reviewing agent names nothing that shows it, \
+        and you have to look at it yourself";
+    assert_eq!(with_criteria(vec![proof])[1], expected);
 }

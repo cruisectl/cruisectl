@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::proof::{ProofPage, ProofState, SeenProof, Why};
+use super::proof::{ProofPage, ProofState, SeenCheck, SeenProof, SeenWay, Why};
 use super::quote::without_quotes;
 use super::work::Open;
 
@@ -48,8 +48,18 @@ pub struct AboutWork {
 pub struct Unproven {
     /// Its text.
     pub criterion: String,
-    /// If there is a proof all the same, somebody disputes it.
+    /// If there is a proof all the same, somebody disputes it, or `open` says more.
     pub state: ProofState,
+    pub open: Option<OpenCheck>,
+}
+
+/// What the check that was planned before the build leaves to the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OpenCheck {
+    /// They have to look at it themselves.
+    Look,
+    /// The proof is another kind of check, or another run.
+    OtherProof,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,7 +101,8 @@ impl fmt::Debug for Left {
 impl fmt::Debug for Unproven {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut shown = f.debug_struct("Unproven");
-        shown.field("state", &self.state).finish_non_exhaustive()
+        shown.field("state", &self.state);
+        shown.field("open", &self.open).finish_non_exhaustive()
     }
 }
 
@@ -134,9 +145,10 @@ impl AboutWork {
             .extend(is_silent.then(|| PROOFS_UNREAD.to_string()));
         self.notes.extend(page.unread);
         let mut criteria = page.criteria.unwrap_or_default();
-        criteria.retain(|proof| !proof.holds() || proof.is_disputed());
+        criteria.retain(|proof| !proof.holds() || proof.needs_look());
         criteria.sort_by_key(SeenProof::rank);
         let unproven = criteria.into_iter().map(|proof| Unproven {
+            open: OpenCheck::of(&proof),
             criterion: proof.text,
             state: proof.state,
         });
@@ -171,6 +183,23 @@ impl AboutWork {
     }
 }
 
+impl OpenCheck {
+    /// If somebody disputes a proof that holds, that comes first.
+    fn of(proof: &SeenProof) -> Option<Self> {
+        if proof.holds() && proof.is_disputed() {
+            return None;
+        }
+        match &proof.check {
+            Some(SeenCheck::Planned {
+                way: SeenWay::Look { .. },
+                ..
+            }) => Some(Self::Look),
+            Some(check) if proof.holds() && check.needs_look() => Some(Self::OtherProof),
+            _ => None,
+        }
+    }
+}
+
 impl Left {
     fn line(&self) -> String {
         let what = self.what.as_ref().map(|what| whole(what));
@@ -191,7 +220,14 @@ impl Left {
 impl Unproven {
     fn line(&self) -> String {
         let why = match &self.state {
-            ProofState::Holds { .. } => "it has a proof, but that is disputed",
+            ProofState::Holds { .. } => {
+                let but = match self.open {
+                    None => "that is disputed",
+                    Some(OpenCheck::Look) => "you have to look at it yourself",
+                    Some(OpenCheck::OtherProof) => "not the check that was planned",
+                };
+                return self.with(&format!("it has a proof, but {but}"));
+            }
             ProofState::Old => "the review was for an older commit",
             ProofState::Missing(why) => match why {
                 Why::NotReviewed => "no review has looked at it yet",
@@ -206,6 +242,13 @@ impl Unproven {
                 Why::NotRead => "cruisectl can't tell",
             },
         };
+        if self.open == Some(OpenCheck::Look) {
+            return self.with(&format!("{why}, and you have to look at it yourself"));
+        }
+        self.with(why)
+    }
+
+    fn with(&self, why: &str) -> String {
         format!("- {}: {why}", whole(&self.criterion))
     }
 }
