@@ -7,6 +7,22 @@ use crate::ui::text::clean;
 const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
 const HOW: &str = "Start it, and cruisectl shows the command for that.";
 
+/// How much is told. It only informs, so in a small window it gives way to the start.
+#[derive(Clone, Copy)]
+pub(super) enum Detail {
+    Whole,
+    /// Only what the user has to get.
+    Short,
+    Nothing,
+}
+
+struct Noted<'a> {
+    name: String,
+    note: &'a AgentNote,
+    /// It comes second, after the work is pushed.
+    reviews: bool,
+}
+
 impl AgentSheet {
     /// How far it goes before it asks, such as `4 hours or $20`, and what doesn't count there.
     pub(super) fn limits(&self, limits: ByItself) -> (String, String) {
@@ -18,7 +34,7 @@ impl AgentSheet {
         let both = self.notes();
         let named = |price: Price| {
             let mut names: Vec<&str> = Vec::new();
-            for (name, note) in &both {
+            for Noted { name, note, .. } in &both {
                 if note.price == price && !names.contains(&&**name) {
                     names.push(name);
                 }
@@ -26,7 +42,7 @@ impl AgentSheet {
             names
         };
         let untold = named(Price::Untold);
-        if !both.is_empty() && both.iter().all(|(_, note)| note.price == Price::Untold) {
+        if !both.is_empty() && both.iter().all(|noted| noted.note.price == Price::Untold) {
             let who = match &untold[..] {
                 [one] => format!("{one} doesn't say what it costs"),
                 more => format!("{} don't say what they cost", more.join(" and ")),
@@ -44,27 +60,55 @@ impl AgentSheet {
     }
 
     /// What the user has to get first, and what won't be possible later.
-    pub(super) fn about_agent(&self) -> Vec<String> {
+    pub(super) fn about_agent(&self, detail: Detail) -> Vec<String> {
         let both = self.notes();
         let mut texts: Vec<String> = Vec::new();
-        for needs in both.iter().filter_map(|(_, note)| note.needs.as_ref()) {
-            let text = format!("{} {HOW}", clean(needs));
-            // Both can be the same program.
-            if !texts.contains(&text) {
-                texts.push(text);
+        for (at, noted) in both.iter().enumerate() {
+            // The second one can be the same program.
+            let is_told = both[..at]
+                .iter()
+                .any(|other| other.note.agent == noted.note.agent);
+            let Some(needs) = noted.note.needs.as_deref().filter(|_| !is_told) else {
+                continue;
+            };
+            // Its command is below, and the user may have run it already.
+            if self.has_command_for(&noted.note.agent) {
+                continue;
             }
+            let needs = clean(needs);
+            texts.push(match detail {
+                Detail::Whole if noted.reviews => format!(
+                    "{needs} Without it, the work stops before the review. To get the command, \
+                     start {} in a terminal.",
+                    noted.name
+                ),
+                Detail::Whole => format!("{needs} {HOW}"),
+                Detail::Short => first_sentence(&needs).into(),
+                Detail::Nothing => continue,
+            });
         }
-        if !self.is_alone && both.iter().any(|(_, note)| !note.goes_on) {
+        let ends = !self.is_alone && both.iter().any(|noted| !noted.note.goes_on);
+        if ends && matches!(detail, Detail::Whole) {
             texts.push(NO_WAY_BACK.into());
         }
         texts
     }
 
-    /// About the agent and, if it works by itself, the one that reviews, with their names.
-    fn notes(&self) -> Vec<(String, &AgentNote)> {
-        let note = |id: &str, name: &str, model: &Option<String>| {
+    /// Whether the form shows how the user logs in for this agent.
+    fn has_command_for(&self, agent: &str) -> bool {
+        let command = self.problem.as_ref().and_then(|x| x.command.as_ref());
+        command.is_some_and(|command| command.agent.as_deref() == Some(agent))
+    }
+
+    /// About the agent and, if it works by itself, the one that reviews.
+    fn notes(&self) -> Vec<Noted<'_>> {
+        let noted = |id: &str, name: &str, model: &Option<String>, reviews| {
             let note = self.offer.note(id, model.as_deref())?;
-            Some((clean(name), note))
+            Some(Noted {
+                name: clean(name),
+                note,
+                reviews,
+            })
         };
         let Some(agent) = self.agent() else {
             return Vec::new();
@@ -73,14 +117,18 @@ impl AgentSheet {
             Some(alone) => {
                 let second = &alone.reviewer;
                 [
-                    note(&agent.id, &agent.name, &alone.model),
-                    note(&second.id, &second.name, &second.model),
+                    noted(&agent.id, &agent.name, &alone.model, false),
+                    noted(&second.id, &second.name, &second.model, true),
                 ]
             }
             // It can't work by itself, and the form says why.
             None if self.is_alone => [None, None],
-            None => [note(&agent.id, &agent.name, &agent.model), None],
+            None => [noted(&agent.id, &agent.name, &agent.model, false), None],
         };
         both.into_iter().flatten().collect()
     }
+}
+
+fn first_sentence(text: &str) -> &str {
+    text.find(". ").map_or(text, |end| &text[..=end])
 }

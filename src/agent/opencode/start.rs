@@ -17,7 +17,7 @@ use super::{Count, OpenCode, Service};
 use crate::agent::agents::{Agent, Care, Counted, Running, Step, finished, running};
 use crate::agent::company::Company;
 use crate::agent::follow::Followed;
-use crate::agent::home::{Folders, HomeError, LOGIN};
+use crate::agent::home::{Folders, HomeError};
 use crate::agent::keeper::Finished;
 use crate::agent::live::{LiveError, LiveJob, unusable};
 use crate::agent::question::Answer;
@@ -107,17 +107,13 @@ impl Agent for OpenCodeAgent {
         false
     }
 
-    fn login_file(&self) -> &'static str {
-        LOGIN
-    }
-
-    fn needs(&self, model: Option<&str>) -> Option<String> {
+    fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String> {
         match service_of(model).ok()? {
-            Service::Online(service) => Some(format!(
+            Service::Online(service) if !home::finds_key(folders, service.name) => Some(format!(
                 "OpenCode needs an API key for {}. An account there doesn't work.",
                 service.name
             )),
-            Service::Local(_) => None,
+            _ => None,
         }
     }
 

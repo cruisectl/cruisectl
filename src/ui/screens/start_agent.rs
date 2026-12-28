@@ -94,10 +94,17 @@ pub(in crate::ui) struct AgentSheet {
 }
 
 #[derive(Debug)]
+struct Command {
+    text: String,
+    /// The agent whose login it is for, as in [`AgentKind::id`].
+    agent: Option<String>,
+}
+
+#[derive(Debug)]
 struct Problem {
     why: String,
     /// What the user has to run in a terminal first.
-    command: Option<String>,
+    command: Option<Command>,
     /// Why the agent needs a fresh Git folder, exactly as the engine has said it. So the yes
     /// is only for this.
     fresh: Option<String>,
@@ -235,7 +242,10 @@ impl AgentSheet {
     pub fn say_login(&mut self, why: &str, command: String, notes: &[String]) {
         self.problem = Some(Problem {
             why: format!("{why} Run this in a terminal, then start the agent again:"),
-            command: Some(command),
+            command: Some(Command {
+                text: command,
+                agent: self.agent().map(|agent| agent.id.clone()),
+            }),
             fresh: None,
             more: notes.join(" "),
             written: None,
@@ -454,8 +464,10 @@ impl AgentSheet {
                 }
                 KeyCode::Char('y') => {
                     let problem = self.problem.as_ref();
-                    let command = problem.and_then(|problem| problem.command.clone());
-                    return command.map_or(AgentWish::Nothing, AgentWish::Copy);
+                    let command = problem.and_then(|problem| problem.command.as_ref());
+                    return command.map_or(AgentWish::Nothing, |command| {
+                        AgentWish::Copy(command.text.clone())
+                    });
                 }
                 KeyCode::Char('e') => return AgentWish::Edit,
                 _ => {}

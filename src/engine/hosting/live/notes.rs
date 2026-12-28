@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use tokio::task::spawn_blocking;
+
 use super::local::add_local_notes;
 use crate::agent::live::LiveAgents;
 use crate::agent::{goes_on_in_terminal, price_of};
@@ -10,7 +12,9 @@ use crate::ai::Program;
 use crate::domain::{AgentNote, AgentOffer};
 
 pub(super) async fn add_notes(agents: &Arc<dyn LiveAgents>, offer: &mut AgentOffer) {
-    offer.notes = notes(&**agents, offer);
+    let (asked, seen) = (Arc::clone(agents), offer.clone());
+    let looking = spawn_blocking(move || notes(&*asked, &seen));
+    offer.notes = looking.await.unwrap_or_default();
     add_local_notes(agents, offer).await;
 }
 
