@@ -183,9 +183,9 @@ The engine of the demo also ends on its own, 10 minutes after you close the UI, 
 
 ## Agents that work by themselves
 
-cruisectl can't hand a story to an agent that works by itself yet. You can already [work with one in a terminal](guide.md#an-agent-for-a-story). This section and the next one tell how it will work, and the settings are read already.
+This is new. With real logins, it has only been tried with Claude Code, on two small issues in a test repo: both became a draft pull request with a review and a passed check. Repairs after a failed check or a finding, work that takes hours, and sending the result to the team have only been tested with mock servers and a made-up agent. Try it in a test repo first, with low limits. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
 
-Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` will then let you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
+Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` lets you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
 
 ```toml
 [loop]

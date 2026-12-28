@@ -126,9 +126,6 @@ impl Engine {
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
-        if let Some(why) = host.closed {
-            return Err(why.into());
-        }
         self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
