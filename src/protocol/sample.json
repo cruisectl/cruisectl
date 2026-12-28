@@ -15351,6 +15351,7 @@
           "answer": {
             "Ok": {
               "Repo": {
+                "address": "https://github.com/shop/pay",
                 "points": [
                   {
                     "help": null,
@@ -15451,6 +15452,25 @@
                   "problem": "GitHub is away."
                 }
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Repos": [
+                "shop/pay",
+                "shop/web"
+              ]
             }
           },
           "ask": 1,

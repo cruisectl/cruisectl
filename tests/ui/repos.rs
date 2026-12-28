@@ -94,6 +94,8 @@ fn the_list_shows_how_many_gaps_each_repo_has() {
             "Never tested",
         ],
     );
+    // As in all other lists.
+    assert_eq!(ui.place_of(BILLING).0, 5);
     insta::assert_snapshot!("repos_80x24", ui.text());
 }
 

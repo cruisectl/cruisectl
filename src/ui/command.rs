@@ -676,6 +676,7 @@ mod tests {
                 "quit",
                 "ready",
                 "report",
+                "repos",
                 "run",
                 "shell",
                 "shutdown",
