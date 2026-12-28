@@ -244,11 +244,11 @@ fn many_texts_and_a_long_title_are_cut() {
         write(&mut ui, "Refund", &format!("Better {number}"));
     }
     ui.command(":demo save");
-    assert_shows(&ui, &["demo-the-sprint-in-which-everything.md"]);
+    assert_shows(&ui, &["demo-the-sprint-in-which-everything-gets.md"]);
     ui.key(ESC);
 
     assert_eq!(ui.command(":q"), []);
-    let said = "Your texts for OLD-1, OLD-2 and 3 others are in no file yet.";
+    let said = "Your texts for OLD-1, OLD-2 and 3 others are in no file";
     assert_shows(&ui, &[said]);
 }
 

@@ -67,7 +67,7 @@ If cruisectl never learned how one of its actions ended, the report names it onl
 
 `:demo save` offers a name for a file, `:demo save demo.md` names it yourself, and `y` copies the slides. If an agent worked on one of the stories, cruisectl asks whether the slides say so. Your choice and your texts are only in the open window, so save them before you close it. cruisectl asks before a text gets lost.
 
-The file is Markdown. [Pandoc](https://pandoc.org) makes a presentation of it, with the links to stories and pull requests in the notes for the speaker:
+The file is Markdown. [Pandoc](https://pandoc.org) makes a presentation of it, with the links to stories and pull requests in the notes for the speaker. These are the pull requests on your board, those that anybody merged in that time, and those of agents:
 
 ```
 pandoc demo.md -o demo.pptx
