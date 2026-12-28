@@ -17523,16 +17523,28 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
+                "kept": {
                   "first": [
-                    "src/tax.rs"
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "title": "Open changes in feat/card"
+                    }
                   ],
                   "total": 1
                 },
-                "in_the_way": "Another Git works.",
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "InConflict"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": "Another Git works.",
+                  "stage": "InConflict"
+                }
               }
             }
           },
@@ -17550,16 +17562,28 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
+                "kept": {
                   "first": [
-                    "src/tax.rs"
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "title": "Open changes in feat/card"
+                    }
                   ],
                   "total": 1
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "CutOff"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "CutOff"
+                }
               }
             }
           },
@@ -17577,16 +17601,57 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
+                "kept": {
                   "first": [
-                    "src/tax.rs"
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "title": "Open changes in feat/card"
+                    }
                   ],
                   "total": 1
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "Unchecked"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "Unchecked"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "kept": {
+                  "first": [
+                    {
+                      "date": "1970-01-01T00:00:00Z",
+                      "id": "a1b2c3",
+                      "title": "Open changes in feat/card"
+                    }
+                  ],
+                  "total": 1
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "waiting": null
               }
             }
           },

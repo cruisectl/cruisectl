@@ -445,6 +445,7 @@ async fn all_that_was_kept_can_be_listed_with_the_newest_first() {
     };
     assert_eq!(kept().await, []);
 
+    story.write("total.rs", "solved\n");
     let undone = story.undo().await.expect("undone");
     let work = only(undone.kept);
     assert_eq!(kept().await, slice::from_ref(&work));
