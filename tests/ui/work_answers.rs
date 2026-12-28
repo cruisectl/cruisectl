@@ -806,6 +806,7 @@ fn checks_open() -> Hold {
 #[test]
 fn whoever_decides_about_the_checks_sees_both_sides() {
     let mut ui = opened(asking(checks_open()));
+    ui.size = (80, 45);
     insta::assert_snapshot!("checks_open", ui.text());
     ui.keys("C");
     insta::assert_snapshot!("checks_open_answer", ui.text());

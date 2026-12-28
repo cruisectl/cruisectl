@@ -2,9 +2,7 @@
 source: tests/ui/work_answers.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     6 need you   0 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                        Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Answer claude about PAY-155
  Before the story is built: it's open how to check 1 criterion. Go on to take
@@ -46,48 +44,6 @@ expression: ui.text()
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
  Ctrl+s Send   Ctrl+e Editor   Esc Cancel
+
+                                                                synced just now
