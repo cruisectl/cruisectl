@@ -75,13 +75,6 @@ fn questions() -> Vec<(Need, &'static str)> {
             "The review by a second agent failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
         ),
         (
-            Need::StepFailed {
-                step: Step::Agree,
-                why: "OpenCode: It isn't installed".into(),
-            },
-            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
-        ),
-        (
             Need::Login("claude login".into()),
             "The agent needs a login. Run \"claude login\" and go on.",
         ),
@@ -178,6 +171,13 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
         (
             Need::NotChecked("the agent kept stalling".into()),
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
+        ),
+        (
+            Need::StepFailed {
+                step: Step::Agree,
+                why: "OpenCode: It isn't installed".into(),
+            },
+            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
         ),
         (
             Need::ChecksOpen(open_checks(&["Visa works"])),
