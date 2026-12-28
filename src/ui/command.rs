@@ -297,7 +297,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Pipelines), &["pipelines"], "Open the pipelines"),
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
-    command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the work that was put aside"),
+    command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(complete(":bo"), ["board"]);
         assert_eq!(complete(":b"), ["backlog", "board"]);
         assert_eq!(complete("  :  b "), ["backlog", "board"]);
-        assert_eq!(complete(":s"), ["shell", "shutdown", "sprint", "sync"]);
+        assert_eq!(complete(":s"), ["saved", "shell", "shutdown", "sprint", "sync"]);
         assert_eq!(
             complete(":sprint"),
             ["sprint", "sprint close", "sprint create", "sprint start"]
@@ -694,6 +694,7 @@ mod tests {
                 "ready",
                 "report",
                 "run",
+                "saved",
                 "shell",
                 "shutdown",
                 "sprint",
