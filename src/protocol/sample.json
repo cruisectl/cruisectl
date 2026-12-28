@@ -2431,6 +2431,46 @@
             }
           }
         }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "DecideLoss": {
+                  "agreed": "s1",
+                  "file": {
+                    "id": "l1",
+                    "name": "a.rs"
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "DecideLoss": {
+                  "agreed": null,
+                  "file": {
+                    "id": "l1",
+                    "name": "a.rs"
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
       }
     ],
     [
@@ -14130,6 +14170,310 @@
                         }
                       ]
                     }
+                  }
+                },
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "plan": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Lost": [
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Lines"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Deletion"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "LineEnds"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Kind"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Content"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "TooLong"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Lacks": {
+                            "elsewhere": [
+                              [
+                                "src/tax.rs",
+                                9
+                              ]
+                            ],
+                            "file": {
+                              "id": "l1",
+                              "name": "a.rs"
+                            },
+                            "more": 2,
+                            "places": [
+                              {
+                                "line": 4,
+                                "missing": [
+                                  "  tax(2);"
+                                ],
+                                "still_there": [
+                                  "  tax(1);"
+                                ],
+                                "was_in_conflict": true
+                              }
+                            ],
+                            "seal": "s1",
+                            "what": "Besides"
+                          }
+                        },
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": "Nothing",
+                        "reason": "It is meant so."
+                      },
+                      {
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "now": {
+                          "Unread": "the disk takes too long"
+                        },
+                        "reason": "It is meant so."
+                      }
+                    ]
                   }
                 },
                 "unread": [],

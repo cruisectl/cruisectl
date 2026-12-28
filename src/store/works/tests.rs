@@ -351,6 +351,26 @@ fn without_lost_lines() -> SavedWork {
     }
 }
 
+/// The user has agreed to one file and wants the other one back.
+fn with_agreed_loss() -> SavedWork {
+    let agreed = AgreedLoss {
+        file: LostFile {
+            id: LostId("l2".into()),
+            name: "b.rs".into(),
+        },
+        seal: LostSeal("s2".into()),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Fix),
+            open: vec![Open::Lost(lost_file())],
+            agreed_losses: vec![agreed],
+            ..queued(118)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
@@ -500,6 +520,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         failed_elsewhere(),
         with_note(),
         without_lost_lines(),
+        with_agreed_loss(),
     ];
     works.chain(last).collect()
 }

@@ -53,11 +53,15 @@ pub fn of_loss(
             )));
         }
     }
-    if let Some(reason) = &asked.reason {
-        texts.extend([Text::Gap, ours(format!("{writer} says why it is so:"))]);
-        texts.extend(quoted(reason));
-    } else if matches!(asked.now, LossNow::Lacks(_)) {
-        texts.extend([Text::Gap, ours("No reason for it is known.")]);
+    match (&asked.reason, &asked.now) {
+        (_, LossNow::Nothing) | (None, LossNow::Unread(_)) => {}
+        (Some(reason), _) => {
+            texts.extend([Text::Gap, ours(format!("{writer} says why it is so:"))]);
+            texts.extend(quoted(reason));
+        }
+        (None, LossNow::Lacks(_)) => {
+            texts.extend([Text::Gap, ours("No reason for it is known.")]);
+        }
     }
     if matches!(asked.now, LossNow::Lacks(_)) {
         let doubt = "cruisectl only compares lines, so the merge can be right all the same.";

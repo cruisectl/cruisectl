@@ -207,10 +207,11 @@ fn a_yes_is_never_for_a_file_that_has_changed() {
 fn what_the_user_has_put_back_only_needs_a_go() {
     let mut ui = loss_page(vec![asked("a.rs", LossNow::Nothing)]);
     assert!(
-        ui.shows("This file lacks nothing of the main branch any more:"),
+        ui.shows("This file doesn't lack it any more:"),
         "{}",
         ui.text()
     );
+    assert!(!ui.shows(MEANT), "it was about the loss: {}", ui.text());
 
     ui.keys("x");
     assert!(ui.shows("so just go on"), "{}", ui.text());
@@ -262,9 +263,12 @@ fn a_yes_to_what_is_not_shown_says_so() {
         elsewhere: (1..=12).map(|line| ("src/tax.rs".into(), line)).collect(),
         ..change("a.rs")
     };
+    let mut cut = change("a.rs");
+    cut.places[0].missing = vec!["let total = …".into()];
     for (change, text) in [
+        (cut, "let total = …"),
         (more, "3 more lines have no room here."),
-        (unseen(LostWhat::Content), "its lines can't be shown"),
+        (unseen(LostWhat::Content), "but it isn't as there"),
         (unseen(LostWhat::TooLong), "so it may lack nothing"),
         (elsewhere, "There are 2 more places."),
     ] {

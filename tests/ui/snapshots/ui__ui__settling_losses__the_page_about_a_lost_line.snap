@@ -1,0 +1,27 @@
+---
+source: tests/ui/settling_losses.rs
+expression: ui.text()
+---
+ Sprint 42   4 days left                     6 need you   0 working   1 waiting
+ My work  Board                                                  synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ What the merge may lack 1 of 2 in PAY-155
+
+ The main branch has changed this file, and the merge may lack some of that:
+▌│ src/pay.rs
+
+ At line 7, where both sides had changed something:
+ This of the main branch isn't there:
+ │     total += tax(2);
+ The main branch has removed this, but it is still there:
+ │     total += tax(1);
+
+ claude says why it is so:
+ │ Both rules are in one line now
+
+ cruisectl only compares lines, so the merge can be right all the same.
+
+
+
+ a It's fine   x Put back   → Next   Esc Close
