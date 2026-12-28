@@ -695,6 +695,44 @@ fn what_does_not_fit_on_a_slide_is_whole_in_the_notes() {
     assert!(!notes.contains("Not whole"), "{notes}");
 }
 
+/// Long words leave gaps, so counting letters isn't enough.
+#[test]
+fn a_title_takes_two_lines_at_most() {
+    let title = |text: &str| {
+        let markdown = with(|slide| slide.better = text.into());
+        let shown = read(&markdown).0[1].clone();
+        let whole = format!("Not whole on the slide:\n\n- {text}\n");
+        assert_eq!(markdown.contains(&whole), shown != text, "{markdown}");
+        shown
+    };
+    for fits in [
+        "Zahlungen im Geschäftskundenkonto und Benachrichtigungen",
+        "Customers pay with the card of any bank in every country",
+    ] {
+        assert_eq!(title(fits), fits);
+    }
+    assert_eq!(
+        title("Kreditkartenabrechnungen in Fremdwährungsumrechnungen für Geschäftskunden"),
+        "Kreditkartenabrechnungen in Fremdwährungsumrechnungen für…"
+    );
+    // Twice as wide, and without spaces.
+    assert_eq!(title(&"字".repeat(37)), "字".repeat(35) + "…");
+    let start = title(&format!("iPhone {}", "字".repeat(40)));
+    assert!(start.starts_with("iPhone 字字字字字字字字字字"), "{start}");
+}
+
+/// Else nobody who looks at the slide knows how many there are.
+#[test]
+fn the_number_of_criteria_that_are_not_shown_is_true() {
+    let mut story = done("PAY-1", "Pay by card");
+    story.criteria = (1..=9).map(criterion).collect();
+    let mut deck = full();
+    deck.slides = vec![Slide::of(&story)];
+    let (shown, _) = first_story(&deck);
+    let expected = format!("- {}\n- and 7 more\n", criterion(2));
+    assert!(shown.contains(&expected), "{shown}");
+}
+
 #[test]
 fn beside_a_picture_is_less_room() {
     let mut deck = full();
@@ -751,7 +789,7 @@ fn the_first_slide_lists_the_stories() {
         "\
 # Sprint 12
 
-Customers pay with the card of any bank in every country and get their receipt by email within…
+Customers pay with the card of any bank in every country and get their receipt by email within a…
 
 - Pay by card
 - Customers pay with the card of any bank in…
@@ -765,6 +803,14 @@ Not whole on the slide:
 
 - {LONG}, {LONG}
 
+All stories:
+
+- Pay by card
+- {LONG}
+- Pay by card
+- Pay by card
+- Pay by card
+
 :::
 
 # Pay by card
@@ -772,6 +818,21 @@ Not whole on the slide:
     );
     let markdown = written(&deck);
     assert!(markdown.starts_with(&expected), "{markdown}");
+}
+
+#[test]
+fn stories_that_the_first_slide_lacks_are_in_its_notes() {
+    let mut deck = full();
+    let notes = |deck: &Deck| {
+        let markdown = written(deck);
+        let (_, notes) = markdown.split_once("All stories:").unwrap_or_default();
+        notes.split(":::").next().unwrap_or_default().to_string()
+    };
+    deck.goal = None;
+    deck.slides = vec![slide(); 7];
+    assert_eq!(notes(&deck).matches("- Pay by card\n").count(), 0);
+    deck.slides.push(slide());
+    assert_eq!(notes(&deck).matches("- Pay by card\n").count(), 8);
 }
 
 #[test]

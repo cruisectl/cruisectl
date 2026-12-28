@@ -13,8 +13,6 @@ use crate::domain::report::{Detail, Missing, StoryLine, Unread, one_line};
 
 /// How many stories of a list fit on the last slide. Its notes have all of them.
 const MOST_IN_LIST: usize = 6;
-/// In columns. More than two lines run into the text below.
-const LONGEST_TITLE: usize = 76;
 /// In columns, so that it is one line. On the last slide, this is with the key of the story.
 const LONGEST_ENTRY: usize = 46;
 /// So much of the title of a story stays beside a long key.
@@ -51,13 +49,16 @@ impl Deck {
         let mut blocks = vec![title_of(title, &mut unfit)];
         let goal = self.goal.as_deref().map(one_line).unwrap_or_default();
         blocks.extend(own_words(&goal, LONGEST_GOAL, &mut room, &mut unfit));
-        let stories: Vec<String> = self
-            .slides
-            .iter()
-            .map(|slide| shortened(&slide.title(), LONGEST_ENTRY))
-            .collect();
-        blocks.extend(short_list(&room.take_list(&stories, usize::MAX)));
-        blocks.extend(for_speaker(not_whole(&unfit)));
+        let titles: Vec<String> = self.slides.iter().map(Slide::title).collect();
+        let short = titles.iter().map(|title| shortened(title, LONGEST_ENTRY));
+        let fitting = room.take_list(&short.collect::<Vec<_>>(), usize::MAX);
+        blocks.extend(short_list(&fitting));
+        let mut notes = not_whole(&unfit);
+        if fitting.shown != titles {
+            let titles = titles.iter().map(|title| escaped(title));
+            notes.extend(titled("All stories:", titles));
+        }
+        blocks.extend(for_speaker(notes));
         blocks
     }
 
@@ -253,7 +254,8 @@ fn for_speaker(notes: Vec<String>) -> Vec<String> {
 
 /// The heading of a slide. A long one is only whole in the notes.
 fn title_of(title: &str, unfit: &mut Vec<String>) -> String {
-    let short = shortened(title, LONGEST_TITLE);
+    let mut room = SlideRoom::TITLE;
+    let short = room.take_start(title, usize::MAX).unwrap_or_default();
     if short != title {
         unfit.push(title.into());
     }

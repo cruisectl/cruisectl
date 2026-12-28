@@ -49,6 +49,32 @@ fn a_text_that_is_too_long_is_cut_after_a_word() {
     assert_eq!(shortened("Pay by card…", 12), "Pay by card…");
 }
 
+/// Such as an address, or a text in a language that writes no spaces.
+#[test]
+fn a_text_that_would_lose_too_much_is_cut_in_a_word() {
+    let address = "See https://shop.example/a/long/way/to/the/page";
+    assert_eq!(shortened(address, 20), "See https://shop.ex…");
+    assert_eq!(
+        shortened("iPhone 決済カードで支払いができる", 21),
+        "iPhone 決済カードで…"
+    );
+    // Half of it is enough.
+    assert_eq!(shortened("Pay by wonderful cards", 12), "Pay by…");
+    assert_eq!(shortened("Pay by wonderful cards", 13), "Pay by wonde…");
+
+    let mut room = SlideRoom::WHOLE;
+    let start = room.take_start(&format!("For {}", "字".repeat(99)), 2);
+    assert_eq!(start, Some(format!("For {}…", "字".repeat(23))));
+}
+
+#[test]
+fn a_text_that_fills_its_lines_is_whole() {
+    let line = "x".repeat(48);
+    let text = format!("{line} {line}");
+    let mut room = SlideRoom::WHOLE;
+    assert_eq!(room.take_start(&text, 2), Some(text));
+}
+
 #[test]
 fn the_start_of_a_text_takes_only_the_lines_it_may() {
     let mut room = SlideRoom::WHOLE;

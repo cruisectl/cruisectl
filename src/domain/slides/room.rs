@@ -11,15 +11,17 @@ const LINE: usize = 4;
 const GAP: usize = 1;
 const CUT: &str = "…";
 
-/// In at most so many columns. It ends with a whole word if it can.
+/// In at most so many columns. It ends with a whole word, unless too little would be left: an
+/// address is one long word, and some languages write no spaces.
 pub(super) fn shortened(text: &str, limit: usize) -> String {
     if width(text) <= limit {
         return text.into();
     }
     let kept = start(text, limit.saturating_sub(width(CUT)));
     let is_whole = text[kept.len()..].starts_with(' ');
-    let words = kept.rsplit_once(' ').filter(|_| !is_whole);
-    let kept = words.map_or(kept, |(words, _)| words);
+    let words = kept.rsplit_once(' ').map(|(words, _)| words);
+    let words = words.filter(|words| !is_whole && width(words) * 2 >= limit);
+    let kept = words.unwrap_or(kept);
     format!("{}{CUT}", kept.trim_end())
 }
 
@@ -50,6 +52,12 @@ impl SlideRoom {
         left: 40,
     };
 
+    /// Two lines in big letters. More of them run into the text below.
+    pub const TITLE: Self = Self {
+        width: 36,
+        left: 2 * LINE + GAP,
+    };
+
     /// Takes the room for a paragraph, if it is there.
     pub fn take(&mut self, text: &str) -> bool {
         let needed = self.needed(text);
@@ -65,8 +73,9 @@ impl SlideRoom {
     pub fn take_start(&mut self, text: &str, most: usize) -> Option<String> {
         let lines = most.min(self.left.saturating_sub(GAP) / LINE);
         let is_short = |text: &String| self.lines(text) <= lines;
-        // A word that goes to the next line leaves a gap, so it can be less than this.
-        let limits = (1..=self.width * lines).rev();
+        // The space at the end of a line takes no room. A word that goes to the next line
+        // leaves a gap, so it can be less than this.
+        let limits = (1..=(self.width + 1) * lines).rev();
         let start = limits.map(|limit| shortened(text, limit)).find(is_short)?;
         self.take(&start).then_some(start)
     }
