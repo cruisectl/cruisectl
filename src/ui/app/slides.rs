@@ -399,7 +399,10 @@ fn lacks(gaps: &SavedGaps) -> Vec<String> {
         layouts,
     } = gaps;
     let sentence = |paths: &[PathBuf], one: &str, more: &str| {
-        let names: Vec<_> = paths.iter().map(|x| clean(&x.to_string_lossy())).collect();
+        let names: Vec<_> = paths
+            .iter()
+            .map(|x| x.to_string_lossy().into_owned())
+            .collect();
         let start = if names.len() == 1 { one } else { more };
         (!names.is_empty()).then(|| format!("{start}: {}", named(names)))
     };

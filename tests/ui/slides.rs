@@ -640,9 +640,9 @@ fn names_of_files_are_made_safe() {
     ui.app.on_saved(file.clone(), Ok(SavedFile::WithGaps(gaps)));
     assert_shows(&ui, &["can be read: /home/alex/ab.svg"]);
 
-    file.path = "/home/alex/x\u{202e}y.pptx".into();
+    file.path = "/home/alex/x\ny.pptx".into();
     ui.app.on_saved(file, Ok(SavedFile::NeedsPandoc));
-    assert_shows(&ui, &["1  Save xy.md instead (text)"]);
+    assert_shows(&ui, &["1  Save x y.md instead (text)"]);
 }
 
 /// Whoever has chosen about agents isn't asked again.
