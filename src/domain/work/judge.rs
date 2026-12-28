@@ -164,6 +164,7 @@ fn passes(gap: &Gap, facts: &Facts) -> Option<Why> {
         Gap::AiReviewPending(_) => Some(Why::AiReview),
         Gap::SourceFailed(_) => Some(Why::Unreachable),
         Gap::RequiredMissing(_) | Gap::NoCheckRan if is_new => Some(Why::ChecksStarting),
+        Gap::JustChanged => Some(Why::ChecksStarting),
         gap if gap.next_step() == NextStep::Wait => Some(Why::Unreachable),
         _ => None,
     }

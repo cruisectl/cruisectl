@@ -538,3 +538,12 @@ fn after_three_rounds_a_failure_is_a_question() {
     let facts = failing(&work, "lint", "bad");
     assert_eq!(judge(&work, &facts), Verdict::Ask(need));
 }
+
+/// GitHub has just answered, so it can be reached.
+#[test]
+fn checks_can_still_start_right_after_a_change() {
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    facts.evidence.gaps = vec![Gap::JustChanged];
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::ChecksStarting));
+}
