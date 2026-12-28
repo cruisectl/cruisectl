@@ -210,8 +210,7 @@ async fn an_agent_works_with_a_local_model_and_without_a_login() {
     assert_eq!(price, (Some(0), true));
     assert_eq!((end.blocked.len(), stage.steps()), (0, 0));
     // There is no login that a result could hold.
-    let found = stage.search(true, "The total now has the discount.");
-    assert!(!found.expect("no login is fine"));
+    assert!(!stage.holds("The total now has the discount."));
     let here = format!("{NAME}:local");
     let expected = [
         format!("/api/show {NAME}"),
@@ -387,22 +386,6 @@ async fn a_step_waits_a_moment_for_ollama() {
     assert_eq!(end.end, StepEnd::Stopped);
 }
 
-/// The user can have taken it away after a step had it, and then nobody knows it any more.
-#[test]
-fn only_a_model_on_this_computer_excuses_a_missing_login() {
-    let stage = Open::playing("");
-    fs::remove_file(stage.login()).expect("remove");
-    assert!(stage.search(false, "x").is_err());
-    assert!(!stage.search(true, "x").expect("no login is fine"));
-
-    for login in ["not JSON", "{}", "[]", ""] {
-        write(&stage.login(), login);
-        for only_local in [false, true] {
-            assert!(stage.search(only_local, "x").is_err(), "{login}");
-        }
-    }
-}
-
 #[tokio::test]
 async fn a_stop_does_not_wait_for_ollama() {
     if !has_sandbox() {
@@ -471,7 +454,10 @@ async fn the_questions_before_each_start_stay_the_same() {
         r#"[{"id":"build","permissions":[MORE,{"action":"*","resource":"*","effect":"allow"}]}]"#,
     );
     let why = stage.open(in_terminal()).await.err().expect("a refusal");
-    assert!(format!("{why:?}").contains("would not ask you"), "{why:?}");
+    assert!(
+        format!("{why:?}").contains("doesn't say that it would ask you"),
+        "{why:?}"
+    );
     assert!(stage.is_clean());
 
     // A step looks at the login and the rights that the conversation has.

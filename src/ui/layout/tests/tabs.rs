@@ -107,12 +107,6 @@ fn the_number_of_panes_has_a_limit() {
 }
 
 #[test]
-fn a_tab_gets_another_name() {
-    let tabs = four().change(|tab| tab.renamed("review"));
-    assert_eq!(names(&tabs), ["1", "2", "3", "review"]);
-}
-
-#[test]
 fn what_is_shown_can_be_found_and_gets_the_focus() {
     let tabs = Tabs::new("1", shell(1));
     let tabs = tabs.split(Flow::Row, shell(2)).expect("room");

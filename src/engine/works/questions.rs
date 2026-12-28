@@ -13,8 +13,10 @@ use super::outside::Failure;
 use super::people::{Below, Heard, People};
 use super::review::place_of;
 use super::words::Words;
-use crate::clean::{clean, clean_lines};
-use crate::domain::review::{About, AiFinding, FindingState, LONGEST_WORDS, Place, Said, Weight};
+use crate::clean::{clean, clean_lines, cut_after};
+use crate::domain::review::{
+    About, AiFinding, FindingPlace, FindingState, LONGEST_WORDS, Said, Weight,
+};
 use crate::domain::work::{
     Answerer, AskedPoint, Echo, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
 };
@@ -34,7 +36,7 @@ pub(super) struct Question {
     /// The comment as the user can read it.
     pub seen: SeenRemark,
     words: Option<Said>,
-    place: Option<Place>,
+    place: Option<FindingPlace>,
     /// All of them, also those that aren't shown.
     heard: Vec<(SeenRemark, Answerer)>,
     answers: PersonsAnswers,
@@ -142,21 +144,16 @@ fn shown(answers: Vec<&Remark>, words: &Words, people: &People) -> PersonsAnswer
         editor: (answer.edited_by.as_ref())
             .filter(|editor| people.who(editor) != Answerer::User)
             .map(|editor| clean(&editor.name)),
-        text: cut(&clean_lines(&words.hidden.redact(&answer.text))),
+        text: cut_after(
+            clean_lines(&words.hidden.redact(&answer.text)).trim(),
+            LONGEST_WORDS,
+        ),
     });
     PersonsAnswers {
         shown: shown.collect(),
         more: left_out.len(),
         more_with_say: left_out.iter().filter(has_say).count(),
         unread: 0,
-    }
-}
-
-fn cut(text: &str) -> String {
-    let text = text.trim();
-    match text.char_indices().nth(LONGEST_WORDS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.into(),
     }
 }
 

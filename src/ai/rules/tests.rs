@@ -208,15 +208,16 @@ fn a_sign_that_nobody_sees_hides_no_secret() {
 #[test]
 fn a_guide_with_a_key_stays_here() {
     for sign in ["", "\u{200b}"] {
-        keeps_a_key(sign);
+        keeps_a_key(&format!(
+            "- Test first.\n-----BEGIN PRIVATE{sign} KEY-----\nabcd\n-----END PRIVATE KEY-----\n"
+        ));
     }
+    // Nor the middle of one.
+    let line = format!("{}\n", "aB3d".repeat(16));
+    keeps_a_key(&format!("- Test first.\n{}", line.repeat(3)));
 }
 
-fn keeps_a_key(sign: &str) {
-    let key = format!(
-        "- Test first.\n-----BEGIN PRIVATE{sign} KEY-----\nabcd\n-----END PRIVATE KEY-----\n"
-    );
-    let key = key.as_str();
+fn keeps_a_key(key: &str) {
     let guide = [file("AGENTS.md", key), file("CLAUDE.md", "- Short.")];
     let question = question(&comments("x"), &guide, &[]);
     let guide = &question.job.data["guide"];

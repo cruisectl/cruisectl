@@ -4,7 +4,9 @@
 //! I/O and have limits, and their results hold no codes that a terminal would
 //! obey. Strings in the answers of the [`Client`] are still as GitHub sent them.
 
+mod about_rules;
 mod activity;
+mod answer;
 mod budget;
 mod changes;
 mod client;
@@ -16,7 +18,6 @@ mod failed_tests;
 mod failure;
 mod file;
 mod first_error;
-mod found;
 mod gh;
 mod graphql;
 mod issues;
@@ -28,6 +29,7 @@ mod logs;
 mod memory;
 mod mentions;
 mod merge_plan;
+mod named_issues;
 mod now;
 mod one;
 mod owners;
@@ -55,12 +57,12 @@ mod random_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use answer::{Denied, GitHubAnswer, Missing};
 pub use budget::{Api, Pace};
 pub use client::{Answer, Client, Fresh};
 pub use cloud::GitHubCloud;
 pub use error::Failed;
 pub use first_error::{Annotation, Level, first_error};
-pub use found::{Denied, Found, Missing};
 pub use issues::Issues;
 pub use log_text::log_lines;
 pub(crate) use log_text::tidy_code;

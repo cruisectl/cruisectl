@@ -87,6 +87,7 @@ fn about<'a>(changes: &'a Changes, story: Option<&'a StoryDetails>) -> ToReviewW
         title: "feat: pay by card",
         text: "Sends the card.",
         story,
+        perhaps_stories: &[],
         changes,
     }
 }
@@ -131,6 +132,24 @@ fn read(files: Vec<FileChange>, places: &[Value]) -> ReviewHints {
 
 fn gaps(files: Vec<FileChange>) -> Vec<HintGap> {
     read(files, &[]).gaps
+}
+
+/// Whoever writes a pull request can name as many as they like.
+#[test]
+fn long_names_do_not_hide_which_file_is_missing() {
+    let files = changes(vec![card(), file("deploy/id_rsa", rows(Vec::new()))]);
+    let long = |number| StoryKey(format!("{}-{number}", "A".repeat(50)));
+    let many: Vec<_> = (0..100).map(long).collect();
+    let one = [StoryKey(format!("{}-1", "A".repeat(10_000)))];
+    for keys in [&many[..], &one] {
+        let about = ToReviewWithHints {
+            perhaps_stories: keys,
+            ..about(&files, None)
+        };
+        let left_out = data(&about)["left_out"].clone();
+        let words = "deploy/id_rsa (looks like a key or a login)";
+        assert_eq!(left_out, json!([words, "and 1 more"]));
+    }
 }
 
 fn no_lines(path: &str, why: NoLines) -> HintGap {
@@ -236,7 +255,12 @@ fn comments_and_files_of_the_story_are_missed() {
 
 #[test]
 fn a_token_is_hidden_wherever_it_stands() {
-    let token = token();
+    for token in [token(), token().replacen("a1", "a\u{200b}1", 1)] {
+        hides_a_token(&token);
+    }
+}
+
+fn hides_a_token(token: &str) {
     let with = |before: &str| format!("{before} {token}");
     let mut story = story(&[&with("Works with")]);
     story.title = with("Title");
@@ -260,7 +284,7 @@ fn a_token_is_hidden_wherever_it_stands() {
     let data = data(&about);
 
     let whole = data.to_string();
-    assert!(!whole.contains(&token), "{whole}");
+    assert!(!whole.contains(token), "{whole}");
     assert_eq!(whole.matches("(hidden)").count(), 10, "{whole}");
     assert_eq!(data["files"][0]["lines"][1], "1 +let key = \"(hidden)\";");
     // The AI names the file as it got it, and the user sees the real one.
@@ -437,17 +461,31 @@ fn what_looks_like_a_key_is_never_sent() {
         old_path: Some(".env".into()),
         ..secret("env.txt", "SECRET=1")
     };
-    let key = "-----BEGIN PRIVATE KEY-----";
+    let key = format!("-----BEGIN {}-----", "PRIVATE KEY");
     let files = vec![
         card(),
         secret("app/.env", "SECRET=1"),
-        secret("notes.md", key),
+        secret("notes.md", &key),
+        secret("copied.md", &key.replace(' ', " \u{200b}")),
+        secret("page.md", &key.replace("E K", "E\u{a0}K")),
+        // Only the last lines were changed.
+        secret("end.md", &key.replace("BEGIN", "END")),
         renamed,
     ];
     let whole = data(&about(&changes(files.clone()), None)).to_string();
     assert!(whole.contains("send(card)"), "{whole}");
-    assert!(!whole.contains("SECRET") && !whole.contains(key), "{whole}");
-    let wanted = ["app/.env", "notes.md", "env.txt"];
+    assert!(
+        !whole.contains("SECRET") && !whole.contains("PRIVATE"),
+        "{whole}"
+    );
+    let wanted = [
+        "app/.env",
+        "notes.md",
+        "copied.md",
+        "page.md",
+        "end.md",
+        "env.txt",
+    ];
     assert_eq!(
         gaps(files),
         wanted.map(|path| no_lines(path, NoLines::Private))

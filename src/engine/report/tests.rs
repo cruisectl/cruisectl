@@ -21,7 +21,7 @@ use crate::domain::work::{
     Before, Merged, Phase, Spent, Step as LoopStep, StepEnd, StepRecord, Tree, Work, WorkId, Yield,
 };
 use crate::domain::{
-    Actor, Deed, JiraAccount, LogEntry, PrId, ReviewKind, Sha, Stage, StoryKey, Verdict,
+    Actor, Deed, JiraAccount, LogEntry, PrId, PrIssues, ReviewKind, Sha, Stage, StoryKey, Verdict,
 };
 use crate::engine::deeds::label;
 use crate::engine::text::Label;
@@ -122,6 +122,7 @@ pub fn github(repo: &str, branch: &str, items: impl Into<Vec<Item>>) -> GitHubAc
             title: "Add card form".into(),
             branch: branch.into(),
             names: Vec::new(),
+            issues: PrIssues::default(),
             commits: commits.collect(),
         }],
         facts: moves(items),
@@ -490,6 +491,7 @@ fn a_work_is_known_by_its_pull_request_or_its_branch() {
             title: String::new(),
             branch: branch.into(),
             names: Vec::new(),
+            issues: PrIssues::default(),
             commits: Vec::new(),
         })
     };

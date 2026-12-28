@@ -82,6 +82,20 @@ impl Likeness {
     }
 }
 
+/// The words that say what a text is about, in small letters. The rest of a sentence is left
+/// out, such as `the` and `from`.
+pub(super) fn topics(text: &str) -> Vec<String> {
+    let text = text.to_lowercase();
+    let is_topic = |word: &&str| !SMALL.contains(word) && !ROLES.contains(word);
+    pieces(&text).filter(is_topic).map(Into::into).collect()
+}
+
+/// Whether two [`topics`] may mean the same, such as `pay` and `payment`.
+pub(super) fn is_same_topic(one: &str, other: &str) -> bool {
+    let word = |text| Word { role: None, text };
+    is_related(word(one), word(other))
+}
+
 /// What [`OneOfMany`] wants.
 pub(super) fn tidy(title: &str) -> String {
     let title: String = title.trim().chars().take(MOST_CHARACTERS).collect();

@@ -7,6 +7,7 @@
 //! the compiler watch over that.
 
 mod build;
+mod crash;
 mod data;
 mod engine;
 mod log;
@@ -30,15 +31,21 @@ use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
+use crate::blocking::{NoAnswer, begin};
 use crate::cli::VERSION;
-use crate::engine::blocking::{NoAnswer, begin};
 use crate::paths::{PathError, Paths, Profile};
+pub use crash::Crash;
 use place::Place;
 pub use started::Started;
 use words::{Harmless, Words, known};
 
 /// For everything together. A disk or a program that hangs may be the problem.
 const LIMIT: Duration = Duration::from_secs(10);
+
+/// What the user can run after a crash. `flags` is the option of the profile.
+pub fn command(flags: &str) -> String {
+    format!("cruisectl bug-report{flags}")
+}
 
 /// Looks up a variable of the environment.
 pub type Variables = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -95,18 +102,20 @@ impl Display for Part {
 }
 
 /// The report as Markdown. Whatever can't be read is named, and the rest is still there.
-pub fn report(sources: &Sources) -> String {
+/// `None` if its programs were ended from outside, since it lacks what they would have said.
+pub fn report(sources: &Sources) -> Option<String> {
     report_within(LIMIT, sources)
 }
 
-fn report_within(limit: Duration, sources: &Sources) -> String {
+fn report_within(limit: Duration, sources: &Sources) -> Option<String> {
     type Look = fn(&Sources, &Paths) -> Part;
-    let of_profile: [(&'static str, Look); 4] = [
+    let of_profile: [(&'static str, Look); 5] = [
         (settings::TITLE, settings::part),
         (engine::TITLE, |_, paths| {
             engine::part(paths, Timestamp::now())
         }),
         (data::TITLE, |_, paths| data::part(paths)),
+        (crash::TITLE, |_, paths| crash::part(paths)),
         (log::TITLE, |_, paths| log::part(paths)),
     ];
     let mut looks = vec![
@@ -124,14 +133,16 @@ fn report_within(limit: Duration, sources: &Sources) -> String {
     let parts = looks.into_iter().map(|look| look.end(end).to_string());
     let parts: String = parts.collect();
     // Those of a part that nobody waits for any more.
-    sources.started.end_all();
+    if !sources.started.end_all() {
+        return None;
+    }
     let head = format!(
         "# Bug report\n\n\
          Names, addresses, paths, tokens and the texts of stories, code and agents are left out.\n\
          {}",
         about_program(&sources.profile)
     );
-    head + &parts
+    Some(head + &parts)
 }
 
 fn about_program(profile: &Profile) -> Part {

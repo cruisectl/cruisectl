@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::data;
+use crate::adf;
 use crate::domain::{PostForm, PostKind, RichComment, StoryDetails, StoryKey, WorkDay};
-use crate::jira::{adf, opened, post_text};
+use crate::jira::{opened, post_text};
 use crate::ports::{LostPost, NewPost, NotPosted, OpenPost, PortError, Posted};
 
 /// Whose first answer gets lost, although the comment arrives.
@@ -59,7 +60,9 @@ impl Posts {
         let is_edit = matches!(kind, PostKind::Edit(_));
         let edited = other.filter(|_| is_edit);
         if edited.is_some_and(|comment| comment.author != data::me()) {
-            return Err(refused("You can only edit your own comments.".into()));
+            return Err(refused(
+                "You can only edit your own comments. Answer this one instead.".into(),
+            ));
         }
         let edited = edited.map(|comment| opened(&self.body(&story.key, comment)));
         Ok(OpenPost {

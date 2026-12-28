@@ -129,7 +129,8 @@ async fn only_a_story_and_a_pull_request_that_are_there_can_be_linked() {
         pr: other,
         story: None,
     };
-    let why = "Nothing was changed. shop/billing-api#9999 isn't among the pull requests any more.";
+    let why = "Nothing was changed. shop/billing-api#9999 isn't among the pull requests any more. \
+         Look at it on GitHub.";
     assert_eq!(say(&t, deed).await, failed(why));
     assert_eq!(link_in(&t.now()), is(Link::Branch, "PAY-142"));
 }

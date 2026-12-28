@@ -5,6 +5,7 @@ use std::iter;
 
 use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, Need, Open, Standstill};
+use crate::clean::cut_after;
 use crate::domain::quote::{in_quotes, without_quotes};
 use crate::domain::{Readiness, ReadyAnswer};
 
@@ -126,6 +127,7 @@ fn wishes(points: &[Open]) -> impl Iterator<Item = String> {
     points.iter().filter_map(|point| match point {
         Open::Wish { text, .. } => Some(text.clone()),
         Open::Picked { comment, .. } => Some(comment.text.clone()),
+        Open::Noted { note, .. } => Some(note.in_words()),
         _ => None,
     })
 }
@@ -182,11 +184,8 @@ pub fn in_few_words(points: &[Open], had_failed_tests: bool) -> Vec<String> {
 }
 
 fn your_words(text: &str) -> String {
-    let text = without_quotes(text);
-    match text.char_indices().nth(LONGEST_WISH) {
-        Some((end, _)) => format!("your words \"{}…\"", &text[..end]),
-        None => format!("your words \"{text}\""),
-    }
+    let text = cut_after(&without_quotes(text), LONGEST_WISH);
+    format!("your words \"{text}\"")
 }
 
 fn check(name: &str) -> String {
@@ -239,6 +238,11 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             |open| matches!(open, Open::Picked { .. }),
             "a comment that you picked",
             "{} comments that you picked",
+        ),
+        count(
+            |open| matches!(open, Open::Noted { .. }),
+            "a note of yours on a line",
+            "{} notes of yours on lines",
         ),
     ];
     checks.chain(others.into_iter().flatten()).collect()

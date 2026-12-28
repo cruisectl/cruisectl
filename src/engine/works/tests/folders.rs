@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use crate::agent::LoginValues;
 use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
@@ -136,6 +137,27 @@ impl Folders for World {
         }
         let files = |truth: &mut Truth| Tree(truth.folder(work).files.clone());
         Ok(self.in_folder(work, files).await)
+    }
+
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().plan.agents_leak {
+            return Err(Failure {
+                why: "Your login for agents is in a file".into(),
+                again: false,
+            });
+        }
+        self.tree(work).await
+    }
+
+    async fn logins_of(&self, _: &WorkPlace) -> Result<LoginValues, Failure> {
+        if self.truth().plan.hides_logins {
+            return Err(Failure {
+                why: "nobody knows the logins".into(),
+                again: false,
+            });
+        }
+        let login = self.truth().plan.agents_login;
+        Ok(login.map(LoginValues::of).unwrap_or_default())
     }
 
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
@@ -281,8 +303,12 @@ impl Folders for World {
         self.truth().cleaned += 1;
     }
 
-    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Cut<Prepared>, Failure> {
-        Ok(Cut::Done(Prepared::Nothing))
+    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
+        Ok(Readied {
+            how: Ok(Cut::Done(Prepared::Nothing)),
+            lost: None,
+            notes: Vec::new(),
+        })
     }
 
     async fn test(

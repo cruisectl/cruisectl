@@ -6,6 +6,12 @@ use super::super::*;
 use super::watcher::Running;
 use crate::ports::PortError;
 
+/// Nothing is left to undo after a stop.
+const CHANGE_BACK: [&str; 2] = [
+    " If you still want that, change it back yourself.",
+    " If you still want that, change them back yourself.",
+];
+
 /// How often each kind of ending was seen.
 #[derive(Debug, Default)]
 pub struct Endings {
@@ -29,10 +35,11 @@ pub struct Facts<'a> {
     is_refused: bool,
     /// Surely not made.
     left: Vec<&'a str>,
+    is_undo: bool,
 }
 
 impl<'a> Facts<'a> {
-    pub fn new(plan: &'a [String], got: &'a [(String, Answer)]) -> Self {
+    pub fn new(plan: &'a [String], got: &'a [(String, Answer)], is_undo: bool) -> Self {
         // The same change may have been asked for again.
         let ours = got.iter().filter(|(call, _)| plan.contains(call));
         let ours = ours.take(plan.len());
@@ -63,6 +70,7 @@ impl<'a> Facts<'a> {
             open,
             is_refused,
             left,
+            is_undo,
         }
     }
 
@@ -79,6 +87,7 @@ impl<'a> Facts<'a> {
 
     /// For a change that failed, with or without a stop.
     pub fn check_rest(&self, text: &str, when: &str) {
+        let text = self.without_advice(text, when);
         let is_partly = text.starts_with("Only partly undone. ");
         assert_eq!(is_partly, !self.made.is_empty(), "{when}: {text}");
         let rest = self.rest();
@@ -87,6 +96,30 @@ impl<'a> Facts<'a> {
         } else if self.is_refused {
             assert!(!text.contains("Done: "), "{when}: {text}");
         }
+    }
+
+    /// Checks what the user can do next, and takes it off.
+    fn without_advice<'b>(&self, text: &'b str, when: &str) -> &'b str {
+        let is_overtaken = text.contains("Someone else moved a story in the meantime.");
+        let is_changed = matches!(self.open, Some((_, Some(Err(PortError::Changed { .. })))));
+        let advice: &[&str] = if is_overtaken {
+            &[" Look at the board again."]
+        } else if is_changed {
+            &[
+                " Look at it before you move it again.",
+                " If you still want that, move it yourself.",
+            ]
+        } else if self.open.is_none() && self.made.is_empty() {
+            if self.is_undo {
+                &CHANGE_BACK
+            } else {
+                &[" Try again after the next start."]
+            }
+        } else {
+            return text;
+        };
+        let without = advice.iter().find_map(|advice| text.strip_suffix(advice));
+        without.unwrap_or_else(|| panic!("{when}: {text} But expected one of: {advice:?}"))
     }
 
     fn rest(&self) -> String {
@@ -116,19 +149,27 @@ impl<'a> Facts<'a> {
 impl Endings {
     /// `got` is what Jira had at the stop.
     pub async fn check(&mut self, running: Running, got: &[(String, Answer)], when: &str) {
+        let is_undo = running.is_undo();
         let outcome = running.task.await.expect("act");
         if running.plan.is_empty() {
             let is_told = match &outcome {
-                Failed(text) => ["sent to Jira.", "sent, because Jira didn't answer."]
-                    .iter()
-                    .any(|end| text.ends_with(end)),
+                Failed(text) if is_undo => {
+                    text.ends_with("sent, because Jira didn't answer. Look at the board later.")
+                        || CHANGE_BACK.iter().any(|end| text.ends_with(end))
+                }
+                Failed(text) => [
+                    "sent to Jira. Try again after the next start.",
+                    "sent, because Jira didn't answer. Try again later.",
+                ]
+                .iter()
+                .any(|end| text.ends_with(end)),
                 other => *other == done(""),
             };
             assert!(is_told, "{when}: {outcome:?}");
             self.waiting += 1;
             return;
         }
-        let facts = Facts::new(&running.plan, &got[running.calls_before..]);
+        let facts = Facts::new(&running.plan, &got[running.calls_before..], is_undo);
         if !facts.refused.is_empty() {
             let Failed(text) = &outcome else {
                 panic!("{when}: {outcome:?} But refused: {:?}", facts.refused)
@@ -158,6 +199,7 @@ impl Endings {
         let is_unclear = text.contains("Jira didn't answer");
         assert_eq!(is_unclear, matches!(facts.open, Some((_, None))), "{when}");
         let end = facts.end();
+        let text = facts.without_advice(&text, &when);
         assert!(text.ends_with(&end), "{when} But expected: {end}");
         if let Some((_, Some(Err(PortError::Changed { now })))) = facts.open {
             let names_it = text.contains(now);

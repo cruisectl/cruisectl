@@ -34,25 +34,27 @@ async fn a_newer_place_wins_over_our_sprint_or_rank() {
         (
             set_sprint(&["PAY-160"], Some(43)),
             set_sprint(&["PAY-160"], Some(42)),
-            "PAY-160 was in Sprint 43 and is now in Sprint 42. Someone else moved it.",
+            "PAY-160 was in Sprint 43 and is now in Sprint 42. Someone else moved it. Look at it \
+                before you move it again.",
         ),
         // Only one of our two stories was moved on.
         (
             set_sprint(&["PAY-160", "PAY-161"], Some(43)),
             set_sprint(&["PAY-161"], Some(42)),
-            "PAY-161 was in Sprint 43 and is now in Sprint 42. Someone else moved it.",
+            "PAY-161 was in Sprint 43 and is now in Sprint 42. Someone else moved it. Look at it \
+                before you move it again.",
         ),
         (
             rank("PAY-151", Some("PAY-155")),
             rank("PAY-151", Some("PAY-129")),
             "PAY-151 was in Sprint 42 (before PAY-155) and is now in Sprint 42 (before PAY-129). \
-             Someone else moved it.",
+             Someone else moved it. Look at it before you move it again.",
         ),
         (
             rank("PAY-151", Some("PAY-155")),
             set_sprint(&["PAY-151"], None),
             "PAY-151 was in Sprint 42 (before PAY-155) and is now in the backlog (at the end). \
-             Someone else moved it.",
+             Someone else moved it. Look at it before you move it again.",
         ),
     ];
     for (ours, theirs, refusal) in cases {

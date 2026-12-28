@@ -6,13 +6,13 @@ use serde_json::{Value, json};
 use super::story::one_line;
 use super::tidy::tidy;
 use super::{Field, Job, Shape, length, start};
-use crate::clean::{clean, clean_draft};
+use crate::clean::clean;
 use crate::domain::pr_text::code_without_secrets;
 use crate::domain::rule::{
     GuideFile, LONGEST_WORDS, MOST_COMMENTS, MOST_SUGGESTIONS, NoRuleSuggestions, RuleComment,
     RuleQuestion, RuleSuggestion, RuleSuggestions, as_sent, read_suggestions,
 };
-use crate::git::begins_key;
+use crate::git::have_key;
 
 /// All that we say to the AI. Nothing from the user, GitHub or the repo may ever get in here.
 const INSTRUCTIONS: &str = "\
@@ -178,7 +178,7 @@ impl Guide {
 impl SentFile {
     fn of(file: &GuideFile) -> Self {
         // A key goes over several lines, so hiding it would change their numbers.
-        let has_key = file.text.lines().any(|line| begins_key(&clean_draft(line)));
+        let has_key = have_key(file.text.lines());
         let lines = (1..).zip(file.text.lines());
         let lines = lines.filter(|(_, line)| !has_key && !line.trim().is_empty());
         Self {

@@ -17,7 +17,9 @@ const FIRST_NUMBER: u64 = 201;
 pub(super) fn form(kind: Option<&str>) -> Result<StoryForm, PortError> {
     let kind = kind.unwrap_or(KINDS[0]);
     if !KINDS.contains(&kind) {
-        return Err(PortError::Refused(format!("There is no work type {kind}.")));
+        return Err(PortError::Refused(format!(
+            "There is no work type {kind}. Pick another one."
+        )));
     }
     let field = |id: &str, name: &str, kind, is_required| FormField {
         id: id.into(),
@@ -107,7 +109,9 @@ pub(super) fn create(data: &mut JiraData, new: &NewStory) -> Result<Created, Por
 
 pub(super) fn estimate(data: &mut JiraData, id: &IssueId, points: f32) -> Result<(), PortError> {
     let story = data.stories.iter_mut().find(|story| story.id == *id);
-    let story = story.ok_or_else(|| PortError::Refused(format!("{id} doesn't exist.")))?;
+    let story = story.ok_or_else(|| {
+        PortError::Refused(format!("{id} doesn't exist. Look at the board again."))
+    })?;
     story.points = Some(points);
     Ok(())
 }

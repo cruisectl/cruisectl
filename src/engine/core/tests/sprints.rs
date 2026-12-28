@@ -188,7 +188,7 @@ async fn only_the_typed_name_ends_a_sprint() {
 
         assert_eq!(
             why,
-            "That isn't the name of the sprint, so nothing was changed."
+            "That isn't the name of the sprint, so nothing was changed. Write it as it is shown."
         );
         assert_eq!(changes(&t), Vec::<String>::new());
     }
@@ -470,6 +470,8 @@ async fn only_one_sprint_changes_at_a_time() {
     };
     let task = tokio::spawn(async move { engine.sprint(None, request).await });
     wait_ms(1000).await;
+    // Between the stories that move, nothing else says so.
+    t.fake.on_sprint(after(10));
 
     let why = failure(create(&t, "Sprint 44").await);
 
@@ -477,7 +479,13 @@ async fn only_one_sprint_changes_at_a_time() {
         why,
         "Another change of a sprint is still on its way. Try again in a moment."
     );
+    while !changes(&t).iter().any(|x| x == "close Sprint 42") {
+        wait_ms(10).await;
+    }
+    assert!(t.pending().is_empty());
+    assert!(t.now().is_at_work);
     assert!(matches!(task.await, Ok(SprintAnswer::Done(_))));
+    assert!(!t.now().is_at_work);
 }
 
 /// A closed sprint takes nothing back.

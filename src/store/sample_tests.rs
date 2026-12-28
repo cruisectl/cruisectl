@@ -6,13 +6,14 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::numbers::tests::work_records;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 11] = [
+const SAMPLES: [&str; 13] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -24,6 +25,8 @@ const SAMPLES: [&str; 11] = [
     include_str!("sample_v9.json"),
     include_str!("sample_v10.json"),
     include_str!("sample_v11.json"),
+    include_str!("sample_v12.json"),
+    include_str!("sample_v13.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -75,6 +78,7 @@ fn current() -> Value {
         "remark_answer": answers(),
         "review_draft": drafts(),
         "last_look": [last_look()],
+        "review_hints": [saved_hints()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -86,7 +90,16 @@ fn current() -> Value {
         "work_note": notes(),
         "ready": saved_ready(),
         "queue": queue(),
+        "work_record": work_records(),
     })
+}
+
+pub(super) fn saved_hints() -> SavedHints {
+    SavedHints {
+        asked: "5ca1ab1e".into(),
+        whose: Some("a1".into()),
+        told: known_hints(),
+    }
 }
 
 fn queue() -> [WorkId; 2] {
@@ -232,6 +245,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
+                "review_hints" => {
+                    let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
@@ -261,6 +278,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                 "ready" => {
                     let sql = "INSERT INTO ready VALUES ('shop', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
+                }
+                "work_record" => {
+                    let sql = "INSERT INTO work_records VALUES (?1 ->> '$.work', ?1)";
+                    store.conn.execute(sql, [json])
                 }
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
@@ -352,6 +373,8 @@ fn rows_of_every_version_can_be_read() {
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),
         );
+        let hints = store.hints();
+        assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));
@@ -362,6 +385,8 @@ fn rows_of_every_version_can_be_read() {
         let ready = store.ready_records();
         assert_keeps(&ready, sample.known(&saved_ready(), "ready"));
         assert_keeps(&store.queue(), sample.known(&queue(), "queue"));
+        let records = store.work_records();
+        assert_keeps(&records, sample.known(&work_records(), "work_record"));
     }
 }
 

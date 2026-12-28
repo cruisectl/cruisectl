@@ -238,6 +238,22 @@ async fn a_closed_sprint_is_closed() {
     assert_eq!(sprint(&reader, 1).await.state, SprintState::Closed);
 }
 
+/// There is no story to look at.
+#[tokio::test(start_paused = true)]
+async fn a_refusal_about_the_sprint_has_only_the_words_of_jira() {
+    let reader = Reader::new(Data::scrum());
+    let before = sprint(&reader, 1).await;
+    reader.fake.edit(|data| {
+        let now = Reply::json(200, &data.sprints[0]);
+        data.once("/rest/agile/1.0/sprint/1", now);
+        data.once("/rest/agile/1.0/sprint/1", Reply::error(400, "Not now."));
+    });
+
+    let closed = reader.jira.close_sprint(&before).await;
+
+    assert_eq!(closed, refused("Not now."));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_lost_answer_is_unknown_and_nothing_is_sent_again() {
     for loss in [Loss::BeforeIt, Loss::AfterIt] {
@@ -256,7 +272,8 @@ async fn a_lost_answer_is_unknown_and_nothing_is_sent_again() {
 async fn a_sprint_that_is_gone_is_no_technical_error() {
     let reader = Reader::new(Data::scrum());
 
-    let gone = "Jira doesn't have this sprint any more, or your account can't see it.";
+    let gone = "Jira doesn't have this sprint any more, or your account can't see it. \
+        Look at the board again.";
     assert_eq!(reader.jira.sprint(9).await, refused(gone));
 }
 

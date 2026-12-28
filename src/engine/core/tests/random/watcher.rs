@@ -34,6 +34,12 @@ pub struct Running {
     undone: Option<Undone>,
 }
 
+impl Running {
+    pub fn is_undo(&self) -> bool {
+        is_undo(&self.action)
+    }
+}
+
 /// `check_calls` makes sure that none of these is made up.
 fn planned(t: &Setup, id: u64) -> Vec<String> {
     let state = t.engine.lock();
@@ -356,7 +362,8 @@ impl Watcher {
             .partition(|running: &Running| running.task.is_finished());
         self.running = running;
         for change in finished {
-            let facts = Facts::new(&change.plan, &got[change.calls_before..]);
+            let is_undo = change.is_undo();
+            let facts = Facts::new(&change.plan, &got[change.calls_before..], is_undo);
             let mut claims = change.claims;
             let outcome = change.task.await.expect("act");
             if matches!(&outcome, Failed(text) if text.contains("Sync to check.")) {
@@ -393,7 +400,7 @@ impl Watcher {
                 }
                 _ => continue,
             };
-            self.undone += usize::from(is_undo(&change.action));
+            self.undone += usize::from(is_undo);
             for claim in claims {
                 if self.touches.of(&claim.0) == claim.1 {
                     let is_true = claim.0.holds(jira);

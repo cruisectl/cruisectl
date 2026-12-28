@@ -8,9 +8,11 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::repo_check::BranchRules;
 use crate::domain::report::Facts;
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, Repo, Run, Sha, StoryKey, Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
+    Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -120,6 +122,7 @@ pub struct ActivePr {
     pub branch: String,
     /// Everything in its texts that looks like the key of a story, as in [`Pr::also`].
     pub names: Vec<StoryKey>,
+    pub issues: PrIssues,
     /// Those of its commits that are in the facts.
     pub commits: Vec<Sha>,
 }
@@ -171,6 +174,12 @@ pub trait GitHub: Send + Sync {
 
     /// What a new pull request in this repo has to know about it.
     async fn about_repo(&self, _repo: &str) -> Result<AboutRepo, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What this branch asks for before something gets into it. It is an error if GitHub has
+    /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
+    async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

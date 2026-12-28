@@ -43,7 +43,8 @@ async fn an_undo_never_replaces_a_later_change_of_somebody_else() {
     e.send(&page).await;
     e.elsewhere(|input| input.title = "Theirs".into()).await;
     let outcome = e.t.undo().await;
-    let text = "Not undone: somebody changed PAY-157 since. This has another value now: “Title”.";
+    let text = "Not undone: somebody changed PAY-157 since. This has another value now: “Title”. \
+        Look at it before you change it again.";
     assert_eq!(outcome, failed(text));
     assert_eq!(e.jira(KEY).await.title, "Theirs");
 }
@@ -82,6 +83,25 @@ async fn an_undo_waits_for_nothing_that_is_on_its_way() {
     }
     assert_eq!(e.t.undo().await, busy(KEY));
     sending.await.expect("no panic");
+}
+
+#[tokio::test(start_paused = true)]
+async fn everybody_sees_that_an_undo_is_on_its_way() {
+    let e = editor().await;
+    let page = e.titled("Mine").await;
+    e.send(&page).await;
+    assert!(!e.t.now().is_at_work);
+    let before = e.count("edit");
+    e.t.fake.on_edit(after(5));
+
+    let mut undoing = std::pin::pin!(e.t.undo());
+    let is_early = tokio::time::timeout(Duration::from_secs(2), &mut undoing).await;
+    assert!(is_early.is_err());
+    assert_eq!(e.count("edit"), before + 1);
+    assert!(e.t.now().is_at_work);
+
+    undoing.await;
+    assert!(!e.t.now().is_at_work);
 }
 
 #[tokio::test(start_paused = true)]
@@ -167,7 +187,10 @@ async fn an_offer_that_is_no_longer_the_latest_takes_no_edit_back() {
     let old = e.t.latest_undo();
     let page = e.titled("First").await;
     e.send(&page).await;
-    let newer = format!("There is a newer change now: the edit of {KEY}. Nothing was undone.");
+    let newer = format!(
+        "There is a newer change now: the edit of {KEY}. Nothing was undone. Undo \
+        that one first."
+    );
     assert_eq!(e.t.act(old).await, failed(&newer));
     assert_eq!(e.jira(KEY).await.title, "First");
 
@@ -176,8 +199,7 @@ async fn an_offer_that_is_no_longer_the_latest_takes_no_edit_back() {
     e.send(&page).await;
     let twice = e.t.latest_undo();
     assert!(matches!(e.t.act(twice.clone()).await, Done(_)));
-    let gone = "This change can't be undone any more. Nothing was undone.";
-    assert_eq!(e.t.act(twice).await, failed(gone));
+    assert_eq!(e.t.act(twice).await, failed(UNDO_GONE));
     assert_eq!(e.jira(KEY).await.title, "First");
 }
 

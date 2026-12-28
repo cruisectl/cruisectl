@@ -78,12 +78,13 @@ async fn a_colleagues_change_is_never_overwritten() {
         .await;
 
     let from = "Someone else moved it from the backlog to";
+    let look = "Look at it before you move it again.";
     assert_eq!(
         refused,
         Ok(vec![
-            refusal(4, &format!("{from} Sprint 1.")),
-            refusal(5, &format!("{from} Sprint 2.")),
-            refusal(6, &format!("{from} Sprint 3.")),
+            refusal(4, &format!("{from} Sprint 1. {look}")),
+            refusal(5, &format!("{from} Sprint 2. {look}")),
+            refusal(6, &format!("{from} Sprint 3. {look}")),
         ])
     );
     assert_eq!(reader.changes()[0]["issues"], json!(["10007"]));
@@ -122,9 +123,13 @@ async fn of_many_stories_that_are_gone_only_some_are_looked_for() {
 
     let refused = refused.expect("should answer");
     assert_eq!(refused.len(), 25);
-    assert!(refused[0].why.ends_with("to Sprint 3."), "{refused:?}");
     assert!(
-        refused[24].why == "Jira's list of the backlog doesn't show it any more.",
+        refused[0].why.contains(" to Sprint 3. Look at it"),
+        "{refused:?}"
+    );
+    assert!(
+        refused[24].why
+            == "Jira's list of the backlog doesn't show it any more. Look for it in Jira.",
         "{refused:?}"
     );
     assert_eq!(reader.requests_since(start).len(), 2 + 20);
@@ -215,7 +220,8 @@ async fn a_sprint_that_is_gone_is_told() {
 
     let into_it = into_it.expect_err("should be gone").error;
     assert!(matches!(into_it, PortError::Refused(_)), "{into_it:?}");
-    let why = "Someone else moved it from Sprint 2 to the backlog.";
+    let why = "Someone else moved it from Sprint 2 to the backlog. Look at it before you move it \
+        again.";
     assert_eq!(out_of_it, Ok(vec![refusal(3, why)]));
 }
 
@@ -265,7 +271,8 @@ async fn sub_tasks_leave_the_look_ups_to_others() {
         .set_sprint(&to_sprint(5..=35, None, Some(2)))
         .await;
 
-    let why = "Someone else moved it from the backlog to Sprint 3.";
+    let why = "Someone else moved it from the backlog to Sprint 3. Look at it before you move it \
+        again.";
     let refused = refused.expect("should answer");
     assert_eq!(refused.last(), Some(&refusal(35, why)));
 }
@@ -311,11 +318,12 @@ async fn a_story_that_moved_names_the_right_one_of_the_sprints_with_one_name() {
     let refused = reader.jira.set_sprint(&change).await;
 
     let from = "Someone else moved it from the backlog to";
+    let look = "Look at it before you move it again.";
     assert_eq!(
         refused,
         Ok(vec![
-            refusal(5, &format!("{from} Same (ID 2).")),
-            refusal(6, &format!("{from} Same (ID 3).")),
+            refusal(5, &format!("{from} Same (ID 2). {look}")),
+            refusal(6, &format!("{from} Same (ID 3). {look}")),
         ])
     );
 }

@@ -116,6 +116,7 @@ impl Fake {
             variables: Vec::new(),
             limits: Limits {
                 answer: PATIENCE,
+                here: PATIENCE,
                 status: PATIENCE,
                 interrupt: Duration::from_millis(200),
                 terminate: Duration::from_millis(200),

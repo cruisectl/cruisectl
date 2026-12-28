@@ -21,6 +21,7 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
@@ -42,7 +43,13 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     );
     let is_allowed = matches!(
         event,
-        Event::User(Wish::Go | Wish::SendBack(_) | Wish::Pick(_) | Wish::Decide { .. })
+        Event::User(
+            Wish::Go
+                | Wish::SendBack(_)
+                | Wish::SendNotes { .. }
+                | Wish::Pick(_)
+                | Wish::Decide { .. }
+        )
     );
     assert!(after.round >= before.round || is_allowed, "{}", context());
     assert!(after.round <= ROUNDS, "{}", context());
@@ -55,6 +62,12 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     if after.phase == Phase::Clean && !is_user {
         assert_clean(before, event, after);
     }
+}
+
+fn assert_round_has_a_fix(before: &Work, next: &Next) {
+    let is_fix = matches!(&next.order, Some(Order::Do(record)) if record.step == Step::Fix);
+    let rounds = next.work.counts.rounds - before.counts.rounds;
+    assert!(rounds <= u32::from(is_fix), "no fix: {next:?}");
 }
 
 /// While the team gets it, nothing begins.

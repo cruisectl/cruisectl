@@ -99,6 +99,8 @@ fn full() -> Work {
             is_merged: true,
             is_retitled: false,
             more: 1,
+            rounds: 0,
+            is_round_due: false,
         },
         ..queued(1)
     }
@@ -280,6 +282,22 @@ fn with_picked_comment() -> SavedWork {
     }
 }
 
+/// The user has sent it back with a note on some lines.
+fn with_note() -> SavedWork {
+    let note = Open::Noted {
+        id: OrderId(3),
+        note: noted(),
+    };
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            open: vec![note],
+            ..queued(116)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_price(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::PriceUnknown { .. }))
 }
@@ -366,6 +384,21 @@ fn works_with_title() -> [SavedWork; 2] {
         beside: Beside::default(),
     };
     [retitled, knows_checks]
+}
+
+/// One that also counts the rounds from before the user allowed more.
+fn work_with_rounds() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            counts: Counts {
+                rounds: 4,
+                ..Counts::default()
+            },
+            ..queued(402)
+        },
+        beside: Beside::default(),
+    }
 }
 
 /// Every phase and every kind of question.
@@ -455,6 +488,8 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_picked_comment(),
         without_price(),
         failed_elsewhere(),
+        with_note(),
+        work_with_rounds(),
     ];
     works.chain(last).collect()
 }
@@ -940,7 +975,9 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
     ];
 
     let lines = &step_lines()[..2];
-    store.save_work_with(&saved, lines, &both).expect("save");
+    store
+        .save_work_with(&saved, lines, &both, None)
+        .expect("save");
 
     let id = saved.work.id;
     assert_eq!(

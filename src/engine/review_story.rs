@@ -5,10 +5,10 @@ use std::time::Duration;
 use tokio::task::spawn_blocking;
 
 use super::Engine;
-use super::blocking::within;
 use super::details::LOGIN_CHANGED;
 use super::settings_file::too_slow;
 use super::text::REPORT;
+use crate::blocking::within;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{ReviewTrip, Status, StoryKey, ToReview};
 use crate::ports::{PortError, StoryWays};
@@ -43,7 +43,8 @@ impl Engine {
             return Err(LOGIN_CHANGED.into());
         }
         if state.board.stories.iter().all(|story| story.key != key) {
-            let why = "The board doesn't show the story, so it stays where it is.";
+            let why = "The board doesn't show the story, so it stays where it is. Move it \
+                       in Jira.";
             return Ok(ToReview::Stays {
                 key,
                 why: why.into(),

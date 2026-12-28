@@ -70,7 +70,7 @@ pub enum AiError {
     )]
     KeyCommand { file: PathBuf },
     #[error(
-        "OpenCode 1 would also use the settings in {}, whatever cruisectl says. Nothing was \
+        "OpenCode 1 could also use the settings in {}, whatever cruisectl says. Nothing was \
          sent. Move them to your other settings of OpenCode, or update to OpenCode 2.",
         file.display()
     )]
@@ -91,7 +91,7 @@ pub enum AiError {
     )]
     BadVariable(String),
     #[error(
-        "OpenCode 1 would run the tools in {}, whatever cruisectl says. Nothing was sent. Move \
+        "OpenCode 1 could run the tools in {}, whatever cruisectl says. Nothing was sent. Move \
          them away, or update to OpenCode 2.",
         folder.display()
     )]
@@ -244,11 +244,7 @@ pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiErro
         AiError::WrongVersion {
             program,
             version: None,
-            advice: match program {
-                // One that is too old was already refused, so an option is gone in a newer one.
-                Program::Codex => "Update cruisectl, or choose another AI program.",
-                _ => "Update it and try again.",
-            },
+            advice: program.about().if_outdated,
         }
     } else if says(&MODEL) {
         AiError::UnknownModel(program)

@@ -15,9 +15,9 @@ use super::one::{LIMIT, NO_KEY, NO_TIME, blocks, no_comments, parts};
 use super::reason;
 use crate::clean::{clean, clean_draft};
 use crate::domain::{Person, PostForm, PostKind, RichComment, StoryKey};
+use crate::github::answer::{GitHubAnswer, Missing};
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::{Found, Missing};
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::{Hands, Reader};
 use crate::ports::{
@@ -468,7 +468,7 @@ async fn one(on: &Reader, key: &StoryKey, id: &str) -> Result<Option<Comment>, F
     let at = ["repos", owner, name, "issues", "comments", id];
     let comment = match on.get::<Comment>(&at, &[]).await {
         Ok(found) => match &*found.into_inner() {
-            Found::Whole(comment) | Found::Part(comment, _) => comment.clone(),
+            GitHubAnswer::Whole(comment) | GitHubAnswer::Part(comment, _) => comment.clone(),
         },
         Err(Failed::NotFound) => return Ok(None),
         Err(why) => return Err(why),

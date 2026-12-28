@@ -24,8 +24,8 @@ const UNKNOWN_PROJECT: &str = "Jira doesn't say what kind of project this is, so
                                whether customers would see the comment. Write it in your browser.";
 const UNKNOWN_READERS: &str = "cruisectl can't read who sees this comment, so it can't be answered \
                                or changed here. Do it in your browser.";
-const NOT_YOURS: &str = "You can only edit your own comments.";
-pub(super) const GONE: &str = "This comment was deleted in Jira.";
+const NOT_YOURS: &str = "You can only edit your own comments. Answer this one instead.";
+pub(super) const GONE: &str = "This comment was deleted in Jira. Write a new one instead.";
 
 /// What has to be so for a change that is ready to go.
 type Ready = Result<Value, NotPosted>;
