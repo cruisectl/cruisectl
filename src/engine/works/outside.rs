@@ -34,7 +34,7 @@ use crate::store::{
 #[derive(Clone)]
 pub struct Outside {
     pub runner: Arc<dyn StepRunner>,
-    pub folders: Arc<dyn Folders>,
+    pub folders: Arc<dyn FolderHands>,
     pub github: Arc<dyn GitHub>,
     pub hands: Arc<dyn LoopHands>,
     pub clock: Arc<dyn Clock>,
@@ -211,13 +211,12 @@ pub struct Changed {
     pub files: Vec<FilePair>,
 }
 
-/// The work folders, and all that Git and the tests do in them. Every call ends
-/// only when nothing of it runs any more. An error of a call that only reads
-/// means that nobody could look.
+/// What can be read in the work folders. No call changes a file, commits or pushes. Some first
+/// fetch, or take over the commits that an agent has made in the folder. Unless a call says
+/// otherwise, its error means that nobody could look. Every call ends only when nothing of it
+/// runs any more.
 #[async_trait]
 pub trait Folders: Send + Sync {
-    async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
-
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
 
@@ -244,14 +243,6 @@ pub trait Folders: Send + Sync {
     /// a login of the agents is in there.
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
 
-    /// What an agent gets to see, with an empty folder for this step. Give it back with
-    /// [`Folders::leave_place`].
-    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
-
-    /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
-    /// does in the folder meanwhile gets into it. Give it back in the same way.
-    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
-
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
 
     /// The tests that these proposals name, as the files of the commit have them.
@@ -274,6 +265,45 @@ pub trait Folders: Send + Sync {
     /// repo doesn't have, since our own ones are all there.
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
 
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
+
+    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
+    /// the settings.
+    async fn template(
+        &self,
+        work: &WorkPlace,
+        wanted: Option<&str>,
+    ) -> Result<RepoTemplate, Failure>;
+
+    /// The names of folders of this computer that an agent can have learned here, and that
+    /// nobody else should read.
+    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
+
+    async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
+
+    /// The checks that this commit has weakened, also those that the user has accepted. Fails
+    /// if the branch has another one by now.
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
+
+    /// The commit that the branch has on GitHub, if it is there.
+    async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
+}
+
+/// All that Git and the tests do in the work folders. Whoever only looks gets [`Folders`]. Every
+/// call ends only when nothing of it runs any more.
+#[async_trait]
+pub trait FolderHands: Folders {
+    async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
+
+    /// What an agent gets to see, with an empty folder for this step. Give it back with
+    /// [`FolderHands::leave_place`].
+    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
+    /// does in the folder meanwhile gets into it. Give it back in the same way.
+    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.
     async fn leave_place(&self, place: &AgentPlace);
@@ -294,23 +324,6 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
-    async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
-
-    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
-    /// the settings.
-    async fn template(
-        &self,
-        work: &WorkPlace,
-        wanted: Option<&str>,
-    ) -> Result<RepoTemplate, Failure>;
-
-    /// The names of folders of this computer that an agent can have learned here, and that
-    /// nobody else should read.
-    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
-
-    async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
-
     /// Commits all files if they are still these, or ends the merge that waits with
     /// them. Commits that an agent has made after `since` stay. `None` if there is
     /// nothing new. Fails if a login of the agents would get into it.
@@ -322,16 +335,9 @@ pub trait Folders: Send + Sync {
         message: &str,
     ) -> Result<Option<Sha>, Failure>;
 
-    /// The checks that this commit has weakened, also those that the user has accepted. Fails
-    /// if the branch has another one by now.
-    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
-
     /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
     /// of the agents would get to GitHub with it, also in an earlier commit.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
-
-    /// The commit that the branch has on GitHub, if it is there.
-    async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
 
     /// Merges the newest main branch into the one of the work, whose newest commit is
     /// this.

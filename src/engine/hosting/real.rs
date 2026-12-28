@@ -12,7 +12,7 @@ use super::{Host, ReadSettings};
 use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Folders, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{FolderHands, Outside, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
@@ -30,7 +30,7 @@ impl Host {
         let folders = GitFolders::new(&paths.data_dir, runner.clone(), settings.clone());
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), &paths.data_dir);
-        let folders: Arc<dyn Folders> = folders;
+        let folders: Arc<dyn FolderHands> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
         let script = Words {

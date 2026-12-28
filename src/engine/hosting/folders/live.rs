@@ -16,7 +16,7 @@ use crate::clean::{clean, cut_after};
 use crate::config::Prepare;
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
-use crate::engine::works::{Failure, Folders, Readied};
+use crate::engine::works::{Failure, FolderHands, Readied};
 use crate::git::{
     AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
     WorkFolders,
@@ -119,7 +119,7 @@ pub trait LiveFolders: Send + Sync {
     async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen>;
 
     /// Copies what the settings name into the folder and runs their setup there, see
-    /// [`Folders::prepare`]. If the user has agreed to something else, nothing of that happens.
+    /// [`FolderHands::prepare`]. If the user has agreed to something else, nothing of that happens.
     /// It can take many minutes.
     async fn prepare(
         &self,

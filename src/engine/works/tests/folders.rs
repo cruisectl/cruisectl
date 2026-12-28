@@ -87,7 +87,7 @@ impl Truth {
 }
 
 #[async_trait]
-impl Folders for World {
+impl FolderHands for World {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
         self.in_folder(work, |truth| {
             let folder = truth.folder(work);
@@ -100,6 +100,210 @@ impl Folders for World {
         self.find(work).await?.ok_or_else(missing)
     }
 
+    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        self.truth().take_place(&work.branch);
+        Ok(AgentPlace {
+            folder: work.branch.clone().into(),
+            git: "git".into(),
+            covered: Vec::new(),
+            reads: Vec::new(),
+            tools: Vec::new(),
+            temp: "temp".into(),
+            network: Network::default(),
+            variables: Vec::new(),
+        })
+    }
+
+    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
+        let copy = |truth: &mut Truth| {
+            let commits = truth.folder(work).commits.iter();
+            let its = commits.rev().find(|one| one.sha == *commit).cloned();
+            let its = its.ok_or_else(missing)?;
+            // Agents know a folder by the name of its branch.
+            let name = format!("{COPY}{}", work.branch);
+            let mut copy = Folder::default();
+            copy.files = its.files;
+            truth.folders.insert(name.clone(), copy);
+            truth.take_place(&name);
+            Ok(name)
+        };
+        let name = self.in_folder(work, copy).await?;
+        Ok(AgentPlace {
+            folder: name.into(),
+            git: "git".into(),
+            covered: Vec::new(),
+            reads: Vec::new(),
+            tools: Vec::new(),
+            temp: "temp".into(),
+            network: Network::default(),
+            variables: Vec::new(),
+        })
+    }
+
+    async fn leave_place(&self, place: &AgentPlace) {
+        self.point().await;
+        let mut truth = self.truth();
+        truth.places -= 1;
+        let name = place.folder.to_str().expect("a name");
+        if name.starts_with(COPY) {
+            truth.folders.remove(name).expect("a copy");
+        }
+    }
+
+    async fn clean_up(&self) {
+        self.truth().cleaned += 1;
+    }
+
+    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
+        Ok(Readied {
+            how: Ok(Cut::Done(Prepared::Nothing)),
+            lost: None,
+            notes: Vec::new(),
+        })
+    }
+
+    async fn test(
+        &self,
+        work: &WorkPlace,
+        stop: CancellationToken,
+    ) -> Result<Cut<Tested>, Failure> {
+        let tested = self.in_folder(work, |truth| {
+            let files = truth.folder(work).files.clone();
+            let wants = truth.plan.tests_want.as_ref();
+            let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
+            let blocked = truth.plan.blocked.as_deref().unwrap_or("example.com");
+            Tested {
+                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, blocked)),
+                tree: Tree(files),
+            }
+        });
+        tokio::select! {
+            tested = tested => Ok(Cut::Done(tested)),
+            () = stop.cancelled() => Ok(Cut::Stopped),
+        }
+    }
+
+    async fn commit(
+        &self,
+        work: &WorkPlace,
+        since: &Sha,
+        files: &Tree,
+        message: &str,
+    ) -> Result<Option<Sha>, Failure> {
+        let expected = self.truth().plan.message.clone();
+        assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
+        let commit_all = |truth: &mut Truth| {
+            let folder = truth.folder(work);
+            assert_eq!(folder.files, files.0, "other files than were tested");
+            let is_merge = folder.half_merge.is_some();
+            if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
+                return Some(newest(folder).sha.clone());
+            }
+            // The user can have made some since.
+            let is_known = folder.commits.iter().any(|one| one.sha == *since);
+            assert!(is_known, "the branch was rewritten");
+            if newest(folder).files == folder.files {
+                let tip = newest(folder).sha.clone();
+                return Some(tip).filter(|tip| tip != since);
+            }
+            let merged = is_merge.then(main_branch);
+            let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
+            let commit = commit(parents.collect(), &folder.files);
+            folder.commits.push(commit.clone());
+            Some(commit.sha)
+        };
+        let commit = self.in_folder(work, commit_all).await;
+        // As in Git, the merge is only over some steps after its commit.
+        self.in_folder(work, |truth| truth.folder(work).half_merge = None)
+            .await;
+        Ok(commit)
+    }
+
+    async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+        if self.truth().plan.is_offline {
+            return Err(Failure {
+                why: "You're offline".into(),
+                again: true,
+            });
+        }
+        let left = self.truth().plan.refused_pushes;
+        if left > 0 {
+            self.in_folder(work, |truth| truth.plan.refused_pushes = left - 1)
+                .await;
+            return Err(Failure {
+                why: "a hook of the repo said no".into(),
+                again: true,
+            });
+        }
+        if self.truth().folder(work).half_merge.is_some() {
+            return Err(Failure {
+                why: "a merge is still open".into(),
+                again: false,
+            });
+        }
+        let takes = self.truth().plan.push_takes;
+        sleep(takes.unwrap_or_default()).await;
+        let push = |truth: &mut Truth| {
+            let commits = truth.folder(work).commits.clone();
+            let is_known = |remote: &Commit| commits.contains(remote);
+            let remote = truth.remote.get(&work.branch);
+            assert!(remote.is_none_or(is_known), "a push over a foreign commit");
+            let new = commits.into_iter().find(|one| one.sha == *commit);
+            let new = new.expect("the commit is there");
+            assert_ne!(remote, Some(&new), "it is pushed twice");
+            truth.deeds.push(format!("push {}", new.files));
+            truth.remote.insert(work.branch.clone(), new);
+        };
+        self.in_folder(work, push).await;
+        Ok(())
+    }
+
+    async fn merge_main(&self, work: &WorkPlace, since: &Sha) -> Result<Merged, Failure> {
+        // It can be cut short in the middle.
+        self.in_folder(work, |truth| {
+            let folder = truth.folder(work);
+            assert_eq!(folder.half_merge, None, "a merge into a half one");
+            assert_eq!(newest(folder).sha, *since);
+            folder.half_merge = Some(folder.files.clone());
+            folder.files = format!("{}+conflict", folder.files);
+        })
+        .await;
+        let end = |truth: &mut Truth| {
+            let is_clean = truth.plan.merges_cleanly;
+            let folder = truth.folder(work);
+            if !is_clean {
+                let tree = Tree(folder.files.clone());
+                let files = vec!["a.rs".into()];
+                return Merged::Conflict { files, tree };
+            }
+            folder.files = folder.files.replace("conflict", "main");
+            folder.half_merge = None;
+            let parents = vec![newest(folder).sha.clone(), main_branch()];
+            let merge = commit(parents, &folder.files);
+            folder.commits.push(merge.clone());
+            Merged::Done {
+                commit: merge.sha,
+                tree: Tree(merge.files),
+            }
+        };
+        Ok(self.in_folder(work, end).await)
+    }
+
+    async fn leave_merge(&self, work: &WorkPlace, head: Option<&Sha>) -> Result<(), Failure> {
+        let leave = |truth: &mut Truth| {
+            let folder = truth.folder(work);
+            assert_eq!(Some(&newest(folder).sha), head);
+            if let Some(files) = folder.half_merge.take() {
+                folder.files = files;
+            }
+        };
+        self.in_folder(work, leave).await;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Folders for World {
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure> {
         let find = |truth: &mut Truth| {
             let base = truth.folder(work).commits.first().cloned();
@@ -182,46 +386,6 @@ impl Folders for World {
         self.tree(work).await
     }
 
-    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
-        self.truth().take_place(&work.branch);
-        Ok(AgentPlace {
-            folder: work.branch.clone().into(),
-            git: "git".into(),
-            covered: Vec::new(),
-            reads: Vec::new(),
-            tools: Vec::new(),
-            temp: "temp".into(),
-            network: Network::default(),
-            variables: Vec::new(),
-        })
-    }
-
-    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
-        let copy = |truth: &mut Truth| {
-            let commits = truth.folder(work).commits.iter();
-            let its = commits.rev().find(|one| one.sha == *commit).cloned();
-            let its = its.ok_or_else(missing)?;
-            // Agents know a folder by the name of its branch.
-            let name = format!("{COPY}{}", work.branch);
-            let mut copy = Folder::default();
-            copy.files = its.files;
-            truth.folders.insert(name.clone(), copy);
-            truth.take_place(&name);
-            Ok(name)
-        };
-        let name = self.in_folder(work, copy).await?;
-        Ok(AgentPlace {
-            folder: name.into(),
-            git: "git".into(),
-            covered: Vec::new(),
-            reads: Vec::new(),
-            tools: Vec::new(),
-            temp: "temp".into(),
-            network: Network::default(),
-            variables: Vec::new(),
-        })
-    }
-
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
             let code = truth.plan.code.clone();
@@ -299,49 +463,6 @@ impl Folders for World {
         Ok(place(old).is_some_and(|old| old < new))
     }
 
-    async fn leave_place(&self, place: &AgentPlace) {
-        self.point().await;
-        let mut truth = self.truth();
-        truth.places -= 1;
-        let name = place.folder.to_str().expect("a name");
-        if name.starts_with(COPY) {
-            truth.folders.remove(name).expect("a copy");
-        }
-    }
-
-    async fn clean_up(&self) {
-        self.truth().cleaned += 1;
-    }
-
-    async fn prepare(&self, _: &WorkPlace, _: CancellationToken) -> Result<Readied, Failure> {
-        Ok(Readied {
-            how: Ok(Cut::Done(Prepared::Nothing)),
-            lost: None,
-            notes: Vec::new(),
-        })
-    }
-
-    async fn test(
-        &self,
-        work: &WorkPlace,
-        stop: CancellationToken,
-    ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.in_folder(work, |truth| {
-            let files = truth.folder(work).files.clone();
-            let wants = truth.plan.tests_want.as_ref();
-            let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
-            let blocked = truth.plan.blocked.as_deref().unwrap_or("example.com");
-            Tested {
-                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, blocked)),
-                tree: Tree(files),
-            }
-        });
-        tokio::select! {
-            tested = tested => Ok(Cut::Done(tested)),
-            () = stop.cancelled() => Ok(Cut::Stopped),
-        }
-    }
-
     async fn guide(&self, _: &WorkPlace) -> Result<Guide, Failure> {
         Ok(self.truth().plan.guide.clone())
     }
@@ -395,42 +516,6 @@ impl Folders for World {
         Ok(self.in_folder(work, look).await)
     }
 
-    async fn commit(
-        &self,
-        work: &WorkPlace,
-        since: &Sha,
-        files: &Tree,
-        message: &str,
-    ) -> Result<Option<Sha>, Failure> {
-        let expected = self.truth().plan.message.clone();
-        assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
-        let commit_all = |truth: &mut Truth| {
-            let folder = truth.folder(work);
-            assert_eq!(folder.files, files.0, "other files than were tested");
-            let is_merge = folder.half_merge.is_some();
-            if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
-                return Some(newest(folder).sha.clone());
-            }
-            // The user can have made some since.
-            let is_known = folder.commits.iter().any(|one| one.sha == *since);
-            assert!(is_known, "the branch was rewritten");
-            if newest(folder).files == folder.files {
-                let tip = newest(folder).sha.clone();
-                return Some(tip).filter(|tip| tip != since);
-            }
-            let merged = is_merge.then(main_branch);
-            let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
-            let commit = commit(parents.collect(), &folder.files);
-            folder.commits.push(commit.clone());
-            Some(commit.sha)
-        };
-        let commit = self.in_folder(work, commit_all).await;
-        // As in Git, the merge is only over some steps after its commit.
-        self.in_folder(work, |truth| truth.folder(work).half_merge = None)
-            .await;
-        Ok(commit)
-    }
-
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
         let is_newest = |truth: &mut Truth| newest(truth.folder(work)).sha == *commit;
         if !self.in_folder(work, is_newest).await {
@@ -442,45 +527,6 @@ impl Folders for World {
         let weak = |truth: &mut Truth| truth.plan.weakened.as_deref().map(weak_change);
         let weak = self.in_folder(work, weak).await;
         Ok(weak.into_iter().collect())
-    }
-
-    async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
-        if self.truth().plan.is_offline {
-            return Err(Failure {
-                why: "You're offline".into(),
-                again: true,
-            });
-        }
-        let left = self.truth().plan.refused_pushes;
-        if left > 0 {
-            self.in_folder(work, |truth| truth.plan.refused_pushes = left - 1)
-                .await;
-            return Err(Failure {
-                why: "a hook of the repo said no".into(),
-                again: true,
-            });
-        }
-        if self.truth().folder(work).half_merge.is_some() {
-            return Err(Failure {
-                why: "a merge is still open".into(),
-                again: false,
-            });
-        }
-        let takes = self.truth().plan.push_takes;
-        sleep(takes.unwrap_or_default()).await;
-        let push = |truth: &mut Truth| {
-            let commits = truth.folder(work).commits.clone();
-            let is_known = |remote: &Commit| commits.contains(remote);
-            let remote = truth.remote.get(&work.branch);
-            assert!(remote.is_none_or(is_known), "a push over a foreign commit");
-            let new = commits.into_iter().find(|one| one.sha == *commit);
-            let new = new.expect("the commit is there");
-            assert_ne!(remote, Some(&new), "it is pushed twice");
-            truth.deeds.push(format!("push {}", new.files));
-            truth.remote.insert(work.branch.clone(), new);
-        };
-        self.in_folder(work, push).await;
-        Ok(())
     }
 
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure> {
@@ -495,48 +541,5 @@ impl Folders for World {
             remote.map(|commit| commit.sha.clone())
         };
         Ok(self.in_folder(work, look).await)
-    }
-
-    async fn merge_main(&self, work: &WorkPlace, since: &Sha) -> Result<Merged, Failure> {
-        // It can be cut short in the middle.
-        self.in_folder(work, |truth| {
-            let folder = truth.folder(work);
-            assert_eq!(folder.half_merge, None, "a merge into a half one");
-            assert_eq!(newest(folder).sha, *since);
-            folder.half_merge = Some(folder.files.clone());
-            folder.files = format!("{}+conflict", folder.files);
-        })
-        .await;
-        let end = |truth: &mut Truth| {
-            let is_clean = truth.plan.merges_cleanly;
-            let folder = truth.folder(work);
-            if !is_clean {
-                let tree = Tree(folder.files.clone());
-                let files = vec!["a.rs".into()];
-                return Merged::Conflict { files, tree };
-            }
-            folder.files = folder.files.replace("conflict", "main");
-            folder.half_merge = None;
-            let parents = vec![newest(folder).sha.clone(), main_branch()];
-            let merge = commit(parents, &folder.files);
-            folder.commits.push(merge.clone());
-            Merged::Done {
-                commit: merge.sha,
-                tree: Tree(merge.files),
-            }
-        };
-        Ok(self.in_folder(work, end).await)
-    }
-
-    async fn leave_merge(&self, work: &WorkPlace, head: Option<&Sha>) -> Result<(), Failure> {
-        let leave = |truth: &mut Truth| {
-            let folder = truth.folder(work);
-            assert_eq!(Some(&newest(folder).sha), head);
-            if let Some(files) = folder.half_merge.take() {
-                folder.files = files;
-            }
-        };
-        self.in_folder(work, leave).await;
-        Ok(())
     }
 }

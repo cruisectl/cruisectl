@@ -23,13 +23,16 @@ async fn site(more: &str) -> Option<Site> {
 
 async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), stop).await;
     readied.expect("a folder")
 }
 
 async fn prepare(site: &Site) -> Result<Prepared, Failure> {
     let stop = CancellationToken::new();
-    match Folders::prepare(&site.folders, &place(), stop).await?.how? {
+    match FolderHands::prepare(&site.folders, &place(), stop)
+        .await?
+        .how?
+    {
         Cut::Done(prepared) => Ok(prepared),
         Cut::Stopped => panic!("nobody stopped it"),
     }
@@ -112,7 +115,7 @@ async fn a_failed_setup_runs_again() {
     }
     let stop = CancellationToken::new();
     stop.cancel();
-    let stopped = Folders::prepare(&site.folders, &place(), stop).await;
+    let stopped = FolderHands::prepare(&site.folders, &place(), stop).await;
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     assert_eq!(site.temps(), 0);
 }
@@ -191,7 +194,7 @@ async fn what_a_stopped_setup_undid_is_named() {
         wait_until(|| folder.join("done.log").exists()).await;
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, stop.clone());
+    let preparing = FolderHands::prepare(&site.folders, &place, stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));

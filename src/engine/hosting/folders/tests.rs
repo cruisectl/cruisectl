@@ -19,7 +19,7 @@ use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
 use crate::domain::work::{Merged, WorkId, WorkPlace};
-use crate::engine::works::{Cut, Folders};
+use crate::engine::works::{Cut, FolderHands, Folders, Guide};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;

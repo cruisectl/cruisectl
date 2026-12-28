@@ -61,9 +61,9 @@ use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
-    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate, Reviewer, Script,
-    Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
+    Given, Guide, Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate,
+    Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;

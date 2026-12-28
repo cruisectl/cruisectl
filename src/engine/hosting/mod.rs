@@ -33,7 +33,7 @@ pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
-use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
+use super::works::{Book, FolderHands, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
 use crate::config::{Config, Notifications, Sounds};
 use crate::store::SavedWork;
@@ -46,7 +46,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
 /// The works and what the engine needs for them.
 pub struct Host {
     works: Works,
-    folders: Arc<dyn Folders>,
+    folders: Arc<dyn FolderHands>,
     runner: Arc<dyn StepRunner>,
     logins: Arc<dyn AgentLogins>,
     settings: Reader,
