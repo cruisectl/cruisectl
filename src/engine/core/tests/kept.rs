@@ -98,7 +98,7 @@ async fn the_first_start_with_accounts_keeps_the_copy_without_its_board() {
     engine.saved().await;
 
     assert!(!files_hold(dir.path(), TITLE));
-    let copy = dir.path().join("data.db.before-v14");
+    let copy = dir.path().join("data.db.before-v15");
     assert!(copy.exists());
 
     engine.logged_out(Service::Jira);

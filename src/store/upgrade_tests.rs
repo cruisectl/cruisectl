@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use super::noticed::tests::{noticed, noticed_gaps, of_step};
 use super::numbers::tests::work_records;
+use super::rules::tests::{kept_comments, read};
 use super::sample_tests::saved_hints;
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
@@ -94,6 +95,8 @@ fn links_drafts_and_works_survive_the_migration() {
     store.replace(&[story("PAY-1")]).expect("stories");
     assert_eq!(store.hints().expect("hints").items, []);
     store.save_hints(&saved_hints()).expect("hints");
+    let comments = read(&kept_comments());
+    store.keep_comments(&comments).expect("comments");
     drop(store);
 
     let next = [MIGRATIONS, &["DELETE FROM cache WHERE kind <> 'account'"]].concat();
@@ -115,6 +118,8 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.noticed().expect("noticed").items, noticed());
     let gaps = store.noticed_gaps().expect("gaps").items;
     assert_eq!(gaps, noticed_gaps()[..1]);
+    let comments = store.kept_comments("a1", &samples::pr_id().repo);
+    assert_eq!(comments.expect("comments").items.len(), 3);
 }
 
 #[test]

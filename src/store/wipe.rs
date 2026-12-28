@@ -11,6 +11,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
 use super::hints::{DELETE_HINTS, HINTS};
+use super::rules::{COMMENTS, DELETE_COMMENTS};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files;
@@ -179,6 +180,7 @@ impl Store {
         if self.old_github != Some(OldGitHub::All) {
             return Ok(());
         }
+        self.conn.execute(DELETE_COMMENTS, [])?;
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {
@@ -264,6 +266,13 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
 
 /// Whether GitHub told anything of this to somebody else, or nobody knows to whom.
 fn is_of_others(conn: &Connection, me: &Person) -> rusqlite::Result<bool> {
+    // An upgrade empties the cache, but not these. Older copies don't have them.
+    if conn.table_exists(None, COMMENTS)? {
+        let sql = "SELECT EXISTS (SELECT 1 FROM review_comments WHERE whose <> ?1)";
+        if conn.query_row(sql, [&me.id], |row| row.get(0))? {
+            return Ok(true);
+        }
+    }
     let sql = "SELECT EXISTS (SELECT 1 FROM cache WHERE kind IN (?1, ?2, ?3, ?4))
         AND NOT EXISTS (SELECT 1 FROM cache WHERE kind = ?5 AND id = ?6)";
     let [a, b, c, d] = GITHUB;
@@ -342,6 +351,9 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     // Older copies don't have it.
     if conn.table_exists(None, HINTS)? {
         conn.execute(DELETE_HINTS, [])?;
+    }
+    if kinds == GITHUB && conn.table_exists(None, COMMENTS)? {
+        conn.execute(DELETE_COMMENTS, [])?;
     }
     empty_wal(&conn)
 }
