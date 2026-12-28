@@ -468,3 +468,18 @@ async fn an_answer_that_is_none_leaves_the_older_proposal() {
     assert_eq!(failed(a.splits().await), why);
     assert_eq!(a.proposed().await, first);
 }
+
+/// The user agrees there to what leaves the computer.
+#[tokio::test(start_paused = true)]
+async fn with_issues_the_question_names_github() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+
+    let answer = a.ask_for_issues(StoryRequest::Ai(a.split())).await;
+
+    let StoryAnswer::NeedsAiConsent { question, .. } = answer else {
+        panic!("a question");
+    };
+    let gets = "the description and the criteria of its story from GitHub, without the comments.";
+    assert!(question.contains(gets), "{question}");
+    assert!(!question.contains("Jira"), "{question}");
+}

@@ -113,7 +113,7 @@ impl Purpose {
                     "May {name} propose how to split pull requests of {project}? It gets each \
                      one that you ask about: its title, its text, its changed lines with those \
                      around them, and the names of its files from GitHub, and the title, the \
-                     description and the criteria of its story from Jira, without the comments. \
+                     description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
                      it doesn't recognize every password. Only you see the proposal. A yes \
                      counts for all repos that let {name} see their code.{cost}"
