@@ -76,7 +76,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, context: &Context) {
     };
     let ages = waits.iter().map(|wait| {
         let since = wait.since.map(|since| age(context.now, since));
-        let mark = if is_late(wait) { ", too long" } else { "" };
+        let mark = if is_late(wait) { ", late" } else { "" };
         since.unwrap_or_default() + mark
     });
     let ages: Vec<String> = ages.collect();

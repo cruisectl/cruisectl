@@ -7,7 +7,7 @@ expression: ui.text()
  What the merge may lack 1 of 2 in PAY-155
 
  The main branch has changed this file, and the merge may lack some of that:
-▌│ src/pay.rs
+ │ src/pay.rs
 
  At line 7, where both sides had changed something:
  This of the main branch isn't there:

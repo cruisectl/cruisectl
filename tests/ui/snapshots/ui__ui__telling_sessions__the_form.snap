@@ -9,7 +9,7 @@ expression: ui.text()
  message. You see it first, and send it there with Enter.
 
  Your notes on lines, 2 of 2 go along:
- ▌[x] src/pay.rs:11 Rename it
+ ❯[x] src/pay.rs:11 Rename it
   [x] src/pay.rs:12 Why?
 
 
@@ -19,7 +19,7 @@ expression: ui.text()
 
 
 
-▌
+
 
 
 

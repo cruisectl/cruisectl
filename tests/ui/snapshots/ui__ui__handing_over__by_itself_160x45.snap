@@ -7,7 +7,7 @@ expression: ui.text()
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  Repo     ← shop/billing-api (1 of 2) →                                                                                                                    │
  │  Agent    Claude Code                                                                                                                                      │
- │ ▌Works    ← by itself, and asks you when it needs you →                                                                                                    │
+ │ ❯Works    ← by itself, and asks you when it needs you →                                                                                                    │
  │  Story    ← goes from To Do to In Progress →                                                                                                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                                                                                                               │
  │                                                                                                                                                            │

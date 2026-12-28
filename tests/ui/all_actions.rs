@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::accounts;
 use super::clicks::{offers, split};
 use super::detail_support::{detail, pr, show, story, tab, two_prs, with};
-use super::lists::{cursor_row, go_to, log_entry, open, with_log};
+use super::lists::{cursor_row, go_to, log_entry, open, with_log, without_cursor};
 use super::new_story_support::{answer, asked};
 use super::posts_support::{at as click_on, story_with, talk, unsent};
 use super::split_kept::with_pane_of;
@@ -73,7 +73,7 @@ fn entries(ui: &Ui) -> Vec<Entry> {
         }
         let Some(rest) = line
             .strip_prefix("     ")
-            .or(line.strip_prefix(" ▌   "))
+            .or(line.strip_prefix(" ❯   "))
             .filter(|rest| !rest.is_empty())
         else {
             continue;
@@ -111,7 +111,7 @@ fn texts(entries: &[Entry]) -> Vec<&str> {
 fn chosen(ui: &Ui) -> Option<String> {
     let lines = ui.lines();
     let mut rows = lines[top(ui)..].iter();
-    let row = rows.find_map(|line| line.strip_prefix(" ▌   "))?;
+    let row = rows.find_map(|line| line.strip_prefix(" ❯   "))?;
     row.split("  ").next().map(str::to_string)
 }
 
@@ -1328,8 +1328,12 @@ fn the_chosen_row_stays_in_view_above_it() {
         ui.key(SPACE);
         let lines = ui.lines();
         let above = lines[2..top(&ui)].join("\n");
-        assert!(above.contains(row[2..].trim()), "{command}\n{}", ui.text());
-        assert!(!above.contains('▌'), "one cursor is enough\n{above}");
+        assert!(
+            above.contains(without_cursor(&row)),
+            "{command}\n{}",
+            ui.text()
+        );
+        assert!(!above.contains('❯'), "one cursor is enough\n{above}");
         ui.key(ESC);
         assert_eq!(ui.text(), before, "nothing has moved");
     }
@@ -1369,7 +1373,7 @@ fn a_long_row_is_whole_above_it() {
 /// With all of its rows, also those about its pull request and its agents.
 #[test]
 fn a_long_card_is_whole_above_it() {
-    for (size, rows) in [((160, 45), 6), ((100, 45), 6)] {
+    for (size, rows) in [((160, 45), 5), ((100, 45), 6)] {
         check_long_card(size, rows);
     }
 }
@@ -1444,9 +1448,9 @@ fn it_opens_in_front_of_a_question() {
 fn a_page_behind_it_has_no_second_cursor() {
     let mut ui = of_lena("4");
     ui.keys("G");
-    assert!(ui.shows("▌"), "{}", ui.text());
+    assert!(ui.shows("❯"), "{}", ui.text());
     ui.key(SPACE);
-    assert!(!ui.shows("▌"), "{}", ui.text());
+    assert!(!ui.shows("❯"), "{}", ui.text());
 }
 
 /// The programs in the other panes would move with it.
@@ -1672,7 +1676,7 @@ fn the_chosen_row_stays_in_view_above_a_long_message() {
         ui.app
             .on_message(failed(1, &"Something went wrong. ".repeat(times)));
         let above = ui.lines()[2..top(&ui)].join("\n");
-        let is_there = above.contains(row[2..].trim());
+        let is_there = above.contains(without_cursor(&row));
         assert!(above.is_empty() || is_there, "{times}\n{}", ui.text());
     }
 }

@@ -26,7 +26,7 @@ fn remark(id: &str) -> RemarkId {
 /// The rows of a field, without the label and the space around them.
 fn rows_of(ui: &Ui, label: &str) -> Vec<String> {
     let lines = body(ui);
-    let mut lines = lines.iter().map(|line| line.trim_start_matches('▌'));
+    let mut lines = lines.iter().map(|line| line.trim_start_matches('❯'));
     let first = lines.by_ref().find(|line| line.trim().starts_with(label));
     let first = first.unwrap_or_else(|| panic!("no {label} in\n{}", ui.text()));
     let first = first.trim().trim_start_matches(label);
@@ -320,21 +320,25 @@ fn a_review_that_takes_too_long_stands_out_everywhere() {
         (240, "10d", true),
     ] {
         let ui = overview(asked(hours));
-        let mark = if is_too_long { ", too long" } else { "" };
+        let mark = if is_too_long { ", late" } else { "" };
         let row = value(&ui, "Lena");
         assert_eq!(row, format!("Review #83   {waited}{mark}"));
 
         let mut ui = Ui::showing(asked(hours));
         ui.size = (160, 45);
         ui.command(":board");
-        let shown = from(&ui, "PAY-133").contains(&format!("waits too long: {waited}"));
+        let shown = from(&ui, "PAY-133").contains(&format!("late: {waited}"));
         assert_eq!(shown, is_too_long, "{hours}\n{}", ui.text());
 
         ui.command(":work");
         let row = from(&ui, "PAY-133");
         let row = row.lines().next().expect("a row");
-        let mark = if is_too_long { "!" } else { "" };
-        assert!(row.ends_with(&format!("  {waited}{mark}")), "{row}");
+        assert!(row.ends_with(&format!("  {waited}")), "{row}");
+        assert_eq!(
+            row.contains("waiting for Lena, late "),
+            is_too_long,
+            "{row}"
+        );
     }
 }
 
@@ -351,7 +355,7 @@ fn nothing_else_takes_too_long() {
     });
     let ui = tab(s.clone(), story(142), "1");
     assert!(value(&ui, "You").ends_with("10d"), "{}", ui.text());
-    assert!(!ui.shows("too long"), "{}", ui.text());
+    assert!(!ui.shows("late"), "{}", ui.text());
     let mut ui = Ui::showing(s);
     ui.size = (160, 45);
     ui.command(":work");
@@ -368,7 +372,7 @@ fn a_comment_without_an_answer_takes_too_long_too() {
     });
     let ui = tab(s, story(139), "1");
     let row = value(&ui, "You");
-    assert_eq!(row, "Answer 2 comments on #85   4d, too long");
+    assert_eq!(row, "Answer 2 comments on #85   4d, late");
     // Jonas was only asked just now.
     assert!(value(&ui, "Jonas").ends_with("50m"), "{}", ui.text());
 }

@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 
 use super::index::Index;
-use super::{WorkItem, item_of_pr, work_item};
+use super::{WorkItem, WorkReason, item_of_pr, work_item};
 use crate::domain::{Check, CheckState, ItemRef, Run, RunState};
 
 /// As long as nobody knows what it is for.
@@ -36,14 +36,15 @@ pub(super) fn check_reasons(s: &Index) -> impl Iterator<Item = WorkItem> {
 }
 
 fn run_reason(s: &Index, run: &Run) -> Option<WorkItem> {
-    let reason = match run.state {
-        RunState::WaitingForApproval => deployment(run),
+    let (reason, kind) = match run.state {
+        RunState::WaitingForApproval => (deployment(run), WorkReason::Other),
         state if state.has_failed() && is_on_default_branch(s, run) && !agent_works_on(s, run) => {
-            format!("{} failed on {}", run.workflow, run.branch)
+            let reason = format!("{} failed on {}", run.workflow, run.branch);
+            (reason, WorkReason::Failure)
         }
         _ => return None,
     };
-    Some(work_item(ItemRef::Run(run.id), reason, run.at))
+    Some(work_item(ItemRef::Run(run.id), reason, run.at).of(kind))
 }
 
 /// Short, because the title of the row needs the room.

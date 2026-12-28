@@ -6,7 +6,13 @@ use crate::domain::fixtures::*;
 use crate::domain::*;
 
 fn story_item(name: &str, reason: &str, since: i64) -> WorkItem {
-    work_item(ItemRef::Story(key(name)), reason, at(since))
+    let kind = match reason {
+        "agent asks" | "your turn" => WorkReason::Question,
+        "agent failed" => WorkReason::Failure,
+        "claude is quiet" => WorkReason::Silence,
+        _ => WorkReason::Other,
+    };
+    work_item(ItemRef::Story(key(name)), reason, at(since)).of(kind)
 }
 
 fn with_session(state: SessionState) -> WorkList {
@@ -98,11 +104,11 @@ fn a_working_session_is_listed_with_the_agents() {
 }
 
 #[test]
-fn an_agent_that_tells_nothing_runs() {
-    for quiet_since in [None, Some(at(7))] {
+fn an_agent_that_tells_nothing_runs_or_is_quiet() {
+    for (quiet_since, reason) in [(None, "claude runs"), (Some(at(7)), "claude is quiet")] {
         let list = with_session(SessionState::Running { quiet_since });
 
-        let expected = story_item("PAY-1", "claude runs", 5);
+        let expected = story_item("PAY-1", reason, 5);
         assert_eq!(list.agents_working, [expected]);
         assert!(list.needs_you.is_empty() && list.todo.is_empty());
     }
@@ -123,7 +129,7 @@ fn an_open_comment_on_my_pr_needs_you() {
         ..pr(1)
     });
 
-    let expected = work_item(ItemRef::Pr(pr_id(1)), "Lena commented", at(7));
+    let expected = work_item(ItemRef::Pr(pr_id(1)), "Lena commented", at(7)).of(WorkReason::Answer);
     assert_eq!(list.needs_you, [expected]);
 }
 
@@ -232,7 +238,7 @@ fn my_github_name_is_me_too() {
     };
 
     let expected = [
-        work_item(ItemRef::Pr(pr_id(1)), "Lena commented", at(7)),
+        work_item(ItemRef::Pr(pr_id(1)), "Lena commented", at(7)).of(WorkReason::Answer),
         work_item(ItemRef::Pr(pr_id(2)), "your review", at(9)),
     ];
     assert_eq!(list(Some(me)).needs_you, expected);
@@ -329,7 +335,8 @@ fn a_deployment_waits_on_beside_a_run_for_another_event() {
 fn a_failed_run_on_main_needs_you() {
     let list = with_run(run(4, RunState::Failed));
 
-    let expected = work_item(ItemRef::Run(4), "deploy failed on main", at(1));
+    let expected =
+        work_item(ItemRef::Run(4), "deploy failed on main", at(1)).of(WorkReason::Failure);
     assert_eq!(list.needs_you, [expected]);
 }
 

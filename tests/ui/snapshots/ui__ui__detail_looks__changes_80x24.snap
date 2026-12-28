@@ -13,7 +13,7 @@ expression: ui.text()
      1 comment is settled, about lines that aren't shown here.
  @@ -38,3 +38,10 @@ impl Sender {
    38   38       async fn deliver(&self, hook: Hook) -> Result<()> {
-▌  39      -         self.send(&hook).await
+❯  39      -         self.send(&hook).await
         39 +         for attempt in 0..self.max_retries {
      Copilot (AI)   resolved   Use a retry library. Rejected by the agent: the…
         40 +             if self.send(&hook).await.is_ok() {

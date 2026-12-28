@@ -116,9 +116,9 @@ fn from_the_board() {
         ui.buffer();
         ui.keys("lj");
         let card = |ui: &Ui| {
-            let line = ui.lines().into_iter().find(|line| line.contains('▌'));
+            let line = ui.lines().into_iter().find(|line| line.contains('❯'));
             let line = line.expect("a card with the cursor");
-            let after = line.split_once('▌').expect("the edge").1.to_string();
+            let after = line.split_once('❯').expect("the edge").1.to_string();
             after.split_whitespace().nth(1).expect("a key").to_string()
         };
         let (title, tab) = (format!("{}  ", card(&ui)), open_tab_of(&ui));
