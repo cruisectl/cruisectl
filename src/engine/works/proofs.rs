@@ -4,6 +4,7 @@
 //! our own tests and from GitHub, and nothing of it is saved: a look later compares anew.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -42,7 +43,9 @@ const MOST_LINES: usize = 20_000;
 const NO_REVIEW: &str = "Some of what the review has said can't be read any more.";
 const NO_PROOF: &str = "Nobody knows any more where this proof is.";
 const NO_CHECKS: &str = "cruisectl hasn't read all checks of this commit.";
-const NOT_NAMED: &str = "The tests passed here, but their output doesn't name this one.";
+const NOT_NAMED: &str = "The tests passed here, but their output doesn't say that this one did.";
+const ONLY_DOTS: &str = "Python's unittest names each test only with -v, so add that to `test` in \
+    the settings.";
 const NOT_ALL_NAMED: &str = "The tests passed here, but not all of their names are known.";
 const NOT_PASSED: &str = "The last run of the tests here didn't pass.";
 const NO_COMMAND: &str = "The settings name no tests for this repo.";
@@ -156,6 +159,8 @@ struct Problems {
     unread_failures: Vec<String>,
     /// What somebody has to know who sees that a test has passed all the same.
     beside: Vec<String>,
+    /// Whether our tests of Python passed, but had no names.
+    has_dots: bool,
 }
 
 impl Problems {
@@ -539,12 +544,13 @@ impl Known {
         let Some(commit) = &self.commit else {
             return false;
         };
-        let (has_passed, tests, is_whole) = match named(notes, &commit.tree) {
+        let (has_passed, tests, is_whole, has_dots) = match named(notes, &commit.tree) {
             Named::Ran {
                 has_passed,
                 tests,
                 is_whole,
-            } => (has_passed, tests, is_whole),
+                has_dots,
+            } => (has_passed, tests, is_whole, has_dots),
             other => {
                 let why = match other {
                     Named::NoCommand => NO_COMMAND,
@@ -559,6 +565,7 @@ impl Known {
         if has_passed {
             let why = if is_whole { NOT_NAMED } else { NOT_ALL_NAMED };
             problems.add_run(why);
+            problems.has_dots = has_dots;
         } else {
             problems.add(NOT_PASSED);
             // The others say nothing, since the run may have ended early.
@@ -826,10 +833,18 @@ fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<Strin
                 return Some(format!("{} may have it too.", clean(other)));
             }
             // Our own run may have seen it, so nothing else is the reason then.
-            some_of(&problems.unread_failures)
-                .or_else(|| Some(problems.runs.join(" ")).filter(|text| !text.is_empty()))
+            some_of(&problems.unread_failures).or_else(|| {
+                let has_dots = problems.has_dots && is_python(path);
+                let runs = problems.runs.iter().map(String::as_str);
+                let runs: Vec<_> = runs.chain(has_dots.then_some(ONLY_DOTS)).collect();
+                Some(runs.join(" ")).filter(|text| !text.is_empty())
+            })
         }
     }
+}
+
+fn is_python(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|it| it == "py")
 }
 
 fn seen(

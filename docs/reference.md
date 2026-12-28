@@ -260,7 +260,7 @@ Agents in a terminal get branches with the same names. If the last one worked on
 
 The Overview tab of such a story ends with the proof for each acceptance criterion: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
 
-- A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests.
+- A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests. Python's unittest names them only with `-v`, as in `test = "python3 -m unittest -v -b"`. The `-b` keeps the output of a test away from its result, which else can't be read.
 - If a job of CI or the run here names it as failed, it doesn't count, even if it passed elsewhere. As long as cruisectl can't read the log of a job that failed or was cancelled, no test counts, since any of them may have failed there. A job that was cancelled before it began has no log, so start it again.
 - If a test counts and something else is open, such as a job that was cancelled halfway or a log that names no failed test, a sentence below it says so.
 - If a line of a log can also be about another test, it counts for none of them. A test in a script whose name another tool prints with a `✓` can't be told apart from it.

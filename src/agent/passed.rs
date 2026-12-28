@@ -1,5 +1,7 @@
 //! Finds the names of the tests in what a test program writes, and how they ended.
 
+mod unittest;
+
 use std::collections::HashSet;
 
 use super::lines::MOST_LINE;
@@ -31,6 +33,7 @@ pub(super) struct Names {
     failed: usize,
     skipped: usize,
     left_out: LeftOut,
+    unittest: unittest::Open,
 }
 
 /// What a run of pytest has left out. With `-v` and `-rs` it says so twice: first with the
@@ -56,7 +59,12 @@ impl Names {
             self.forget_repeated();
             return;
         }
-        let Some((test, left_out)) = verdict(line) else {
+        let of_unittest = self.unittest.read(line);
+        let of_unittest = of_unittest.as_ref().and_then(|(name, end)| {
+            let said = Said::new(Form::Unittest, name, *end);
+            written(&said)
+        });
+        let Some((test, left_out)) = of_unittest.or_else(|| verdict(line)) else {
             self.ran.is_cut |= is_lost(line, is_long);
             return;
         };
@@ -162,7 +170,8 @@ fn ends_pytest(line: &str) -> bool {
 }
 
 /// The test that this line is about, how it ended, and how many pytest has left out. It
-/// knows Cargo, nextest, pytest, Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
+/// knows Cargo, nextest, pytest, Go, Gradle, Jest, Vitest, Mocha, Node and TAP. Of unittest,
+/// one line isn't enough: see [`unittest`].
 fn verdict(line: &str) -> Option<(Written, usize)> {
     let said = cargo(line)
         .or_else(|| nextest(line))
@@ -171,6 +180,11 @@ fn verdict(line: &str) -> Option<(Written, usize)> {
         .or_else(|| mark(line))
         .or_else(|| numbered(line))
         .or_else(|| tap(line))?;
+    written(&said)
+}
+
+/// The test, safe to show, and how many pytest has left out. `None` without a name.
+fn written(said: &Said) -> Option<(Written, usize)> {
     let name = said.name.trim();
     if name.is_empty() {
         return None;

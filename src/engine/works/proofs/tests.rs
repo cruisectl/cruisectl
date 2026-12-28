@@ -235,3 +235,42 @@ fn the_text_of_a_file_is_safe_to_show() {
     assert_eq!(third.chars().count(), Row::MOST + 1);
     assert!(third.ends_with('…'));
 }
+
+/// Whoever reads it can do something about it.
+#[test]
+fn a_run_of_unittest_without_names_says_what_to_change() {
+    let why = |path: &str, has_dots: bool| {
+        let problems = Problems {
+            runs: vec![NOT_NAMED.into()],
+            has_dots,
+            ..Problems::default()
+        };
+        let facts = ProofFacts {
+            head: sha("one"),
+            criteria: Vec::new(),
+            tests: None,
+            runs: Vec::new(),
+            has_all_runs: true,
+            has_unread_failure: false,
+            changes: None,
+            checks: None,
+        };
+        let proposal = about(Target::Test {
+            path: path.into(),
+            name: "test_visa".into(),
+        });
+        let proof = Proof {
+            criterion: proposal.criterion,
+            state: ProofState::Missing(Why::NotSeen),
+            target: proposal.target,
+            disputes: Vec::new(),
+        };
+        doubt(&proof, &facts, &problems).expect("a reason")
+    };
+    assert_eq!(
+        why("tests/test_pay.py", true),
+        format!("{NOT_NAMED} {ONLY_DOTS}")
+    );
+    assert_eq!(why("tests/test_pay.py", false), NOT_NAMED);
+    assert_eq!(why("src/pay.rs", true), NOT_NAMED);
+}

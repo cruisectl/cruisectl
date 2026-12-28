@@ -182,3 +182,91 @@ fn one_name_can_mean_tests_of_two_runners() {
     let script = |line| test_results(&[written("pay.test.ts", line, PASSED)], &tests).len();
     assert_eq!((script("pays"), script("pay::pays")), (1, 0));
 }
+
+fn of_unittest(name: &str, end: TestEnd) -> Written {
+    Written {
+        form: Form::Unittest,
+        name: name.into(),
+        time: 0,
+        end,
+    }
+}
+
+/// Before Python 3.11, the name of the test isn't in the brackets.
+#[test]
+fn unittest_names_the_module_and_the_class() {
+    let tests = found(&[("tests/test_pay.py", "test_visa")]);
+    let path = |line: &str| {
+        let results = test_results(&[of_unittest(line, PASSED)], &tests);
+        let [result] = <[TestResult; 1]>::try_from(results).ok()?;
+        assert_eq!((&*result.name, result.end), ("test_visa", PASSED));
+        assert_eq!(result.case, None);
+        Some(result.path)
+    };
+    let whole = Some(Some("tests/test_pay.py".to_string()));
+    for line in [
+        "test_visa (tests.test_pay.TestPay.test_visa)",
+        "test_visa (tests.test_pay.TestPay)",
+        "test_visa (tests.test_pay.TestPay.Inner.test_visa)",
+        "test_visa (tests.test_pay.test_visa)",
+        "test_visa (tests.test_pay.test_visa.test_visa)",
+    ] {
+        assert_eq!(path(line), whole, "{line}");
+    }
+    // A run in the folder of the tests.
+    assert_eq!(path("test_visa (test_pay.TestPay.test_visa)"), Some(None));
+    // Such a file is none of those that have the test.
+    for line in [
+        "test_visa (other.test_pay.TestPay.test_visa)",
+        "test_visa (__main__.TestPay.test_visa)",
+        "test_visa (pay.TestPay.test_visa)",
+        "test_visa (tests.TestPay.test_visa)",
+    ] {
+        let file = path(line).flatten().expect(line);
+        assert!(!file.ends_with(".py"), "{line}: {file}");
+    }
+    for line in [
+        "test_visa_later (tests.test_pay.TestPay.test_visa_later)",
+        "test_vis (tests.test_pay.TestPay.test_vis)",
+        "no_test_visa (tests.test_pay.TestPay.no_test_visa)",
+        "test_visa (tests.test_pay.TestPay.test_visa) (i=1)",
+    ] {
+        assert_eq!(path(line), None, "{line}");
+    }
+}
+
+#[test]
+fn a_part_that_unittest_names_belongs_to_its_test() {
+    let tests = found(&[("tests/test_pay.py", "test_visa")]);
+    let line = "test_visa (tests.test_pay.TestPay.test_visa) [yen] (i=1)";
+
+    let results = test_results(&[of_unittest(line, SKIPPED)], &tests);
+
+    let cases: Vec<_> = results.iter().map(|it| it.case.as_deref()).collect();
+    assert_eq!(cases, [Some("[yen] (i=1)")]);
+}
+
+#[test]
+fn a_module_of_unittest_can_be_a_folder() {
+    let tests = found(&[
+        ("tests/pay/__init__.py", "test_visa"),
+        ("tests/card.py", "test_visa"),
+        ("card.py", "test_visa"),
+    ]);
+    let path = |line: &str| {
+        let mut results = test_results(&[of_unittest(line, PASSED)], &tests);
+        results.pop().expect(line).path
+    };
+    let folder = Some("tests/pay/__init__.py".into());
+    assert_eq!(path("test_visa (tests.pay.TestPay.test_visa)"), folder);
+    // Both files can be meant.
+    assert_eq!(path("test_visa (card.TestPay.test_visa)"), None);
+}
+
+/// A run in Rust or with pytest writes no such names.
+#[test]
+fn unittest_only_runs_files_of_python() {
+    let tests = found(&[("src/pay.rs", "test_visa")]);
+    let line = of_unittest("test_visa (src.pay.TestPay.test_visa)", PASSED);
+    assert_eq!(test_results(&[line], &tests), []);
+}

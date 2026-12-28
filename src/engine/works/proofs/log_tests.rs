@@ -463,3 +463,28 @@ fn a_name_that_can_be_that_of_a_longer_test_is_no_proof() {
     assert!(!is_proof(state(&grouped, "b > c", line)));
     assert!(is_proof(state(&grouped, "c", "✓ src/pay.test.ts > c")));
 }
+
+#[test]
+fn a_test_of_unittest_needs_an_end_of_its_own() {
+    let line = "test_visa (tests.test_pay.TestPay.test_visa) ... ";
+    holds(PY, "test_visa", &format!("{line}ok"));
+    let below = "test_visa (tests.test_pay.TestPay.test_visa)\nPays by card. ... ok";
+    holds(PY, "test_visa", below);
+    assert_eq!(judged(PY, "test_visa", &format!("{line}FAIL")), failed());
+    assert_eq!(judged(PY, "test_visa", &format!("{line}ERROR")), failed());
+    for other in [
+        format!("{line}skipped 'no bank'"),
+        format!("{line}expected failure"),
+        format!("{line}paid\nok"),
+        "test_visa_later (tests.test_pay.TestPay.test_visa_later) ... ok".into(),
+        "test_visa (tests.test_card.TestCard.test_visa) ... ok".into(),
+        "test_visa (__main__.TestPay.test_visa) ... ok".into(),
+        ".\n-----\nRan 1 test in 0.003s\n\nOK".into(),
+        // One class passes, and another one with the same test doesn't.
+        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... skipped 'no'"),
+        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... a\nskipped 'no'"),
+        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) (i=1) ... skipped 'no'"),
+    ] {
+        is_open(PY, "test_visa", &other);
+    }
+}
