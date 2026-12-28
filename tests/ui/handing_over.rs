@@ -1080,21 +1080,13 @@ fn what_an_agent_needs_first_is_said_before_the_start() {
 /// It only informs. Without a login, the agent doesn't start.
 #[test]
 fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_needs() {
-    let first = "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start                  there.";
-    let more = "An agent could use its login on GitHub, and it isn't known for what. Choose                 another AI program.";
+    let first = "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start \
+                 there.";
+    let more = "An agent could use its login on GitHub, so it can't work in a \
+                terminal of cruisectl yet.";
     let needs = "Claude Code needs a login for agents first.";
     let mut offer = offer(STORY);
     offer.repos.truncate(1);
-    offer.repos[0].prepare = Preparing {
-        setup: Some("npm ci".into()),
-        minutes: 15,
-        files: [".env", ".env.test"]
-            .map(|path| CopiedFile {
-                path: path.into(),
-                may_be_secret: true,
-            })
-            .into(),
-    };
     offer.notes = vec![AgentNote {
         agent: "claude".into(),
         model: None,
@@ -1103,10 +1095,21 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
         needs: Some(format!("{needs} It is another one than yours.")),
     }];
     let too_small = "Make the window larger to see all that you agree to.";
+    // The files that it gets take the room, since no form is there in a smaller window.
     let shown = |offer: &AgentOffer| -> (Vec<[bool; 4]>, Vec<bool>) {
-        let mut ui = with_form(offer.clone());
-        let sizes = (10..=45).rev().map(|rows| {
-            ui.size = (80, rows);
+        let filled = (0..=20).map(|files| {
+            let mut offer = offer.clone();
+            let files = (0..files).map(|at| CopiedFile {
+                path: format!("config/settings-for-the-tests-{at}.env"),
+                may_be_secret: false,
+            });
+            offer.repos[0].prepare = Preparing {
+                setup: None,
+                minutes: 15,
+                files: files.collect(),
+            };
+            let ui = with_form(offer);
+            assert_eq!(ui.size, (80, 24));
             let words = words(&ui);
             let texts = [first, more, needs, "It is another one than yours."];
             (
@@ -1114,15 +1117,13 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
                 words.contains(too_small),
             )
         });
-        sizes.unzip()
+        filled.unzip()
     };
 
     let without = shown(&offer);
-    offer.repos[0].passed_over = Some(format!("{first} \u{202e}{more}"));
+    offer.repos[0].passed_over = Some(format!("{first}\u{202e} {more}"));
     let mut with = shown(&offer);
 
-    let at_24 = with.0[45 - 24];
-    assert!(at_24[2], "a usual window still says it: {at_24:?}");
     with.0.dedup();
     let steps = [
         [true, true, true, true],
@@ -1131,7 +1132,7 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
         [false, false, false, false],
     ];
     assert_eq!(with.0, steps);
-    assert_eq!(with.1, without.1, "the form needs no larger window for it");
+    assert_eq!(with.1, without.1, "the form has room for as much as before");
 }
 
 fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
