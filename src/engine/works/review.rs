@@ -31,6 +31,7 @@ use crate::domain::review::{
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
+use crate::ports::PrTexts;
 use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
@@ -115,6 +116,19 @@ pub struct Given {
     fixed_before: Vec<RemarkId>,
 }
 
+/// The title and the description of a pull request for an agent, without the logins that we
+/// know. Says what is left out.
+pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
+    // A cut must not leave half of a secret.
+    let whole = hidden.redact(&texts.body);
+    let body = start_of(&whole, MOST_OF_DESCRIPTION);
+    if body.len() < whole.len() {
+        let what = "the end of the description of the pull request, which is too long";
+        briefing.left_out.push(what.into());
+    }
+    json!({ "title": hidden.redact(&texts.title), "description": body })
+}
+
 impl Words {
     pub(super) async fn review_job(
         &self,
@@ -171,14 +185,7 @@ impl Words {
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
         briefing.add_guide(guide);
-        let mut body = texts.body;
-        let kept = start_of(&body, MOST_OF_DESCRIPTION).len();
-        if kept < body.len() {
-            body.truncate(kept);
-            let what = "the end of the description of the pull request, which is too long";
-            briefing.left_out.push(what.into());
-        }
-        let texts = json!({ "title": texts.title, "description": body });
+        let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
@@ -327,7 +334,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     }
 }
 
-async fn in_background<T: Send + 'static>(
+pub(super) async fn in_background<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(work).await.map_err(|_| Failure {
@@ -379,12 +386,12 @@ fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
 }
 
 #[derive(Default)]
-struct Changes {
-    shown: Vec<Value>,
-    left_out: Vec<String>,
+pub(super) struct Changes {
+    pub shown: Vec<Value>,
+    pub left_out: Vec<String>,
 }
 
-fn changes_of(files: &[FilePair]) -> Changes {
+pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let mut changes = Changes::default();
     let (mut size, mut names, mut more) = (0, 0, 0);
     let end = Instant::now() + COMPARING;

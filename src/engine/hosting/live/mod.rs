@@ -7,6 +7,7 @@ mod demo;
 mod follow;
 mod left;
 mod local;
+mod notes;
 mod offer;
 mod prepare;
 mod resume;
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use tokio_util::task::TaskTracker;
 
-use self::local::add_local_notes;
+use self::notes::add_notes;
 use self::offer::Offer;
 use super::Host;
 use super::folders::LiveFolders;
@@ -177,7 +178,7 @@ impl Engine {
                     let offer = self.offer(host, live, account.as_ref(), &story).await;
                     match offer {
                         Ok(Offer { mut shown, .. }) => {
-                            add_local_notes(&live.agents, &mut shown).await;
+                            add_notes(&live.agents, &mut shown).await;
                             Ok(AgentAnswer::Offer(Box::new(shown)))
                         }
                         Err(why) => Err(why),

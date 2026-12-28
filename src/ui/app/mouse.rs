@@ -366,6 +366,7 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
+            Target::Unmute => self.unmute(),
             Target::Suggested(name) => {
                 self.fill_in(name);
                 Vec::new()

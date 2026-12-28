@@ -55,7 +55,13 @@ async fn the_next_agent_is_told() {
     assert_eq!(left.commits, []);
     assert_eq!(paths(&left.staged), [odd, "total.rs"].map(Path::new));
     // It is kept as if it had commits.
-    let old = world.folders.old_agents().await.expect("list").remove(0);
+    let old = world
+        .folders
+        .old_agents()
+        .await
+        .expect("list")
+        .entries
+        .remove(0);
     let aged = old.path.with_file_name("1000~feat~old");
     fs::rename(&old.path, &aged).expect("rename");
     world

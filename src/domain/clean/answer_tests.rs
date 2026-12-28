@@ -216,6 +216,7 @@ fn a_talk_shows_the_answers_to_an_ai() {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     };
     let answer = Answered::Rejected("We need it.".into());
     let open = |talk: &Talk| -> Vec<_> { talk.threads[0].remarks.iter().map(|x| x.open).collect() };
@@ -325,6 +326,7 @@ fn talk_with(from_ai: bool) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 

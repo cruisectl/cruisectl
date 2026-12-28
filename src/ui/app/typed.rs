@@ -29,11 +29,8 @@ pub(super) struct TypedWord {
 
 impl TypedWord {
     pub fn new(question: &str, asked: Asked) -> Self {
-        let page = Page::new(Asks::Way, "Please confirm", question, Entry::text());
-        Self {
-            page: page.whole(),
-            asked,
-        }
+        let page = Page::whole(Asks::Way, "Please confirm", question, Entry::text());
+        Self { page, asked }
     }
 
     pub fn asked(&self) -> &Asked {
