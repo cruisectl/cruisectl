@@ -180,19 +180,14 @@ impl CommentedPr {
         has_key(self.named.as_deref().unwrap_or_default(), story)
     }
 
-    /// Together with what somebody has read now.
+    /// Together with what somebody has read in it now.
     #[must_use]
-    pub fn with(mut self, now: Self) -> Self {
-        if let Some(new) = now.named {
-            let named = self.named.get_or_insert_default();
-            for key in new {
-                if !has_key(named, &key) {
-                    named.push(key);
-                }
+    pub fn naming(mut self, keys: &[StoryKey]) -> Self {
+        let named = self.named.get_or_insert_default();
+        for key in keys {
+            if !has_key(named, key) {
+                named.push(key.clone());
             }
-        }
-        for story in now.stays_here {
-            self = self.promised(&story);
         }
         self
     }

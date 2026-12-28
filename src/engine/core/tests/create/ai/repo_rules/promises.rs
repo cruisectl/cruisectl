@@ -104,11 +104,17 @@ async fn other_comments_of_the_repo_are_free_once_the_work_is_forgotten() {
             let pr = saved.work.pr.as_mut().expect("a pull request");
             (pr.repo, pr.number) = (REPO.into(), if only_here { 9 } else { 1 });
             saved.beside.only_here = only_here;
+            saved.beside.me = Some(r.me());
         });
         let store = open_store(&r.a.w.t.dir);
         let id = store.works().expect("works").items[0].work.id;
         let book = r.a.w.t.engine.book();
         book.forget(id, Vec::new()).await.expect("forget");
+        if only_here {
+            let known = open_store(&r.a.w.t.dir).commented_prs(&r.me(), REPO);
+            let mut known = known.expect("load").items.into_iter();
+            assert!(known.any(|known| !known.stays_here.is_empty()), "of 9");
+        }
 
         assert_eq!(r.asks().await, done(LOOKED));
     }
@@ -159,6 +165,32 @@ async fn the_user_hears_why_such_comments_are_too_few() {
     let says = "3 comments don't count, because cruisectl doesn't know which issues";
     assert!(why.contains(says), "{why}");
     assert!(r.a.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_every_reason_why_they_are_too_few() {
+    let mut comments = three();
+    comments[0].hands = known(person("ghost"));
+    let r = reviewed(&comments).await;
+    let mut store = open_store(&r.a.w.t.dir);
+    let read = CommentsOfPr {
+        whose: r.me(),
+        pr: comment(7, "", known(person("anna"))).from.pr,
+        comments: vec![comment(7, "Nobody knows its story.", known(person("anna")))],
+        is_whole: false,
+        named: None,
+        read_at: Timestamp::now(),
+    };
+    store.keep_comments(&read).expect("keep");
+
+    let why = failed(r.asks().await);
+
+    for says in [
+        "1 comment doesn't count, because GitHub doesn't say",
+        "1 comment doesn't count, because cruisectl doesn't know",
+    ] {
+        assert!(why.contains(says), "{why}");
+    }
 }
 
 /// Only the pull requests of what the AI would get count.

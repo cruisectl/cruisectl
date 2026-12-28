@@ -414,7 +414,8 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
     let names = "PAY-142";
     let has_it = |pr: &Pr| pr.branch.contains(names) || pr.title.contains(names);
     let pr = t.now().prs.iter().find(|pr| has_it(pr)).cloned();
-    let pr = pr.expect("one with it").id;
+    let listed = pr.expect("one with it");
+    let pr = listed.id.clone();
     let named = || {
         let store = open_store(&t.dir);
         let known = store.commented_prs(&me(&t), &pr.repo).expect("load").items;
@@ -440,6 +441,14 @@ async fn what_the_pull_request_names_stays_with_its_comments() {
     let known = named().expect("known");
 
     assert!(known.contains(&StoryKey(names.into())), "{known:?}");
+    // The same comments, but now it names more.
+    let mut renamed = listed;
+    renamed.title.push_str(" (also PAY-999)");
+    t.engine.change(|state| state.github.data.prs.push(renamed));
+    t.engine.keep_comments(login, &pr, &talk());
+    t.engine.saved().await;
+    let known = named().expect("known");
+    assert!(known.contains(&StoryKey("PAY-999".into())), "{known:?}");
     let other = PrId {
         number: 999,
         ..pr.clone()

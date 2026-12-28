@@ -1032,6 +1032,42 @@ async fn nobody_loses_a_damaged_list_without_a_word() {
     assert_eq!(json, "{}");
 }
 
+/// Two people can use the same computer, one after the other.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_list_of_somebody_else_stops_nobody() {
+    let r = reviewed(&three()).await;
+    let me = r.me();
+    let path = database(&r.a.w.t.dir);
+    let damage = |whose: &str| {
+        let disk = rusqlite::Connection::open(&path).expect("open");
+        let sql = "INSERT INTO repo_rules (whose, repo, json) VALUES (?1, ?2, '{}')";
+        disk.execute(sql, [whose, REPO]).expect("damage");
+    };
+    damage("U_sam");
+    let r = r.restarted().await;
+    assert_eq!(r.page().await, nothing());
+    damage(&me);
+    let r = r.restarted().await;
+    let t = &r.a.w.t;
+    assert!(t.engine.has_readable_rules(REPO).is_err());
+    // A change of the login deletes both.
+    let changes = async |id: &str| {
+        let mut data = of_demo(t).await;
+        data.me.as_mut().expect("me").id = id.into();
+        tell(t, data);
+        t.engine.login_changed(Service::Github);
+        t.engine.sync().await;
+        t.engine.saved().await;
+    };
+
+    changes("U_sam").await;
+    changes(&me).await;
+
+    assert_eq!(r.me(), me);
+    assert_eq!(on_disk(t), []);
+    assert_eq!(t.engine.has_readable_rules(REPO), Ok(()));
+}
+
 /// The disk can still have what the user declined.
 #[tokio::test(start_paused = true)]
 async fn no_ai_is_asked_if_the_lists_could_not_be_loaded() {

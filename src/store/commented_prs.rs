@@ -66,11 +66,10 @@ pub(super) fn note(conn: &Connection, read: &CommentsOfPr) -> Result<(), StoreEr
     let Some(named) = &read.named else {
         return Ok(());
     };
-    let new = CommentedPr::new(read.pr.clone(), Some(named.clone()));
     let now = match saved(conn, &read.pr)? {
-        None => new,
+        None => CommentedPr::new(read.pr.clone(), None).naming(named),
         Some(Some((known, whose))) => {
-            let now = known.clone().with(new);
+            let now = known.clone().naming(named);
             if now == known && whose == read.whose {
                 return Ok(());
             }
@@ -171,6 +170,23 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn whoever_has_read_it_last_knows_what_it_names() {
+        let (_dir, mut store) = temp_store();
+        let read = naming(&["PAY-1"]);
+        let of_other = CommentsOfPr {
+            whose: "b2".into(),
+            ..naming(&["PAY-1"])
+        };
+        store.keep_comments(&read).expect("save");
+
+        store.keep_comments(&of_other).expect("save");
+
+        assert_eq!(known(&store), []);
+        let of_other = store.commented_prs("b2", &pr_id().repo).expect("load");
+        assert_eq!(of_other.items.len(), 1);
+    }
+
+    #[test]
     fn a_promise_stays_with_each_pull_request_of_its_story() {
         let (_dir, mut store) = temp_store();
         let of = |number, keys: &[&str]| CommentsOfPr {
@@ -180,7 +196,9 @@ pub(super) mod tests {
         for read in [of(1, &["pay-1"]), of(2, &["PAY-2"]), of(3, &[])] {
             store.keep_comments(&read).expect("save");
         }
-        let [own, unread] = [3, 4].map(|number| PrId { number, ..pr_id() });
+        let [mut own, unread] = [3, 4].map(|number| PrId { number, ..pr_id() });
+        // GitHub takes it for the same repo.
+        own.repo = own.repo.to_uppercase();
         let story = key("PAY-1");
         let nobody = PrId {
             number: 5,
