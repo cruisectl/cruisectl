@@ -432,12 +432,11 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
 
 /// Whether a problem of the engine is a service that is not set up.
 pub fn is_about_connection(problem: &str) -> bool {
-    let services = ["Jira", GITHUB, AGENTS];
+    let services = ["Jira", GITHUB];
     services.iter().any(|service| misses(problem, service))
 }
 
 pub const GITHUB: &str = "GitHub";
-pub const AGENTS: &str = "any agent";
 
 /// Whether the problem is that this service is not set up.
 pub fn misses(problem: &str, service: &str) -> bool {

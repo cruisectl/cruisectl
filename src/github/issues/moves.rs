@@ -14,7 +14,7 @@ use super::look::about;
 use super::project::{self, Project, StatusField, value};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::talk::{FRESH, READ};
-use super::{is_closed_to_us, refused, why};
+use super::{refused, why};
 use crate::domain::{Status, StatusId, StoryKey};
 use crate::github::answer::Missing;
 use crate::github::cloud::of_change;
@@ -257,7 +257,7 @@ async fn field_of(
 
 /// Why nothing on the Project can be changed, if it's the login that can't read it.
 pub(super) fn unreadable_project(name: &str, error: Failed) -> Failed {
-    if !is_closed_to_us(&error) {
+    if !error.is_closed_to_us() {
         return error;
     }
     let why = about(&format!("The Project {name} can't be read"), &error);

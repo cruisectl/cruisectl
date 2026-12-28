@@ -114,7 +114,8 @@ impl Row {
                 ..input
             },
             Slot::Field(field) => {
-                let value = field.value(typed)?.map(|value| (field.id.clone(), value));
+                let value = field.value(typed, input.fields.get(&field.id))?;
+                let value = value.map(|value| (field.id.clone(), value));
                 let others = input.fields.into_iter().filter(|(id, _)| *id != field.id);
                 StoryInput {
                     fields: others.chain(value).collect(),

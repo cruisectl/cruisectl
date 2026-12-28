@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::json;
 
-use super::answer::{GitHubAnswer, Missing};
+use super::answer::{Denied, GitHubAnswer, Missing};
 use super::error::{Failed, unreadable};
 use super::log_text::tidy;
 use super::reader::Reader;
@@ -34,6 +34,13 @@ const FILE: &str =
   }
 }
 fragment File on Commit { file(path: $path) { object { ...on Blob { text isTruncated } } } }";
+
+/// Where the answer to [`FILE`] has the file.
+const AT_FILE: [&str; 3] = [
+    "repository.defaultBranchRef.target.file",
+    "repository.ref.target.file",
+    "repository.ref.target.target.file",
+];
 
 #[derive(Deserialize)]
 struct Listed {
@@ -193,7 +200,7 @@ pub(super) async fn inputs(
         return Err(Failed::Refused(why));
     }
     let asked = json!({"owner": owner, "name": name, "ref": branch, "path": listed.path});
-    let answer: Answer<WithFile> = whole(on.ask(FILE, asked).await?)?;
+    let answer: Answer<WithFile> = whole_but_files(on.ask(FILE, asked).await?, &AT_FILE)?;
     let file = listed.file();
     let text = text_of(answer.repository, repo, branch, &file).map_err(Failed::Refused)?;
     let inputs = read(text)
@@ -235,12 +242,36 @@ async fn read(text: String) -> Result<Result<Option<Vec<Input>>, BadWorkflow>, F
 pub(super) fn whole<T>(found: GitHubAnswer<T>) -> Result<T, Failed> {
     match found.split() {
         (value, None) => Ok(value),
-        (_, Some(Missing::Denied(denied))) => {
-            let first = denied.into_iter().next();
+        (_, Some(Missing::Denied { parts, .. })) => {
+            let first = parts.into_iter().next();
             Err(first.map_or_else(unreadable, |denied| denied.why))
         }
         (_, Some(Missing::Items)) => Err(Failed::Sso { link: None }),
     }
+}
+
+/// The same for a question about files that may not exist. GitHub gives an error for each of
+/// them, and its place is that of the file itself. Any other error still counts, such as one
+/// about a missing right.
+pub(super) fn whole_but_files<T>(found: GitHubAnswer<T>, files: &[&str]) -> Result<T, Failed> {
+    let (value, missing) = found.split();
+    let is_no_file =
+        |denied: &Denied| denied.why == Failed::NotFound && files.contains(&denied.path.as_str());
+    let missing = match missing {
+        Some(Missing::Denied {
+            mut parts,
+            and_items,
+        }) => {
+            parts.retain(|denied| !is_no_file(denied));
+            if parts.is_empty() {
+                and_items.then_some(Missing::Items)
+            } else {
+                Some(Missing::Denied { parts, and_items })
+            }
+        }
+        other => other,
+    };
+    whole(GitHubAnswer::new(value, missing))
 }
 
 fn stopping() -> Failed {

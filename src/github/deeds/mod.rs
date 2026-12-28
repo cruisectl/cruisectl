@@ -11,7 +11,7 @@ mod copilot;
 mod deploy;
 mod describe;
 #[cfg(test)]
-mod fixture;
+pub(super) mod fixture;
 #[cfg(test)]
 mod late;
 mod merge;

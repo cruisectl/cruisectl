@@ -1166,6 +1166,12 @@
       {
         "Look": {
           "ask": 1,
+          "at": "Noticed"
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "PutAside"
         }
       },
@@ -2281,6 +2287,7 @@
                 "unproven": [
                   {
                     "criterion": "Visa works",
+                    "open": null,
                     "state": {
                       "Missing": "NotSeen"
                     }
@@ -2775,6 +2782,24 @@
                 }
               },
               "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "PutAway": {
+              "gaps": [
+                "00000000-0000-0000-0000-000000000005"
+              ],
+              "noticed": [
+                {
+                  "nth": 0,
+                  "step": "00000000-0000-0000-0000-000000000004"
+                }
+              ]
             }
           }
         }
@@ -4124,6 +4149,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 12,
@@ -4529,6 +4555,7 @@
               "Clean": "a1b2c3"
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 13,
@@ -4852,6 +4879,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 14,
@@ -5249,6 +5277,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 15,
@@ -5647,6 +5676,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 16,
@@ -6062,6 +6092,7 @@
               ]
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 17,
@@ -6539,6 +6570,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 18,
@@ -6760,6 +6792,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 20,
@@ -6805,6 +6838,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 21,
@@ -6837,6 +6871,7 @@
               "Unknown": []
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 22,
@@ -7072,6 +7107,7 @@
               }
             },
             "draft": true,
+            "had_conflict": false,
             "head": "a1b2c3",
             "id": {
               "number": 19,
@@ -7273,6 +7309,7 @@
         "repos": [
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7283,6 +7320,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7293,6 +7331,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7303,6 +7342,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7313,6 +7353,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7323,6 +7364,7 @@
           },
           {
             "default_branch": "main",
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -7333,6 +7375,7 @@
           },
           {
             "default_branch": null,
+            "has_older_runs": false,
             "id": "shop/pay",
             "knows_prs": false,
             "quick_environments": [
@@ -15545,6 +15588,18 @@
                 "commit": "a1b2c3",
                 "criteria": [
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "Agents",
+                        "fit": "Fits",
+                        "way": {
+                          "Test": {
+                            "path": "src/pay.rs",
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15582,6 +15637,18 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "OtherFile",
+                        "way": {
+                          "Test": {
+                            "path": "src/card.rs",
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15625,6 +15692,18 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "AfterAnswer",
+                        "fit": "OtherKind",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15657,6 +15736,17 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "AfterObjection",
+                        "fit": "OtherRun",
+                        "way": {
+                          "Run": {
+                            "name": "build"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15701,6 +15791,17 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": null,
+                        "way": {
+                          "Look": {
+                            "at": "The logo of Visa"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15724,6 +15825,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Missing",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15749,6 +15851,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Open",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15774,6 +15877,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": "Without",
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15799,6 +15903,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15824,6 +15929,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15849,6 +15955,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15874,6 +15981,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15899,6 +16007,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15924,6 +16033,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -15949,6 +16059,7 @@
                     "words": "The form takes one"
                   },
                   {
+                    "check": null,
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -16982,6 +17093,7 @@
                   "unproven": [
                     {
                       "criterion": "Visa works",
+                      "open": null,
                       "state": {
                         "Missing": "NotSeen"
                       }
@@ -16991,6 +17103,106 @@
                     "what became of the comments"
                   ]
                 }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Noticed": {
+                "gaps": [
+                  {
+                    "at": "1970-01-01T00:00:03Z",
+                    "left_out": 2,
+                    "may_be_more": false,
+                    "repo": "shop/pay",
+                    "site": "example.atlassian.net",
+                    "steps": [
+                      "00000000-0000-0000-0000-000000000005"
+                    ],
+                    "story": "PAY-1"
+                  }
+                ],
+                "groups": [
+                  [
+                    {
+                      "file": {
+                        "There": {
+                          "line": 12,
+                          "path": "src/refund.rs"
+                        }
+                      },
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 0,
+                      "what": "The refund rounds",
+                      "why": "Customers get too little back."
+                    },
+                    {
+                      "file": "NotThere",
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 1,
+                      "what": "The refund rounds",
+                      "why": null
+                    },
+                    {
+                      "file": {
+                        "Unread": {
+                          "line": 12,
+                          "path": "src/unread.rs"
+                        }
+                      },
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 2,
+                      "what": "The refund rounds",
+                      "why": null
+                    },
+                    {
+                      "file": "NotNamed",
+                      "from": {
+                        "at": "1970-01-01T00:00:03Z",
+                        "repo": "shop/pay",
+                        "site": "example.atlassian.net",
+                        "step": "00000000-0000-0000-0000-000000000004",
+                        "story": "PAY-1"
+                      },
+                      "nth": 3,
+                      "what": "The refund rounds",
+                      "why": null
+                    }
+                  ]
+                ],
+                "older": 1,
+                "problems": [
+                  "One is damaged."
+                ]
               }
             }
           },
@@ -18129,7 +18341,8 @@
               "moved": "Why.",
               "remarks": [
                 "Still empty: Why."
-              ]
+              ],
+              "version": "00000000-0000-0000-0000-000000000002"
             }
           },
           "ask": 1

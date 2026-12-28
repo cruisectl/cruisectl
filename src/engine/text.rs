@@ -12,6 +12,10 @@ pub const OFFLINE: &str = "You're offline. Nothing was changed. Check your conne
 /// The same in a form, where no key syncs.
 pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
     cruisectl looks for Jira by itself, so try again in a moment.";
+/// Longer than what the screen says all the time without a connection, or the key would
+/// seem to do nothing.
+const OFFLINE_NO_FORM: &str = "The form needs Jira, but you're offline. Check your connection \
+    and try again.";
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
     still want that, change it back yourself.";
@@ -255,6 +259,16 @@ pub fn try_again(why: String) -> String {
         SLOW_DISK_NOW.into()
     } else {
         why
+    }
+}
+
+/// Why the form for a story, a comment or time didn't open.
+pub fn not_opened(service: StoryService, why: &PortError) -> String {
+    match why {
+        PortError::Offline => service.says(OFFLINE_NO_FORM),
+        // It is about this text alone, so nothing on the screen says it yet.
+        PortError::Refused(why) | PortError::Never(why) => why.clone(),
+        why => format!("The form didn't open. {why}"),
     }
 }
 

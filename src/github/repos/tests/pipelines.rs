@@ -79,10 +79,10 @@ async fn the_runs_come_with_the_pull_requests() {
 async fn each_part_has_its_own_pause() {
     let world = World::new(&SHOP[..1], &[7]).await;
     // More than the list has, so that old ones may wait.
-    for id in 1..=25 {
+    for id in 1..=55 {
         world.run("shop/pay", passed(id));
     }
-    world.run("shop/pay", running(30));
+    world.run("shop/pay", running(60));
     world.fetch(&whole()).await;
 
     // The first round and ten minutes.
@@ -92,7 +92,7 @@ async fn each_part_has_its_own_pause() {
     }
 
     assert_eq!(world.asked_actions("shop/pay", "runs"), 11);
-    assert_eq!(world.asked_actions("shop/pay", "runs/30/jobs"), 11);
+    assert_eq!(world.asked_actions("shop/pay", "runs/60/jobs"), 11);
     assert_eq!(world.asked_waiting(), 6);
     assert_eq!(world.asked_actions("shop/pay", "workflows"), 2);
 }
@@ -145,7 +145,7 @@ async fn whoever_syncs_by_hand_gets_the_runs_at_once() {
 async fn a_list_of_runs_with_more_behind_it_is_cut() {
     let world = World::new(&SHOP[..1], &[7]).await;
     world.run("shop/pay", waiting(1));
-    for id in 2..=30 {
+    for id in 2..=60 {
         world.run("shop/pay", passed(id));
     }
     let mut hub = Hub::default();
@@ -267,7 +267,7 @@ async fn a_part_of_the_runs_that_fails_is_named() {
     assert!(problem.starts_with(text), "{problem}");
 }
 
-/// Each of them has to be asked for by name, since they are behind the newest 20.
+/// Each of them has to be asked for by name, since they are behind the newest ones.
 #[tokio::test(start_paused = true)]
 async fn a_hundred_old_failures_cost_little() {
     let world = World::new(&SHOP, &[7]).await;
@@ -287,10 +287,14 @@ async fn a_hundred_old_failures_cost_little() {
     };
     (1..=100).for_each(|id| put(id, failed(id)));
     round(&mut hub).await;
-    (101..=225).for_each(|id| put(id, passed(id)));
+    (101..=375).for_each(|id| put(id, passed(id)));
     after(65).await;
     round(&mut hub).await;
-    assert_eq!(hub.data.runs.len(), 200, "20 of each kind in each repo");
+    assert_eq!(
+        hub.data.runs.len(),
+        350,
+        "50 and 20 failed ones in each repo"
+    );
     let before = world.fake.seen().len();
 
     for _ in 0..180 {

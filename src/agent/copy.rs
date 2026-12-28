@@ -86,7 +86,7 @@ impl StepCopy {
             is_new,
         };
         let named = plain::read(&folders.account)?;
-        let named = account::only_account(&named).ok_or(HomeError::OtherAccount)?;
+        let named = account::for_a_step(&named).ok_or(HomeError::OtherAccount)?;
         files::create(&copy.home().join(ACCOUNT), named)?;
         files::create(&copy.home().join(LOGIN), &copy.login)?;
         files::create(&copy.folder.join(WORK), work.0.to_string())?;

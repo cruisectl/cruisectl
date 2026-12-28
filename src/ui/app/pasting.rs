@@ -3,10 +3,11 @@
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::names::NEW_SHELL;
 use super::pane_input::{DEAD, sent};
+use super::panes::Panes;
 use super::pasted::Texts;
 use super::questions::Question;
-use super::terminals::NEW_SHELL;
 use super::{App, Effect, Engine};
 use crate::protocol::MAX_INPUT;
 use crate::terminal::{Modes, Paste, encode_paste, shown_paste};
@@ -36,10 +37,10 @@ impl App {
             self.messages.fail(TOO_LONG);
             return Vec::new();
         }
-        self.check_together();
+        self.panes.check_together(&mut self.messages);
         let recipients = self.panes.recipients();
         let mut asks = false;
-        for modes in self.modes_of(&recipients) {
+        for modes in self.panes.modes_of(&recipients) {
             match encode_paste(text, modes) {
                 Paste::Ready(_) => {}
                 Paste::AskFirst(_) => asks = true,
@@ -54,43 +55,20 @@ impl App {
             return Vec::new();
         }
         let number = self.panes.pasted.add(text, recipients);
-        sent(self.with_recipients(|pane| pane.paste(number, text.into(), false)))
-    }
-
-    /// Of a shell that is starting, too.
-    fn modes_of(&mut self, recipients: &[Uuid]) -> Vec<Modes> {
-        if recipients.is_empty() {
-            let own = self.panes.open().map(|pane| pane.view().modes);
-            return own.into_iter().collect();
-        }
-        let modes = recipients.iter();
-        let modes = modes.filter_map(|id| Some(self.panes.of(*id)?.view().modes));
-        modes.collect()
+        sent(
+            self.panes
+                .with_recipients(|pane| pane.paste(number, text.into(), false)),
+        )
     }
 
     /// The user has just pasted, so this comes before other questions, but
     /// after those about texts from before.
     fn ask_to_paste(&mut self, texts: Texts) {
-        let names = self.names_for(&texts);
+        let names = self.panes.names_for(&texts);
         let dialogs = self.dialogs.iter();
         let place = dialogs.take_while(|x| x.is_about_paste()).count();
         let question = Question::paste(texts, &names);
         self.dialogs.insert(place, question.into());
-    }
-
-    /// Who the question has to name: everybody, unless there is only one pane.
-    pub(super) fn names_for(&self, texts: &Texts) -> Vec<String> {
-        if self.panes.is_alone() {
-            return Vec::new();
-        }
-        if texts.sessions.is_empty() {
-            return vec![NEW_SHELL.into()];
-        }
-        let sessions = texts.sessions.iter();
-        let name = |id: &Uuid| self.current_name(*id);
-        sessions
-            .map(|id| name(id).unwrap_or_else(|| NOT_IN_LIST.into()))
-            .collect()
     }
 
     /// The program has changed what it wants since the text was on its way. If
@@ -135,7 +113,7 @@ impl App {
             runs && in_view.iter().any(|(other, _)| other == *id)
         });
         if let Some(id) = gone.first() {
-            let name = self.name_of(*id);
+            let name = self.panes.name_of(*id);
             let text = format!("{name} is out of view or has ended, so it got no text.");
             self.messages.fail(&texts.not_there(&text));
         }
@@ -157,5 +135,33 @@ impl App {
         let text = format!("Press {keys} to type in the terminal, and then paste again.");
         let offer = Some(Target::Cmd(Cmd::Type));
         self.messages.inform_with(&text, offer);
+    }
+}
+
+impl Panes {
+    /// Of a shell that is starting, too.
+    fn modes_of(&mut self, recipients: &[Uuid]) -> Vec<Modes> {
+        if recipients.is_empty() {
+            let own = self.open().map(|pane| pane.view().modes);
+            return own.into_iter().collect();
+        }
+        let modes = recipients.iter();
+        let modes = modes.filter_map(|id| Some(self.of(*id)?.view().modes));
+        modes.collect()
+    }
+
+    /// Who the question has to name: everybody, unless there is only one pane.
+    pub(super) fn names_for(&self, texts: &Texts) -> Vec<String> {
+        if self.is_alone() {
+            return Vec::new();
+        }
+        if texts.sessions.is_empty() {
+            return vec![NEW_SHELL.into()];
+        }
+        let sessions = texts.sessions.iter();
+        let name = |id: &Uuid| self.current_name(*id);
+        sessions
+            .map(|id| name(id).unwrap_or_else(|| NOT_IN_LIST.into()))
+            .collect()
     }
 }

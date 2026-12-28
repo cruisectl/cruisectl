@@ -53,6 +53,7 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
+            WorkRequest::PutAway(away) => self.put_noticed_away(away).await.map(nothing_to_say),
             WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
@@ -125,9 +126,6 @@ impl Engine {
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
-        if let Some(why) = host.closed {
-            return Err(why.into());
-        }
         self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;

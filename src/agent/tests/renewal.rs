@@ -313,7 +313,8 @@ async fn nothing_else_comes_back_from_a_step() {
 
     stage.play("cat \"$CLAUDE_CONFIG_DIR/.claude.json\" >\"$TMPDIR/seen\"");
     assert!(is_done(&stage.run(job()).await));
-    assert_eq!(stage.note("seen"), ACCOUNT);
+    let ours = ACCOUNT.replacen('{', r#"{"hasCompletedOnboarding":true,"#, 1);
+    assert_eq!(stage.note("seen"), ours);
 }
 
 /// The service takes each one only once to make a new one, so the slower step can't
