@@ -247,18 +247,18 @@ fn aside_id(kind: AsideKind) -> AsideId {
 }
 
 fn aside_list() -> AsideList {
-    let entry = |kind, story, stays_until| AsideEntry {
+    let entry = |kind, story| AsideEntry {
         id: aside_id(kind),
         branch: "feat/card".into(),
         story,
         since: at(0),
-        stays_until,
+        stays_until: at(1),
         path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
     };
     AsideList {
         entries: vec![
-            entry(AsideKind::WorkFolder, Some(key()), Some(at(1))),
-            entry(AsideKind::AgentGit, None, None),
+            entry(AsideKind::WorkFolder, Some(key())),
+            entry(AsideKind::AgentGit, None),
         ],
         unread: vec![UnreadAside {
             path: "/data/trash/shop/old".into(),

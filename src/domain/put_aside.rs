@@ -30,11 +30,12 @@ pub enum AsideKind {
 pub struct AsideEntry {
     pub id: AsideId,
     pub branch: String,
-    /// `None` if the branch names no story that is on the board now.
+    /// Of the work on this branch. Without one, the story on the board that the branch names.
     pub story: Option<StoryKey>,
     pub since: Timestamp,
-    /// Nothing deletes it by itself before that. `None` if nothing ever does.
-    pub stays_until: Option<Timestamp>,
+    /// Nothing deletes it by itself before that, and also not later if it is known to have
+    /// work that is nowhere else.
+    pub stays_until: Timestamp,
     pub path: String,
 }
 

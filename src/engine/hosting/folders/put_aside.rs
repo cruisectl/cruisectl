@@ -15,15 +15,23 @@ use crate::domain::put_aside::{
     UnreadAside,
 };
 use crate::engine::create::on_disk;
+use crate::engine::text::sentence;
 use crate::engine::works::Failure;
-use crate::git::{LostCommit, OnlyThere, TrashList, Trashed, UnreadTrash, WorkFolders};
+use crate::files::was_never_there;
+use crate::git::{LostCommit, OnlyThere, RepoName, TrashList, Trashed, UnreadTrash};
 
 /// Of each kind of thing in an entry. Nobody reads more, and a folder can have thousands.
 const MOST: usize = 200;
 const KINDS: [AsideKind; 2] = [AsideKind::WorkFolder, AsideKind::AgentGit];
-const GONE: &str = "It isn't there any more, so look at the list again";
-pub(super) const NOT_LINKED: &str = "Its repo has no remote any more, or its Git data is missing.";
+pub(super) const GONE: &str = "It isn't there any more, so look at the list again";
+/// The next work or session in a repo loads our Git data of it again.
+pub(super) const NO_STORE: &str = "cruisectl has no Git data of its repo any more. Start on a \
+     story in that repo, which loads it again, and then look here again";
+pub(super) const MOVED: &str = "The address of its repo has changed since, or the repo has no \
+     remote any more. Set the old address again, or start on a story in that repo, and then \
+     look here again";
 const NO_FOLDER: &str = "It is no folder.";
+const NO_TEXT: &str = "Its name is no text.";
 
 /// What was put aside, for as long as it is there.
 #[async_trait]
@@ -37,42 +45,21 @@ pub trait AsideFolders: Send + Sync {
 
 #[async_trait]
 impl AsideFolders for GitFolders {
-    /// Goes through the folders, not through the settings: a repo that the user has taken out
-    /// there can still have work here.
+    /// Goes through our data folder only. A repo that the user has taken out of the settings
+    /// can still have work here, and one on a disk that hangs must not hide the others.
     async fn put_aside(&self) -> Result<AsideList, Failure> {
-        let data = self.linked.data_dir().to_path_buf();
-        let found = on_disk(move || Places::find(&data)).await;
-        let found = found.map_err(|why| Failure { why, again: true })?;
-        let mut list = AsideList {
-            entries: Vec::new(),
-            unread: found.unread,
-        };
-        for place in found.repos {
-            match self.trash_of(&place).await {
-                Ok(trash) => {
-                    let entries = trash.entries.iter();
-                    list.entries.extend(entries.map(|one| entry(&place, one)));
-                    list.unread.extend(trash.unread.iter().map(unread));
-                }
-                Err(failure) => list.unread.push(UnreadAside {
-                    path: shown(&place.path),
-                    why: sentence(&without_work(failure).why),
-                }),
-            }
-        }
-        list.entries
-            .sort_by_key(|entry| std::cmp::Reverse(entry.since));
-        Ok(list)
+        self.in_data(AsidePlaces::list).await
     }
 
     async fn only_aside(&self, id: &AsideId) -> Result<OnlyAside, Failure> {
-        let folders = self.linked.existing(&id.repo).await?;
-        let folders = folders.ok_or_else(|| question(GONE))?;
-        let trash = all_of(&folders, id.kind).await?;
-        let is_it = |one: &&Trashed| folder_name(&one.path) == Some(&id.folder);
-        let found = trash.entries.iter().find(is_it);
-        let found = found.ok_or_else(|| question(GONE))?;
-        let only = folders.only_there(found).await.map_err(failed)?;
+        let repo = RepoName::parse(&id.repo).map_err(failed)?;
+        let (of, wanted) = (repo.clone(), id.clone());
+        let found = self.in_data(move |data| find(data, &of, &wanted)).await??;
+        let Some(folders) = self.linked.existing(&id.repo).await? else {
+            let has_store = self.linked.has_store(&repo).await?;
+            return Err(question(if has_store { MOVED } else { NO_STORE }));
+        };
+        let only = folders.only_there(&found).await.map_err(failed)?;
         Ok(only_aside(&only))
     }
 }
@@ -95,38 +82,46 @@ impl AsideFolders for Beside<GitFolders> {
 }
 
 impl GitFolders {
-    async fn trash_of(&self, place: &RepoPlace) -> Result<TrashList, Failure> {
-        let folders = self.linked.existing(&place.repo).await?;
-        let folders = folders.ok_or_else(|| question(NOT_LINKED))?;
-        all_of(&folders, place.kind).await
+    async fn in_data<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Path) -> T + Send + 'static,
+    ) -> Result<T, Failure> {
+        let data = self.linked.data_dir().to_path_buf();
+        let found = on_disk(move || read(&data)).await;
+        found.map_err(|why| Failure { why, again: true })
     }
 }
 
-async fn all_of(folders: &WorkFolders, kind: AsideKind) -> Result<TrashList, Failure> {
-    let all = match kind {
-        AsideKind::WorkFolder => folders.trash().await,
-        AsideKind::AgentGit => folders.old_agents().await,
-    };
-    all.map_err(failed)
+fn trash_of(data: &Path, repo: &RepoName, kind: AsideKind) -> TrashList {
+    match kind {
+        AsideKind::WorkFolder => TrashList::of_work_folders(data, repo),
+        AsideKind::AgentGit => TrashList::of_old_agents(data, repo),
+    }
 }
 
-/// Where the things of a repo are.
-struct RepoPlace {
-    repo: String,
-    kind: AsideKind,
-    path: PathBuf,
+/// It is only gone if everything there could be read.
+fn find(data: &Path, repo: &RepoName, id: &AsideId) -> Result<Trashed, Failure> {
+    let trash = trash_of(data, repo, id.kind);
+    let is_it = |path: &Path| folder_name(path) == Some(&id.folder);
+    if let Some(found) = trash.entries.into_iter().find(|one| is_it(&one.path)) {
+        return Ok(found);
+    }
+    let is_place = |path: &Path| path.ends_with(repo.as_str());
+    let mut unread = trash.unread.into_iter();
+    let unread = unread.find(|one| is_it(&one.path) || is_place(&one.path));
+    Err(unread.map_or_else(|| question(GONE), |one| failed(one.why)))
 }
 
-#[derive(Default)]
-struct Places {
-    /// Only those that have something.
-    repos: Vec<RepoPlace>,
-    unread: Vec<UnreadAside>,
+/// Where the things of all repos are.
+struct AsidePlaces {
+    list: AsideList,
 }
 
-impl Places {
-    fn find(data: &Path) -> Self {
-        let mut places = Self::default();
+impl AsidePlaces {
+    fn list(data: &Path) -> AsideList {
+        let mut places = Self {
+            list: AsideList::default(),
+        };
         for kind in KINDS {
             let top = data.join(match kind {
                 AsideKind::WorkFolder => "trash",
@@ -134,32 +129,39 @@ impl Places {
             });
             for owner in places.folders_in(&top) {
                 for path in places.folders_in(&owner) {
-                    // Whoever goes through it later says why it can't be read.
-                    let is_empty = fs::read_dir(&path).is_ok_and(|mut all| all.next().is_none());
-                    if is_empty {
-                        continue;
-                    }
-                    let names = [&owner, &path].map(|path| folder_name(path));
-                    let [Some(owner), Some(name)] = names else {
-                        places.miss(&path, "Its name is no text.");
-                        continue;
-                    };
-                    places.repos.push(RepoPlace {
-                        repo: format!("{owner}/{name}"),
-                        kind,
-                        path,
-                    });
+                    places.add(data, kind, &path);
                 }
             }
         }
-        places
+        let mut list = places.list;
+        list.entries
+            .sort_by_key(|entry| std::cmp::Reverse(entry.since));
+        list
     }
 
-    /// In the order of their names. What isn't there was never needed.
+    fn add(&mut self, data: &Path, kind: AsideKind, path: &Path) {
+        let names = [path.parent(), Some(path)].map(|path| path.and_then(folder_name));
+        let [Some(owner), Some(name)] = names else {
+            return self.miss(path, NO_TEXT);
+        };
+        let repo = match RepoName::parse(&format!("{owner}/{name}")) {
+            Ok(repo) => repo,
+            Err(error) => return self.miss(path, &error.to_string()),
+        };
+        let trash = trash_of(data, &repo, kind);
+        let entries = trash.entries.iter();
+        let entries = entries.map(|one| entry(repo.as_str(), kind, one));
+        self.list.entries.extend(entries);
+        self.list.unread.extend(trash.unread.iter().map(unread));
+    }
+
+    /// In the order of their names.
     fn folders_in(&mut self, path: &Path) -> Vec<PathBuf> {
         let entries = match fs::read_dir(path) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
+            Err(error) if error.kind() == ErrorKind::NotFound && was_never_there(path) => {
+                return Vec::new();
+            }
             Err(error) => {
                 self.miss(path, &not_open(&error));
                 return Vec::new();
@@ -178,28 +180,24 @@ impl Places {
     }
 
     fn miss(&mut self, path: &Path, why: &str) {
-        self.unread.push(UnreadAside {
+        self.list.unread.push(UnreadAside {
             path: shown(path),
             why: sentence(why),
         });
     }
 }
 
-fn entry(place: &RepoPlace, one: &Trashed) -> AsideEntry {
-    let stays_until = match place.kind {
-        AsideKind::WorkFolder => Some(one.stays_until()),
-        AsideKind::AgentGit => None,
-    };
+fn entry(repo: &str, kind: AsideKind, one: &Trashed) -> AsideEntry {
     AsideEntry {
         id: AsideId {
-            repo: place.repo.clone(),
-            kind: place.kind,
+            repo: repo.into(),
+            kind,
             folder: folder_name(&one.path).unwrap_or_default().into(),
         },
         branch: clean(&one.branch),
         story: None,
         since: one.since,
-        stays_until,
+        stays_until: one.stays_until(),
         path: shown(&one.path),
     }
 }
@@ -211,7 +209,7 @@ fn unread(one: &UnreadTrash) -> UnreadAside {
     }
 }
 
-fn only_aside(only: &OnlyThere) -> OnlyAside {
+pub(super) fn only_aside(only: &OnlyThere) -> OnlyAside {
     OnlyAside {
         own: first_of(&only.own, commit),
         agent: first_of(&only.agent.commits, commit),
@@ -248,10 +246,6 @@ fn first_of<T, S>(all: &[T], show: impl Fn(&T) -> S) -> FirstOf<S> {
 
 fn shown(path: &Path) -> String {
     clean(&path.display().to_string())
-}
-
-fn sentence(text: &str) -> String {
-    format!("{}.", clean(text).trim_end_matches('.'))
 }
 
 fn not_open(error: &io::Error) -> String {

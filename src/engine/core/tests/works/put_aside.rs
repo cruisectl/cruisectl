@@ -34,7 +34,8 @@ impl AsideFolders for FakeAside {
     async fn only_aside(&self, id: &AsideId) -> Result<OnlyAside, Failure> {
         match &*id.folder {
             "gone" => Err(Failure {
-                why: "It isn't there any more".into(),
+                // Anybody who can push a branch can choose such a name.
+                why: "No repo in 'pl\u{202e}ain\u{85}x'. Look again.".into(),
                 again: false,
             }),
             _ => Ok(sample().1),
@@ -83,7 +84,7 @@ async fn a_look_into_an_entry_says_what_only_that_has_or_why_nobody_knows() {
 
     let only = Content::OnlyAside(Box::new(sample().1));
     assert_eq!(found, Ok(Box::new(only)));
-    assert_eq!(gone, Err("It isn't there any more.".into()));
+    assert_eq!(gone, Err("No repo in 'plain x'. Look again.".into()));
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,12 +1,16 @@
 //! The list of what was put aside, and a look into one of them.
 
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
-use crate::domain::put_aside::{AsideEntry, AsideId, AsideKind, AsideList, OnlyAside};
+use crate::domain::put_aside::{
+    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
+};
 use crate::engine::hosting::AsideFolders;
-use crate::engine::hosting::folders::put_aside::NOT_LINKED;
-use crate::git::Trashed;
+use crate::engine::hosting::folders::put_aside::{GONE, MOVED, NO_STORE, only_aside};
+use crate::git::{Commit, LeftBehind, LostCommit, OnlyThere, OpenFiles, StagedFile, Trashed};
 
 const TWO_WEEKS: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// In milliseconds. Its name in a folder is as Git's part of cruisectl writes it.
@@ -90,7 +94,7 @@ async fn a_removed_work_folder_is_in_the_list_with_its_dates() {
     assert_eq!(entry.id.kind, AsideKind::WorkFolder);
     assert_eq!(entry.branch, BRANCH);
     assert_eq!(entry.since, trashed.since);
-    assert_eq!(entry.stays_until, Some(trashed.since + TWO_WEEKS));
+    assert_eq!(entry.stays_until, trashed.since + TWO_WEEKS);
     assert_eq!(entry.path, trashed.path.display().to_string());
     let only = site.only(&entry.id).await.expect("a look");
     assert!(only.is_empty(), "{only:?}");
@@ -144,7 +148,7 @@ async fn a_long_list_is_cut_and_says_how_long_it_is() {
 }
 
 #[tokio::test]
-async fn an_old_git_folder_of_an_agent_is_in_the_list_and_stays_for_good() {
+async fn an_old_git_folder_of_an_agent_is_in_the_list_with_its_dates() {
     let site = Site::new().await;
     let trashed = site.removed().await;
     // Later than the folder that was just removed.
@@ -162,28 +166,59 @@ async fn an_old_git_folder_of_an_agent_is_in_the_list_and_stays_for_good() {
         (AsideKind::WorkFolder, BRANCH),
     ];
     assert_eq!(kinds, newest_first, "{list:?}");
-    assert_eq!(list.entries[0].stays_until, None);
+    assert_eq!(
+        list.entries[0].stays_until,
+        list.entries[0].since + TWO_WEEKS
+    );
 }
 
 /// Only the user's settings are gone, not the work.
 #[tokio::test]
-async fn a_repo_that_is_no_longer_in_the_settings_is_named() {
+async fn a_repo_that_is_no_longer_in_the_settings_stays_in_the_list() {
     let site = Site::new().await;
-    let trashed = site.removed().await;
+    site.removed().await;
+    let before = site.list().await;
     site.write_settings(String::new());
 
-    let list = site.list().await;
+    assert_eq!(before.entries.len(), 1);
+    assert_eq!(site.list().await, before);
+    let why = site
+        .only(&before.entries[0].id)
+        .await
+        .expect_err("no repo")
+        .why;
+    let text = "Your settings have no repo shop/pay any more, or its folder is missing.";
+    assert!(why.starts_with(text), "{why}");
+}
 
-    assert_eq!(list.entries, []);
-    let place = trashed
-        .path
-        .parent()
-        .expect("a folder")
-        .display()
-        .to_string();
-    let why =
-        "Your settings have no repo shop/pay any more, or its folder is missing. Bring it back.";
-    assert_eq!(unread(&list), [(&*place, why)]);
+/// The settings go to the folders of all repos, and any of them can be on a disk that hangs.
+#[tokio::test]
+async fn the_list_does_not_ask_the_settings() {
+    let site = Site::new().await;
+    site.removed().await;
+    let folders = folders_with(&site.world, || panic!("nobody may ask"));
+
+    let list = folders.put_aside().await.expect("a list");
+
+    assert_eq!(list, site.list().await);
+    assert_eq!(list.entries.len(), 1);
+}
+
+#[tokio::test]
+async fn a_repo_with_another_address_stays_in_the_list_and_a_look_says_what_to_do() {
+    let site = Site::new().await;
+    site.removed().await;
+    let before = site.list().await;
+    let id = &before.entries[0].id;
+    fs::create_dir(site.world.path("ssh")).expect("folder");
+    symlink(site.world.path("remote"), site.world.path("ssh/pay")).expect("link");
+
+    site.set_remote("ssh/pay");
+
+    assert_eq!(site.list().await, before);
+    assert_eq!(site.only(id).await, Err(question(MOVED)));
+    site.set_remote("shop/pay");
+    assert!(site.only(id).await.expect("a look").is_empty());
 }
 
 #[tokio::test]
@@ -239,18 +274,164 @@ async fn a_place_that_is_no_folder_is_named() {
     assert_eq!(whys, ["Could not open it: not a directory."; 2]);
 }
 
+/// Somebody can have moved it to another disk, which isn't connected now.
+#[tokio::test]
+async fn a_link_that_leads_nowhere_is_not_an_empty_list() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    fs::remove_dir_all(site.world.path("works/git/old")).ok();
+    let mut named = Vec::new();
+    for name in ["works/trash", "works/git/old"] {
+        let place = site.world.path(name);
+        if place.exists() {
+            fs::rename(&place, site.world.path("away")).expect("rename");
+        }
+        symlink("/not/there", &place).expect("link");
+        named.push(place.display().to_string());
+    }
+
+    let list = site.list().await;
+
+    let why = "Could not open it: entity not found.";
+    assert_eq!(unread(&list), [(&*named[0], why), (&*named[1], why)]);
+    let error = site.only(&id).await.expect_err("nobody can look");
+    assert_ne!(error, question(GONE), "{trashed:?}");
+}
+
 /// The Git data of a repo can be lost while its work folders are still there.
 #[tokio::test]
-async fn work_folders_of_a_repo_that_is_not_linked_are_named() {
+async fn without_git_data_the_entries_stay_and_a_look_says_what_to_do() {
     let site = Site::new().await;
-    let place = site.world.path("works/trash/shop/pay");
+    site.removed().await;
+    let before = site.list().await;
+    let stores = site.world.path("works/git/stores");
+    fs::rename(&stores, site.world.path("away")).expect("rename");
+
+    assert_eq!(site.list().await, before);
+    let found = site.only(&before.entries[0].id).await;
+
+    assert_eq!(found, Err(question(NO_STORE)));
+    // The next work there links it again.
+    site.folders.linked.folders("shop/pay").await.expect("link");
+    let only = site.only(&before.entries[0].id).await;
+    assert!(only.expect("a look").is_empty());
+}
+
+/// "It isn't there any more" would be wrong, and the user would give it up.
+#[tokio::test]
+async fn what_can_not_be_read_any_more_is_not_called_gone() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let place = trashed.path.parent().expect("a folder");
+    let away = site.world.path("away");
+    fs::rename(place, &away).expect("rename");
+    fs::write(place, "").expect("write");
+    let no_place = site.only(&id).await.expect_err("no folder");
+    fs::remove_file(place).expect("remove");
+    fs::rename(&away, place).expect("rename");
+    let strange = AsideId {
+        folder: "strange".into(),
+        ..id
+    };
+    fs::create_dir(place.join("strange")).expect("folder");
+    let no_name = site.only(&strange).await.expect_err("no branch");
+
+    assert!(no_place.why.contains("directory"), "{no_place:?}");
+    assert!(no_name.why.contains("strange"), "{no_name:?}");
+}
+
+#[tokio::test]
+async fn a_repo_whose_name_is_no_text_is_named() {
+    let site = Site::new().await;
+    let name = OsStr::from_bytes(b"pay\xff");
+    let place = site.world.path("works/trash/shop").join(name);
     fs::create_dir_all(place.join(format!("{SINCE}~plain"))).expect("folder");
 
     let list = site.list().await;
 
     assert_eq!(list.entries, []);
     let place = place.display().to_string();
-    assert_eq!(unread(&list), [(&*place, NOT_LINKED)]);
+    assert_eq!(unread(&list), [(&*place, "Its name is no text.")]);
+}
+
+/// Git would obey the settings of the other repo, so nobody asks it about the files.
+#[tokio::test]
+async fn a_look_does_not_take_what_nobody_asked_for_nothing() {
+    let site = Site::new().await;
+    let trashed = site.removed().await;
+    let id = site.list().await.entries[0].id.clone();
+    let nested = trashed.path.join("nested");
+    fs::create_dir(&nested).expect("folder");
+    site.world.git_in(&nested, &["init", "--quiet"]);
+
+    let only = site.only(&id).await.expect("a look");
+
+    assert_eq!(only.files, None);
+    assert_eq!(only.repos.first, ["nested/.git"]);
+    assert!(!only.is_empty());
+    fs::remove_dir_all(&nested).expect("remove");
+    let deep: PathBuf = std::iter::repeat_n("d", 210).collect();
+    fs::create_dir_all(trashed.path.join(deep)).expect("folders");
+    let only = site.only(&id).await.expect("a look");
+    assert_eq!((only.files.clone(), only.too_deep.total), (None, 1));
+    assert!(!only.is_empty());
+}
+
+fn one<T>(one: T) -> FirstOf<T> {
+    FirstOf {
+        first: vec![one],
+        total: 1,
+    }
+}
+
+#[test]
+fn every_part_of_what_is_only_there_is_shown() {
+    let lost = |id: &str, title: &str| LostCommit {
+        id: Commit::parse(&id.repeat(40)).expect("an id"),
+        title: title.into(),
+        date: Some(Timestamp::UNIX_EPOCH),
+        is_amended: title == "own",
+    };
+    let staged = StagedFile {
+        id: Commit::parse(&"c".repeat(40)).expect("an id"),
+        path: "staged".into(),
+    };
+    let only = only_aside(&OnlyThere {
+        own: vec![lost("a", "own")],
+        agent: LeftBehind {
+            commits: vec![lost("b", "agent")],
+            staged: vec![staged],
+        },
+        files: Some(OpenFiles {
+            changed: vec!["changed".into()],
+            new: vec!["new".into()],
+            ignored: vec!["ignored".into()],
+        }),
+        repos: vec!["repo".into()],
+        too_deep: vec!["deep".into()],
+    });
+
+    let commit = |id: &str, title: &str| AsideCommit {
+        id: Sha(id.repeat(40)),
+        title: title.into(),
+        date: Some(Timestamp::UNIX_EPOCH),
+        is_amended: title == "own",
+    };
+    let shown = OnlyAside {
+        own: one(commit("a", "own")),
+        agent: one(commit("b", "agent")),
+        staged: one("staged".into()),
+        files: Some(AsideFiles {
+            changed: one("changed".into()),
+            new: one("new".into()),
+            ignored: one("ignored".into()),
+        }),
+        repos: one("repo".into()),
+        too_deep: one("deep".into()),
+    };
+    assert_eq!(only, shown);
 }
 
 /// Everybody who works on a repo can choose such names, and they end up in the terminal.
@@ -292,7 +473,7 @@ async fn what_is_not_there_any_more_is_an_error() {
     let site = Site::new().await;
     let trashed = site.removed().await;
     let id = site.list().await.entries[0].id.clone();
-    let gone = || question("It isn't there any more, so look at the list again");
+    let gone = || question(GONE);
     for folder in ["..", "", "../../../repo"] {
         let other = AsideId {
             folder: folder.into(),

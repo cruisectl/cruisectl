@@ -7,7 +7,7 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey};
+use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, issues_in_branch};
 use crate::github::{Mention, Place, mentions};
 use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
@@ -106,11 +106,12 @@ pub fn link(
     (link, story, also)
 }
 
-/// The story whose key is in the name of a branch that has no pull request here.
-pub fn story_of_branch(branch: &str, stories: &LinkStories) -> Option<StoryKey> {
-    let named = mentions(branch, "", "").into_iter();
+/// The story that is in the name of a branch of this repo, for one without a pull request.
+pub fn story_of_branch(branch: &str, repo: &str, stories: &LinkStories) -> Option<StoryKey> {
+    let named = mentions(branch, "", "").into_iter().map(|named| named.key);
+    let issues = issues_in_branch(branch, repo).into_iter();
     named
-        .map(|named| named.key)
+        .chain(issues.map(|(issue, _)| issue))
         .find_map(|key| stories.find(&key).cloned())
 }
 
