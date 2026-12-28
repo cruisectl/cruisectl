@@ -15,9 +15,9 @@ use uuid::Uuid;
 
 use super::about;
 use super::account;
+use super::agents::agent_of;
 use super::copy::StepCopy;
 use super::plain::{self, is_file_with_text};
-use super::{codex, opencode};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
 use crate::files;
@@ -107,14 +107,10 @@ impl From<io::Error> for HomeError {
 pub fn login_command(data_dir: &Path, program: Program) -> String {
     let folder = Folders::new(data_dir, program).sign_in;
     let folder = folder.display().to_string().replace('\'', r"'\''");
-    match program {
-        Program::OpenCode => opencode::login_command(&folder),
-        Program::Codex => codex::login_command(&folder),
-        Program::Claude | Program::Copilot => {
-            let command = program.login_command();
-            format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
-        }
-    }
+    agent_of(program).map_or_else(
+        |_| program.login_command().into(),
+        |agent| agent.login_command(&folder),
+    )
 }
 
 /// Whether there is a login for agents that work by themselves. It isn't read.
@@ -172,7 +168,7 @@ impl Folders {
 
 /// Makes the folders for the logins, if they are missing.
 pub(super) fn prepare(data_dir: &Path, program: Program) -> Result<Folders, HomeError> {
-    if program == Program::Copilot {
+    if agent_of(program).is_err() {
         let name = program.name();
         return Err(HomeError::Unusable(format!("{name} has no home yet.")));
     }
@@ -248,8 +244,7 @@ pub(super) fn delete_unused(folders: &Folders, work: &WorkId, conversation: Uuid
     let _ = own.parent().map(fs::remove_dir);
 }
 
-/// Whether the program surely has nothing of this conversation any more. An agent
-/// can delete its own, but it can't hide it.
+/// See [`Agent::is_conversation_gone`](super::agents::Agent::is_conversation_gone).
 pub(super) fn is_conversation_gone(
     data_dir: &Path,
     program: Program,
@@ -257,21 +252,7 @@ pub(super) fn is_conversation_gone(
     conversation: Uuid,
 ) -> bool {
     let folders = Folders::new(data_dir, program);
-    if program == Program::Codex {
-        return codex::has_forgotten(&folders, work, conversation);
-    }
-    let own = folders.own(work, conversation);
-    let name = format!("{conversation}.jsonl");
-    // The program names a folder in there after the one that it works in.
-    let Ok(mut folders) = own.join("projects").read_dir() else {
-        return false;
-    };
-    folders.all(|folder| {
-        let file = folder.map(|folder| folder.path().join(&name));
-        let data = file.and_then(|file| file.symlink_metadata());
-        let gone = [ErrorKind::NotFound, ErrorKind::NotADirectory];
-        data.is_err_and(|error| gone.contains(&error.kind()))
-    })
+    agent_of(program).is_ok_and(|agent| agent.is_conversation_gone(&folders, work, conversation))
 }
 
 /// Moves a new login of the user to its place, and says whether there was one. The

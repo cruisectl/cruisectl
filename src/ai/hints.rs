@@ -14,7 +14,7 @@ use super::tidy::tidy;
 use super::{Field, Job, Shape};
 use crate::clean::cut_to;
 use crate::domain::{
-    Changes, CriterionHint, HintPlace, IsThere, ReviewHints, RiskyPlace, StoryDetails,
+    Changes, CriterionHint, HintPlace, IsThere, ReviewHints, RiskyPlace, StoryDetails, StoryKey,
 };
 
 /// All that we say to the AI. Nothing from the user, Jira or GitHub may ever get in here.
@@ -23,7 +23,7 @@ Help a developer who is about to review the pull request of a colleague in `data
 themselves and decide themselves: you say what it does and where to look closely. Never say \
 whether to approve it, and don't praise it.
 
-`story` is what the pull request should do, or null if nobody linked one. `files` are the changed \
+`story` is what the pull request should do, or null if none is known. `files` are the changed \
 files. Each entry of `lines` begins with the name of the line, then a sign and the code: `12 +` is \
 new, `-12 -` is gone, and `12  ` didn't change. An entry with `@@` starts another part of the file. \
 What lies between the parts isn't there, so you can't know it. Where a text ends with \
@@ -82,6 +82,8 @@ pub struct ToReviewWithHints<'a> {
     pub text: &'a str,
     /// `None` only if it has none. One that couldn't be read is something else.
     pub story: Option<&'a StoryDetails>,
+    /// What the pull request names if it has none, and nobody knows whether they are stories.
+    pub perhaps_stories: &'a [StoryKey],
     pub changes: &'a Changes,
 }
 

@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
+use super::answer::GitHubAnswer;
 use super::error::Failed;
-use super::found::Found;
 use super::reader::Reader;
 use super::workflows::owner_and_name;
 use crate::domain::Person;
@@ -25,7 +25,7 @@ pub(super) async fn read(on: &Reader, repo: &str, person: &Person) -> Result<boo
     let parts = ["repos", owner, name, "collaborators", &person.name];
     let parts = [&parts[..], &["permission"]].concat();
     let answer = on.get::<Answer>(&parts, &[]).await?.into_inner();
-    let (Found::Whole(answer) | Found::Part(answer, _)) = &*answer;
+    let (GitHubAnswer::Whole(answer) | GitHubAnswer::Part(answer, _)) = &*answer;
     // The login can belong to somebody else by now.
     let id = answer.user.as_ref().map(|user| user.id.to_string());
     if id.as_ref() != Some(&person.id) {

@@ -65,7 +65,7 @@ async fn the_second_half_of_a_question_has_no_time_of_its_own() {
 }
 
 /// Reads a list whose second page has this answer.
-async fn list(second: Reply) -> Result<Found<Vec<Named>>, Failed> {
+async fn list(second: Reply) -> Result<GitHubAnswer<Vec<Named>>, Failed> {
     let (fake, client) = start(alex()).await;
     let next = format!("<http://{API}{OTHER_PATH}>; rel=\"next\"");
     let first = Reply::json(200, &json!([{"name": "pay"}])).header("Link", &next);
