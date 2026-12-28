@@ -180,6 +180,7 @@ fn snapshot() -> Snapshot {
         shells: vec![shell()],
         works: Some(work_views()),
         checks: Some(ChecksUnderWay { done: 1, all: 3 }),
+        is_at_work: true,
         pending: vec![key()],
         putting_back: vec![key()],
         under_way: vec![ItemRef::Pr(pr_id()), ItemRef::Run(7), ItemRef::Story(key())],

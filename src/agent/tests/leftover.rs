@@ -6,6 +6,7 @@ use super::super::home::prepare;
 use super::super::keeper::{Keeper, settle};
 use super::super::verdict::Verdict;
 use super::*;
+use crate::agent::agents::Care;
 use crate::ai::Program;
 
 impl Stage {
@@ -284,7 +285,7 @@ async fn a_renewed_login_counts_also_if_nothing_else_can_be_written() {
     fs::create_dir(&note).expect("create");
     let registry = Arc::clone(&stage.people) as _;
     let keeper = Keeper::new(copy, registry, Arc::default(), Duration::ZERO);
-    assert_eq!(keeper.finish().await.verdict, Verdict::Renewed);
+    assert_eq!(Box::new(keeper).finish().await.verdict, Verdict::Renewed);
     assert_eq!(stage.counts(), half_renewed("renewed"));
 }
 
@@ -307,6 +308,8 @@ async fn what_became_of_a_left_login_is_known_until_the_user_logs_in() {
         stage.crashed_with(&a_login(name));
         for try_ in ["at once", "after a restart"] {
             let logins = after_a_restart(&stage).settle_logins(Program::Claude).await;
+            let all = after_a_restart(&stage).settle_all_logins().await;
+            assert_eq!(all, logins, "{name} {try_}");
             let about = logins.about.expect(try_);
             assert!(about.contains(words), "{name} {try_}: {about}");
             assert!(!logins.is_open, "{name} {try_}");
@@ -330,7 +333,7 @@ async fn a_left_login_that_nobody_could_check_is_tried_again() {
     stage.people.is_silent(true);
     stage.crashed_with(&a_login("renewed"));
 
-    let logins = stage.runner.settle_logins(Program::Claude).await;
+    let logins = stage.runner.settle_all_logins().await;
     assert!(logins.is_open);
     let about = logins.about.expect("something to tell");
     assert!(about.contains("could not be checked"), "{about}");

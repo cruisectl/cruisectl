@@ -69,7 +69,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let cancel = self.begin_look(id, LookKind::Ideas)?;
         let found = self.look_for(account, epic, agreed, &cancel).await;
-        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.end_look(id);
         if cancel.is_cancelled() {
             return Err(self.lock().new_stories.why_stopped().into());
         }
@@ -89,7 +89,12 @@ impl Engine {
             kind,
         };
         state.new_stories.looks.push(look);
+        self.publish(&mut state);
         Ok(cancel)
+    }
+
+    pub(super) fn end_look(&self, id: Uuid) {
+        self.change(|state| state.new_stories.looks.retain(|look| look.id != id));
     }
 
     async fn look_for(

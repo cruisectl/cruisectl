@@ -157,6 +157,10 @@ pub struct Snapshot {
     pub works: Option<Vec<WorkView>>,
     /// Several stories that are being checked, one after the other.
     pub checks: Option<ChecksUnderWay>,
+    /// Whether an end of the engine would interrupt an AI, an agent that is being started or
+    /// a change on its way, whoever asked for it. What shows here otherwise belongs to one
+    /// account, or it is there only once an agent runs.
+    pub is_at_work: bool,
     pub pending: Vec<StoryKey>,
     /// Those of them whose undo is half done. The rest has to wait until Jira's
     /// lists agree.

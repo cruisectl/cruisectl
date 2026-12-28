@@ -21,11 +21,10 @@ pub(super) struct Rules {
 
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
-        let usual = Program::USUAL.map(Program::command);
+        let usual: Vec<_> = Program::usual().map(Program::command).collect();
         let allowed = config.ai.allowed(project, &usual).into_iter();
         let programs = allowed.filter_map(|entry| {
-            let mut known = Program::ALL.into_iter();
-            let program = known.find(|program| program.command() == entry.name)?;
+            let program = Program::named(&entry.name)?;
             Some((program, entry.model))
         });
         Self {
