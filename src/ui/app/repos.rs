@@ -80,3 +80,26 @@ impl App {
         vec![Effect::Browse(page)]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ItemRef;
+    use crate::domain::fixtures::{key, snapshot, story};
+    use crate::protocol::ToUi;
+    use crate::ui::ScreenId;
+    use crate::ui::keymap::KeyMap;
+
+    /// Such as a pull request that was just made. The keys belong to what lies on top.
+    #[test]
+    fn a_story_that_opens_over_the_repos_takes_their_keys() {
+        let mut app = App::new(KeyMap::default());
+        let mut with_story = snapshot();
+        with_story.stories = vec![story("PAY-1")];
+        app.on_message(ToUi::Snapshot(Box::new(with_story)));
+        app.show(ScreenId::Repos);
+        assert!(app.open_repos().is_some());
+        assert!(app.open_item(&ItemRef::Story(key("PAY-1"))));
+        assert!(app.open_repos().is_none());
+    }
+}

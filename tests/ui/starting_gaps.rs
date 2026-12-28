@@ -152,7 +152,7 @@ fn tests_that_failed_are_named_until_they_pass() {
         let mut ui = form();
         let before = ui.text();
         tell(&mut ui, "shop/billing-api", |page| {
-            *page = after(last.clone(), is_old)
+            *page = after(last.clone(), is_old);
         });
         match text {
             Some(text) => assert!(ui.shows(text), "{}", ui.text()),

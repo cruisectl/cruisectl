@@ -302,6 +302,30 @@ fn the_tests_can_run_again_without_an_answer_of_github() {
     assert_shows(&ui, &["Get the sandbox to work first."]);
 }
 
+/// The reason stands in the row of the command, and `r` says it too.
+#[test]
+fn settings_that_cannot_be_read_are_why_no_tests_run() {
+    let why = "The folder of shop/pay is missing.";
+    let facts = RepoFacts {
+        commands: Err(why.into()),
+        ..facts()
+    };
+    let mut ui = list_of(&[page_of(&facts, None)]);
+    assert_eq!(ui.keys("r"), []);
+    assert_shows(&ui, &[why]);
+}
+
+#[test]
+fn the_page_says_that_the_tests_run() {
+    let mut page = after(last_run(None, PASSED), true);
+    page.runs.now = Some(RunsNow {
+        repo: REPO.into(),
+        since: ago(3),
+    });
+    let ui = open_page(page);
+    assert!(row(&ui, POINT).contains("Tests run"), "{}", ui.text());
+}
+
 /// Each question starts the sandbox, beside tests that need the computer.
 #[test]
 fn only_the_repo_that_is_tested_is_asked_for_often() {
@@ -470,15 +494,6 @@ fn the_open_page_of_a_repo_that_left_the_settings_still_works() {
     ui.app.on_message(ToUi::Look { ask, at, answer });
     assert_shows(&ui, &["r Run the tests"]);
     assert_eq!(asked_of(&ui.keys("r")), RepoRequest::RunTests(REPO.into()));
-}
-
-#[test]
-fn the_keys_of_the_screen_rest_while_something_covers_it() {
-    let mut ui = list_of(&[after(last_run(None, PASSED), false)]);
-    ui.keys("?");
-    for key in ["r", "R", "o"] {
-        assert_eq!(ui.keys(key), [], "{key}");
-    }
 }
 
 /// The repos of the demo are made up, and so are their addresses.
