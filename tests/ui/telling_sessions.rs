@@ -458,6 +458,7 @@ fn hidden_signs_in_a_note_are_shown_before_the_yes() {
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
     assert!(question(&ui).contains("safe<U+202E>evil"), "{}", ui.text());
+    assert!(question(&ui).contains("hidden signs"), "{}", ui.text());
     let effects = ui.keys("y");
     let is_confirmed = effects.iter().any(|effect| {
         matches!(

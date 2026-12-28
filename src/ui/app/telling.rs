@@ -87,8 +87,11 @@ impl App {
         self.close_form();
         // Typing begins after the yes, since a question waits while the user types.
         self.open_pane(id, false);
-        let (lines, _) = with_hidden_shown(&text);
-        let first = format!("Paste this into {name}? It gets it once you press Enter there.");
+        let (lines, has_hidden) = with_hidden_shown(&text);
+        let mut first = format!("Paste this into {name}? It gets it once you press Enter there.");
+        if has_hidden {
+            first.push_str(" It has hidden signs, shown as <U+...>.");
+        }
         let lines = [first, String::new()].into_iter().chain(lines);
         let question = Question::new(lines.collect(), Answer::Give(Box::new(giving)));
         let question = question.after_no(NOTHING_PASTED);
