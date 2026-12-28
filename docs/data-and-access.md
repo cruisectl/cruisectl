@@ -145,7 +145,7 @@ Before an AI program looks at a pull request, or prepares answers to its comment
 - Your yes counts for all repos that let this program see their code. As for issues, cruisectl asks each time if Ollama doesn't say where a model runs, and before it uses another program than your first one.
 - cruisectl leaves out files that look like a key or a login and hides what looks like a token, but it doesn't recognize every password.
 - In these comments, and in the title and the text of the pull request beside them, cruisectl replaces your login and those of colleagues who have commented, after an `@`. Other names stay.
-- The answer stays on this computer until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100 of each kind.
+- The answer stays on this computer, with the lines of code that its hints are about and those beside them, unless one of these looks like it has a secret, until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100 of each kind.
 
 ### Only models on your computer
 

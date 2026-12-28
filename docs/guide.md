@@ -177,7 +177,14 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 The hints then stand above the files: what the pull request does, which criteria of the story seem done or missing, and where to look closely. `Enter` or a double click on such a place goes to its line, and the same words stand below that line in the changes. Nothing goes to GitHub, and only you see the hints.
 
-They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `:hints` then looks again.
+On such a place, or on its words below the line:
+
+- `c` turns the hint into a note on that line. The form opens with the words of the AI, so change them until they say what you mean. A hint without a line, for example about a whole file, goes into the text of your review instead. There you choose the verdict yourself.
+- `x` puts the hint away, and one row stays above the files. `x` on that row brings it back. Beside a hint, `x` asks for changes as always.
+
+GitHub gets your words only with your review, like every other note, and nothing there says that they began as a hint.
+
+They are no review. The AI sees only the changed lines and those around them, so it can be wrong, and a pull request without a risky place can still have a mistake. What it didn't get, such as a file that looks like a login, is listed below the hints. If new commits came since, the hints say so and no longer stand at the lines. `c` still turns one into a note if cruisectl finds its line in the new changes, and says so if it can't. `:hints` looks again.
 
 ## Comments on a pull request
 

@@ -3,6 +3,7 @@
 mod find;
 mod suggest;
 mod talk;
+mod typed;
 
 use std::fs;
 use std::io;
@@ -17,7 +18,8 @@ pub use talk::{
 };
 
 use super::edit::{Added, EditError, add_repo, close_login, has_repo};
-use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
+use super::{Config, JiraConfig, expand_home, is_email};
+use typed::typed_site;
 
 const SEARCH_DEPTH: usize = 3;
 
@@ -274,16 +276,17 @@ pub fn ask_account(
     let site = loop {
         let question = "Your Jira site, such as example.atlassian.net";
         talk.explain(AboutQuestion::meaning(
-            "It's what your browser shows after https:// when Jira is open.",
+            "You can paste the address that your browser shows when Jira is open.",
         ));
         let site = talk.ask(question, before.map(|jira| &*jira.site))?;
-        if let Some(site) = cloud_site(&site) {
+        if let Some(site) = typed_site(&site) {
             break site;
         }
         // Not what was typed: it could be a token.
         talk.say(
-            "Type the address of your site in Jira Cloud, like example.atlassian.net. \
-             It's what your browser shows after https:// when Jira is open.",
+            "This isn't a site in Jira Cloud. The address of one has a name before \
+             .atlassian.net, like example.atlassian.net. A Jira on a server of its own doesn't \
+             work with cruisectl.",
         )?;
     };
     let mut typed = String::new();

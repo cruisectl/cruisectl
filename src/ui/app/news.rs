@@ -176,7 +176,7 @@ impl App {
         }
         if let Some(Caller::Session(id)) = about.as_ref().map(|cause| &cause.from) {
             // It may have said the same in its own words.
-            self.messages.drop_words_of(&self.name_of(*id));
+            self.messages.drop_words_of(&self.panes.name_of(*id));
         }
         let news = &mut self.messages.engine;
         news.add(clean(text), about);

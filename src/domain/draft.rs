@@ -237,6 +237,16 @@ impl LineRemark {
         self.path == path && self.side.number(row) == Some(self.line)
     }
 
+    /// The same lines in these changes, as if the note were written there now. `None` if it
+    /// isn't sure which they are.
+    pub fn now_in(&self, changes: &Changes) -> Option<Self> {
+        let found = self.found_in(changes)?;
+        Some(Self {
+            written_at: None,
+            ..found
+        })
+    }
+
     pub(super) fn file_in<'a>(&self, changes: &'a Changes) -> Option<&'a FileChange> {
         let mut files = changes.files.iter();
         let same = files.find(|file| file.path == self.path);

@@ -24,7 +24,7 @@ use super::kept::{GONE, Rest};
 use super::questions::Question;
 use super::shown::Shown;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest};
+use crate::domain::{JiraAccount, PrId, StoryKey, StoryPage, StoryRequest};
 use crate::protocol::ToEngine;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::new_story::{Form, Wish, draw_frame};
@@ -86,7 +86,7 @@ pub(super) struct Asked {
     kept: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum What {
     Page,
     Keep,
@@ -99,6 +99,8 @@ pub(super) enum What {
     Ai,
     /// Deletes the story that an AI wrote from this draft.
     Back(Uuid),
+    /// Puts away a hint about this pull request, or brings it back.
+    Hint(PrId),
     Other,
 }
 
