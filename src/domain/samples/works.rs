@@ -74,6 +74,13 @@ pub fn undo() -> Open {
     }
 }
 
+pub fn lost_file() -> LostFile {
+    LostFile {
+        id: LostId("l1".into()),
+        name: "a.rs".into(),
+    }
+}
+
 pub fn points() -> Vec<Open> {
     vec![
         wish(),
@@ -168,6 +175,13 @@ pub fn holds() -> Vec<Hold> {
             name: "sonar".into(),
             page: Some("https://sonar.example/pay/1".into()),
             more: vec!["vercel".into()],
+        },
+        Need::LinesLost {
+            files: vec![LeftWithout {
+                file: lost_file(),
+                reason: Some("It is meant so.".into()),
+            }],
+            main: sha(),
         },
     ];
     let others = [

@@ -1998,6 +1998,28 @@
                 ],
                 "unread": "2 changed files have names that can't be read."
               },
+              "size": {
+                "Known": {
+                  "most": {
+                    "Set": 300
+                  },
+                  "size": {
+                    "files": 31,
+                    "generated": {
+                      "files": 3,
+                      "lines": 7800
+                    },
+                    "is_cut": true,
+                    "largest": [
+                      [
+                        "src/pay.rs",
+                        700
+                      ]
+                    ],
+                    "lines": 1240
+                  }
+                }
+              },
               "work": {
                 "accepted": [
                   {
@@ -2721,6 +2743,9 @@
       }
     ],
     "Sync",
+    {
+      "Mute": true
+    },
     [
       {
         "LoginChanged": "Jira"
@@ -3375,6 +3400,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "mute": "On",
         "pauses": [
           {
             "is_shortened": true,
@@ -10255,6 +10281,57 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "LinesLost": {
+                  "files": [
+                    {
+                      "file": {
+                        "id": "l1",
+                        "name": "a.rs"
+                      },
+                      "reason": "It is meant so."
+                    }
+                  ],
+                  "main": "a1b2c3"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002d",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -10947,6 +11024,12 @@
           "answer": {
             "Ok": {
               "Talk": {
+                "for_others": [
+                  [
+                    "AI_2",
+                    "Nobody pays in yen."
+                  ]
+                ],
                 "has_pending_review": true,
                 "is_cut": true,
                 "is_refused": true,
@@ -15191,6 +15274,28 @@
                     "@lena"
                   ],
                   "unread": "2 changed files have names that can't be read."
+                },
+                "size": {
+                  "Known": {
+                    "most": {
+                      "Set": 300
+                    },
+                    "size": {
+                      "files": 31,
+                      "generated": {
+                        "files": 3,
+                        "lines": 7800
+                      },
+                      "is_cut": true,
+                      "largest": [
+                        [
+                          "src/pay.rs",
+                          700
+                        ]
+                      ],
+                      "lines": 1240
+                    }
+                  }
                 },
                 "work": {
                   "accepted": [

@@ -320,6 +320,7 @@ impl Stage {
             answers: self.world.clone(),
             clock: self.world.clone(),
             hidden: self.team.as_ref().expect("a team").hidden.clone(),
+            reasons: ReasonTurn::default(),
         }
     }
 
@@ -330,6 +331,14 @@ impl Stage {
         assert_eq!(records.problems, Vec::<String>::new());
         let mut records = records.items.into_iter();
         records.find(|record| record.work == id)
+    }
+
+    /// What agents have noticed, as it is on disk, and what is missing there.
+    pub fn noticed(&self) -> (Vec<Noticed>, Vec<NoticedGap>) {
+        let store = self.store.lock().expect("the store");
+        let noticed = store.noticed().expect("load");
+        assert_eq!(noticed.problems, Vec::<String>::new());
+        (noticed.items, store.noticed_gaps().expect("load").items)
     }
 
     /// What is on disk about the work.

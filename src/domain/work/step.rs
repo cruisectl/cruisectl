@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, ChecksLeft, Open, Refusal, WeakId};
+use super::{Answer, ChecksLeft, LostFile, Open, Refusal, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
@@ -138,9 +138,12 @@ pub enum Yield {
     /// There is nothing to tell. For the step of an agent it is never enough:
     /// that a program ended says nothing about its work.
     Nothing,
-    /// The description is as it should be, or as a person wants it. The user should know this
+    /// The text is as it should be, or as a person wants it. The user should know this
     /// about it, but doesn't have to do anything.
     Noted(String),
+    /// The description stays as it was, because a person has changed our part of it, or because
+    /// nobody may replace it any more. With what the user should know about that.
+    NotDescribed(Option<String>),
     /// GitHub has our request for a review by Copilot, or may have it.
     CopilotAsked,
     /// GitHub took no request for a review by Copilot. The work goes on without it.
@@ -188,12 +191,25 @@ pub enum Yield {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to_know: Option<String>,
     },
-    /// No agent began, since these points are all that is left, and they are about the title
-    /// or the description of the pull request. No change of the files helps there.
+    /// These points are all that is left, and they are about the title or the description of
+    /// the pull request. No change of the files helps there, and an agent has already tried to
+    /// find other words, or can't.
     OnlyWords {
         /// The files that the folder has.
         tree: Tree,
         points: Vec<Open>,
+        /// What the agent says about them, if one was asked.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        says: Option<String>,
+    },
+    /// An agent has written the description of the pull request anew, or says why the reviewer
+    /// is wrong about it. It may only read the files.
+    Reworded {
+        /// The files that the folder has.
+        tree: Tree,
+        answers: Vec<Answer>,
+        /// Whether there are new words. GitHub doesn't have them yet.
+        has_words: bool,
     },
     Tested {
         /// The files as the tests have left them.
@@ -204,6 +220,13 @@ pub enum Yield {
     /// The newest commit, or `None` if the branch and its files are still as
     /// they were at the last commit that we know.
     Commit(Option<Sha>),
+    /// There is no commit yet, since the merge of the main branch lacks something of it in
+    /// these files.
+    Lacks {
+        files: Vec<LostFile>,
+        /// The commit of the main branch.
+        main: Sha,
+    },
     /// The weakened checks that nobody has accepted.
     Inspected(Vec<WeakId>),
     Pushed(Sha),

@@ -140,6 +140,8 @@ pub async fn until_disputed(stage: &Stage, id: WorkId) {
 #[tokio::test(start_paused = true)]
 async fn the_reviewer_gets_the_change_and_what_it_should_do() {
     let (stage, id) = office([finds_nothing()]).await;
+    stage.until_step(id, Step::AskCopilot).await;
+    let body = stage.world.truth().prs[0].body.clone();
     stage.until_phase(id, Phase::Clean).await;
 
     let job = &jobs(&stage)[2];
@@ -150,7 +152,6 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         data["criteria"],
         json!([{ "number": 1, "text": "Visa works" }])
     );
-    let body = stage.world.truth().prs[0].body.clone();
     assert!(
         body.contains("No other agent has reviewed it yet."),
         "{body}"

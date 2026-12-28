@@ -10,6 +10,8 @@ use std::path::PathBuf;
 pub const COPY: &str = "copy of ";
 /// The only file that has changed.
 const PAY: &str = "src/pay.rs";
+/// It is in every commit, and is no text.
+pub const LOGO: &str = "logo.png";
 
 /// The text of the only file. `code` is what a test wants to stand in it.
 fn text_of(code: Option<&String>, files: &str) -> Text {
@@ -287,6 +289,10 @@ impl Folders for World {
         path: &str,
     ) -> Result<Option<Text>, Failure> {
         sleep(SHORT).await;
+        if self.truth().plan.slow_files.iter().any(|slow| slow == path) {
+            sleep(Duration::from_secs(60)).await;
+            return Err(missing());
+        }
         let mut truth = self.truth();
         if truth.plan.has_no_commits {
             return Err(missing());
@@ -294,7 +300,11 @@ impl Folders for World {
         let code = truth.plan.code.clone();
         let mut commits = truth.folder(work).commits.iter();
         let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
-        Ok((path == PAY).then(|| text_of(code.as_ref(), &its.files)))
+        Ok(match path {
+            PAY => Some(text_of(code.as_ref(), &its.files)),
+            LOGO => Some(Text::NotText("its hash".into())),
+            _ => None,
+        })
     }
 
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
@@ -428,16 +438,20 @@ impl Folders for World {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
+        if let Some(line) = self.lost_now(work).await {
+            return Ok(LoopCommit::Lacks {
+                files: vec![lost_line(&line).file],
+                main: main_branch(),
+            });
+        }
         let expected = self.truth().plan.message.clone();
         assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
         let commit_all = |truth: &mut Truth| {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");
             let is_merge = folder.half_merge.is_some();
-            if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
-                return Some(newest(folder).sha.clone());
-            }
+            let is_over = is_merge && newest(folder).parents.contains(&main_branch());
             // The user can have made some since.
             let is_known = folder.commits.iter().any(|one| one.sha == *since);
             assert!(is_known, "the branch was rewritten");
@@ -445,7 +459,7 @@ impl Folders for World {
                 let tip = newest(folder).sha.clone();
                 return Some(tip).filter(|tip| tip != since);
             }
-            let merged = is_merge.then(main_branch);
+            let merged = (is_merge && !is_over).then(main_branch);
             let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
             let commit = commit(parents.collect(), &folder.files);
             folder.commits.push(commit.clone());
@@ -455,7 +469,24 @@ impl Folders for World {
         // As in Git, the merge is only over some steps after its commit.
         self.in_folder(work, |truth| truth.folder(work).half_merge = None)
             .await;
-        Ok(commit)
+        Ok(LoopCommit::Made(commit))
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
+        if self.truth().plan.is_lost_unread {
+            return Err(Failure {
+                why: "Git can't compare the files".into(),
+                again: false,
+            });
+        }
+        let lost = self.lost_now(work).await;
+        let changes = lost.map(|line| lost_line(&line)).into_iter().collect();
+        let look = |truth: &mut Truth| truth.folder(work).half_merge.is_some();
+        let waits = self.in_folder(work, look).await;
+        Ok(LostInMerge {
+            main: waits.then(main_branch),
+            changes,
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
@@ -565,5 +596,38 @@ impl Folders for World {
         };
         self.in_folder(work, leave).await;
         Ok(())
+    }
+}
+
+impl World {
+    /// The line that main has and the half merge in the folder lacks.
+    async fn lost_now(&self, work: &WorkPlace) -> Option<String> {
+        let look = |truth: &mut Truth| {
+            let wanted = truth.plan.main_wants.clone();
+            let folder = truth.folder(work);
+            let waits = folder.half_merge.is_some();
+            let is_lost = |wanted: &String| waits && !folder.files.contains(wanted);
+            wanted.filter(is_lost)
+        };
+        self.in_folder(work, look).await
+    }
+}
+
+/// The file `a.rs` lacks this line of the main branch.
+pub fn lost_line(line: &str) -> LostChange {
+    LostChange {
+        file: LostFile {
+            id: LostId(line.into()),
+            name: "a.rs".into(),
+        },
+        what: LostWhat::Lines,
+        places: vec![LostPlace {
+            line: 1,
+            was_in_conflict: true,
+            missing: vec![line.into()],
+            still_there: Vec::new(),
+        }],
+        more: 0,
+        elsewhere: Vec::new(),
     }
 }

@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,13 +19,14 @@ use super::outside::{
 };
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
-use super::texts::PrMeans;
+use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
 use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord,
@@ -90,6 +92,7 @@ pub struct Words {
     pub clock: Arc<dyn Clock>,
     /// The logins that cruisectl knows.
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
 }
 
 /// The part of each answer that lets an agent say no.
@@ -206,6 +209,7 @@ impl Wanted {
                 | Open::Remark(_)
                 | Open::Finding(_)
                 | Open::Conflict(_)
+                | Open::Lost(_)
                 | Open::Picked { .. }
                 | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
@@ -506,12 +510,12 @@ impl Words {
             _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
-                briefing.add_order(&fix.text);
+                fix.add_to(&mut briefing, &self.hidden);
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
         // That task says it already.
-        let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
@@ -635,6 +639,11 @@ impl Script for Words {
         }
     }
 
+    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
+        let answer = end.answer.as_ref()?;
+        Some(self.noticed_in(folder, answer))
+    }
+
     fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
         let said = end.answer.as_ref().and_then(Saying::read);
         let note = said.map(|said| (NoteKind::Proof, said.note()));
@@ -678,6 +687,10 @@ impl Script for Words {
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
         self.sources.criteria(saved).await
+    }
+
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        self.reasons(saved, reasons).await
     }
 
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure> {

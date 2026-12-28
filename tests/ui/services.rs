@@ -70,3 +70,17 @@ fn real_problems_are_still_there() {
         assert_eq!(open(command, data.clone()).bottom(), " The disk is full.");
     }
 }
+
+/// An empty screen only speaks of its own service.
+#[test]
+fn jira_is_still_missed_on_an_empty_screen_of_github() {
+    const JIRA: &str = "No connection to Jira yet.";
+    let data = Snapshot {
+        demo: false,
+        problems: vec![JIRA.into()],
+        runs: Vec::new(),
+        ..snapshot()
+    };
+    let ui = open(":pipelines", data);
+    assert_eq!(ui.bottom().trim(), JIRA, "{}", ui.text());
+}
