@@ -26,12 +26,14 @@ done
 echo '### Normal Mode Policies'
 awk -F ' = ' '
     { gsub(/"/, "", $2) }
-    $1 == "toolName" { tool = $2 }
+    $1 == "toolName" { tool = $2; fits = "" }
+    $1 == "argsPattern" { fits = " (args match: `" $2 "`)" }
     $1 == "decision" { decision = toupper($2) }
-    $1 == "priority" {
+    $1 == "priority" { weight = 5 + $2 / 1000 }
+    $0 == "" {
         name = FILENAME; sub(/.*\//, "", name)
-        printf "%d. **%s** tool: `%s` [Priority: 5.%s] [Source: Admin: %s]\n",
-            ++number, decision, tool, substr($2, 1, 2), name
+        printf "%d. **%s** tool: `%s`%s [Priority: %s] [Source: Admin: %s]\n",
+            ++number, decision, tool, fits, weight, name
     }' "$rules"
 echo '20. **ALLOW** tool: `glob` [Priority: 1.05] [Source: Default: read-only.toml]'
 "#;
@@ -392,6 +394,9 @@ async fn gemini_starts_only_if_it_says_that_our_rules_count() {
         (with("s/ASK_USER/ALLOW/"), false),
         (with("s/5.98/5.96/"), false),
         (with("/web_fetch/d"), false),
+        // Without this one, some commands wouldn't ask.
+        (with("/args match/d"), false),
+        (with("s/args match: `.`/args match: `x`/"), false),
         (with("s/Admin: /User: /"), false),
         (with("s/`.`/`run_shell_command`/"), false),
         (

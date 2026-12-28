@@ -31,40 +31,65 @@ const OFF: [&str; 4] = [
     "web_fetch",
 ];
 
+const SHELL: &str = "run_shell_command";
+/// Fits whatever a tool gets.
+const ANY: &str = ".";
+
 struct Rule {
     tool: &'static str,
+    /// Only for calls that this fits, as a regular expression.
+    fits: Option<&'static str>,
     decision: &'static str,
-    /// Of 100. The highest one that fits counts.
-    weight: u32,
+    /// Of 1,000. The highest one that fits counts.
+    priority: u32,
     /// Whether it only counts if there is a user to ask, or only if there is none.
     with_user: Option<bool>,
 }
 
 fn all_rules() -> impl Iterator<Item = Rule> {
-    let of = |tools: &'static [&str], decision, weight, with_user| {
+    let of = |tools: &'static [&str], decision, priority, with_user| {
         tools.iter().map(move |tool| Rule {
             tool,
+            fits: None,
             decision,
-            weight,
+            priority,
             with_user,
         })
     };
-    of(&READS, "allow", 99, None)
-        .chain(of(&OFF, "deny", 99, None))
-        .chain(of(&["*"], "ask_user", 98, Some(true)))
-        .chain(of(&["*"], "deny", 97, Some(false)))
+    // Gemini CLI allows commands that it holds for harmless, such as `uniq`, which can write
+    // to a file, although a rule says that it has to ask. It only keeps to a rule for certain
+    // commands, so this one is for all of them.
+    let commands = Rule {
+        tool: SHELL,
+        fits: Some(ANY),
+        decision: "ask_user",
+        priority: 985,
+        with_user: Some(true),
+    };
+    of(&READS, "allow", 990, None)
+        .chain(of(&OFF, "deny", 990, None))
+        .chain([commands])
+        .chain(of(&["*"], "ask_user", 980, Some(true)))
+        .chain(of(&["*"], "deny", 970, Some(false)))
 }
 
 /// The file with our rules.
 pub(super) fn rules() -> String {
     let mut text = String::new();
     for rule in all_rules() {
-        let Rule { tool, decision, .. } = rule;
-        let priority = rule.weight * 10;
+        let Rule {
+            tool,
+            decision,
+            priority,
+            ..
+        } = rule;
         let _ = write!(
             text,
             "[[rule]]\ntoolName = \"{tool}\"\ndecision = \"{decision}\"\npriority = {priority}\n"
         );
+        if let Some(fits) = rule.fits {
+            let _ = writeln!(text, "argsPattern = \"{fits}\"");
+        }
         if let Some(with_user) = rule.with_user {
             let _ = writeln!(text, "interactive = {with_user}");
         }
@@ -87,9 +112,12 @@ pub(super) fn has_only_our_rules(answer: &str) -> bool {
     let found = answer.lines().filter(is_highest).map(without_number);
     let ours = all_rules().map(|rule| {
         let decision = rule.decision.to_uppercase();
-        let Rule { tool, weight, .. } = rule;
+        let fits = rule.fits.map(|fits| format!(" (args match: `{fits}`)"));
+        let weight = f64::from(HIGHEST) + f64::from(rule.priority) / 1000.0;
         Some(format!(
-            "**{decision}** tool: `{tool}` [Priority: {HIGHEST}.{weight}] [Source: Admin: {RULES}]"
+            "**{decision}** tool: `{}`{} [Priority: {weight}] [Source: Admin: {RULES}]",
+            rule.tool,
+            fits.unwrap_or_default()
         ))
     });
     let (mut found, mut ours): (Vec<_>, Vec<_>) = (found.collect(), ours.collect());
@@ -174,7 +202,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             READS
         );
-        assert_eq!(of("ask_user"), [("*", &980.into())]);
+        assert_eq!(of("ask_user"), [(SHELL, &985.into()), ("*", &980.into())]);
         let denied = of("deny");
         // Without a user, nothing that isn't allowed by its name happens.
         assert_eq!(denied.last(), Some(&("*", &970.into())));
@@ -191,6 +219,27 @@ mod tests {
         {
             let with_user = rule["interactive"].as_bool().expect("it says for whom");
             assert_eq!(with_user, rule["decision"].as_str() == Some("ask_user"));
+        }
+    }
+
+    /// Seen with the real Gemini CLI 0.74.1: without it, `uniq a b` wrote to `b` and nobody was
+    /// asked.
+    #[test]
+    fn a_command_that_gemini_holds_for_harmless_asks_too() {
+        let rules: Table = rules().parse().expect("TOML");
+        let rules = rules["rule"].as_array().expect("rules");
+        let mut own = rules
+            .iter()
+            .filter(|rule| rule["toolName"].as_str() == Some(SHELL));
+        let rule = own.next().expect("a rule for commands");
+        assert!(own.next().is_none());
+        assert_eq!(rule["argsPattern"].as_str(), Some(ANY));
+        assert_eq!(rule["interactive"].as_bool(), Some(true));
+        let of_all = rules
+            .iter()
+            .filter(|rule| rule["toolName"].as_str() == Some("*"));
+        for other in of_all {
+            assert!(other["priority"].as_integer() < rule["priority"].as_integer());
         }
     }
 
