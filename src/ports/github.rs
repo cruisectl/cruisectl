@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::repo_check::BranchRules;
 use crate::domain::report::Facts;
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, RepoRoot, Run, Sha,
@@ -178,6 +179,12 @@ pub trait GitHub: Send + Sync {
 
     /// What the root of this repo has on its default branch.
     async fn repo_root(&self, _repo: &str) -> Result<RepoRoot, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What this branch asks for before something gets into it. It is an error if GitHub has
+    /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
+    async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

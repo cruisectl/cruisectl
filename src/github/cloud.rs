@@ -15,9 +15,10 @@ use super::repos::{Lists, Watched};
 use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
-    activity, changes, deeds, deployments, failure, file, merge_plan, now, owners, repos, talk,
-    texts, workflows, writers,
+    about_rules, activity, changes, deeds, deployments, failure, file, merge_plan, now, owners,
+    repos, talk, texts, workflows, writers,
 };
+use crate::domain::repo_check::BranchRules;
 use crate::domain::{
     Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject, ToTeam,
 };
@@ -151,6 +152,10 @@ impl GitHub for GitHubCloud {
 
     async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
         Ok(deeds::root::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {
+        Ok(about_rules::read(&self.reader().for_user(), repo, branch).await?)
     }
 
     async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
