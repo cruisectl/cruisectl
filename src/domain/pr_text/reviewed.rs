@@ -8,7 +8,7 @@ use super::code::span;
 use super::confidential::without_secrets;
 use super::summary::{Count, SecondReview};
 use crate::domain::review::{
-    AiFinding, Decision, Described, FindingState, PlaceFound, Reply, ReviewAnswer, Said,
+    About, AiFinding, Decision, Described, FindingState, PlaceFound, Reply, ReviewAnswer, Said,
 };
 
 /// In characters, for each of the three lists. All of the description has to fit into what
@@ -45,12 +45,21 @@ pub fn reviewed(answer: &ReviewAnswer, shown: Shown, told: &dyn Fn(&str) -> Stri
     let has_words = shown == Shown::Words;
     let mut count = Count::default();
     let mut open = Vec::new();
-    for finding in &answer.findings {
+    // Whatever is wrong comes before what is only too much.
+    let is_needless = |finding: &&AiFinding| finding.about == About::NotNeeded;
+    let (needless, others): (Vec<_>, Vec<_>) = answer.findings.iter().partition(is_needless);
+    for finding in others.into_iter().chain(needless) {
         count.found += 1;
         open.extend(state(finding, &mut count).map(|State { text, reason }| {
             let reason = reason.filter(|_| has_words);
             let reason = reason.map(|reason| format!(": {}", word(reason.as_str())));
-            let state = format!("{text}{}", reason.unwrap_or_else(|| ".".into()));
+            // Its words may only name the part.
+            let needless = if is_needless(&finding) {
+                "The reviewer says that the story doesn't need this. "
+            } else {
+                ""
+            };
+            let state = format!("{needless}{text}{}", reason.unwrap_or_else(|| ".".into()));
             if has_words {
                 line(finding, &state, &word)
             } else {

@@ -59,7 +59,12 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let files = work.files.clone().taken();
-        self.stop(Work { files, ..work }, Hold::TakenOver)
+        let work = Work {
+            files,
+            was_taken: true,
+            ..work
+        };
+        self.stop(work, Hold::TakenOver)
     }
 
     fn stop(self, work: Work, hold: Hold) -> Next {

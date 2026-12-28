@@ -383,7 +383,7 @@ fn with_agreed_loss() -> SavedWork {
                 name: "c.rs".into(),
                 lines: Some(2),
             }],
-            ..queued(118)
+            ..queued(119)
         },
         beside: Beside::default(),
     }
@@ -481,6 +481,14 @@ fn work_with_rounds() -> SavedWork {
     }
 }
 
+/// One that says that the user never had the folder.
+fn never_taken() -> SavedWork {
+    SavedWork {
+        work: queued(118),
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -572,9 +580,17 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_note(),
         work_with_rounds(),
     ];
+    // These rows are from before a work said whether the user had the folder.
     let works = works.chain(last).chain(works_about_checks());
     let works = works.chain([without_lost_lines(), with_known_secrets()]);
-    works.chain([with_agreed_loss()]).collect()
+    let works = works.map(|saved| SavedWork {
+        work: Work {
+            was_taken: true,
+            ..saved.work
+        },
+        ..saved
+    });
+    works.chain([never_taken(), with_agreed_loss()]).collect()
 }
 
 /// How a check can end, and a plan that needs another one.

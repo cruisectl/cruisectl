@@ -41,8 +41,15 @@ pub struct AboutWork {
     pub left_out: Vec<LeftOut>,
     /// Comments and findings that somebody has rejected.
     pub rejected: Vec<Left>,
-    /// What our reviewer has found and nobody has fixed or rejected.
+    /// Comments and findings that the agent has rejected, and our reviewer hasn't agreed.
+    #[serde(default)]
+    pub disputed: Vec<Left>,
+    /// What our reviewer has found and nobody has fixed or rejected. Of the parts that the
+    /// story doesn't need, only the first few.
     pub findings: Vec<Left>,
+    /// How many more parts it doesn't need, as our reviewer says.
+    #[serde(default)]
+    pub more_needless: usize,
     /// The criteria of the story that nothing surely shows to be met.
     pub unproven: Vec<Unproven>,
     /// What could not be read, such as `the weakened checks`.
@@ -65,6 +72,9 @@ pub struct Left {
     /// `None` if nobody can read it any more.
     pub what: Option<String>,
     pub reason: Option<String>,
+    /// Our reviewer says that the story doesn't need this part. Its words may only name it.
+    #[serde(default)]
+    pub is_needless: bool,
 }
 
 /// Its texts must not get into a log.
@@ -82,7 +92,9 @@ impl fmt::Debug for AboutWork {
             .field("accepted", &self.accepted)
             .field("left_out", &self.left_out.len())
             .field("rejected", &self.rejected)
+            .field("disputed", &self.disputed)
             .field("findings", &self.findings)
+            .field("more_needless", &self.more_needless)
             .field("unproven", &self.unproven)
             .field("unread", &self.unread)
             .finish_non_exhaustive()
@@ -110,6 +122,12 @@ impl ToTeam {
         let size = self.size.lines();
         let owners = self.owners.lines().into_iter();
         owners.chain(size).chain(work).collect()
+    }
+
+    /// The same about what the story doesn't need. It matters least, and there can be much of
+    /// it, so it belongs below everything else.
+    pub fn needless(&self) -> Vec<String> {
+        self.work.iter().flat_map(AboutWork::needless).collect()
     }
 }
 
@@ -154,14 +172,25 @@ impl AboutWork {
     }
 
     fn lines(&self) -> Vec<String> {
+        let findings = self.findings.iter().filter(|left| !left.is_needless);
         let parts = [
-            ("You accepted these weakened checks:", &self.accepted),
-            ("These points stay as they are:", &self.rejected),
-            ("Our reviewer still says:", &self.findings),
+            (
+                "You accepted these weakened checks:",
+                self.accepted.iter().collect(),
+            ),
+            (
+                "These points stay as they are:",
+                self.rejected.iter().collect(),
+            ),
+            (
+                "The agent rejected these points, but our reviewer hasn't agreed:",
+                self.disputed.iter().collect(),
+            ),
+            ("Our reviewer still says:", findings.collect::<Vec<_>>()),
         ];
         let parts = parts.into_iter().filter(|(_, points)| !points.is_empty());
         let parts = parts.flat_map(|(title, points)| {
-            let points = points.iter().map(Left::line);
+            let points = points.into_iter().map(|left| left.line(left.is_needless));
             std::iter::once(title.into()).chain(points)
         });
         let unread = self.unread.iter();
@@ -181,15 +210,27 @@ impl AboutWork {
             .collect()
     }
 
+    fn needless(&self) -> Vec<String> {
+        let parts = self.findings.iter().filter(|left| left.is_needless);
+        let parts = parts.map(|left| left.line(false));
+        let more = (self.more_needless > 0).then(|| format!("- and {} more", self.more_needless));
+        let parts: Vec<String> = parts.chain(more).collect();
+        let title = "Our reviewer says that the story doesn't need these parts:";
+        let title = (!parts.is_empty()).then(|| title.into());
+        title.into_iter().chain(parts).collect()
+    }
+
     /// All that the user has read about. It is no news for them afterwards.
     pub fn points(&self) -> impl Iterator<Item = &Open> {
         let all = self.accepted.iter().chain(&self.rejected);
+        let all = all.chain(&self.disputed);
         all.chain(&self.findings).map(|left| &left.point)
     }
 }
 
 impl Left {
-    fn line(&self) -> String {
+    /// `says_so` if nothing else says that the story doesn't need it.
+    fn line(&self, says_so: bool) -> String {
         let what = self.what.as_ref().map(|what| whole(what));
         let what = what.unwrap_or_else(|| {
             let what = match self.point {
@@ -201,7 +242,12 @@ impl Left {
         });
         let reason = self.reason.as_ref();
         let reason = reason.map(|reason| format!(", because: {}", whole(reason)));
-        format!("- {what}{}", reason.unwrap_or_default())
+        let needless = if says_so {
+            " (the story doesn't need it, our reviewer says)"
+        } else {
+            ""
+        };
+        format!("- {what}{needless}{}", reason.unwrap_or_default())
     }
 }
 
