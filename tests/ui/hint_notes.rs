@@ -89,6 +89,11 @@ fn sent(effects: &[Effect]) -> (ReviewKind, String) {
     }
 }
 
+/// Its words below its line, between the code.
+fn between() -> String {
+    format!("{MARK}{WORDS}")
+}
+
 /// The user reviews it for a colleague.
 fn theirs(change: impl FnOnce(&mut KnownHints)) -> Ui {
     let mut known = hints();
@@ -108,7 +113,7 @@ fn shows(ui: &Ui, texts: &[&str]) {
 
 #[test]
 fn github_gets_nothing_before_the_verdict() {
-    for place in [AT.to_string(), format!("│ {WORDS}")] {
+    for place in [AT.to_string(), format!("│ {WORDS}"), between()] {
         let mut ui = theirs(|_| {});
         ui.click(&place);
         assert!(ui.hints().contains("c Note"), "{}", ui.text());
@@ -150,7 +155,7 @@ fn selected_lines_count_more_than_a_hint_between_them() {
     let mut ui = theirs(|_| {});
     ui.click(ALERT);
     ui.keys("V");
-    ui.click(&format!("│ {WORDS}"));
+    ui.click(&between());
 
     form(&mut ui, None);
 
@@ -297,6 +302,11 @@ fn a_hint_replaces_no_note_that_is_there() {
     ui.click(AT);
     form(&mut ui, Some(draft(vec![mine.clone()])));
 
+    // Nobody has changed anything, so nothing would get lost.
+    ui.key(ESC);
+    assert!(!ui.shows(LEAVE), "{}", ui.text());
+    form(&mut ui, Some(draft(vec![mine.clone()])));
+
     let both = format!("Mine.\n\n{WORDS}");
     let now = saved(&ui.ctrl('s'));
     assert_eq!(now, (Some(mine.clone()), Some(note(&both))));
@@ -409,7 +419,7 @@ fn wish(effects: &[Effect]) -> (u64, PutAway) {
 fn a_hint_can_be_put_away_and_brought_back() {
     let mut now = hints();
     let mut ui = theirs(|_| {});
-    ui.click(&format!("│ {WORDS}"));
+    ui.click(&between());
     assert!(ui.hints().contains("x Put away"), "{}", ui.text());
 
     let (ask, put) = wish(&ui.keys("x"));
@@ -432,6 +442,18 @@ fn a_hint_can_be_put_away_and_brought_back() {
     assert!(ui.hints().contains("x Bring back"), "{}", ui.text());
     let (_, back) = wish(&ui.keys("x"));
     assert!(!back.is_away);
+}
+
+/// It doesn't show then.
+#[test]
+fn a_hint_behind_the_help_stays() {
+    let mut ui = theirs(|_| {});
+    ui.click(AT);
+    ui.keys("?");
+    assert!(!ui.shows(WORDS), "{}", ui.text());
+    assert_eq!(ui.keys("x"), []);
+    ui.right_click("Show what was done");
+    assert!(!ui.shows("Put the hint away"), "{}", ui.text());
 }
 
 #[test]

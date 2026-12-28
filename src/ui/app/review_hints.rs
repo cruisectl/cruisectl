@@ -72,7 +72,7 @@ impl App {
 
     /// Whether the command is about the hint under the cursor.
     pub(super) fn hint_to_turn(&self, cmd: Cmd) -> Option<PutAway> {
-        if cmd != Cmd::Stop || self.shows_no_item() {
+        if cmd != Cmd::Stop {
             return None;
         }
         self.detail.as_ref()?.hint_to_turn(self.snapshot.as_ref()?)
