@@ -5,7 +5,8 @@
 //! below the name, and the end behind that. What the test writes stands before its end.
 //!
 //! Only an end right behind the test counts as a pass. After an output of the test, nobody can
-//! tell an end from more of this output.
+//! tell an end from more of this output. The test can also have written that end itself, and
+//! then its real one comes below. So a pass only counts once the next test or the sum is there.
 
 use crate::domain::proof::TestEnd;
 
@@ -13,72 +14,146 @@ use crate::domain::proof::TestEnd;
 const DOTS: &str = " ...";
 const LISTED: [&str; 3] = ["FAIL: ", "ERROR: ", "UNEXPECTED SUCCESS: "];
 
-/// The test whose end hasn't come yet.
+/// What a line says about tests, each with all that belongs to its name.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Told {
+    pub ends: Vec<(String, TestEnd)>,
+    /// Whether no other program can have written the line.
+    pub is_ours: bool,
+}
+
+/// The test whose end hasn't surely come yet.
 #[derive(Clone, Default)]
 pub(super) struct Open(Option<Waiting>);
 
 #[derive(Clone)]
 struct Waiting {
     name: String,
-    /// Whether the line with its text comes next.
-    is_before_text: bool,
+    at: At,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    /// The line with its text comes next.
+    BeforeText,
+    Running,
+    /// It has passed, or has written so.
+    Passed,
 }
 
 impl Open {
-    /// The test whose end this line tells, with all that belongs to its name.
-    pub fn read(&mut self, line: &str) -> Option<(String, TestEnd)> {
+    pub fn read(&mut self, line: &str) -> Told {
+        let mut told = Told::default();
         let listed = LISTED.iter().find_map(|word| line.strip_prefix(word));
         if let Some((name, _)) = listed.and_then(named) {
-            self.0 = None;
-            return Some((name.into(), TestEnd::Failed));
+            told.is_ours = true;
+            told.ends.extend(self.passed());
+            told.ends.push((name.into(), TestEnd::Failed));
+        } else if let Some((name, rest)) =
+            named(line).filter(|(_, rest)| rest.is_empty() || rest.contains(DOTS))
+        {
+            told.is_ours = true;
+            told.ends = self.begin(name, rest);
+        } else if is_unittest_sum(line) {
+            told.is_ours = true;
+            told.ends.extend(self.passed());
+        } else if let Some(waiting) = self.0.take() {
+            self.go_on(waiting, line, &mut told);
         }
-        if let Some((name, rest)) = named(line) {
-            return self.begin(name, rest);
-        }
-        let waiting = self.0.take()?;
-        if line.starts_with("Ran ") {
-            return None;
-        }
-        let end = if waiting.is_before_text {
-            let (_, end) = line.split_once(DOTS)?;
-            // A text can have dots too.
-            sure_end(end).or_else(|| bad_end(end))
-        } else {
-            bad_end(line)
+        told
+    }
+
+    /// Forgets the test, because its end can have been in a line that nobody could read. Says
+    /// whether there was one.
+    pub fn lose(&mut self) -> bool {
+        self.0.take().is_some()
+    }
+
+    /// Whether it ends with a test that may have passed.
+    pub fn is_unsure(&self) -> bool {
+        let waiting = self.0.as_ref();
+        waiting.is_some_and(|waiting| waiting.at == At::Passed)
+    }
+
+    /// The test that passed, now that something else begins.
+    fn passed(&mut self) -> Option<(String, TestEnd)> {
+        let waiting = self.0.take().filter(|waiting| waiting.at == At::Passed);
+        waiting.map(|waiting| (waiting.name, TestEnd::Passed))
+    }
+
+    fn begin(&mut self, name: &str, rest: &str) -> Vec<(String, TestEnd)> {
+        let (part, end) = match rest.split_once(DOTS) {
+            Some((part, end)) => (part, Some(end)),
+            None => (rest, None),
         };
-        let is_over = end.is_some() || line == "ok";
-        let Waiting { name, .. } = waiting;
-        if !is_over {
-            self.wait(&name, false);
-        }
-        Some((name, end?))
-    }
-
-    fn begin(&mut self, name: &str, rest: &str) -> Option<(String, TestEnd)> {
-        self.0 = None;
-        if rest.is_empty() {
-            self.wait(name, true);
-            return None;
-        }
-        let (part, end) = rest.split_once(DOTS)?;
         if !part.is_empty() {
+            // Its test isn't over, whatever that has written.
+            if self.0.as_ref().is_some_and(|waiting| waiting.name == name) {
+                self.0 = None;
+            }
             // Only a part that didn't pass has a line of its own.
-            let name = format!("{name}{part}");
-            return bad_end(end).map(|end| (name, end));
+            let end = end.and_then(bad_end);
+            let end = end.map(|end| (format!("{name}{part}"), end));
+            return end.into_iter().collect();
         }
-        let end = sure_end(end).or_else(|| bad_end(end));
-        if end.is_none() {
-            self.wait(name, false);
+        let before = self.passed();
+        let bad = end.and_then(bad_end);
+        if bad.is_none() {
+            let at = match end {
+                None => At::BeforeText,
+                Some(PASS) => At::Passed,
+                Some(_) => At::Running,
+            };
+            self.wait(name, at);
         }
-        Some((name.into(), end?))
+        let bad = bad.map(|end| (name.into(), end));
+        before.into_iter().chain(bad).collect()
     }
 
-    fn wait(&mut self, name: &str, is_before_text: bool) {
+    fn go_on(&mut self, waiting: Waiting, line: &str, told: &mut Told) {
+        let Waiting { name, at } = waiting;
+        let end = match at {
+            At::BeforeText => line.split_once(DOTS).map(|(_, end)| end),
+            At::Running | At::Passed => Some(line),
+        };
+        if let Some(bad) = end.and_then(bad_end) {
+            told.is_ours = at == At::BeforeText;
+            // The setup of the next class can fail in the same words. Those that failed are
+            // listed below with their names.
+            if (at, bad) != (At::Passed, TestEnd::Failed) {
+                told.ends.push((name, bad));
+            }
+            return;
+        }
+        let at = match (at, end) {
+            // A text can have dots too.
+            (At::BeforeText, Some(PASS)) => {
+                told.is_ours = true;
+                At::Passed
+            }
+            (At::Running, Some("ok")) => return,
+            (At::Passed, _) => At::Passed,
+            _ => At::Running,
+        };
+        self.wait(&name, at);
+    }
+
+    fn wait(&mut self, name: &str, at: At) {
         self.0 = Some(Waiting {
             name: name.into(),
-            is_before_text,
+            at,
         });
     }
+}
+
+/// Behind the dots.
+const PASS: &str = " ok";
+
+/// `Ran 12 tests in 0.003s`, the first line after all tests and failures.
+pub fn is_unittest_sum(line: &str) -> bool {
+    let sum = line.trim().strip_prefix("Ran ");
+    let sum = sum.and_then(|sum| sum.split_once(" test"));
+    sum.is_some_and(|(count, rest)| count.parse::<u32>().is_ok() && rest.contains(" in "))
 }
 
 /// `test_adds (tests.test_money.TestMoney.test_adds)` at the start of a line, and what comes
@@ -94,10 +169,6 @@ fn named(line: &str) -> Option<(&str, &str)> {
     // A class can be made in a function.
     let is_place = place.contains('.') && parts.all(|part| is_word(part) || part == "<locals>");
     (is_word(test) && is_place).then(|| line.split_at(test.len() + place.len() + " ()".len()))
-}
-
-fn sure_end(end: &str) -> Option<TestEnd> {
-    (end == " ok").then_some(TestEnd::Passed)
 }
 
 /// Any end but a pass. An output of the test can stand right before it.

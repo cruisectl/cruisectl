@@ -1,6 +1,8 @@
 //! From the lines that real programs write to a proof. Each line is as they wrote it.
 
 use super::*;
+use crate::agent::names_of_passed;
+use crate::domain::LogLine;
 use crate::domain::proof::{HeadTest, verify};
 
 const PY: &str = "tests/test_pay.py";
@@ -508,26 +510,33 @@ fn a_test_of_unittest_needs_an_end_of_its_own() {
 /// does that even with `-b`.
 #[test]
 fn a_test_that_writes_ok_and_does_not_count_is_no_proof() {
-    for (after, end) in [
-        ("skipped 'no bank'", TestEnd::Skipped),
-        ("expected failure", TestEnd::Skipped),
-        ("paid\nskipped 'no bank'", TestEnd::Skipped),
-        ("\nskipped 'no bank'", TestEnd::Skipped),
-        ("ok\nskipped 'no bank'", TestEnd::Skipped),
-        ("FAIL", TestEnd::Failed),
+    for after in [
+        "skipped 'no bank'",
+        "expected failure",
+        "paid\nskipped 'no bank'",
+        "\nskipped 'no bank'",
+        "ok\nskipped 'no bank'",
     ] {
         for start in [VISA.to_string(), format!("{VISA}\nPays by card.")] {
             let log = format!("{start} ... ok\n{after}\n{YEN} ... ok\n{SUM}");
-            assert!(
-                !matches!(judged(PY, "test_visa", &log), ProofState::Holds { .. }),
+            assert_eq!(
+                judged(PY, "test_visa", &log),
+                ProofState::Missing(Why::Skipped),
                 "{log}"
             );
-            let ran = tests_in(log.lines());
-            assert_eq!(ran.tests[0].end, end, "{log}");
             // The agent that reviews gets these names.
-            assert_eq!(names_of_passed(&ran.tests), [YEN], "{log}");
+            assert_eq!(
+                names_of_passed(&tests_in(log.lines()).tests),
+                [YEN],
+                "{log}"
+            );
         }
     }
+    // The setup of the next class can have failed too, and the list says which one it was.
+    let failed_after = format!("{VISA} ... ok\nERROR\n{YEN} ... ok\n");
+    is_open(PY, "test_visa", &format!("{failed_after}{SUM}"));
+    let listed = format!("{failed_after}\n=====\nERROR: {VISA}\n{SUM}");
+    assert_eq!(judged(PY, "test_visa", &listed), failed());
     let part = format!("{VISA} ... ok\n\n  {VISA} (i=1) ... skipped 'part'\n{SUM}");
     is_open(PY, "test_visa", &part);
     assert_eq!(
@@ -552,10 +561,9 @@ fn a_test_at_the_end_of_a_cut_output_is_no_proof() {
 #[test]
 fn a_line_that_was_cut_leaves_a_test_of_unittest_open() {
     let long = "x".repeat(2 * 1024 * 1024);
-    let cut = format!("{} x", crate::domain::LogLine::CUT);
     for line in [
         format!("{VISA} ... {long}skipped 'no bank'"),
-        format!("{VISA} ... paid {}", crate::domain::LogLine::CUT),
+        format!("{VISA} ... paid {}", LogLine::CUT),
         format!("{VISA} ... ok\n{long}skipped 'no bank'"),
         format!("{VISA}\nPays {long} ... skipped 'no bank'"),
     ] {

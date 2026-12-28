@@ -9,7 +9,7 @@ const SKIPPED: TestEnd = TestEnd::Skipped;
 fn read(output: &str) -> Vec<(String, TestEnd)> {
     let mut open = Open::default();
     let lines = output.lines().map(str::trim);
-    lines.filter_map(|line| open.read(line)).collect()
+    lines.flat_map(|line| open.read(line).ends).collect()
 }
 
 fn ends(output: &str, expected: &[(&str, TestEnd)]) {
@@ -97,7 +97,8 @@ test_visa (test_pay.TestPay.test_visa) ...
   test_visa (test_pay.TestPay.test_visa) (i=1) ... FAIL
   test_visa (test_pay.TestPay.test_visa) [a msg] (i='x) y') ... skipped 'not this'
   test_visa (test_pay.TestPay.test_visa) (i=2) ... ok
-test_yen (test_pay.TestPay.test_yen) ... ok",
+test_yen (test_pay.TestPay.test_yen) ... ok
+Ran 2 tests in 0.003s",
         &[
             ("test_visa (test_pay.TestPay.test_visa) (i=1)", FAILED),
             (
@@ -168,5 +169,6 @@ fn other_lines_are_about_no_test() {
         ends(line, &[]);
     }
     let made = "test_visa (test_pay.make.<locals>.TestPay.test_visa)";
-    ends(&format!("{made} ... ok"), &[(made, PASSED)]);
+    let log = format!("{made} ... ok\n\nRan 1 test in 0.003s");
+    ends(&log, &[(made, PASSED)]);
 }

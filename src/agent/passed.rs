@@ -9,6 +9,7 @@ use super::words::start_of;
 use crate::clean::clean;
 use crate::domain::LogLine;
 use crate::domain::proof::{CUT, Form, TestEnd, Written, is_duration, split_time};
+pub use unittest::is_unittest_sum;
 
 /// More names than that help nobody. It is the limit for each way to end.
 const MOST: usize = 10_000;
@@ -59,15 +60,26 @@ impl Names {
             self.forget_repeated();
             return;
         }
-        let of_unittest = self.unittest.read(line);
-        let of_unittest = of_unittest.as_ref().and_then(|(name, end)| {
-            let said = Said::new(Form::Unittest, name, *end);
-            written(&said)
-        });
-        let Some((test, left_out)) = of_unittest.or_else(|| verdict(line)) else {
-            self.ran.is_cut |= is_lost(line, is_long);
+        let told = self.unittest.read(line);
+        for (name, end) in &told.ends {
+            if let Some((test, left_out)) = written(&Said::new(Form::Unittest, name, *end)) {
+                self.keep(test, left_out);
+            }
+        }
+        let has_end = told.ends.iter().any(|(_, end)| *end != TestEnd::Passed);
+        if is_cut(line, is_long) && !has_end && self.unittest.lose() {
+            self.ran.is_cut = true;
+        }
+        if told.is_ours {
             return;
-        };
+        }
+        match verdict(line) {
+            Some((test, left_out)) => self.keep(test, left_out),
+            None => self.ran.is_cut |= is_lost(line, is_long),
+        }
+    }
+
+    fn keep(&mut self, test: Written, left_out: usize) {
         let known = match test.end {
             TestEnd::Passed => &mut self.passed,
             TestEnd::Failed => &mut self.failed,
@@ -106,7 +118,8 @@ impl Names {
         }
     }
 
-    pub fn ran(self) -> Ran {
+    pub fn ran(mut self) -> Ran {
+        self.ran.is_cut |= self.unittest.is_unsure();
         self.ran
     }
 }
@@ -210,15 +223,18 @@ fn written(said: &Said) -> Option<(Written, usize)> {
     Some((test, said.left_out))
 }
 
+fn is_cut(line: &str, is_long: bool) -> bool {
+    is_long || line.ends_with(LogLine::CUT)
+}
+
 /// Whether the line surely was about a test, but nobody can tell how it ended or which one
 /// is meant.
 fn is_lost(line: &str, is_long: bool) -> bool {
-    let is_cut = is_long || line.ends_with(LogLine::CUT);
     let start = start_of(line, MOST_NAME);
     let has_name = start.starts_with("test ") || start.contains("::") || start.contains(" > ");
     let mut words = without_worker(line).split([' ', '[', '(']);
     let is_part = words.any(|word| PARTS.iter().any(|(part, _)| *part == word));
-    is_cut && has_name || is_part && line.contains(".py")
+    is_cut(line, is_long) && has_name || is_part && line.contains(".py")
 }
 
 /// `test money::adds ... ok`, and with times `test money::adds ... ok <0.005s>`. What the

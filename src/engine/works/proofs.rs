@@ -45,7 +45,7 @@ const NO_PROOF: &str = "Nobody knows any more where this proof is.";
 const NO_CHECKS: &str = "cruisectl hasn't read all checks of this commit.";
 const NOT_NAMED: &str = "The tests passed here, but their output doesn't say that this one did.";
 const ONLY_DOTS: &str = "Python's unittest names each test only with -v, so add that to `test` in \
-    the settings.";
+    the settings, or -v 2 for Django.";
 const NOT_ALL_NAMED: &str = "The tests passed here, but not all of their names are known.";
 const NOT_PASSED: &str = "The last run of the tests here didn't pass.";
 const NO_COMMAND: &str = "The settings name no tests for this repo.";

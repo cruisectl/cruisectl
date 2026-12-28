@@ -145,9 +145,24 @@ pub struct Linked {
 impl Linked {
     /// Such as `this story blocks PAY-2`. The relation alone can be read from either side.
     /// `None` for a subtask.
+    ///
+    /// A team can also name its links with nouns, such as `Predecessor`. Those are about the
+    /// other story, so only say where it stands.
     pub fn how(&self) -> Option<String> {
-        let relation = self.relation.trim();
-        (!relation.is_empty()).then(|| format!("this story {relation} {}", self.key.0))
+        const VERBS: [&str; 4] = ["blocks", "clones", "duplicates", "causes"];
+        const STARTS: [&str; 4] = ["is ", "has ", "relates to", "depends on"];
+        let (relation, key) = (self.relation.trim(), &self.key.0);
+        let small = relation.to_lowercase();
+        let is_verb = VERBS.contains(&&*small) || STARTS.iter().any(|it| small.starts_with(it));
+        if relation.is_empty() {
+            None
+        } else if is_verb {
+            Some(format!("this story {relation} {key}"))
+        } else {
+            Some(format!(
+                "in this story, Jira lists {key} under \"{relation}\""
+            ))
+        }
     }
 }
 

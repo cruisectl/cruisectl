@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::outside::{TestRun, Tested};
-use crate::agent::{TestStop, names_of_passed};
+use crate::agent::{TestStop, is_unittest_sum, names_of_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
-use crate::domain::proof::{Form, Written};
+use crate::domain::proof::Written;
 use crate::domain::work::{SeenTests, TestsEnd, Tree};
 use crate::store::{Loaded, Note};
 
@@ -214,15 +214,15 @@ pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
     }
 }
 
-/// `Ran 12 tests in 0.003s` is the last thing that unittest says about them all.
+/// Unittest writes one sign for each test, and says at the end how many there were.
 fn has_dots(kept: &Kept) -> bool {
-    let is_sum = |line: &str| {
-        let sum = line.trim().strip_prefix("Ran ");
-        let sum = sum.and_then(|sum| sum.split_once(" test"));
-        sum.is_some_and(|(count, rest)| count.parse::<u32>().is_ok() && rest.contains(" in "))
+    let is_dots = |line: &str| {
+        let line = line.trim();
+        line.contains('.') && line.chars().all(|c| ".sxuFE".contains(c))
     };
-    let is_named = |test: &Written| test.form == Form::Unittest;
-    kept.output.lines().any(is_sum) && !kept.tests.iter().any(is_named)
+    let mut lines = kept.output.lines();
+    // The sum is the last of the two.
+    lines.any(is_dots) && lines.any(is_unittest_sum)
 }
 
 /// The last run. An error means that nobody can read what it said.
@@ -418,27 +418,29 @@ mod tests {
 
     #[test]
     fn unittest_without_names_is_noticed() {
-        let has_dots = |output: &str, form: Form| {
+        let has_dots = |output: &str| {
             let mut kept = kept(Some((TestStop::Ended, 0)));
             let note = kept.items[0].json.as_object_mut().expect("an object");
             note.insert("output".into(), json!(output));
-            note.insert("tests".into(), json!([Written { form, ..pays() }]));
             let Named::Ran { has_dots, .. } = named(&kept, &Tree("now".into())) else {
                 panic!("it ran");
             };
             has_dots
         };
         let sum = "..s\n-----\nRan 3 tests in 0.003s\n\nOK (skipped=1)";
-        assert!(has_dots(sum, Form::Cargo));
-        assert!(has_dots("Ran 1 test in 0.003s", Form::Cargo));
-        assert!(!has_dots(sum, Form::Unittest));
+        assert!(has_dots(sum));
+        assert!(has_dots("paid.\n.\nRan 2 tests in 0.003s"));
         for other in [
             "3 passed in 0.12s",
             "Ran all tests in 3s",
             "Ran 3 tests.",
+            "...\nRan 3 tests.",
+            "Ran 3 tests in 0.003s\n...",
+            // With `-v`, but each test has written something itself.
+            "test_a (a.B.test_a) ... paid\nok\n-----\nRan 1 test in 0.003s",
             "",
         ] {
-            assert!(!has_dots(other, Form::Cargo), "{other}");
+            assert!(!has_dots(other), "{other}");
         }
     }
 
