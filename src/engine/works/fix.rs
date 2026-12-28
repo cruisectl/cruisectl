@@ -103,7 +103,8 @@ impl Words {
             again: false,
         })?;
         let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
-            self.folders.lost(&work.place()).await?
+            let agreed = &work.agreed_losses;
+            self.folders.lost(&work.place(), agreed).await?
         } else {
             LostInMerge::default()
         };

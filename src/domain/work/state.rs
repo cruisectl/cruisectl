@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use super::rules::LOST_TRIES;
 use super::{
-    Conversation, Copilot, Files, Fingerprint, Hold, LimitKind, LoopRules, MERGES, Open, OrderId,
-    RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step, StepRecord, TRIES, Tree,
-    Waited, Waiting, Why, WorkId,
+    AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
+    MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
+    StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -63,6 +63,12 @@ pub struct Work {
     pub next_order: OrderId,
     /// Comments that the agent rejected. They aren't open any more.
     pub rejected: Vec<Rejection>,
+    /// What the merge in the folder may lack, because the user says so.
+    #[serde(default)]
+    pub agreed_losses: Vec<AgreedLoss>,
+    /// What the merges that are committed lack for that reason. Colleagues read it.
+    #[serde(default)]
+    pub left_out: Vec<LeftOut>,
     /// The notes of the user that the agent did nothing about, until the user has decided.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refused_notes: Vec<RefusedNote>,
@@ -267,6 +273,8 @@ impl Work {
             begun: Vec::new(),
             next_order: OrderId(1),
             rejected: Vec::new(),
+            agreed_losses: Vec::new(),
+            left_out: Vec::new(),
             refused_notes: Vec::new(),
             done_notes: Vec::new(),
             past: Vec::new(),
