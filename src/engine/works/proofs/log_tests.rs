@@ -464,27 +464,117 @@ fn a_name_that_can_be_that_of_a_longer_test_is_no_proof() {
     assert!(is_proof(state(&grouped, "c", "✓ src/pay.test.ts > c")));
 }
 
+/// The last lines of unittest.
+const SUM: &str = "\n-----\nRan 2 tests in 0.003s\n\nOK";
+const VISA: &str = "test_visa (tests.test_pay.TestPay.test_visa)";
+const YEN: &str = "test_yen (tests.test_pay.TestPay.test_yen)";
+
 #[test]
 fn a_test_of_unittest_needs_an_end_of_its_own() {
-    let line = "test_visa (tests.test_pay.TestPay.test_visa) ... ";
-    holds(PY, "test_visa", &format!("{line}ok"));
-    let below = "test_visa (tests.test_pay.TestPay.test_visa)\nPays by card. ... ok";
-    holds(PY, "test_visa", below);
-    assert_eq!(judged(PY, "test_visa", &format!("{line}FAIL")), failed());
-    assert_eq!(judged(PY, "test_visa", &format!("{line}ERROR")), failed());
+    holds(PY, "test_visa", &format!("{VISA} ... ok\n{SUM}"));
+    holds(
+        PY,
+        "test_visa",
+        &format!("{VISA}\nPays by card. ... ok\n{SUM}"),
+    );
+    let next = format!("{VISA} ... ok\n{YEN} ... skipped 'no bank'\n{SUM}");
+    holds(PY, "test_visa", &next);
+    let warned = format!("{VISA} ... ok\npay.py:3: ResourceWarning: open\n{YEN} ... ok\n{SUM}");
+    holds(PY, "test_visa", &warned);
+    for end in ["FAIL", "ERROR"] {
+        let log = format!("{VISA} ... {end}\n{SUM}");
+        assert_eq!(judged(PY, "test_visa", &log), failed());
+    }
     for other in [
-        format!("{line}skipped 'no bank'"),
-        format!("{line}expected failure"),
-        format!("{line}paid\nok"),
+        format!("{VISA} ... skipped 'no bank'"),
+        format!("{VISA} ... expected failure"),
+        format!("{VISA} ... paid\nok"),
         "test_visa_later (tests.test_pay.TestPay.test_visa_later) ... ok".into(),
         "test_visa (tests.test_card.TestCard.test_visa) ... ok".into(),
         "test_visa (__main__.TestPay.test_visa) ... ok".into(),
-        ".\n-----\nRan 1 test in 0.003s\n\nOK".into(),
+        ".".into(),
         // One class passes, and another one with the same test doesn't.
-        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... skipped 'no'"),
-        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... a\nskipped 'no'"),
-        format!("{line}ok\ntest_visa (tests.test_pay.TestYen.test_visa) (i=1) ... skipped 'no'"),
+        format!("{VISA} ... ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... skipped 'no'"),
+        format!("{VISA} ... ok\ntest_visa (tests.test_pay.TestYen.test_visa) ... a\nskipped 'no'"),
+        format!(
+            "{VISA} ... ok\ntest_visa (tests.test_pay.TestYen.test_visa) (i=1) ... skipped 'no'"
+        ),
     ] {
-        is_open(PY, "test_visa", &other);
+        is_open(PY, "test_visa", &format!("{other}\n{SUM}"));
     }
+}
+
+/// A test can write anything itself, also `ok` on a line of its own. A program that it starts
+/// does that even with `-b`.
+#[test]
+fn a_test_that_writes_ok_and_does_not_count_is_no_proof() {
+    for (after, end) in [
+        ("skipped 'no bank'", TestEnd::Skipped),
+        ("expected failure", TestEnd::Skipped),
+        ("paid\nskipped 'no bank'", TestEnd::Skipped),
+        ("\nskipped 'no bank'", TestEnd::Skipped),
+        ("ok\nskipped 'no bank'", TestEnd::Skipped),
+        ("FAIL", TestEnd::Failed),
+    ] {
+        for start in [VISA.to_string(), format!("{VISA}\nPays by card.")] {
+            let log = format!("{start} ... ok\n{after}\n{YEN} ... ok\n{SUM}");
+            assert!(
+                !matches!(judged(PY, "test_visa", &log), ProofState::Holds { .. }),
+                "{log}"
+            );
+            let ran = tests_in(log.lines());
+            assert_eq!(ran.tests[0].end, end, "{log}");
+            // The agent that reviews gets these names.
+            assert_eq!(names_of_passed(&ran.tests), [YEN], "{log}");
+        }
+    }
+    let part = format!("{VISA} ... ok\n\n  {VISA} (i=1) ... skipped 'part'\n{SUM}");
+    is_open(PY, "test_visa", &part);
+    assert_eq!(
+        names_of_passed(&tests_in(part.lines()).tests),
+        [""; 0],
+        "{part}"
+    );
+}
+
+/// What came after it can have been its real end.
+#[test]
+fn a_test_at_the_end_of_a_cut_output_is_no_proof() {
+    let log = format!("{YEN} ... ok\n{VISA} ... ok");
+    let ran = tests_in(log.lines());
+    assert_eq!(names_of_passed(&ran.tests), [YEN]);
+    assert!(ran.is_cut);
+    let whole = format!("{log}\n{SUM}");
+    assert!(!tests_in(whole.lines()).is_cut);
+}
+
+/// Its end can have stood in the rest of the line.
+#[test]
+fn a_line_that_was_cut_leaves_a_test_of_unittest_open() {
+    let long = "x".repeat(2 * 1024 * 1024);
+    let cut = format!("{} x", crate::domain::LogLine::CUT);
+    for line in [
+        format!("{VISA} ... {long}skipped 'no bank'"),
+        format!("{VISA} ... paid {}", crate::domain::LogLine::CUT),
+        format!("{VISA} ... ok\n{long}skipped 'no bank'"),
+        format!("{VISA}\nPays {long} ... skipped 'no bank'"),
+    ] {
+        let ran = tests_in(line.lines().chain([YEN_OK]).chain(SUM.lines()));
+        assert!(ran.is_cut, "{}", &line[..100]);
+        assert_eq!(names_of_passed(&ran.tests), [YEN], "{}", &line[..100]);
+    }
+    let other = format!("{YEN_OK}\n{SUM}\nx {}", LogLine::CUT);
+    assert!(!tests_in(other.lines()).is_cut);
+}
+
+const YEN_OK: &str = "test_yen (tests.test_pay.TestPay.test_yen) ... ok";
+
+/// Both can run after each other, and a test can also start the other one.
+#[test]
+fn a_failure_in_the_words_of_pytest_counts_while_a_test_of_unittest_is_open() {
+    let log = format!(
+        "tests/test_pay.py::TestPay::test_visa PASSED\n{YEN} ... x\n\
+         tests/test_pay.py::TestPay::test_visa FAILED - expected failure"
+    );
+    assert_eq!(judged(PY, "test_visa", &log), failed());
 }

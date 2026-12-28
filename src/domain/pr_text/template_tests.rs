@@ -223,6 +223,14 @@ fn what_may_be_no_hint_for_these_words_stays() {
         // For tools.
         "\n<!-- release-notes -->\n\n## B\n",
         "\n<!-- bot:start -->\n\n## B\n",
+        "\n<!-- changelog -->\n\n## B\n",
+        "\n<!-- markdownlint disable -->\n\n## B\n",
+        "\n<!-- Do not remove: the release bot reads this -->\n\n## B\n",
+        "\n<!-- Please don't edit this part -->\n\n## B\n",
+        "\n<!-- START of changelog -->\n\nnone\n\n<!-- END of changelog -->\n\n## B\n",
+        "\n<!-- The changelog begin -->\n\n## B\n",
+        "\n<!-- This is an auto-generated comment: release notes -->\n\n## B\n",
+        "\n<!-- notes of the bot -->\n\nnone\n\n<!-- notes of the bot -->\n\n## B\n",
         // They belong to a text of the template.
         "\nMore\n<!-- What? -->\neven more\n",
         "\nMore <!-- What? -->\n",
@@ -544,4 +552,30 @@ fn of_several_named_templates_only_the_usual_one_is_taken() {
     ] {
         assert_eq!(choose_template(&names), expected, "{names:?}");
     }
+}
+
+/// Else the heading would have no answer, although the agent gave one.
+#[test]
+fn an_agent_may_say_which_program_it_is_where_the_template_asks() {
+    let signature = "Generated with Claude Code.";
+    for template in [
+        "## Did you use AI?\n",
+        "## Tools\n\n<!-- Which LLM wrote this? -->\n",
+    ] {
+        let [heading] = &headings(template)[..] else {
+            panic!("one heading");
+        };
+        let asked = filled(template, &[section(heading, signature)]);
+        assert!(asked.text.contains(signature), "{}", asked.text);
+        let expected = Filling::Filled {
+            empty: Vec::new(),
+            has_boxes: false,
+        };
+        assert_eq!(asked.state, expected);
+        let more = format!("Yes.\n\n{signature}");
+        let more = filled(template, &[section(heading, &more)]);
+        assert!(!more.text.contains(signature), "{}", more.text);
+    }
+    let other = filled("## Main changes\n", &[section("Main changes", signature)]);
+    assert!(!other.text.contains(signature), "{}", other.text);
 }

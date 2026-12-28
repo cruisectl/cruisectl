@@ -255,4 +255,34 @@ mod tests {
             assert_eq!(new.with_older_of(&old), expected);
         }
     }
+
+    #[test]
+    fn a_link_can_only_be_read_one_way() {
+        let how = |relation: &str| {
+            let link = Linked {
+                relation: relation.into(),
+                ..details().links[0].clone()
+            };
+            link.how()
+        };
+        let key = &details().links[0].key.0;
+        for verb in [
+            "blocks",
+            "is blocked by",
+            "relates to",
+            "Duplicates",
+            "clones",
+            "causes",
+            "depends on",
+            "has to be done after",
+        ] {
+            assert_eq!(how(verb), Some(format!("this story {verb} {key}")));
+        }
+        // Jira shows the other story below these words, so they are about that one.
+        for noun in ["Predecessor", "Nachfolger", "isolates", "Tests"] {
+            let expected = format!("in this story, Jira lists {key} under \"{noun}\"");
+            assert_eq!(how(noun), Some(expected));
+        }
+        assert_eq!(how(" "), None);
+    }
 }
