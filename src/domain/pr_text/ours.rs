@@ -3,10 +3,15 @@
 use super::Filling;
 use super::code::span;
 use super::confidential::without_tokens;
+use super::left_out::left_out;
 use super::quiet::quiet;
+use crate::domain::work::LeftOut;
 
 /// How many headings are named.
 const MOST_NAMED: usize = 10;
+
+const AGREED: &str = " The person who started the agent has looked at that and kept the merge as it \
+    is.";
 
 #[derive(Clone, Copy)]
 pub struct PartFacts<'a> {
@@ -26,6 +31,8 @@ pub struct PartFacts<'a> {
     pub summary: &'a str,
     /// The text of [`accepted`](super::accepted).
     pub accepted: Option<&'a str>,
+    /// What the merges of the main branch may lack, because the user has agreed to it.
+    pub left_out: &'a [LeftOut],
 }
 
 /// Our part without its marks. The same facts always give the same text, or a look couldn't
@@ -36,6 +43,7 @@ pub fn our_part(facts: &PartFacts<'_>) -> String {
         Some(format!("Story: {}", story(facts.key, facts.address))),
         Some(written_by(facts)),
         facts.template.and_then(about_template),
+        left_out(facts.left_out, span).map(|text| text + AGREED),
         facts.accepted.map(|text| text.trim().into()),
         Some(facts.summary.trim().into()),
     ];

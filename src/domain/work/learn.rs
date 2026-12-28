@@ -93,6 +93,12 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             files: with_commit(work.files, record.before.tree.as_ref()),
             ..work
         },
+        (Step::Commit, Yield::CommitWithout { commit, left_out }) => Work {
+            head: Some(commit.clone()),
+            left_out: [&work.left_out[..], left_out].concat(),
+            files: with_commit(work.files, record.before.tree.as_ref()),
+            ..work
+        },
         (Step::Push, Yield::Pushed(commit)) if is_same(commit) => Work {
             pushed: Some(commit.clone()),
             done_notes: work.done_with_push(),

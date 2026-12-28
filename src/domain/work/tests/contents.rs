@@ -38,6 +38,14 @@ impl Contents {
         }
     }
 
+    /// The work may still know files of an earlier world, so no new ones get their names.
+    pub fn with_names_of(mut self, earlier: &Self) -> Self {
+        for (tree, _) in &earlier.known {
+            self.add(tree, BTreeSet::new());
+        }
+        self
+    }
+
     /// Files that were never there before, with something more in them.
     pub fn change(&mut self, from: &Tree, more: impl IntoIterator<Item = Mark>) -> Tree {
         let tree = Tree(format!("files {}", self.known.len()));
