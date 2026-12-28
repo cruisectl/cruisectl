@@ -1,7 +1,7 @@
 //! The setup when the stories are issues of GitHub.
 
 use super::super::set_up;
-use super::on_screen::{ENTER, ESC, on_screen};
+use super::on_screen::{ENTER, ESC, LEAVE, on_screen};
 use super::steps::make_repo;
 use super::*;
 use crate::github::fake as github;
@@ -163,15 +163,19 @@ fn the_step_of_github_counts_the_issues_that_can_not_be_read() {
 /// Without GitHub, there would be no issues to see.
 #[test]
 fn a_setup_that_did_not_ask_github_does_not_send_the_user_to_the_issues() {
-    let mut world = with_code(ISSUES);
-    world.gh = None;
+    let not_connected = (None, [ESC, ESC, ESC]);
+    let not_waited_for = (Some("typed-token; sleep 5"), [ESC, LEAVE, ESC]);
+    for (gh, keys) in [not_connected, not_waited_for] {
+        let mut world = with_code(ISSUES);
+        world.gh = gh;
 
-    let shown = on_screen(&world, &[ESC, ESC, ESC], |context| {
-        set_up(context).map(drop)
-    });
+        let shown = on_screen(&world, &keys, |context| set_up(context).map(drop));
 
-    assert_eq!(shown.outcome.result, Ok(()));
-    assert!(!shown.has(NEXT.trim()), "{}", shown.outcome.output);
+        assert_eq!(shown.outcome.result, Ok(()));
+        let is_unchecked = shown.has("GitHub isn't checked yet.");
+        assert_eq!(is_unchecked, gh.is_some());
+        assert!(!shown.has(NEXT.trim()), "{}", shown.outcome.output);
+    }
 }
 
 /// The issues come with the login of gh already. A new repo may not take that away.
