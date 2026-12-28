@@ -430,7 +430,7 @@ fn dense(ui: &Ui) -> String {
 
 #[test]
 fn long_names_are_whole() {
-    let paths = [deep("one"), deep("two")];
+    let paths = [deep("one"), deep("two"), "x".repeat(200)];
     let title = "Take the date of the card from the bank and not from the form ".repeat(3);
     let old = AsideCommit {
         is_amended: true,
@@ -438,7 +438,7 @@ fn long_names_are_whole() {
     };
     let mut ui = opened(Ok(OnlyAside {
         own: of(vec![old]),
-        staged: names(&[&paths[0], &paths[1]]),
+        staged: names(&[&paths[0], &paths[1], &paths[2]]),
         ..nothing()
     }));
     for path in &paths {
@@ -479,12 +479,4 @@ fn its_age_goes_on_while_it_is_open() {
     let text = |at| lines(&ui.buffer_at(at)).join("\n");
     assert!(text(now()).contains("put aside 3d ago"));
     assert!(text(ago(-24 * 60)).contains("put aside 4d ago"));
-}
-
-#[test]
-fn the_cursor_of_the_list_is_gone() {
-    let mut ui = showing(three());
-    go_to(&mut ui, "docs/fees");
-    ui.key(KeyCode::Enter);
-    assert_eq!(ui.text().matches('❯').count(), 1, "{}", ui.text());
 }

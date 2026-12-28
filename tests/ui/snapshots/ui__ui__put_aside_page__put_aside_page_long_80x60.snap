@@ -21,19 +21,19 @@ expression: ui.text()
             date of the card from the bank and not from the form
             an earlier version   6 Mar 2026
 
- Staged files  2
-   services/one/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/d
-     eep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/PaymentC
-     ontroller.java
-   services/two/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/d
-     eep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/PaymentC
-     ontroller.java
+ Staged files  3
+   services/one/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/
+     deep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/
+     PaymentController.java
+   services/two/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/
+     deep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/
+     PaymentController.java
+   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
  These commits and files are nowhere else, going by what was last loaded from
  GitHub.
-
-
-
 
 
 

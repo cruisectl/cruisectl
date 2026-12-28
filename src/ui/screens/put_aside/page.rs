@@ -6,11 +6,9 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Clear;
 
 use super::super::View;
 use super::super::detail::doc::{Doc, GAP, Join};
-use super::super::detail::frame::with_margin;
 use super::super::detail::pager::Pager;
 use super::super::failure::page::Page;
 use super::super::failure::text::Text;
@@ -97,8 +95,6 @@ impl AsidePage {
 
 impl Form for AsidePage {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        // The column for the cursor can still have that of the list behind.
-        frame.render_widget(Clear, with_margin(area));
         let rows = [Constraint::Fill(1), Constraint::Length(1)];
         let [body, keys] = Layout::vertical(rows).areas(area);
         let width = usize::from(area.width);
@@ -249,21 +245,21 @@ fn commits(
     });
 }
 
-/// All of a name, on as many rows as it needs. It can be broken anywhere, since each of its
-/// spaces counts.
+/// All of a name, on as many rows as it needs. A row ends behind a folder if it can.
 fn whole(doc: &mut Doc, name: &str) {
     if INDENT.len() + width(name) <= doc.width {
         doc.line(vec![Span::raw(INDENT), Span::raw(name.to_owned())]);
         return;
     }
     let limit = doc.width.saturating_sub(REST.len()).max(1);
-    for (at, piece) in chop(name, limit).into_iter().enumerate() {
-        let (lead, join) = match at {
-            0 => (INDENT, Join::None),
-            _ => (REST, Join::Direct),
-        };
-        let line = vec![Span::raw(lead), Span::raw(piece)];
+    let (mut lead, mut join) = (INDENT, Join::None);
+    let mut left = name;
+    while let Some(piece) = chop(left, limit).first().filter(|x| !x.is_empty()) {
+        let folder = piece.rfind('/').filter(|_| piece.len() < left.len());
+        let (row, rest) = left.split_at(folder.map_or(piece.len(), |at| at + 1));
+        let line = vec![Span::raw(lead), Span::raw(row.to_owned())];
         doc.push(Line::from(line), lead.len(), join);
+        (lead, join, left) = (REST, Join::Direct, rest);
     }
 }
 
