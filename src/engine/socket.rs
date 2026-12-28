@@ -11,6 +11,7 @@ use tokio::net::{UnixListener, UnixSocket, UnixStream};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval, sleep};
 
 use super::lock::Lock;
+use crate::files::remove_if_there;
 use crate::paths::Paths;
 
 /// How many clients may wait to be let in.
@@ -151,10 +152,7 @@ fn id_of(path: &Path) -> io::Result<FileId> {
 }
 
 fn listen(path: &Path) -> io::Result<SocketFile> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    remove_if_there(path)?;
     let socket = UnixSocket::new_stream()?;
     // On Linux the file gets the mode of the socket, so it is never open to
     // others, not even between this line and the next.

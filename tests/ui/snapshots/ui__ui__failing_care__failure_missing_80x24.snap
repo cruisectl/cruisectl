@@ -2,9 +2,7 @@
 source: tests/ui/failing_care.rs
 expression: form.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ✗ CI   failed   shop/billing-api   PAY-148-fix-date-parsing
 
@@ -23,5 +21,8 @@ expression: form.text()
    reason. cruisectl tries it again.
 
    GitHub didn't send all jobs, so another one may have failed first. cruisectl
-                                                                     1-15 of 20
+   tries it again.
+                                                                     1-16 of 20
  Enter Whole log   / Search   Esc Close
+
+                                                                synced just now

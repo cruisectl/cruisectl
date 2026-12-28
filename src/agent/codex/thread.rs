@@ -2,7 +2,7 @@
 //! where no agent can change it.
 
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -33,10 +33,7 @@ impl Thread {
 
     /// The next step begins a new conversation then.
     pub fn forget(own: &Path) -> io::Result<()> {
-        match fs::remove_file(own.join(FILE)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        files::remove_if_there(&own.join(FILE))
     }
 
     /// Where Codex has it among these. Without it, Codex would end with an error.
