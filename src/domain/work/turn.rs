@@ -273,6 +273,8 @@ impl Turn<'_> {
             Phase::Doing(step @ (Step::Folder | Step::Prepare | Step::Readiness | Step::Plan)) => {
                 step
             }
+            // Whoever reads or defends the checks can't change the plan.
+            Phase::Doing(Step::Agree | Step::Reply) => Step::Plan,
             _ => Step::Build,
         };
         self.go_to(work, step)

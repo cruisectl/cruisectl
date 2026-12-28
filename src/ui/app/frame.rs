@@ -404,9 +404,12 @@ impl App {
         };
         let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
         let has_works = works.is_some_and(|works| !works.is_empty());
-        // Most of the time, nobody has to know that this one exists.
-        let is_shown = |(index, page): &(usize, &Page)| {
-            page.id != ScreenId::Queue || has_works || *index == self.open
+        // Most of the time, nobody has to know that these exist.
+        let is_shown = |(index, page): &(usize, &Page)| match page.id {
+            _ if *index == self.open => true,
+            ScreenId::Queue => has_works,
+            ScreenId::Report => false,
+            _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
         let names: Vec<Vec<Span>> = pages().map(tab).collect();

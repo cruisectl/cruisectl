@@ -1,6 +1,7 @@
 //! Works of agents, for the messages and for the saved rows.
 
 use super::{account, at, key, pr_id, review_draft, sha};
+use crate::domain::agreed::Agreed;
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey,
@@ -161,6 +162,8 @@ pub fn holds() -> Vec<Hold> {
         }),
         Need::NotChecked("The answer could not be read".into()),
         Need::WaitedTooLong(Why::CopilotReview),
+        Need::ChecksOpen(Agreed::of(&["Visa works".into()])),
+        Need::ChecksUnread,
         Need::CheckElsewhere {
             name: "sonar".into(),
             page: Some("https://sonar.example/pay/1".into()),

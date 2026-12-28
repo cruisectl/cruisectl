@@ -25,12 +25,16 @@ impl App {
             self.help = None;
             return self.ask_ai(command);
         }
+        if let Some(command) = command::report(text) {
+            return self.run_typed_report(command);
+        }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
                 let help = Target::Typed(":help");
-                self.messages.fail_with(&problem, Some(help));
+                let offer = command::meant(text).map_or(help, Target::Suggested);
+                self.messages.fail_with(&problem, Some(offer));
                 Vec::new()
             }
         }
@@ -68,6 +72,7 @@ impl App {
                 self.help = None;
                 return self.run_on_sprints(cmd);
             }
+            Cmd::Report(cmd) => self.run_report(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -141,6 +146,7 @@ impl App {
         }
         self.leave_stories();
         self.open = index;
+        self.settle_report();
         self.panes.is_shown = is_shown;
         self.take_story_out();
         self.panes.settle();
@@ -167,7 +173,8 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        if let Some(effects) = self.run_on_works(cmd) {
+        let effects = self.run_on_works(cmd);
+        if let Some(effects) = effects.or_else(|| self.run_on_report(cmd)) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its
