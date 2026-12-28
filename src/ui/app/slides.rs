@@ -282,7 +282,7 @@ impl App {
         let format = SlidesFormat::Markdown;
         let path = file.path.with_extension(format.ending());
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let label = labeled(&format!("Save {} instead", clean(&name)), format);
+        let label = labeled(&format!("Save {name} instead"), format);
         let target = Target::SaveSlides(path, Some(slides.agents));
         self.list_choices(NEEDS_PANDOC, vec![(label, target)]);
     }

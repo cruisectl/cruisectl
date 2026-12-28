@@ -289,5 +289,4 @@ fn reason(said: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "pandoc_tests.rs"]
 pub(crate) mod tests;
