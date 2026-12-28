@@ -53,30 +53,34 @@ From the top to the bottom:
 
 | Layer | Folders | May use |
 |---|---|---|
-| Start | `src/commands`, `src/problem` | Everything |
-| UI | `src/ui` | `src/protocol.rs`, `src/terminal`, `src/story_draft` and rules |
-| Engine | `src/engine` | `src/protocol.rs`, `src/terminal` and all layers below |
-| Demo | `src/demo` | All layers below. It stands in for Jira, GitHub and the agents, and the engine puts it in when it starts |
-| Agents | `src/agent`, `src/ready`, `src/replies` | `src/ai`, `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
-| Questions to an AI | `src/ai` | `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
-| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | `src/http`, `src/adf`, ports and rules |
-| Web | `src/http` | Ports |
-| Ports | `src/ports` | `src/pty` and rules |
-| Programs and their sandbox | `src/pty` | Only the helpers, but not the settings and the tokens, which need it |
-| Long texts of Jira | `src/adf` | Rules |
-| Messages | `src/protocol.rs` | `src/terminal` and rules |
-| Screens of programs | `src/terminal` | Only `src/clean.rs` |
-| Rules and types | `src/domain` | Only `crates/weakened`, `src/clean.rs` and `src/columns.rs` |
+| Start | `src/commands` | Everything below |
+| Report about a problem | `src/problem` | Everything below |
+| UI | `src/ui` | `src/story_draft`, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
+| Engine | `src/engine` | Everything below |
+| Demo | `src/demo` | Everything below |
+| Agents | `src/agent`, `src/ready`, `src/replies` | Questions to an AI, `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
+| Questions to an AI | `src/ai` | `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
+| Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
+| Web | `src/http` | Ports, Settings and tokens, Helpers |
+| Ports | `src/ports` | Programs and their sandbox, Rules and types, Helpers |
+| Settings and tokens | `src/config`, `src/secrets.rs` | Programs and their sandbox, Rules and types, Helpers |
+| Programs and their sandbox | `src/pty` | Helpers |
+| Long texts of Jira | `src/adf` | Rules and types, Helpers |
+| Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
+| Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
+| Screens of programs | `src/terminal` | `src/clean.rs` |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/paths.rs` | Each other |
 
-All layers but the last two may also use the helpers, such as `src/clean.rs`, `src/files.rs`, `src/paths.rs`, `src/secrets.rs` and the settings in `src/config`.
+`src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
 - The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
 - The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `Folders` in `src/engine/works/outside.rs`. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
+- `src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
 - An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `src/ai`, and as an agent in `KNOWN` in its folder in `src/agent`. For a new program, add both, name it in `Program` in `src/ai/mod.rs` and in `src/agent/agents.rs`, and put it into the lists of the settings in `src/config/check`. The compiler and the tests tell what is missing.
 
-This isn't true everywhere yet. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other, and the UI takes one text from the ports. The compiler doesn't notice such a step in the wrong direction. Please don't add any, and if you need something from above, move it down.
+This isn't true everywhere yet. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
 
 ## Words
 

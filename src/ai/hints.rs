@@ -1,7 +1,7 @@
 //! Asks an AI what a reviewer should know about the pull request of a colleague: what it
 //! does, whether it does what its story asks for, and where to look closely.
 
-mod material;
+pub(super) mod material;
 
 use std::collections::BTreeMap;
 
@@ -9,30 +9,35 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::material::{Material, Shown};
-use super::story::one_line;
-use super::tidy::tidy;
+use super::tidy::tidy_line;
 use super::{Field, Job, Shape};
 use crate::clean::cut_to;
 use crate::domain::{
     Changes, CriterionHint, HintPlace, IsThere, ReviewHints, RiskyPlace, StoryDetails, StoryKey,
 };
 
-/// All that we say to the AI. Nothing from the user, Jira or GitHub may ever get in here.
-const INSTRUCTIONS: &str = "\
+/// All that we say to the AI, with [`WHAT_IS_WHAT`] in between. Nothing from the user, Jira or
+/// GitHub may ever get in here.
+const TASK: &str = "\
 Help a developer who is about to review the pull request of a colleague in `data`. They read it \
 themselves and decide themselves: you say what it does and where to look closely. Never say \
-whether to approve it, and don't praise it.
+whether to approve it, and don't praise it.";
 
+/// What the data of a pull request means, for each question about one.
+pub(super) const WHAT_IS_WHAT: &str = "\
 `story` is what the pull request should do, or null if none is known. `files` are the changed \
 files. Each entry of `lines` begins with the name of the line, then a sign and the code: `12 +` is \
 new, `-12 -` is gone, and `12  ` didn't change. An entry with `@@` starts another part of the file. \
 What lies between the parts isn't there, so you can't know it. Where a text ends with \
 `[cut here]`, the rest was too long. `left_out` names what you didn't get. `(hidden)` stands for \
 something that looks like a secret, such as a token or a password. In an address it can also be a \
-variable, so say only that somebody should look at it. In texts, but not in code, `~/` can stand \
-for the home folder of any user. In the story, text between `~~` is struck out and no longer \
-counts, `[somebody]` stands for a person, and `[image]`, `[file]`, `[link]`, `[extension]`, \
-`[synced block]` and `[unknown content]` stand for something you can't see. A comment of the story \
+variable. In texts, but not in code, `~/` can stand for the home folder of any user. In the story, \
+text between `~~` is struck out and no longer counts, `[somebody]` stands for a person, and \
+`[image]`, `[file]`, `[link]`, `[extension]`, `[synced block]` and `[unknown content]` stand for \
+something you can't see.";
+
+const ANSWER: &str = "\
+Of something that is `(hidden)`, say only that somebody should look at it. A comment of the story \
 can have changed what it asks for: if `left_out` names them, say `unsure` where that could be the \
 reason.
 
@@ -68,12 +73,12 @@ const UNSURE: &str = "unsure";
 
 const PLACES: usize = 8;
 /// So many are sent. No story should have more.
-const CRITERIA: usize = 200;
+pub(super) const CRITERIA: usize = 200;
 /// In characters.
 const SUMMARY: usize = 800;
-const WORDS: usize = 400;
+pub(super) const WORDS: usize = 400;
 /// As long as Linux takes one.
-const PATH: usize = 4_096;
+pub(super) const PATH: usize = 4_096;
 
 /// What an AI gets to help a reviewer.
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +126,7 @@ struct SaidPlace {
 pub fn hints_job(about: &ToReviewWithHints) -> Option<Job> {
     let material = Material::new(about);
     material.has_lines().then(|| Job {
-        instructions: INSTRUCTIONS.into(),
+        instructions: [TASK, WHAT_IS_WHAT, ANSWER].join("\n\n"),
         data: material.data(),
         shape: shape(),
     })
@@ -213,10 +218,14 @@ fn place(files: &[Shown], said: &SaidPlace, words: String) -> Option<RiskyPlace>
     Some(RiskyPlace { at, words })
 }
 
+pub(super) fn path_of(said: &str) -> &str {
+    let path = said.trim();
+    path.strip_prefix("./").unwrap_or(path)
+}
+
 /// The file that the AI names so, and whether it can only be this one.
-fn file<'a, 'b>(files: &'a [Shown<'b>], path: &str) -> Option<(&'a Shown<'b>, bool)> {
-    let path = path.trim();
-    let path = path.strip_prefix("./").unwrap_or(path);
+pub(super) fn file<'a, 'b>(files: &'a [Shown<'b>], path: &str) -> Option<(&'a Shown<'b>, bool)> {
+    let path = path_of(path);
     let is_now = |shown: &&Shown| shown.path == path;
     let was_before = |shown: &&Shown| shown.old_path.as_deref() == Some(path);
     let mut found: Vec<_> = files.iter().filter(is_now).collect();
@@ -263,10 +272,9 @@ fn criteria(
 }
 
 /// One line that is safe to show. `None` if it says nothing.
-fn line(text: &str, most: usize) -> Option<String> {
-    let text = one_line(&tidy(text));
-    text.contains(char::is_alphanumeric)
-        .then(|| cut_to(&text, most))
+pub(super) fn line(text: &str, most: usize) -> Option<String> {
+    let text = tidy_line(&cut_to(&tidy_line(text), most));
+    text.contains(char::is_alphanumeric).then_some(text)
 }
 
 #[cfg(test)]

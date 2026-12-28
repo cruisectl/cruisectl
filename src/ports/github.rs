@@ -9,7 +9,7 @@ use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::repo_check::BranchRules;
-use crate::domain::report::Facts;
+use crate::domain::report::{Facts, Unread};
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
     Subject,
@@ -112,6 +112,20 @@ pub struct GitHubActivity {
     pub prs: Vec<ActivePr>,
 }
 
+/// The pull requests that were merged in some time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergedPrs {
+    pub prs: Vec<MergedPr>,
+    pub unread: Vec<Unread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergedPr {
+    pub pr: ActivePr,
+    /// Its page on GitHub.
+    pub url: String,
+}
+
 /// What tells to which story and to which agent a pull request belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivePr {
@@ -198,6 +212,12 @@ pub trait GitHub: Send + Sync {
     /// an error if the login doesn't work, or if there is no connection, no time or no
     /// request left before GitHub told about any repo.
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What was merged in this time in the repos of the user, whoever did it. For what can't be
+    /// read, the same holds as in [`GitHub::activity`].
+    async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

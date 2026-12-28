@@ -6,8 +6,7 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Content, StoryDetails, StoryKey, Unread};
-use crate::ports::no_connection;
+use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
 use crate::ui::browser;
 use crate::ui::hits::Target;
@@ -25,6 +24,7 @@ impl App {
     pub fn on_tick(&mut self, now: Timestamp) -> Vec<Effect> {
         self.started.get_or_insert(now);
         self.messages.on_tick(now);
+        self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
         let kept = self.keep_story(now);
@@ -341,7 +341,7 @@ impl App {
         vec![Effect::Browse(page)]
     }
 
-    fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
             let text = "The pull requests of the demo have no page.";
             self.messages.inform(text);
@@ -361,7 +361,7 @@ impl App {
         let text = if self.demo {
             "The stories of the demo have no page.".into()
         } else {
-            no_connection("Jira")
+            no_connection(self.service().name())
         };
         self.messages.inform(&text);
     }

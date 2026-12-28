@@ -25,7 +25,7 @@ An AI that looks at a pull request before your review is almost ready: the engin
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 
-- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
+- `cruisectl.db`: the saved board, pull requests and pipeline runs, your review notes, how far you have looked at pull requests, whether notifications are muted, what an AI said about your issues and pull requests, and a log of every change you made. Once agents can work by themselves, it also keeps what their last run of the tests and the setup has printed, and how their work on each issue went: the key of the issue and your Jira site, the repo, the agent and its model, times, prices and why it stopped. The record also has what they noticed outside of their issues. This record stays, also after a logout. An upgrade can leave an older copy beside it. If you [go back to an older version](reference.md#updates), the newer database stays as `cruisectl.db.newer`. No logout deletes this newer database, so delete it yourself.
 - `logs`: the last seven log files. They can contain names, paths and error messages, but cruisectl removes the tokens it knows.
 - `drafts`, `comments`, `edits`, `editing` and `editing-comments`: texts that aren't sent yet.
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them has changed or their repo isn't in your settings any more.
@@ -72,6 +72,7 @@ A shell that you open with `:shell` is your normal shell. It can do what you can
 | The file server to which GitHub sends cruisectl for the log of a run | The request for the log, without a login | When a log is read |
 | The remote of your repo | What Git needs to fetch, or to ask which branch is the main one, with the login that your Git has | It fetches when you start an agent for an issue that has no work folder yet. It asks once after each start of the engine, as soon as it needs the repo for an agent |
 | The service of the AI, through its own program | For `:ai` with a note, the note and your template. For `:ai` without one, titles of the issues on your board, the text of the epic you are in, if there is one, the texts of two issues, and suggestions that you didn't want. For `:improve`, your note, your template, and the title and description of the issue. For `:ready`, the issue with its comments, the names of its attachments, and the titles of its subtasks and linked issues. For a look at a pull request, its title, its text, its changed lines with those around them, the names of its files, and the title, description and criteria of its issue. For an agent, whatever it reads. With a [model on your computer](#only-models-on-your-computer), this stays there | When you use them |
+| `models.dev` or `models.opencode.ai` | OpenCode's own request for a list of AI models, without any of your texts | When OpenCode answers `:ai`, `:improve` or `:ready` or looks at a pull request, unless it uses a model of Ollama on your computer |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
 | `github.com`, through your browser | A report about a problem | When you choose in `cruisectl bug-report` to open the form for a new issue |
 | Your desktop, on the same computer | A notification such as "PAY-1: claude asks you" or "PAY-1: a colleague commented", or with the name of the repo if there is no issue, such as "pay#88". Without names of people or any text of an issue. Your desktop can show it on the lock screen or keep it | When an agent or a colleague needs you or a pipeline fails, unless you turn that off |
@@ -84,8 +85,11 @@ These are the services that agents reach:
 - OpenCode: one of `api.anthropic.com`, `api.openai.com`, `opencode.ai` and `openrouter.ai`, depending on the model you choose
 - OpenCode with a model of Ollama: only this model, on your computer
 - Codex: `api.openai.com`
+- Gemini CLI: `generativelanguage.googleapis.com`
 
 `:report` asks Jira and GitHub what you did on some days when you open it or press `R`. While it is open, it asks again by itself if somebody else logs in, or if the connection to the engine broke before the answer came. For that, Jira gets the ID of your account and the dates. cruisectl looks through the stories of your board's projects that changed since then, with their history, comments and logged time, also those of other people, and shows only what is yours. On GitHub it does the same with the pull requests, commits and deployments of the repos in your settings. The report isn't stored and goes to nobody, unless you copy it or save it in a file.
+
+`:demo` asks at the same moments. From Jira it reads the stories of the sprint with their descriptions, and after the end of the sprint also when their status changed. For days instead of a sprint, it reads the descriptions of finished stories on your board. From GitHub it reads which pull requests anybody merged in that time in the repos in your settings. Which stories agents worked on comes from your computer. The slides aren't stored and go to nobody either, unless you copy them or save them in a file.
 
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost.
 
@@ -93,10 +97,10 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 ## What each login can do
 
-- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, and for `:report` the history and the logged time of issues in its projects. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
+- **Jira:** a token without scopes can do everything that you can do in Jira. cruisectl reads your board, for `:report` the history and the logged time of issues in its projects, and for `:demo` the stories of a sprint with changes of their status. It moves, ranks, creates and edits issues, writes comments, logs time and changes sprints when you tell it to. If you undo the creation of an issue, it deletes that issue.
 - **GitHub:** a classic token with `repo` can read and change all repos that you can, and so can most logins of `gh`. cruisectl uses it to read pull requests, commits, runs, deployments and logs, and for what you do there, such as a review, a merge or a rerun.
 - **Git:** fetching uses the login that your Git already has. cruisectl doesn't store it.
-- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode and Codex an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
+- **Agents:** they have a login of their own, which you make when you start the first one. Claude Code uses your account, OpenCode, Codex and Gemini CLI an API key. Work done with it counts towards your usage there. A model on your computer needs no login.
 
 [Setup](setup.md) names the scopes for tokens.
 
@@ -104,13 +108,15 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 In your [settings](reference.md#what-agents-and-tests-can-reach):
 
-- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code and Codex also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
+- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code, Codex and Gemini CLI also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also into the work folder of the one that builds, and to where its tests run. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues and look at pull requests.
 - `notifications = false` at the top turns off notifications.
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If Ollama doesn't say where a model runs, cruisectl asks each time. If the first program in your settings doesn't work, it asks again each time before it uses another one.
+
+cruisectl also looks in these texts for tokens, keys and logins in forms that it knows. In what `:ready` sends, and `:ai` without a note, it puts `(hidden)` in their place. Before `:improve`, and before `:ai` with a note, it asks you instead and says where the secret seems to be, because the issue would lack what is hidden. If you say yes, the text goes out as it is. A password in an ordinary sentence isn't found.
 
 Before an AI program looks at a pull request, cruisectl asks you as well:
 

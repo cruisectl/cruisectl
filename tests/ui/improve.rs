@@ -82,6 +82,7 @@ fn nothing_goes_to_an_ai_before_a_yes() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: vec!["0a1b".into()],
     };
     let consent = || StoryAnswer::NeedsAiConsent {
         question: "May Claude Code rewrite stories of PAY?".into(),

@@ -26,6 +26,8 @@ mod report_dialog;
 mod restart;
 #[path = "binary/settings.rs"]
 mod settings;
+#[path = "binary/setup.rs"]
+mod setup;
 #[path = "binary/terminals.rs"]
 mod terminals;
 #[path = "binary/two_windows.rs"]

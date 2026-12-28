@@ -3,12 +3,13 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::noticed;
 use super::outside::{Built, Reading};
 use super::saying;
 use super::words::{CANNOT, cannot, no_answer};
 use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
-use crate::domain::work::{Open, Spent, Step, WeakId};
-use crate::store::{StepLine, StepPart};
+use crate::domain::work::{Open, Spent, Step, StepEnd, WeakId, Yield};
+use crate::store::{StepLine, StepPart, StepResult};
 
 const TASK: &str = "Build the whole story in this folder now, with tests for it.";
 /// For everybody who changes the files.
@@ -24,7 +25,7 @@ pub(super) const RULES: &str = "Rules:\n\
     asks for it here, never take back or delete a change if you can't tell that an agent made \
     it. Leave it as it is.\n\
     - Change only what the story needs.";
-const TWO_PARTS: &str = "Your answer has two parts.";
+const PARTS: &str = "Your answer has three parts.";
 
 const UNDO: &str = "The user wants the weakened checks in `undo` to be undone. Put each check in \
     `undo` back as it is in the commit `base`, and repair the code where it fails then.";
@@ -109,14 +110,23 @@ fn settings(file: &ControlFile) -> Value {
 /// Whether an agent has begun to change files before this step, for the same push. `steps`
 /// are in their order.
 pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
-    let had_no_agent = |step: Uuid| {
+    // An agent that looks for other words may only read.
+    let changed_nothing = |step: Uuid| {
         steps.iter().any(|line| {
-            let end = matches!(&line.part, StepPart::Ended { spent, .. } if *spent == Some(Spent::NO_AGENT));
-            line.step == step && end
+            let StepPart::Ended { result, spent, .. } = &line.part else {
+                return false;
+            };
+            let is_words = matches!(
+                result,
+                StepResult::Said(StepEnd::Done(
+                    Yield::Reworded { .. } | Yield::OnlyWords { .. }
+                ))
+            );
+            line.step == step && (is_words || *spent == Some(Spent::NO_AGENT))
         })
     };
     let began = steps.iter().rev().filter_map(|line| match &line.part {
-        StepPart::Began(record) if record.id != now && !had_no_agent(record.id) => {
+        StepPart::Began(record) if record.id != now && !changed_nothing(record.id) => {
             Some(record.step)
         }
         _ => None,
@@ -128,13 +138,14 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
 pub(super) fn task(undo: &Undo) -> String {
     let undo = undo.words();
     format!(
-        "{TASK} {RULES}\n\n{TWO_PARTS}\n\n{}{CANNOT}{undo}",
-        saying::TASK
+        "{TASK} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+        saying::TASK,
+        noticed::task()
     )
 }
 
 pub(super) fn shape() -> Value {
-    json!({
+    noticed::with_part(json!({
         "type": "object",
         "properties": {
             "pull_request": saying::shape(),
@@ -142,7 +153,7 @@ pub(super) fn shape() -> Value {
         },
         "required": ["pull_request", "cannot"],
         "additionalProperties": false,
-    })
+    }))
 }
 
 /// What it has built, only its files show.

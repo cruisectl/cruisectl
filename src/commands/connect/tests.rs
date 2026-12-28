@@ -2,6 +2,7 @@ mod github;
 mod issues;
 mod login;
 mod logout;
+mod on_screen;
 mod script;
 mod skip;
 mod steps;

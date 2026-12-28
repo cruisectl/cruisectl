@@ -7,6 +7,7 @@ use super::consent::consent;
 use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
     PrState, Sha, StoryKey, Subject,
@@ -144,7 +145,10 @@ impl Author {
         saved.beside.account = None;
         change(&mut saved);
         let mut store = open_store(&self.w.t.dir);
-        store.save_work_with(&saved, &[], &[], None).expect("save");
+        let nothing = StepNoticed::default();
+        store
+            .save_work_with(&saved, &[], &[], None, &nothing)
+            .expect("save");
     }
 
     fn sent(&self) -> Vec<Value> {
@@ -1444,4 +1448,28 @@ fn elsewhere() -> Place {
         model: "qwen3:8b".into(),
         host: "https://ollama.com:443".into(),
     }
+}
+
+/// The user agrees there to what leaves the computer.
+#[tokio::test(start_paused = true)]
+async fn with_issues_the_question_and_what_is_missing_name_github() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.turns(|pr| pr.title = "PAY-129: Token refresh".into())
+        .await;
+    let hints = || StoryRequest::Ai(a.hints());
+
+    let StoryAnswer::NeedsAiConsent { question, .. } = a.ask_for_issues(hints()).await else {
+        panic!("a question");
+    };
+
+    let gets = "the description and the criteria of its story from GitHub, without the comments.";
+    assert!(question.contains(gets), "{question}");
+    assert!(!question.contains("Jira"), "{question}");
+
+    a.w.t.engine.change(State::empty_board);
+    let why = failed(a.ask_for_issues(hints()).await);
+    assert!(
+        why.contains("and GitHub hasn't said yet what is on your board"),
+        "{why}"
+    );
 }

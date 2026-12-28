@@ -25,6 +25,7 @@ use super::outside::Page;
 use super::record::Change;
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
@@ -83,6 +84,8 @@ pub(super) struct Outcome {
     pub has_lost: bool,
     /// Files that may hold secrets, which the event asks about.
     pub new_secrets: Vec<String>,
+    /// What an agent has noticed outside of its story.
+    pub noticed: StepNoticed,
 }
 
 impl From<Event> for Outcome {
@@ -100,6 +103,7 @@ impl From<Event> for Outcome {
             notes: Vec::new(),
             has_lost: false,
             new_secrets: Vec::new(),
+            noticed: StepNoticed::default(),
         }
     }
 }
@@ -277,7 +281,7 @@ impl Driver {
             Some(event) => next(&before.work, event, &rules, now),
             None => begun_again(before, &rules, now),
         };
-        let work = with_text(work, outcome);
+        let mut work = with_text(work, outcome);
         let order = order.or_else(|| self.look_at_github(&work, event, now));
         if order == Some(Order::Stop) {
             // It ends even if this can't be saved: that does no harm.
@@ -289,7 +293,6 @@ impl Driver {
         let beside = with_login(beside, &before.work, event);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
-        let mut work = work;
         if let Some(Order::Do(record)) = &order {
             if self.is_closing {
                 // The next start finds that nothing was done, and that is no
@@ -336,6 +339,7 @@ impl Driver {
                 lines,
                 notes,
                 record: record.clone(),
+                noticed: outcome.map_or_else(StepNoticed::default, |it| it.noticed.clone()),
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;

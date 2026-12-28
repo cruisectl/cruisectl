@@ -6,7 +6,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{Open, WeakId};
+use super::{Open, RefusedNote, WeakId};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 use crate::domain::weakened::WeakChange;
 
@@ -23,8 +23,10 @@ pub enum Unsettled {
     /// All that the question names, in its order.
     Weakened(Vec<AskedChange>),
     Disputed(Dispute),
-    /// What the reviewer says about the title and the description, which no agent can change.
+    /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
+    /// All notes that the question names, in its order.
+    Notes(Vec<RefusedNote>),
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +156,7 @@ impl fmt::Debug for ToSettle {
         let (what, count) = match &self.what {
             Unsettled::Weakened(changes) => ("weakened", changes.len()),
             Unsettled::Disputed(dispute) => ("disputed", dispute.points.len()),
+            Unsettled::Notes(notes) => ("notes", notes.len()),
             Unsettled::WrongWords(dispute) => ("wrong_words", dispute.points.len()),
         };
         f.debug_struct("ToSettle")

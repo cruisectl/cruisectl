@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::ai::prompt::quote;
+use crate::ai::tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 use crate::clean::clean_lines;
 use crate::domain::{
     Attachment, Block, ChangeBody, ChangeKind, CriterionHint, FileChange, HintGap, HintLine,
@@ -257,6 +258,54 @@ fn comments_and_files_of_the_story_are_missed() {
 fn a_token_is_hidden_wherever_it_stands() {
     for token in [token(), token().replacen("a1", "a\u{200b}1", 1)] {
         hides_a_token(&token);
+    }
+}
+
+/// Each line is a criterion of its own then.
+#[test]
+fn a_key_is_hidden_across_criteria() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let last = first.replace("BEGIN", "END");
+    let line = "a1B2".repeat(16);
+    let files = changes(vec![card()]);
+    let told = |lines: &[&str]| data(&about(&files, Some(&story(lines))))["story"].clone();
+
+    let whole = told(&["Visa works", &first, &line, "Zz9=", &last, "Refunds work"]);
+    let end = told(&["Visa works", &line, "Zz9=", &last, "Refunds work"]);
+
+    for story in [whole, end] {
+        let criteria = story["criteria"].as_array().expect("a list");
+        let texts: Vec<_> = criteria.iter().map(|one| &one["text"]).collect();
+        let (first, last) = (texts[0], texts[texts.len() - 1]);
+        assert_eq!([first, last], ["Visa works", "Refunds work"]);
+        let between = &texts[1..texts.len() - 1];
+        assert!(between.iter().all(|text| **text == "(hidden)"), "{texts:?}");
+    }
+}
+
+/// Nobody can tell where it ends, so all that follows is hidden.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let sentence = format!("The upload refuses a file with {first} in it.");
+    let files = changes(vec![card()]);
+    let left_out = |about: &ToReviewWithHints| data(about)["left_out"].clone();
+    let usual = left_out(&about(&files, Some(&story(&[]))));
+    assert_eq!(usual, json!([]));
+
+    let of_pr = ToReviewWithHints {
+        text: &sentence,
+        ..about(&files, None)
+    };
+    assert_eq!(left_out(&of_pr), json!([HintGap::TextOfPr.words()]));
+    let mut described = story(&[]);
+    described.description = text(&sentence);
+    for (story, part) in [
+        (described, LeftOut::Description),
+        (story(&[&sentence, "Refunds work"]), LeftOut::Criteria),
+    ] {
+        let words = HintGap::Story(part).words();
+        assert_eq!(left_out(&about(&files, Some(&story))), json!([words]));
     }
 }
 
@@ -881,6 +930,25 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
             assert!(!text.contains(part), "{text}");
         }
     }
+}
+
+#[test]
+fn no_hint_calls_somebody_or_hides_something() {
+    let all = changes(vec![card()]);
+    let read = |words: &str| {
+        let place = json!({"path": "src/card.rs", "line": "10", "words": words});
+        let mut answer = answer(&[], &[place]);
+        answer["summary"] = words.into();
+        read_hints(&answer, &about(&all, None)).expect("hints")
+    };
+    for words in LEADING_ASTRAY {
+        let hints = read(words);
+        assert_leads_nobody_astray(&hints.summary);
+        assert_leads_nobody_astray(&hints.places[0].words);
+    }
+    // Without its end, code is no code any more.
+    let long = format!("`{} @anna {}`", "x".repeat(WORDS - 30), "y".repeat(40));
+    assert_leads_nobody_astray(&read(&long).places[0].words);
 }
 
 #[test]

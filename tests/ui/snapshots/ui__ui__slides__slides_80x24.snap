@@ -1,0 +1,28 @@
+---
+source: tests/ui/slides.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Slides]       4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Sprint 42                                                        read just now
+ Exports customers can rely on
+
+ Slides
+   1  OLD-1    Refund by mail         A story that users may notice
+   2  PAY-130  Audit log endpoint     Little else stands out         agent
+   3  OLD-2    Tidy the logs          Little else stands out
+
+ Finished, without a slide
+      OLD-3    Faster start
+
+ Comes next
+      PAY-142  Retry failed webhooks
+
+
+
+
+
+
+
+
+ v No slide   J Move down   K Move up   e Edit slide   Space Menu   ? Keys

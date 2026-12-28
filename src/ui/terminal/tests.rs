@@ -573,7 +573,7 @@ mod crashes {
     #[ignore = "started by a test below, in a process of its own"]
     fn in_two_threads_at_once() {
         on_panic(String::new(), |text, crash| {
-            let place = crash.place().unwrap_or_default().to_string();
+            let place = crash.place.unwrap_or_default();
             end_after_crash(text, move || {
                 say(&format!("kept {place}."));
                 Ok(())

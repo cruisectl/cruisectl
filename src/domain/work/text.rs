@@ -4,13 +4,15 @@ use std::fmt;
 
 use super::agree;
 use super::copilot::unclear_review;
+use super::whole::by_file;
 use super::{
-    Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
-    Standstill, Step, Why,
+    Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
+    RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
 };
+use crate::clean::clean;
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
-use crate::domain::{Readiness, ReadyAnswer};
+use crate::domain::{Readiness, ReadyAnswer, Sha};
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -122,6 +124,14 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     }
 }
 
+fn refused_notes(number: usize) -> String {
+    let notes = count(number, "note", "notes");
+    format!(
+        "The agent did nothing about {notes} of yours. Decide each one: have it done all the \
+         same, or leave it. You can also tell the agent more."
+    )
+}
+
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
@@ -190,6 +200,7 @@ fn question(need: &Need) -> String {
                  fixed, or leave it for a reason. You can also drop the work."
             )
         }
+        Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
             format!(
@@ -220,8 +231,53 @@ fn question(need: &Need) -> String {
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
+        Need::LinesLost { files, main } => lines_lost(files, main),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+/// Git only compares lines, so nobody says here that something is lost for sure.
+fn lines_lost(left: &[LeftWithout], main: &Sha) -> String {
+    let files = by_file(left);
+    let named: Vec<String> = files.iter().map(|(name, _)| quoted(name)).collect();
+    let more = files.len().saturating_sub(3);
+    let named = match more {
+        0 => joined(&named),
+        // There can be even more, see `LOST_FILES`.
+        _ if left.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
+        1 => format!("{} and 1 more file", named[..3].join(", ")),
+        _ => format!("{} and {more} more files", named[..3].join(", ")),
+    };
+    let has_all = |name: &str| {
+        let mut its = left.iter().filter(|one| one.file.name == name);
+        its.all(|one| one.reason.is_some())
+    };
+    let explained = files.iter().filter(|(name, _)| has_all(name)).count();
+    let has_some = left.iter().any(|one| one.reason.is_some());
+    let says = match (&files[..], explained) {
+        // Nobody may have asked it, for example after the user has changed the merge.
+        _ if !has_some => "No reason is known.".into(),
+        ([(_, reasons)], 1) if reasons.len() == 1 => {
+            format!("The agent left it so and says: {}.", quoted(reasons[0]))
+        }
+        ([_], 1) => "The agent left it so for more than one reason.".into(),
+        ([_], _) => "The agent gave a reason for a part of it.".into(),
+        (all, many) if all.len() == many => "The agent left all of them so for a reason.".into(),
+        (_, 0) => "The agent gave a reason for a part of them.".into(),
+        (_, many) => format!("The agent gave a reason for {many} of them."),
+    };
+    let look = if files.len() == 1 {
+        "that file"
+    } else {
+        "these files"
+    };
+    let main: String = clean(&main.0).chars().take(12).collect();
+    format!(
+        "The merge of the main branch may lack what main has changed in {named}. {says} Look at \
+         {look} in the work folder. Put back what is missing and go on, or tell the agent what to \
+         do. If the merge is right as it is, drop the work and finish it by hand in the work \
+         folder, which stays: commit all files, then run git merge -s ours {main}"
+    )
 }
 
 fn failed_elsewhere(name: &str, page: Option<&str>, more: &[String]) -> String {
@@ -357,6 +413,7 @@ fn name(point: &Open) -> String {
         Open::Remark(_) => "a comment of an AI".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
+        Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),
         Open::Picked { .. } => "a comment that you picked".into(),
         Open::Noted { .. } => "a note of yours on a line".into(),
     }

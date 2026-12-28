@@ -182,11 +182,13 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("only_new", "d", Cmd::OnlyNew),
     ("help", "?", Cmd::Help),
     ("mute", "Q", Cmd::Mute),
+    ("open_news", "g m", Cmd::OpenNews),
     ("redraw", "ctrl+l", Cmd::Redraw),
     ("toggle_sprint", "b", Cmd::ToggleSprint),
     ("status", "m", Cmd::Status),
     ("move_to_sprint", "M", Cmd::ToSprint),
     ("sprints", "B", Cmd::Sprints),
+    ("why", "W", Cmd::Why),
     ("start_agent", "s", Cmd::StartAgent),
     ("approve", "a", Cmd::Approve),
     ("stop", "x", Cmd::Stop),
@@ -338,6 +340,7 @@ fn a_key_that_starts_another_sequence_is_refused() {
         problems(&[("comment", &["g"])]),
         [
             r#""g" (comment) is also the start of "gg" (top)."#,
+            r#""g" (comment) is also the start of "gm" (open_news)."#,
             r#""g" (comment) is also the start of "gs" (story)."#,
         ]
     );

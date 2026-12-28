@@ -10,7 +10,10 @@ use crate::domain::{StoryKey, Subject, Unread};
 use crate::protocol::{FrameError, ToUi, write_frame};
 
 const TOO_LARGE: &str = "This story is too large to show here. Open it in Jira.";
+const TOO_LARGE_ISSUE: &str = "This issue is too large to show here. Open it on GitHub.";
 const TOO_LARGE_TO_LOOK: &str = "This is too large to show here. Open it on GitHub.";
+const TOO_LARGE_SLIDES: &str =
+    "There are too many stories to show here. Choose another sprint, or fewer days.";
 const TOO_LARGE_REPORT: &str = "This report is too large to show. Choose fewer days.";
 
 /// The last questions of a client. A new one ends the one before of the same
@@ -62,12 +65,15 @@ pub(super) async fn write_details(
     match (written, message) {
         // Nothing was written, so the connection is still fine.
         (Err(FrameError::TooLong(_)), ToUi::Details { ask, key, .. }) => {
-            let answer = Err(Unread::for_now(TOO_LARGE));
+            let is_issue = key.issue().is_some();
+            let why = if is_issue { TOO_LARGE_ISSUE } else { TOO_LARGE };
+            let answer = Err(Unread::for_now(why));
             write_frame(writer, &ToUi::Details { ask, key, answer }).await
         }
         (Err(FrameError::TooLong(_)), ToUi::Look { ask, at, .. }) => {
             let why = match at {
                 Subject::Report(_) => TOO_LARGE_REPORT,
+                Subject::Slides(_) => TOO_LARGE_SLIDES,
                 _ => TOO_LARGE_TO_LOOK,
             };
             let answer = Err(why.into());

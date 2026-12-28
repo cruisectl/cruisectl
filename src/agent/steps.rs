@@ -1,7 +1,7 @@
 //! The homes of steps whose program gets a key. Each has its own one, with the key in it,
 //! and it is gone after the step.
 
-use std::fs::TryLockError;
+use std::fs::{self, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +14,8 @@ use crate::pty::HomeLock;
 
 /// The home in the folder of a step. What an agent can't change lies beside it.
 pub(super) const HOME: &str = "home";
+/// An agent can put more beside its conversation, but nobody waits for that.
+const MOST_FILES: usize = 10_000;
 
 /// Makes the folder of a new step, with an empty home in it. As long as somebody has the
 /// lock of it, nobody else touches it. The one of `folders` has to be held.
@@ -56,4 +58,33 @@ fn is_running(folder: &Path) -> io::Result<bool> {
         Err(TryLockError::WouldBlock) => Ok(true),
         Err(TryLockError::Error(error)) => Err(error),
     }
+}
+
+/// The first file whose name ends like this, so many folders below this one.
+pub(super) fn find(folder: &Path, end: &str, depth: usize) -> Option<PathBuf> {
+    find_in(folder, end, depth, &mut { MOST_FILES })
+}
+
+fn find_in(folder: &Path, end: &str, depth: usize, left: &mut usize) -> Option<PathBuf> {
+    for entry in fs::read_dir(folder).ok()?.flatten() {
+        if *left == 0 {
+            return None;
+        }
+        *left -= 1;
+        // This doesn't follow links.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let name = entry.file_name();
+        if depth == 0 && kind.is_file() && name.to_string_lossy().ends_with(end) {
+            return Some(entry.path());
+        }
+        if depth > 0
+            && kind.is_dir()
+            && let Some(file) = find_in(&entry.path(), end, depth - 1, left)
+        {
+            return Some(file);
+        }
+    }
+    None
 }

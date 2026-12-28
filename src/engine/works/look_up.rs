@@ -204,7 +204,9 @@ impl Look<'_> {
         match sought(self.hub, self.saved, self.record).await {
             Ok(Some(text)) => match self.seek(&text.asked, text.since).await {
                 // Nobody can have undone what never went out.
-                Found::Done(Yield::Noted(_)) if text.is_unsent => Found::NotDone,
+                Found::Done(Yield::Noted(_) | Yield::NotDescribed(_)) if text.is_unsent => {
+                    Found::NotDone
+                }
                 found => found,
             },
             Ok(None) => Found::NotDone,
@@ -229,7 +231,7 @@ impl Look<'_> {
             // put the old one back. Waiting doesn't change that, and the next text leaves the
             // words of others alone too.
             Ok(ports::Found::Unclear) if self.record.step == Step::Describe => {
-                Found::Done(Yield::Noted(THEIRS.into()))
+                Found::Done(Yield::NotDescribed(Some(THEIRS.into())))
             }
             Ok(ports::Found::Unclear) if self.record.step == Step::Retitle => {
                 Found::Done(Yield::Noted(THEIR_TITLE.into()))

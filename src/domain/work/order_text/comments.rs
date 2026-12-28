@@ -62,32 +62,76 @@ pub(super) fn finding(
     known: &PointFacts,
     texts: &Texts,
 ) -> Result<Comment, NotTold> {
+    let (finding, review) = open_finding(id, known)?;
+    if needs_code(finding) {
+        Ok(told_finding(finding, review, known, texts))
+    } else {
+        Err(NotTold::Description)
+    }
+}
+
+fn open_finding<'a>(
+    id: &FindingId,
+    known: &PointFacts<'a>,
+) -> Result<(&'a AiFinding, &'a ReviewAnswer), NotTold> {
     let review = known.review.ok_or(NotTold::NotRead)?;
     let open = review.open_for(known.head).ok_or(NotTold::NotRead)?;
     let mut all = review.findings.iter();
     let finding = all.find(|one| one.id == *id).ok_or(NotTold::NotRead)?;
-    if !open.contains(id) {
-        return Err(NotTold::Settled);
+    if open.contains(id) {
+        Ok((finding, review))
+    } else {
+        Err(NotTold::Settled)
     }
-    if !needs_code(finding) {
-        return Err(NotTold::Description);
-    }
+}
+
+fn told_finding(
+    finding: &AiFinding,
+    review: &ReviewAnswer,
+    known: &PointFacts,
+    texts: &Texts,
+) -> Comment {
     let rank = if finding.decision == Some(Decision::Wants) {
         Rank::Wanted
     } else {
         Rank::Finding
     };
-    let data = of_finding(finding, review, known, texts);
-    Ok(Comment::new(rank, data))
+    Comment::new(rank, of_finding(finding, review, known, texts))
 }
 
-/// The small findings of the newest review that a change of the files can settle.
-pub(super) fn small(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
+/// The open findings among these points that only other words can settle, and the small ones
+/// of that kind.
+pub(super) fn about_words(
+    told: &[Open],
+    known: &PointFacts,
+    texts: &Texts,
+) -> Vec<(Open, Comment)> {
+    let open = told.iter().filter_map(|point| {
+        let Open::Finding(id) = point else {
+            return None;
+        };
+        let (finding, review) = open_finding(id, known).ok()?;
+        let comment = || told_finding(finding, review, known, texts);
+        (!needs_code(finding)).then(|| (point.clone(), comment()))
+    });
+    let mut all: Vec<(Open, Comment)> = open.collect();
+    if !all.is_empty() {
+        all.extend(small(known, texts, |one| !needs_code(one)));
+    }
+    all
+}
+
+/// The small findings of the newest review that `is_meant` takes.
+pub(super) fn small(
+    known: &PointFacts,
+    texts: &Texts,
+    is_meant: fn(&AiFinding) -> bool,
+) -> Vec<(Open, Comment)> {
     let review = known.review.filter(|review| review.commit == *known.head);
     let Some(review) = review else {
         return Vec::new();
     };
-    let small = (review.findings.iter()).filter(|one| is_small(one) && needs_code(one));
+    let small = (review.findings.iter()).filter(|one| is_small(one) && is_meant(one));
     let told = small.map(|one| {
         let data = of_finding(one, review, known, texts);
         let comment = Comment::new(Rank::Small, data);
@@ -206,6 +250,9 @@ pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
     }
     if noted.may_not_fit {
         data["may_not_fit"] = true.into();
+    }
+    if noted.is_wanted {
+        data["user_wants"] = true.into();
     }
     data
 }

@@ -17,7 +17,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{CLEAR_FILTER, before_jira, denied, not_connected, notice};
+use super::words::{CLEAR_FILTER, before_jira, denied, no_stories, notice};
 use super::{Screen, View, Way};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
@@ -214,7 +214,7 @@ impl Screen for BoardScreen {
     }
 
     fn says_not_connected(&self, s: &Snapshot) -> bool {
-        has_nothing(s) && not_connected(s, "Jira").is_some()
+        has_nothing(s) && no_stories(s).is_some()
     }
 
     fn take_notice(&mut self) -> Option<String> {
@@ -226,7 +226,7 @@ impl BoardScreen {
     /// What to say if there is no board to draw.
     fn instead_of(&self, board: &Board, s: &Snapshot) -> Option<String> {
         if has_nothing(s) {
-            let why = not_connected(s, "Jira").or_else(|| before_jira(s).map(String::from));
+            let why = no_stories(s).or_else(|| before_jira(s).map(String::from));
             if why.is_some() {
                 return why;
             }

@@ -83,6 +83,9 @@ pub(super) struct Hints {
     next: Option<Hint>,
     /// They may be left out, the last ones first.
     others: Vec<Hint>,
+    /// It comes behind the others if there is room left. Of them, only a new story gives
+    /// way to it, because that has nothing to do with what is chosen.
+    extra: Option<Hint>,
     /// They always stay, on the right of the others.
     fixed: Vec<Hint>,
     /// Whether the user can find the others nowhere else.
@@ -94,6 +97,7 @@ impl Hints {
         Self {
             next: None,
             others: Vec::new(),
+            extra: None,
             fixed,
             are_only_here: false,
         }
@@ -128,6 +132,7 @@ impl App {
         let Hints {
             next,
             mut others,
+            extra,
             fixed,
             are_only_here,
         } = hints;
@@ -138,6 +143,16 @@ impl App {
         let sign = if more { width(MORE) + GAP.len() } else { 0 };
         while !others.is_empty() && columns(&others) + sign > room {
             others.pop();
+        }
+        if let Some(extra) = extra {
+            let fits = |others: &[Hint]| columns(others) + sign + extra.columns() <= room;
+            let is_new = |hint: &Hint| hint.cmd() == Some(Cmd::NewStory);
+            if !fits(&others) && others.last().is_some_and(is_new) {
+                others.pop();
+            }
+            if fits(&others) {
+                others.push(extra);
+            }
         }
         let has_next = next.is_some();
         let all: Vec<Hint> = next.into_iter().chain(others).chain(fixed).collect();
@@ -180,8 +195,10 @@ impl App {
         let next = self.next_hint();
         let its = next.as_ref().and_then(Hint::cmd);
         others.retain(|hint| its.is_none() || hint.cmd() != its);
+        let why = others.iter().position(|hint| hint.cmd() == Some(Cmd::Why));
         Hints {
             next,
+            extra: why.map(|at| others.remove(at)),
             others,
             fixed,
             are_only_here: false,
@@ -313,6 +330,12 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
+        if self.is_stuck_here() {
+            // The list of a right click shows only the first ones in a small window.
+            let at = usize::from(available.first() == Some(&Cmd::Back));
+            available.insert(at, Cmd::Why);
+        }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 
@@ -355,6 +378,10 @@ impl App {
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
         }
+        let slides = self.open_slides();
+        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
+            return Some(name);
+        }
         let name = self.name_on_work(cmd);
         let name = name.or_else(|| self.name_in_talk(cmd));
         name.or_else(|| self.name_in_code(cmd))
@@ -390,6 +417,7 @@ impl App {
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
                 Cmd::OnlyNew => "Only what is new",
+                Cmd::Why => "Why stuck",
                 Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",

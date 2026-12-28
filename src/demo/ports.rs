@@ -18,13 +18,13 @@ use crate::domain::report::{Day, Facts};
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
     NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
-    Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    SprintStory, Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
-    GitHubHands, Jira, JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place,
-    PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart,
-    StatusMove, StoryWays, Unplanned, other_login,
+    GitHubHands, Jira, JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
+    OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove,
+    SprintStart, StatusMove, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -314,6 +314,15 @@ impl Jira for Demo {
         self.sprints().contents(&board, id)
     }
 
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        _: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        let board = self.lock();
+        self.sprints().stories(&board, sprint)
+    }
+
     async fn denied(&self, _: &[String]) -> Result<Vec<Denied>, PortError> {
         Ok(Vec::new())
     }
@@ -369,6 +378,10 @@ impl GitHub for Demo {
             facts: within(all.facts, &time),
             ..all
         })
+    }
+
+    async fn merged_prs(&self, time: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        Ok(github::merged(self.now, &time))
     }
 
     async fn pr_texts(&self, _: &PrId) -> Result<PrTexts, PortError> {

@@ -12,7 +12,8 @@ use crate::clean::{clean, cut_to};
 /// More lines only make it harder to see what is wrong.
 const MOST_IN_FILE: usize = 20;
 const MOST_TOGETHER: usize = 200;
-const LONGEST_LINE: usize = 200;
+/// In characters, with the mark of the cut.
+pub const LONGEST_LINE: usize = 200;
 
 /// What main has changed in a file, but the solution of a merge doesn't have.
 /// Hand it in to go on all the same: then this file may stay as it is now.

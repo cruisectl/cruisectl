@@ -5,6 +5,7 @@ use serde_json::json;
 use super::fix_tests::{comment, red, remarked, until_fix_waits};
 use super::review_tests::*;
 use super::*;
+use crate::domain::samples::refused_notes;
 use crate::engine::works::page::{Task, tried};
 
 /// What each step of an agent had to settle, the oldest first.
@@ -196,6 +197,28 @@ fn what_the_agent_never_heard_of_is_not_in_its_try() {
         let seen = tried(&task, Some((&end, None))).expect("a try");
         assert_eq!(seen.about, ["your words \"Use the mock\""]);
     }
+}
+
+/// The page has a list of its own for them.
+#[test]
+fn the_answers_to_notes_are_not_counted_as_those_to_comments() {
+    let note = refused_notes()[0].point();
+    let files = Yield::Files {
+        tree: Tree("a".into()),
+        answers: vec![Answer {
+            point: note.clone(),
+            how: Settled::Changed("Renamed it.".into()),
+        }],
+        not_told: Vec::new(),
+        to_know: None,
+    };
+    let task = Task {
+        told: vec![note],
+        ..Task::default()
+    };
+    let end = StepResult::Said(StepEnd::Done(files));
+    let seen = tried(&task, Some((&end, None))).expect("a try");
+    assert_eq!((seen.fixed, seen.rejected), (0, 0));
 }
 
 /// Anybody can name a check in a pull request.
