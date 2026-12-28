@@ -722,12 +722,12 @@ fn a_question_with_a_word_keeps_its_lines() {
         all += &ui.text();
     }
     for row in [
-        "│ - \"…/shop/payments/CardProvider.java\": 4000 lines",
-        "│ - \"src/pay.rs\": 700 lines",
-        "│ Type override to send it all the same.",
-        "│ │ The words of somebody",
-        "│ │ of it",
-        "│ Hidden",
+        "   - \"…/shop/payments/CardProvider.java\": 4000 lines",
+        "   - \"src/pay.rs\": 700 lines",
+        "   Type override to send it all the same.",
+        "  │ The words of somebody",
+        "  │ of it",
+        "   Hidden",
     ] {
         assert!(all.contains(row), "{row}\n{all}");
     }

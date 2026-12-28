@@ -4,12 +4,14 @@ use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Clear;
+use ratatui::widgets::{Clear, Paragraph};
 
 use super::text::{fit, width};
 
 /// Stands at both sides of the title.
 const LINE: &str = "━";
+/// Longer rows are hard to read, and a key far from its answer is hard to find.
+const READING: usize = 88;
 
 /// The rows for it in a window: at most three fifths of that, counted from the last row,
 /// so that a long message below it takes nothing from the content. `bottom` is where that
@@ -24,6 +26,27 @@ pub fn area(window: Rect, body: Rect, bottom: Rect) -> Rect {
         height: bottom.y.saturating_sub(top),
         ..window
     }
+}
+
+/// All rows above the messages. A question may need them, because nobody can answer what
+/// they haven't read.
+pub fn all(window: Rect, body: Rect, bottom: Rect) -> Rect {
+    Rect {
+        y: body.y,
+        height: bottom.y.saturating_sub(body.y),
+        ..window
+    }
+}
+
+/// The columns for text and answers in a window of this width.
+pub fn columns(width: u16) -> usize {
+    // One column stays free on both sides.
+    usize::from(width).saturating_sub(2).min(READING)
+}
+
+/// The rows for this many lines, with the title above them.
+pub fn height(lines: usize) -> u16 {
+    u16::try_from(lines + 1).unwrap_or(u16::MAX)
 }
 
 /// The last `height` rows of it, for what needs no more.
@@ -61,4 +84,17 @@ pub fn draw(frame: &mut Frame, area: Rect, title: &str, tone: Style) -> Rect {
         ..area
     };
     below.inner(Margin::new(1, 0))
+}
+
+/// The same with these lines in it.
+pub fn draw_lines(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    tone: Style,
+    lines: Vec<Line>,
+) -> Rect {
+    let inside = draw(frame, area, title, tone);
+    frame.render_widget(Paragraph::new(lines), inside);
+    inside
 }

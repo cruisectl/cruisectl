@@ -7,17 +7,16 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
-use super::INNER;
 use crate::domain::Choice;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::{Hits, Target};
-use crate::ui::text::{clean, fit};
+use crate::ui::text::{clean, fit, width};
 use crate::ui::theme::Theme;
 
 /// Entries that a single digit picks.
 const NUMBERED: usize = 9;
-/// Columns for the cursor, the number and the gap.
-const BEFORE: usize = 4;
+/// Columns for the cursor, the number and the gaps behind both.
+const BEFORE: usize = 5;
 
 #[derive(Debug)]
 pub(in crate::ui) struct List {
@@ -110,8 +109,7 @@ impl List {
                 target: None,
             },
         };
-        let down = key("j", "Down", KeyCode::Char('j'));
-        vec![choose, down, key("k", "Up", KeyCode::Char('k'))]
+        vec![choose, Hint::moves()]
     }
 
     /// Puts the cursor on the entry with this ID. `false` if there is none.
@@ -145,8 +143,13 @@ impl List {
         (seen.contains(&index) && index < self.options.len()).then_some(index)
     }
 
+    /// How many entries there are.
+    pub fn len(&self) -> usize {
+        self.options.len()
+    }
+
     /// The entries around the cursor that fit into `room` rows.
-    pub fn lines(&self, room: usize, theme: Theme) -> Vec<Line<'static>> {
+    pub fn lines(&self, room: usize, columns: usize, theme: Theme) -> Vec<Line<'static>> {
         let visible = room.clamp(1, self.options.len());
         let cursor = self.cursor.unwrap_or(0);
         let lowest = (cursor + 1).saturating_sub(visible);
@@ -157,11 +160,11 @@ impl List {
         let shown = self.options.iter().enumerate();
         let shown = shown.skip(self.top.get()).take(visible);
         shown
-            .map(|(index, option)| self.line(index, option, theme))
+            .map(|(index, option)| self.line(index, option, columns, theme))
             .collect()
     }
 
-    fn line(&self, index: usize, option: &Choice, theme: Theme) -> Line<'static> {
+    fn line(&self, index: usize, option: &Choice, columns: usize, theme: Theme) -> Line<'static> {
         let number = if index < NUMBERED {
             format!("{}  ", index + 1)
         } else {
@@ -171,15 +174,15 @@ impl List {
         let label = if label.is_empty() {
             "(no name)".into()
         } else {
-            fit(&label, INNER - BEFORE)
+            fit(&label, columns.saturating_sub(BEFORE))
         };
         if Some(index) == self.cursor {
             let cursor = Span::styled(CURSOR, theme.here());
             let text = Span::styled(format!("{number}{label}"), theme.selected());
-            return Line::from(vec![cursor, text]);
+            return Line::from(vec![cursor, Span::raw(" "), text]);
         }
         Line::from(vec![
-            Span::raw(" "),
+            Span::raw("  "),
             Span::styled(number, theme.key()),
             Span::raw(label),
         ])
@@ -190,8 +193,19 @@ impl List {
         self.visible.get()
     }
 
-    /// Which entries are visible, or nothing if all are.
-    pub fn position(&self) -> String {
+    /// The keys, and at the right which entries are visible if not all are.
+    pub fn keys(&self, hints: &[Hint], columns: usize, theme: Theme) -> Line<'static> {
+        let mut line: Line = hints.iter().flat_map(|hint| hint.draw(theme)).collect();
+        let position = self.position();
+        let gap = columns.saturating_sub(line.width() + width(&position));
+        if !position.is_empty() && gap > 0 {
+            line.push_span(Span::raw(" ".repeat(gap)));
+            line.push_span(Span::styled(position, theme.dim()));
+        }
+        line
+    }
+
+    fn position(&self) -> String {
         let (top, all) = (self.top.get(), self.options.len());
         let end = top + self.visible.get();
         if end - top == all {

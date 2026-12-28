@@ -95,7 +95,7 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(1, &TWO));
     ui.keys("j");
-    assert!(ui.shows("❯1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯ 1  Approve"), "{}", ui.text());
     let mut ui = two_on_their_way();
     ui.app
         .on_message(needs(1, vec![field("One", &["A"]), field("Two", &["B"])]));

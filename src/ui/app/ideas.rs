@@ -1,4 +1,4 @@
-//! The box with the stories that an AI suggests. The user picks, and only what
+//! The list of stories that an AI suggests. The user picks, and only what
 //! was picked is written.
 
 use crate::ui::signs::CURSOR;
@@ -13,9 +13,9 @@ use uuid::Uuid;
 
 use super::hints::{Hint, place};
 use super::keys::is_plain;
-use super::questions::{AROUND, INNER, draw_box};
 use super::shown::Shown;
 use crate::domain::{AiIdea, AiIdeas, AiNote, BAR, JiraAccount, StoryKey};
+use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::text::{clean, fit, width, wrap, wrap_quoted};
@@ -23,7 +23,9 @@ use crate::ui::theme::Theme;
 
 const WAITING: &str = "One moment, until your picks are saved...";
 /// Columns for the cursor and the mark of a picked one.
-const BEFORE: usize = 5;
+const BEFORE: usize = 6;
+/// Rows for the title, a blank one, the text that is typed, and the keys.
+const AROUND: usize = 4;
 
 #[derive(Debug)]
 pub(super) struct Ideas {
@@ -167,7 +169,7 @@ impl Ideas {
             _ if is_plain(event, 'j') => self.cursor = (self.cursor + 1).min(last),
             _ if is_plain(event, 'k') => self.cursor = self.cursor.saturating_sub(1),
             _ if self.is_sent() => {}
-            // As with every box, nothing is picked in the first moment.
+            // As with every question, nothing is picked in the first moment.
             _ if !self.shown.takes_answers(now) => {}
             KeyCode::Enter if event.modifiers == KeyModifiers::NONE && !self.rows.is_empty() => {
                 return Wish::Write(self.notes());
@@ -265,47 +267,69 @@ impl Ideas {
         rows.into_iter().map(note).collect()
     }
 
-    pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
+    /// The remark and what is known about the one under the cursor.
+    fn details(&self, columns: usize, theme: Theme) -> Vec<Line<'static>> {
+        let remark = self.remark.iter();
+        let remark = remark.flat_map(|text| wrap(&clean(text), columns));
+        let remark = remark.map(|text| Line::styled(text, theme.warning()));
+        let row = self.rows.get(self.cursor);
+        let more = row.map(|row| row.details(columns, theme));
+        remark.chain(more.unwrap_or_default()).collect()
+    }
+
+    /// The rows that it needs in a window of this width, of `most`.
+    pub fn height(&self, width: u16, most: u16) -> u16 {
+        let columns = below::columns(width);
+        // The highest one counts, so that nothing jumps when the cursor moves.
+        let details = |row: &Row| row.details(columns, Theme::default()).len();
+        let highest = self.rows.iter().map(details).max().unwrap_or(0);
+        let remark = self.remark.iter();
+        let remark = remark.map(|text| wrap(&clean(text), columns).len());
+        let rows = self.rows.len().max(1) + remark.sum::<usize>() + highest;
+        let rows = rows + self.foot(columns).len() + AROUND;
+        u16::try_from(rows).unwrap_or(most).min(most)
+    }
+
+    /// Draws it into `area`, over the whole width.
+    pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.shown.note(now);
-        let room = usize::from(body.height.saturating_sub(AROUND));
+        let columns = below::columns(area.width);
+        let room = usize::from(area.height).saturating_sub(AROUND);
         let mut lines: Vec<Line> = Vec::new();
         for (index, row) in self.rows.iter().enumerate() {
-            lines.push(row.line(index == self.cursor, theme));
+            lines.push(row.line(index == self.cursor, columns, theme));
         }
         let rows = lines.len();
         if rows == 0 {
             lines.push(Line::raw("No suggestion is left."));
         }
         let above = lines.len();
-        let foot = self.foot();
-        let more = self.rows.get(self.cursor).map(|row| row.details(theme));
-        let remark = self
-            .remark
-            .iter()
-            .flat_map(|text| wrap(&clean(text), INNER));
-        let remark = remark.map(|text| Line::styled(text, theme.warning()));
-        let mut more: Vec<Line> = remark.chain(more.unwrap_or_default()).collect();
-        let free = room.saturating_sub(above + 1 + foot.len());
+        let foot = self.foot(columns);
+        let mut more = self.details(columns, theme);
+        let free = room.saturating_sub(above + foot.len());
         if more.len() > free {
             more.truncate(free.saturating_sub(1));
             more.push(Line::styled("...", theme.dim()));
         }
+        let blank = free.saturating_sub(more.len());
         lines.push(Line::default());
         lines.extend(more);
         lines.extend(foot.into_iter().map(Line::raw));
         let typing = self
             .asking
             .as_ref()
-            .map(|(_, input)| input.visible(INNER - 1));
+            .map(|(_, input)| input.visible(columns.saturating_sub(1)));
         let input_row = lines.len();
         lines.push(typing.map_or_else(Line::default, |(before, after)| {
             Line::raw(format!("{before}{after}"))
         }));
+        lines.extend(std::iter::repeat_n(Line::default(), blank));
         let hints = self.hints();
         lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
         let last = lines.len() - 1;
-        let inside = draw_box(frame, body, theme, "The AI suggests", "", lines);
-        hits.add(inside, Target::Pane(Pane::Dialog));
+        let title = "The AI suggests";
+        let inside = below::draw_lines(frame, area, title, theme.here(), lines);
+        hits.add(area, Target::Pane(Pane::Dialog));
         for (index, row) in inside.rows().take(rows).enumerate() {
             hits.add(row, Target::Choice(index.to_string()));
             if index == self.cursor {
@@ -322,14 +346,14 @@ impl Ideas {
     }
 
     /// The question that is answered now, or what the user waits for.
-    fn foot(&self) -> Vec<String> {
+    fn foot(&self, columns: usize) -> Vec<String> {
         if self.is_sent() {
             return vec![WAITING.into()];
         }
         let row = self.rows.get(self.cursor);
         let question = self.asking.as_ref().zip(row);
         let question = question.and_then(|((number, _), row)| row.idea.questions.get(*number));
-        question.map_or_else(Vec::new, |text| wrap(&clean(text), INNER))
+        question.map_or_else(Vec::new, |text| wrap(&clean(text), columns))
     }
 
     fn hints(&self) -> Vec<Hint> {
@@ -353,6 +377,9 @@ impl Ideas {
             "Write a draft"
         };
         let mut hints = vec![enter(write), Hint::new("v", "Pick", key('v'))];
+        if self.rows.len() > 1 {
+            hints.insert(0, Hint::moves());
+        }
         let row = self.rows.get(self.cursor);
         if row.is_some_and(|row| !row.idea.questions.is_empty()) {
             hints.push(Hint::new("a", "Answer", key('a')));
@@ -364,23 +391,24 @@ impl Ideas {
 }
 
 impl Row {
-    fn line(&self, is_selected: bool, theme: Theme) -> Line<'static> {
+    fn line(&self, is_selected: bool, columns: usize, theme: Theme) -> Line<'static> {
         let mark = if self.is_picked { "[x] " } else { "[ ] " };
-        let title = fit(&clean(&self.idea.title), INNER - BEFORE);
+        let title = fit(&clean(&self.idea.title), columns.saturating_sub(BEFORE));
         if is_selected {
             let text = Span::styled(format!("{mark}{title}"), theme.selected());
-            return Line::from(vec![Span::styled(CURSOR, theme.here()), text]);
+            let cursor = Span::styled(CURSOR, theme.here());
+            return Line::from(vec![cursor, Span::raw(" "), text]);
         }
-        Line::raw(format!(" {mark}{title}"))
+        Line::raw(format!("  {mark}{title}"))
     }
 
-    fn details(&self, theme: Theme) -> Vec<Line<'static>> {
+    fn details(&self, columns: usize, theme: Theme) -> Vec<Line<'static>> {
         let idea = &self.idea;
         let similar = idea
             .similar
             .iter()
             .map(|other| format!("{BAR}Similar: {other}"));
-        let similar = similar.flat_map(|text| wrap_quoted(&clean(&text), INNER));
+        let similar = similar.flat_map(|text| wrap_quoted(&clean(&text), columns));
         let mut lines: Vec<Line> = similar
             .map(|text| Line::styled(text, theme.warning()))
             .collect();
@@ -389,14 +417,14 @@ impl Row {
         let texts = [idea.benefit.clone(), idea.gap.clone()].into_iter();
         let texts = texts.chain(nearest).filter(|text| !text.is_empty());
         for text in texts {
-            lines.extend(wrap(&clean(&text), INNER).into_iter().map(Line::raw));
+            lines.extend(wrap(&clean(&text), columns).into_iter().map(Line::raw));
         }
         for (number, question) in idea.questions.iter().enumerate() {
             let text = match self.answers.get(&number) {
                 Some(answer) => format!("{question} {answer}"),
                 None => format!("Open: {question}"),
             };
-            let rows = wrap(&clean(&text), INNER).into_iter();
+            let rows = wrap(&clean(&text), columns).into_iter();
             lines.extend(rows.map(|row| Line::styled(row, theme.dim())));
         }
         lines

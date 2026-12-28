@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- [To Do 3]┌ PAY-155 ─────────────────────────────────────────────────┐
-          │  1  Card right (L)                                       │
-   ○ PAY-1│  2  Filter (/)                                           │    3 pts
-          │  3  Open (Enter)                                         │
-          │  4  New story (w)                                        │
-   ! PAY-1│  5  Edit (e)                                             │    5 pts
-          │  6  Sprints (B)                                          │
-          │  7  Comment (c)                                          │
-   ○ PAY-1│  8  Log time (T)                                         │    2 pts
-          │  9  Start an agent (s)                                   │
-          │     Undo: PAY-158 to In Progress (u)                     │
-          │     Move to a column (m)                                 │
-          │     Open a pull request (:pr)                            │
-          │     Menu (Space)                                         │
-          │     Keys (?)                                             │
-          │     Let an AI improve it (:improve)                      │
-          │     Check if it's ready (:ready)                         │
-          │     Call it ready (:ready yes)                           │
-          │ 1-9 Choose   j Down   k Up   Esc Close                   │
-          └────────────────────────────────────────────── 1-17 of 18 ┘
+ [To Do 3]  In Progress 3   In Review 3   Done 1
+
+   ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
+
+   ! PAY-157  Improve errors                                              5 pts
+              unclear
+
+━ PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   1  Card right (L)
+   2  Filter (/)
+   3  Open (Enter)
+   4  New story (w)
+   5  Edit (e)
+   6  Sprints (B)
+   7  Comment (c)
+   8  Log time (T)
+   9  Start an agent (s)
+      Undo: PAY-158 to In Progress (u)
+ 1-9 Choose   Up Down Move   Esc Close                               1-10 of 18
 
                                                                 synced just now

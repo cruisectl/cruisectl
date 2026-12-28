@@ -253,7 +253,7 @@ fn selecting() -> Ui {
 fn a_right_click_beside_the_selection_means_only_that_story() {
     let mut ui = selecting();
     ui.right_click("PAY-163");
-    assert!(ui.shows(" PAY-163 ─"), "the title\n{}", ui.text());
+    assert!(ui.shows("━ PAY-163 ━"), "the title\n{}", ui.text());
 
     let effects = ui.click("Toggle sprint (");
 
@@ -267,7 +267,7 @@ fn a_right_click_beside_the_selection_means_only_that_story() {
 fn a_right_click_on_the_selection_means_all_of_it() {
     let mut ui = selecting();
     ui.right_click("PAY-151");
-    assert!(ui.shows(" 2 selected stories ─"), "{}", ui.text());
+    assert!(ui.shows("━ 2 selected stories ━"), "{}", ui.text());
     // These would be for one of them only.
     for entry in ["Rank down (", "Rank up (", "Open (", "Select several"] {
         assert!(!ui.shows(entry), "{entry}\n{}", ui.text());

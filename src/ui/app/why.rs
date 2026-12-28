@@ -504,8 +504,7 @@ impl WhyBox {
         let has_more = self.rows().len() > 1;
         let has_cause = self.cursor < self.why.reasons.len();
         let hints = [
-            (has_more, key("j", "Down", KeyCode::Char('j'))),
-            (has_more, key("k", "Up", KeyCode::Char('k'))),
+            (has_more, Hint::moves()),
             (has_cause, key("Enter", "Open it", KeyCode::Enter)),
             (true, key("Esc", "Close", KeyCode::Esc)),
         ];

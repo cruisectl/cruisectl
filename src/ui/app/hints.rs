@@ -45,6 +45,15 @@ impl Hint {
         }
     }
 
+    /// For the arrows in a list. A click there couldn't say which way.
+    pub fn moves() -> Self {
+        Self {
+            keys: "Up Down".into(),
+            what: "Move",
+            target: None,
+        }
+    }
+
     /// The key with its text and a gap behind.
     pub fn draw(&self, theme: Theme) -> [Span<'static>; 2] {
         self.draw_before(GAP, theme)

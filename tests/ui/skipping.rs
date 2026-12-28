@@ -24,14 +24,14 @@ fn an_undo_can_be_skipped_in_its_question() {
     for question in [ways(2, &TWO), asks(2)] {
         let mut ui = two_on_their_way();
         ui.app.on_message(question);
-        assert!(ui.shows("u Skip"), "{}", ui.text());
+        assert!(ui.shows("Skip"), "{}", ui.text());
         // The second half of two quick undos.
         assert_eq!(ui.key_after(399, KeyCode::Char('u')), []);
-        assert!(ui.shows("u Skip"), "{}", ui.text());
+        assert!(ui.shows("Skip"), "{}", ui.text());
 
         assert_eq!(ui.keys("u"), [act(2, Action::SkipUndo, false)]);
 
-        assert!(!ui.shows("u Skip"), "{}", ui.text());
+        assert!(!ui.shows("Skip"), "{}", ui.text());
         // The next question is about the undo before it, which only the engine
         // knows.
         ui.app.on_message(ways(2, &TWO));
@@ -66,9 +66,9 @@ fn a_move_has_nothing_to_skip() {
     for question in [ways(1, &TWO), asks(1), needs(1, vec![field("Why", &[])])] {
         let mut ui = two_on_their_way();
         ui.app.on_message(question);
-        assert!(!ui.shows("u Skip"), "{}", ui.text());
+        assert!(!ui.shows("Skip"), "{}", ui.text());
         assert_eq!(ui.keys("u"), []);
         assert_eq!(ui.ctrl('u'), []);
-        assert!(ui.shows("Cancel") || ui.shows("n No"), "{}", ui.text());
+        assert!(ui.shows("Cancel") || ui.shows("❯ No"), "{}", ui.text());
     }
 }

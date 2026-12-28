@@ -24,11 +24,15 @@ impl Shown {
 
     /// Whether a key can be an answer to it.
     pub fn takes_answers(&self, now: Timestamp) -> bool {
-        self.0.get().is_some_and(|since| {
-            !was_before(now, since)
-                && !(SignedDuration::ZERO..TOO_SOON).contains(&now.duration_since(since))
-        })
+        self.0
+            .get()
+            .is_some_and(|since| !was_before(now, since) && !is_right_after(now, since))
     }
+}
+
+/// Whether somebody who pressed one key has hardly seen yet what it did.
+pub(super) fn is_right_after(now: Timestamp, before: Timestamp) -> bool {
+    (SignedDuration::ZERO..TOO_SOON).contains(&now.duration_since(before))
 }
 
 /// Whether something happened before the frame, but is handled only now.
