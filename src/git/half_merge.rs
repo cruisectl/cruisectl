@@ -18,8 +18,10 @@ use super::error::GitError;
 use super::files::on_disk;
 use super::fresh::SAVED;
 use super::import::drop_ref;
+use super::lost::{LostCommit, lost_commits};
 use super::nested::with_ends;
 use super::repo::Commit;
+use super::rescue::KEPT;
 use super::since::Since;
 use super::stand_in::StandIn;
 use super::state::{check_idle, leads_to, on_branch};
@@ -177,6 +179,15 @@ impl WorkFolders {
             commits,
             in_the_way,
         }))
+    }
+
+    /// What was kept in this folder before something was undone or put back, the newest first. No
+    /// branch has it. It changes nothing either.
+    pub async fn kept_work(&self, folder: &WorkFolder) -> Result<Vec<LostCommit>, GitError> {
+        self.check(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let kept = format!("--glob={KEPT}*");
+        lost_commits(&own, &["--no-walk=sorted", &kept], "", None).await
     }
 
     /// Like [`WorkFolders::read_half`], and tidies up if nothing waits: later,
