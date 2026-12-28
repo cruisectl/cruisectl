@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-cruisectl is a terminal UI for issues and pull requests, with a harness for coding agents that is still being built.
+cruisectl is a terminal UI for issues and pull requests, with a new harness for coding agents.
 
 Use cruisectl to:
 
@@ -15,16 +15,17 @@ Use cruisectl to:
 - Look at pull requests and their changes
 - Follow pipeline runs, see why a job failed and read its log
 - Run shells and coding agents side by side, which keep running in the background
+- Hand issues to coding agents that work by themselves
 
 ![The board of the demo, with made-up issues](assets/demo.png)
 
 The picture shows the demo, which has made-up data and agents.
 
-cruisectl is in early development. It works with Jira Cloud and GitHub. Everything on GitHub and most changes in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look is still changing. The [roadmap](#roadmap) shows what is planned.
+cruisectl is in early development. It works with Jira Cloud and GitHub. Most changes on GitHub and in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look is still changing. The [roadmap](#roadmap) shows what is planned.
 
 ## Agent harness
 
-**This part is new.** So far it has only been tested with mock servers and a made-up agent, so try it in a test repo first. The harness runs agents like a small factory: you queue issues from your backlog, and each one becomes a pull request that was checked before your team sees it.
+**This part is new.** It has only been tried with Claude Code in a small test repo, so start with a test repo too. The harness runs agents like a small factory: you queue issues from your backlog, and each one becomes a pull request that was checked before your team sees it.
 
 1. cruisectl checks whether an issue is clear enough, and asks you if something is missing.
 2. An agent plans the change, writes the code and tests it. Several agents can work at once, each on its own branch and in its own folder.
@@ -67,9 +68,9 @@ nix run github:cruisectl/cruisectl -- --demo
 
 | | Works today | Planned |
 |---|---|---|
-| Issues | Jira Cloud, and [GitHub Issues](docs/guide.md#issues-on-github) to read and comment on | GitLab Issues, Linear, changing GitHub Issues and starting agents for them |
+| Issues | Jira Cloud, and [GitHub Issues](docs/guide.md#issues-on-github) to read, comment on and move | GitLab Issues, Linear, creating and editing GitHub Issues, and starting agents for them |
 | Pull requests and pipelines | GitHub | GitLab |
-| Coding agents | Claude Code, OpenCode, Codex, Gemini, local models, not tried with a real login yet | GitHub Copilot CLI |
+| Coding agents | Claude Code. OpenCode, Codex, Gemini and local models work too, but haven't been tried by themselves with a real login yet | GitHub Copilot CLI |
 | Systems | Linux | macOS |
 
 ## Contributing
