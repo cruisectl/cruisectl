@@ -8,6 +8,7 @@
 //! to say. So it is only shown to the user, and never put into an order for another agent.
 
 mod page;
+mod story;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ use super::{FilePlace, StoryKey};
 use crate::clean::clean;
 
 pub use page::{MOST_SHOWN, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap};
+pub use story::{NoticedPart, NoticedStory, named};
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;
