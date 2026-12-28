@@ -134,6 +134,10 @@ pub fn good(work: &Work) -> Yield {
             base: Sha("base".into()),
             tree: Tree("start".into()),
         },
+        Step::Prepare => Yield::Prepared {
+            tree: last_files(work),
+            to_know: None,
+        },
         Step::Readiness => Yield::Judged(Readiness::Ready.into()),
         Step::Plan => Yield::Plan("First the form".into()),
         Step::Agree | Step::Reply => Yield::Checks(ChecksLeft::Nothing),

@@ -891,6 +891,31 @@ async fn a_project_that_is_not_there_is_named() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_check_of_a_project_asks_only_for_its_fields() {
+    let world = World::new(Shop::default()).await;
+    assert_eq!(world.issues.check_project().await, Ok(()));
+    assert_eq!(world.asked(), ["ProjectFields"]);
+
+    let (fake, client) = start(Data::default().person("ghp_made-up-by-alex", 101, "alex")).await;
+    let without = Issues::new(client, vec!["shop/pay".into()]);
+    assert_eq!(without.check_project().await, Ok(()));
+    assert_eq!(questions(&fake).len(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_says_why_a_project_can_not_be_read() {
+    let world = World::new(Shop::default()).await;
+    world.edit(|shop| shop.broken = Some(lacks_scope()));
+    let error = world.issues.check_project().await.expect_err("no right");
+    assert!(error.to_string().contains("gh auth refresh -s project"));
+
+    let nothing = json!({"repositoryOwner": null});
+    world.edit(|shop| shop.broken = Some(Reply::graph(&nothing, &[])));
+    let error = world.issues.check_project().await;
+    assert_eq!(error, Err(Failed::NotFound));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_project_without_a_proper_address_is_not_asked_for() {
     for name in ["shop", "shop/", "/7", "shop/0", "shop/x", "shop/7/8"] {
         let world = World::with(Shop::default(), name, vec!["shop/pay".into()]).await;

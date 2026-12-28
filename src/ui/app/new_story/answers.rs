@@ -101,7 +101,10 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                self.messages.inform(&text);
+                match ai.as_ref().and_then(Request::pr_for_hints) {
+                    Some(pr) => self.on_hints(pr, &text),
+                    None => self.messages.inform(&text),
+                }
             }
             (StoryAnswer::Failed(why), What::Page) if is_awaited => self.on_no_page(why),
             (StoryAnswer::Failed(why), what) => {

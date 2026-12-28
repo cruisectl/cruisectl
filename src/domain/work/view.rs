@@ -11,7 +11,7 @@ use super::{
     WeakId, WorkId,
 };
 use crate::domain::noticed::NoticedPutAway;
-use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
+use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,7 +217,7 @@ impl fmt::Debug for RunNotes {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkRequest {
     /// Hands a story over to an agent.
-    Start(HandOver),
+    Start(Box<HandOver>),
     /// Changes the place of a work among those that wait to begin.
     Move { work: WorkId, place: usize },
     Tell {
@@ -252,6 +252,8 @@ pub struct HandOver {
     pub asks_copilot: bool,
     /// Whether they were told that only models on this computer get the code.
     pub only_here: bool,
+    /// What happens in the work folder before an agent starts, as they saw it.
+    pub prepare: Preparing,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
@@ -274,7 +276,7 @@ pub enum UserWish {
     /// About something that the agent has rejected, or that our reviewer has found. A note of
     /// the user needs no reason to be left.
     Decide {
-        point: Open,
+        point: Box<Open>,
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },

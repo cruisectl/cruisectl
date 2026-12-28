@@ -31,6 +31,7 @@ mod failures;
 mod leftovers;
 mod live;
 mod logins;
+mod part;
 mod prepare;
 mod put_aside;
 mod reviews;

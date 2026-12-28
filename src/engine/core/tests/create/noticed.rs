@@ -354,11 +354,7 @@ async fn a_draft_of_another_account_is_not_opened_for_a_note() {
     let w = noticing().await;
     let page = w.story_from(&[1]).await;
     w.ask(keep(&page)).await;
-    w.t.engine.lock().new_stories.open[0].draft.account = Some(JiraAccount {
-        site: "other.atlassian.net".into(),
-        email: "alex@example.com".into(),
-        board: crate::domain::BoardId::Jira(1),
-    });
+    w.t.engine.lock().new_stories.open[0].draft.account = Some(other_account());
 
     assert_ne!(w.story_from(&[1]).await.id, page.id);
 }
@@ -408,7 +404,18 @@ async fn the_form_says_whether_it_is_a_draft_that_the_user_wrote() {
 
     w.ask(keep(&page)).await;
 
-    assert!(w.story_from(&[1]).await.is_kept);
+    let page = w.story_from(&[1]).await;
+    assert!(page.is_kept);
+    let bug = StoryRequest::Kind {
+        id: page.id,
+        typing: typing(&page),
+        input: page.input.clone(),
+        kind: "Bug".into(),
+    };
+    let StoryAnswer::Page(bug) = w.ask(bug).await else {
+        panic!("a page")
+    };
+    assert!(bug.is_kept);
 }
 
 /// The user closed it while Jira was asked, and nothing of it was kept.
@@ -452,6 +459,9 @@ async fn a_draft_says_how_many_notes_of_the_row_it_lacks() {
     assert_eq!(two.notes, [NOTICE, one]);
     let more = "2 more notes of this row aren't in this draft, so they stay in :noticed.";
     assert_eq!(three.notes, [NOTICE, more]);
+    // It doesn't stay, so nobody has to hear of it.
+    w.put_away(2).await;
+    assert_eq!(w.story_from(&[1, 2]).await.notes, [NOTICE]);
 }
 
 /// Else the next start would have nothing left to link.
@@ -522,11 +532,7 @@ async fn another_account_meanwhile_leaves_the_draft_and_its_notes() {
     let sent = w.sending(&page);
     wait_ms(5_000).await;
 
-    w.t.engine.lock().whose.account = Some(JiraAccount {
-        site: "other.atlassian.net".into(),
-        email: "alex@example.com".into(),
-        board: crate::domain::BoardId::Jira(1),
-    });
+    w.t.engine.lock().whose.account = Some(other_account());
 
     assert_eq!(
         sent.await.expect("an answer"),
@@ -648,6 +654,64 @@ async fn what_is_missing_of_a_story_that_is_found_later_is_told() {
     assert_eq!(w.t.now().problems, [text]);
     sleep(Duration::from_secs(120)).await;
     assert_eq!(w.t.now().problems, Vec::<String>::new());
+}
+
+/// The rest comes later, so nothing is missing for good.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_is_found_later_and_still_waits_for_its_link_is_no_news() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_create(lost(1));
+    w.t.fake.on_relate(failing(PortError::Offline));
+
+    w.send(&page).await;
+    wait_ms(3_000).await;
+
+    assert_eq!((w.count("relate"), w.on_disk().len()), (1, 1));
+    let problems = w.t.now().problems.clone();
+    let is_told = |line: &String| line.contains("PAY-201");
+    assert!(!problems.iter().any(is_told), "{problems:?}");
+}
+
+fn other_account() -> JiraAccount {
+    JiraAccount {
+        site: "other.atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: crate::domain::BoardId::Jira(1),
+    }
+}
+
+/// It names a story of the account before.
+#[tokio::test(start_paused = true)]
+async fn another_account_does_not_hear_what_a_story_lacks() {
+    for switches_late in [false, true] {
+        let w = noticing().await;
+        let page = w.story_from(&[1]).await;
+        w.t.fake.on_create(lost(1));
+        w.t.fake
+            .on_relate(failing(PortError::Refused("No.".into())));
+        w.send(&page).await;
+        if switches_late {
+            wait_ms(3_000).await;
+            assert_eq!(w.t.now().problems.len(), 1);
+            w.t.engine
+                .lock()
+                .change_account(Some(other_account()), false);
+        } else {
+            // The board is read before and after the link.
+            w.t.fake.on_fetch(after(10));
+            wait_ms(15_000).await;
+            assert_eq!(w.count("relate"), 1);
+            w.t.engine.lock().whose.account = Some(other_account());
+            wait_ms(10_000).await;
+        }
+
+        let mut state = w.t.engine.lock();
+        w.t.engine.publish(&mut state);
+        drop(state);
+
+        assert_eq!(w.t.now().problems, Vec::<String>::new());
+    }
 }
 
 /// The engine was exchanged while the form was open, before a word was typed.
