@@ -169,8 +169,8 @@ pub enum Spot {
 /// A row in the list of what was put aside.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AsideRow {
-    /// Something that nobody could read, by its path.
-    Unread(String),
+    /// Something that nobody could read: its path, and which one with this path it is, from 0.
+    Unread(String, usize),
     One(AsideId),
 }
 

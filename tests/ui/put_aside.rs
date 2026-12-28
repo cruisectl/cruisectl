@@ -300,17 +300,142 @@ fn what_nobody_looked_into_is_never_nothing() {
     }));
     assert_says(
         &ui,
-        "Nobody looked into 2 other repos in it, so its changed and new files aren't counted.",
+        "Nobody looked into 2 other repos in it, so its changed, new and ignored files aren't \
+         counted.",
     );
     assert!(!below(&ui).contains("Nothing would be lost"));
 
     let ui = looked(Ok(OnlyAside {
         own: commits(1),
+        files: None,
         too_deep: first_of(1),
         ..nothing()
     }));
     assert_says(&ui, "last loaded from GitHub: 1 commit.");
-    assert_says(&ui, "Nobody looked into 1 folder that is very deep in it.");
+    assert_says(
+        &ui,
+        "Nobody looked into 1 folder that is very deep in it, so its changed, new and ignored \
+         files aren't counted.",
+    );
+
+    let ui = looked(Ok(OnlyAside {
+        files: None,
+        ..nothing()
+    }));
+    assert_says(
+        &ui,
+        "Nobody looked at its files, so its changed, new and ignored files aren't counted.",
+    );
+    assert!(!below(&ui).contains("Nothing would be lost"));
+
+    // Those that an agent has made are beside its commits, and its files were counted.
+    let ui = looked(Ok(OnlyAside {
+        repos: first_of(1),
+        ..nothing()
+    }));
+    assert_says(&ui, "Nobody looked into 1 other repo in it.");
+    assert!(!below(&ui).contains("counted"), "{}", ui.text());
+    assert!(!below(&ui).contains("Nothing would be lost"));
+}
+
+/// As much as there can be.
+fn everything() -> OnlyAside {
+    OnlyAside {
+        own: commits(12),
+        agent: commits(11),
+        staged: first_of(10),
+        files: Some(AsideFiles {
+            changed: first_of(33),
+            new: first_of(12),
+            ignored: first_of(250),
+        }),
+        repos: first_of(2),
+        too_deep: first_of(3),
+    }
+}
+
+const TOO_SMALL: &str = "The window is too small for the rest.";
+
+#[test]
+fn nothing_is_cut_off_as_long_as_the_window_has_room() {
+    let mut ui = looked(Ok(everything()));
+    for size in [(160, 45), (100, 30), (80, 45), (80, 24)] {
+        ui.size = size;
+        ui.buffer();
+        assert_says(&ui, "250 ignored files or folders.");
+        assert_says(&ui, "Nobody looked into 2 other repos in it.");
+        assert!(!below(&ui).contains(TOO_SMALL), "{size:?}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn what_nobody_looked_into_is_the_last_to_go_in_a_small_window() {
+    let long = entry(AsideKind::WorkFolder, &"long-name-".repeat(30), 3);
+    let at = Subject::OnlyAside(long.id.clone());
+    let mut ui = showing(AsideList {
+        entries: vec![long],
+        unread: Vec::new(),
+    });
+    let only = Content::OnlyAside(Box::new(everything()));
+    answer(&mut ui, &at, Ok(only));
+    assert_says(&ui, TOO_SMALL);
+    assert_says(&ui, "Nobody looked into 2 other repos in it.");
+    assert_says(
+        &ui,
+        "Nobody looked into 3 folders that are very deep in it.",
+    );
+}
+
+/// Later looks fail, first at the list and then at the entry, or the other way round.
+#[test]
+fn an_old_answer_stays_and_says_that_it_is_old() {
+    let mut ui = looked(Ok(everything()));
+    ui.size = (80, 45);
+    let later = now() + SignedDuration::from_secs(60);
+    for _ in 0..2 {
+        let (ask, at) = ui.looks_for(later).expect("a question");
+        let why = match at {
+            Subject::PutAside => "The list can't be read.",
+            _ => "The entry can't be read.",
+        };
+        let answer = Err(why.into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    ui.buffer();
+    let text = below(&ui);
+    for why in ["The list can't be read.", "The entry can't be read."] {
+        let start = text.split(why).next().expect("a start");
+        assert!(text.contains(why), "no {why:?} in\n{}", ui.text());
+        assert!(start.contains("! This is from"), "{}", ui.text());
+    }
+    assert_eq!(text.matches("! This is from").count(), 2, "{}", ui.text());
+    assert_says(&ui, "Nobody looked into 2 other repos in it.");
+    assert_shows(&ui, &["fix/refund"]);
+}
+
+/// Names that are no text can look the same.
+#[test]
+fn two_unread_ones_with_the_same_name_are_two_rows() {
+    let twin = |why: &str| UnreadAside {
+        path: "/data/trash/shop/odd".into(),
+        why: why.into(),
+    };
+    let mut ui = showing(AsideList {
+        unread: vec![twin("First reason."), twin("Second reason.")],
+        ..three()
+    });
+    ui.keys("gg");
+    let first = below(&ui);
+    ui.keys("j");
+    let second = below(&ui);
+    ui.keys("j");
+    let third = cursor_row(&ui);
+    let cursors = ui.text().matches('❯').count();
+
+    assert!(first.contains("First reason.") && !first.contains("Second"));
+    assert!(second.contains("Second reason.") && !second.contains("First"));
+    assert!(third.contains("PAY-142"), "{third}");
+    assert_eq!(cursors, 1, "{}", ui.text());
 }
 
 #[test]
@@ -502,4 +627,42 @@ fn the_list_keeps_its_height() {
     let mut moved = showing(three());
     go_to(&mut moved, "docs/fees");
     assert_eq!(place(&before), line_of(&moved, "docs/fees in shop/pay"));
+}
+
+/// What the menu says about the next match.
+fn menu(ui: &mut Ui) -> String {
+    ui.key(KeyCode::Char(' '));
+    ui.keys("next match");
+    let text = below(ui);
+    assert!(text.contains("Next match"), "{}", ui.text());
+    ui.key(ESC);
+    text
+}
+
+#[test]
+fn with_a_filter_n_goes_on_and_esc_clears_it() {
+    let mut ui = showing(three());
+    assert!(!ui.shows("Clear the filter"), "{}", ui.text());
+    assert!(menu(&mut ui).contains("search for something first"));
+    ui.keys("/shop");
+    ui.key(ENTER);
+    let first = cursor_row(&ui);
+
+    assert_shows(&ui, &["Clear the filter"]);
+    assert!(!menu(&mut ui).contains("search for something first"));
+    ui.keys("n");
+
+    assert_ne!(cursor_row(&ui), first);
+    ui.keys("/refund");
+    ui.key(ENTER);
+    assert!(!ui.shows("docs/fees"), "{}", ui.text());
+    ui.key(ESC);
+    assert_shows(&ui, &["docs/fees"]);
+}
+
+#[test]
+fn a_key_without_a_use_says_so() {
+    let mut ui = showing(three());
+    ui.key(ENTER);
+    assert_says(&ui, "There is nothing to open here");
 }

@@ -90,8 +90,12 @@ impl Screen for PutAsideScreen {
         }
         let head = u16::try_from(state.len()).unwrap_or(u16::MAX);
         let most = area.height.saturating_sub(head).saturating_sub(LEAST_ROWS);
-        // With an empty row above it.
-        let foot = rows::height(list, view, columns) + 1;
+        self.update();
+        let row = self.list.current();
+        let texts = row.map(|row| rows::text(list, &row, view, columns));
+        let texts = texts.unwrap_or_default();
+        // With an empty row above it. Only a text that needs more moves the list.
+        let foot = rows::height(list, view, columns).max(texts.len()) + 1;
         let foot = u16::try_from(foot).unwrap_or(u16::MAX).min(most);
         let parts = [
             Constraint::Length(head),
@@ -108,15 +112,15 @@ impl Screen for PutAsideScreen {
             wraps: false,
         };
         table.draw(frame, middle, view, |row| row.cells(view));
-        let Some(row) = self.list.current() else {
-            return;
-        };
-        let mut lines = rows::text(list, &row, view, columns);
         let room = usize::from(below.height).saturating_sub(1);
-        if lines.len() > room {
+        let mut lines = if texts.len() > room {
+            let mut lines = texts.most_important();
             lines.truncate(room.saturating_sub(1));
             lines.extend(say(TOO_SMALL, view.theme.warning()));
-        }
+            lines
+        } else {
+            texts.in_order()
+        };
         lines.insert(0, Line::default());
         frame.render_widget(Paragraph::new(lines), below);
     }
@@ -167,7 +171,7 @@ impl Screen for PutAsideScreen {
         }
         let only = match self.list.current() {
             Some(AsideRow::One(id)) => Some(Subject::OnlyAside(id)),
-            Some(AsideRow::Unread(_)) | None => None,
+            Some(AsideRow::Unread(..)) | None => None,
         };
         [Subject::PutAside].into_iter().chain(only).collect()
     }

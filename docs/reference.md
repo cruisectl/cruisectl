@@ -457,11 +457,13 @@ A company can also set this in its account at Claude. Claude Code gets that only
 - **Commits of an agent**, which it has in a copy of the repo of its own, when a new agent began without them. They stay while they are nowhere else.
 - **What an agent left** when you moved or deleted its work folder yourself. cruisectl never deletes that by itself.
 
+If a repo isn't in your settings any more, nothing of it is deleted by itself.
+
 A story stands in front if cruisectl knows it from its own work or from the name of the branch. Below the list you see where the folder is, and what in the one under the cursor is nowhere else: commits, changed and new files, and files that Git ignores. For that, cruisectl compares with what it last loaded from GitHub, and it doesn't ask GitHub again. It also names what it didn't look into, such as another repo inside of the folder.
 
 At the top stands what cruisectl could not read, with the reason. There may be work in it too.
 
-The list only shows. To get something back, copy it out of the folder that is named there.
+The list only shows. To get something back from a work folder, copy it out of the folder that is named there. Don't do that with commits of an agent, and run no Git command inside of such a folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story).
 
 ## Report a problem
 

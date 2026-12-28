@@ -89,9 +89,10 @@ impl Row {
         }
     }
 
-    fn unread(one: &UnreadAside) -> Self {
+    /// Names that are no text can look the same, so `nth` says which one of this path it is.
+    fn unread(one: &UnreadAside, nth: usize) -> Self {
         Self {
-            id: AsideRow::Unread(one.path.clone()),
+            id: AsideRow::Unread(one.path.clone(), nth),
             story: String::new(),
             name: clean(&one.path),
             repo: String::new(),
@@ -123,7 +124,12 @@ fn day(at: Timestamp, view: &View) -> String {
 
 /// What nobody could read, and then all the others, the newest first.
 pub(super) fn groups(list: &AsideList) -> Vec<Group<Row>> {
-    let unread: Vec<Row> = list.unread.iter().map(Row::unread).collect();
+    let unread = list.unread.iter().enumerate().map(|(at, one)| {
+        let same = list.unread[..at].iter();
+        let same = same.filter(|before| before.path == one.path);
+        Row::unread(one, same.count())
+    });
+    let unread: Vec<Row> = unread.collect();
     let entries = list.entries.iter().map(Row::of).collect();
     let groups = [("Could not be read", unread), ("Put aside", entries)];
     let groups = groups.into_iter().filter(|(_, rows)| !rows.is_empty());
@@ -145,28 +151,53 @@ pub(super) fn height(list: &AsideList, view: &View, columns: usize) -> usize {
     entries.chain(unread).max().unwrap_or(0)
 }
 
-/// All that is known about it, for below the list.
-pub(super) fn text(
-    list: &AsideList,
-    row: &AsideRow,
-    view: &View,
-    columns: usize,
-) -> Vec<Line<'static>> {
-    match row {
-        AsideRow::Unread(path) => {
-            let one = list.unread.iter().find(|one| one.path == *path);
-            one.map_or_else(Vec::new, |one| about_unread(one, columns))
+/// All that is known about one of them, for below the list.
+#[derive(Default)]
+pub(super) struct AsideText {
+    about: Vec<Line<'static>>,
+    /// What is nowhere else, or why nobody knows.
+    only: Vec<Line<'static>>,
+}
+
+impl AsideText {
+    pub fn len(&self) -> usize {
+        self.about.len() + self.only.len()
+    }
+
+    pub fn in_order(self) -> Vec<Line<'static>> {
+        [self.about, self.only].concat()
+    }
+
+    /// For a window without room for all of it: what is lost with it comes right after its name.
+    pub fn most_important(mut self) -> Vec<Line<'static>> {
+        let rest = self.about.split_off(self.about.len().min(1));
+        [self.about, self.only, rest].concat()
+    }
+}
+
+pub(super) fn text(list: &AsideList, row: &AsideRow, view: &View, columns: usize) -> AsideText {
+    let about = match row {
+        AsideRow::Unread(path, nth) => {
+            let mut same = list.unread.iter().filter(|one| one.path == *path);
+            same.nth(*nth).map(|one| about_unread(one, columns))
         }
         AsideRow::One(id) => {
-            let Some(entry) = list.entries.iter().find(|entry| entry.id == *id) else {
-                return Vec::new();
-            };
-            let mut lines = about(entry, view, columns);
-            for (text, style) in what_is_there(entry, view) {
-                lines.extend(wrapped(&text, columns, style));
+            let entry = list.entries.iter().find(|entry| entry.id == *id);
+            if let Some(entry) = entry {
+                let only = what_is_there(entry, view).into_iter();
+                return AsideText {
+                    about: about(entry, view, columns),
+                    only: only
+                        .flat_map(|(text, style)| wrapped(&text, columns, style))
+                        .collect(),
+                };
             }
-            lines
+            None
         }
+    };
+    AsideText {
+        about: about.unwrap_or_default(),
+        only: Vec::new(),
     }
 }
 
@@ -243,6 +274,7 @@ fn what_is_there(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
 /// In sentences. What nobody looked into is never left out.
 fn only_there(only: &OnlyAside) -> String {
     const GOING_BY: &str = "going by what was last loaded from GitHub";
+    const NOT_COUNTED: &str = "its changed, new and ignored files aren't counted";
     let files = only.files.as_ref();
     let files = |of: fn(&AsideFiles) -> usize| files.map_or(0, of);
     let counts = [
@@ -269,27 +301,30 @@ fn only_there(only: &OnlyAside) -> String {
     let counts: Vec<_> = counts
         .map(|(number, one, many)| count(number, one, many))
         .collect();
+    // First, so that it is the last to go if the window is small.
     let mut texts = Vec::new();
+    let repos = count(only.repos.total, "other repo", "other repos");
+    match (only.repos.total, &only.files) {
+        (0, _) => {}
+        (_, Some(_)) => texts.push(format!("Nobody looked into {repos} in it.")),
+        (_, None) => texts.push(format!(
+            "Nobody looked into {repos} in it, so {NOT_COUNTED}."
+        )),
+    }
+    let folders = match only.too_deep.total {
+        1 => "1 folder that is very deep in it".into(),
+        many => format!("{many} folders that are very deep in it"),
+    };
+    match (only.too_deep.total, only.repos.total, &only.files) {
+        (0, 0, None) => texts.push(format!("Nobody looked at its files, so {NOT_COUNTED}.")),
+        (0, ..) => {}
+        (_, 0, None) => texts.push(format!("Nobody looked into {folders}, so {NOT_COUNTED}.")),
+        _ => texts.push(format!("Nobody looked into {folders}.")),
+    }
     if !counts.is_empty() {
         texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
     } else if only.is_empty() {
         texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
-    }
-    let repos = count(only.repos.total, "other repo", "other repos");
-    match (only.repos.total, &only.files) {
-        (0, Some(_)) => {}
-        (0, None) => texts.push("Its changed and new files aren't counted.".into()),
-        (_, Some(_)) => texts.push(format!("Nobody looked into {repos} in it.")),
-        (_, None) => texts.push(format!(
-            "Nobody looked into {repos} in it, so its changed and new files aren't counted."
-        )),
-    }
-    if !only.too_deep.is_empty() {
-        let folders = match only.too_deep.total {
-            1 => "1 folder that is very deep in it".into(),
-            many => format!("{many} folders that are very deep in it"),
-        };
-        texts.push(format!("Nobody looked into {folders}."));
     }
     texts.join(" ")
 }
