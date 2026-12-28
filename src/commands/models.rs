@@ -142,10 +142,7 @@ fn notes(models: &[SuitedModel]) -> String {
 fn unknown(names: &[&str]) -> Option<String> {
     let (last, others) = names.split_last()?;
     let (names, they) = if others.is_empty() {
-        (
-            (*last).to_string(),
-            "it isn't in the list. Update llmfit.",
-        )
+        ((*last).to_string(), "it isn't in the list. Update llmfit.")
     } else {
         let names = format!("{} and {last}", others.join(", "));
         (names, "they aren't in the list. Update llmfit.")
