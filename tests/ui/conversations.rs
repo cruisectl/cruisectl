@@ -221,6 +221,27 @@ fn hidden_signs_are_named_in_the_text_and_in_a_suggestion() {
     ] {
         assert!(ui.shows(shown), "{shown}\n{}", ui.text());
     }
+
+    let color = |text: &str| {
+        let lines = ui.lines();
+        let row = |line: &String| line.contains("+ let a<U+200B> = 1;");
+        let y = lines.iter().position(row).expect("the suggested line");
+        let at = lines[y].find(text).expect("the text");
+        let x = lines[y][..at].chars().count();
+        let (x, y) = (u16::try_from(x), u16::try_from(y));
+        ui.buffer()[(x.expect("a column"), y.expect("a row"))].fg
+    };
+    assert_ne!(color("<U+200B>"), color("let a"), "it stands out");
+}
+
+#[test]
+fn a_comment_of_nothing_but_hidden_signs_is_not_without_a_text() {
+    let ui = people_with(|all| {
+        let remark = &mut jonas(all).remarks[0];
+        remark.text = String::new();
+        remark.named = Some("<U+E0061><U+E0062>".into());
+    });
+    assert!(ui.shows("<U+E0061><U+E0062>"), "{}", ui.text());
 }
 
 /// Nobody sees the names on GitHub, and an answer there has to name the comment as it is.
