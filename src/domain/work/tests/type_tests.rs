@@ -58,6 +58,16 @@ fn ends_of_steps_are_kept() {
         Yield::OnlyWords {
             tree: tree(),
             points: vec![Open::Finding(FindingId("f".into()))],
+            says: Some("Only you can.".into()),
+        },
+        Yield::NotDescribed(Some("Somebody changed it.".into())),
+        Yield::Reworded {
+            tree: tree(),
+            answers: vec![Answer {
+                point: Open::Finding(FindingId("f".into())),
+                how: Settled::Fixed,
+            }],
+            has_words: true,
         },
         Yield::Tested {
             tree: tree(),

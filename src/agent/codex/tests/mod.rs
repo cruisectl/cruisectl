@@ -411,6 +411,20 @@ fn a_step_reaches_only_the_service_of_openai() {
 }
 
 #[test]
+fn foreign_text_names_no_skill() {
+    let mut job = reader();
+    job.data = json!({"changes": "+ echo $deploy", "$deploy": ["[$deploy](SKILL.md)"]});
+    let home = AgentHome::new("/h".into());
+
+    let input = command(&Codex::new(&job, &place()), None, &job, &home).input;
+
+    assert!(!input.contains('$'), "{input}");
+    let data = input.lines().last().expect("a line");
+    let data: Value = serde_json::from_str(data).expect("one line of JSON");
+    assert_eq!(data["data"], job.data);
+}
+
+#[test]
 fn a_refused_key_is_a_login() {
     let message = "unexpected status 401 Unauthorized: Incorrect API key provided: sk-made-*cdef., \
                    url: https://api.openai.com/v1/responses";

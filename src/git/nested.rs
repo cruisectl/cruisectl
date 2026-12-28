@@ -249,7 +249,7 @@ pub(super) struct Inside {
     /// that Git would show.
     pub repos: Vec<PathBuf>,
     /// Git waits forever for what comes out of these.
-    no_files: Vec<PathBuf>,
+    pub no_files: Vec<PathBuf>,
     pub unseen: Unseen,
 }
 

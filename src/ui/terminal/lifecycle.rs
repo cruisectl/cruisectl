@@ -125,8 +125,9 @@ pub(super) fn on_signals(
     }
 }
 
-/// Ends the program as the signal does without the UI.
-pub(super) fn end_program(signal: i32) {
+/// Ends the program as the signal does without the UI. If the terminal is taken, it gets
+/// it back first.
+pub fn end_program(signal: i32) {
     within(PATIENCE, restore);
     if emulate_default_handler(signal).is_err() {
         process::exit(1);
