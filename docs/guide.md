@@ -93,7 +93,7 @@ Hours that aren't in Jira are only in the open window, so save the report before
 
 `:report text` lets an AI turn the open page into sentences for somebody who wasn't there. It asks you before the first time and names the program and its service. The same command stops it.
 
-Each sentence stands on entries of the page, and the links behind it come from these entries, not from the AI. cruisectl leaves out a sentence without such an entry, or with a time or a number that isn't there, and says how many it left out. It also says how many entries the text doesn't tell of. Hours never go to the AI, so add them yourself if somebody needs them. An AI can still get something wrong, so read the text before you give it to anybody.
+Each sentence stands on entries of the page, and the links behind it come from these entries, not from the AI. cruisectl leaves out a sentence without such an entry, or with a number, a length of time, an issue, a pull request or an address that isn't there, and says how many it left out. For numbers and times in words, it knows the usual ones in English, German, French and Spanish. It also says how many entries the text doesn't tell of. Hours never go to the AI, so add them yourself if somebody needs them. An AI can still get something wrong, so read the text before you give it to anybody.
 
 `e` opens the text in your editor. `y` copies it and `:report save` saves it, as Markdown. `R` lets the AI write it anew, and cruisectl asks before that replaces your changes. `Esc` goes back to the list, which stays as it was. The text is only in the open window, so save it before you close it.
 

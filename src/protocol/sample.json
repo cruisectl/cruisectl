@@ -840,6 +840,9 @@
                         "title": "Pay by card"
                       }
                     }
+                  ],
+                  "sure": [
+                    "PAY-1"
                   ]
                 }
               }
@@ -17036,7 +17039,8 @@
                       "pr": {
                         "number": 12,
                         "repo": "shop/pay"
-                      }
+                      },
+                      "sure": []
                     }
                   ],
                   "stories": [

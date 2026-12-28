@@ -140,6 +140,9 @@ pub struct PrNames {
     pub commits: Vec<Sha>,
     /// All that looks like the key of a story, also `UTF-8`.
     pub keys: Vec<StoryKey>,
+    /// Those of them that are its story for sure, or that it closes. The others can be
+    /// anything.
+    pub sure: Vec<StoryKey>,
     /// `false` if it can close an issue of which GitHub didn't tell.
     pub is_whole: bool,
 }

@@ -42,8 +42,8 @@ const MAYBE_TWICE: &str = "Nobody could look up whether these stories have anoth
     what was done is there twice.";
 const CLOSES_UNREAD: &str = "GitHub didn't tell which issues some pull requests close, so what was \
                              done there has no story.";
-/// Of stories that only the log knows. Each is a question to Jira.
-const MOST_KEYS: usize = 5;
+/// Each is a question to Jira.
+pub(super) const MOST_KEYS: usize = 5;
 const KEY_LIMIT: Duration = Duration::from_secs(8);
 
 impl Engine {
@@ -167,7 +167,7 @@ impl Engine {
 
     /// The keys that these stories have now, and the stories of which nobody knows. A story
     /// that moved to another project gets a new one.
-    async fn keys_of_now(
+    pub(super) async fn keys_of_now(
         &self,
         jira: &Arc<dyn Jira>,
         login: u64,
@@ -357,7 +357,7 @@ impl Parts {
             hours: Vec::new(),
             agent_time: works.agent_time,
             unread,
-            names: prs.names(links),
+            names: prs.names(links, board.service),
         };
         vec![in_jira, on_github.facts, ours]
     }
@@ -430,13 +430,11 @@ impl<'a> KnownPrs<'a> {
     }
 
     /// What each of them names, also if nobody knows such a story.
-    fn names(&self, links: &Links) -> Vec<PrNames> {
-        let names = self.0.iter().map(|known| PrNames {
-            pr: known.pr.id.clone(),
-            commits: known.pr.commits.clone(),
-            keys: links.names_of(known.pr),
-            is_whole: !known.is_unread,
-        });
+    fn names(&self, links: &Links, service: StoryService) -> Vec<PrNames> {
+        let names = self
+            .0
+            .iter()
+            .map(|known| links.names_of(known.pr, known.story.as_ref(), service));
         names.collect()
     }
 

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
-use super::rules::ReportPlaces;
+use super::rules::{NamedProjects, ReportPlaces};
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine, STOPPED, in_background};
@@ -14,7 +14,7 @@ use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job};
 use crate::domain::report::{PageToTell, ToldPage};
 use crate::domain::{AiTarget, PrId, StoryAnswer, StoryKey};
 use crate::engine::text::Label;
-use crate::github::mentions;
+use crate::github::{issues_in_title, mentions};
 
 const NO_AI: &str = "No AI can write here. The list can be copied and saved as it is.";
 const NOTHING: &str = "There is nothing on this page that an AI could tell.";
@@ -72,6 +72,9 @@ impl Engine {
             if rules.stays_here.is_none() {
                 let prs: Vec<&PrId> = about.prs.iter().collect();
                 rules.stays_here = self.promise(account, &prs, &about.keys).await?;
+            }
+            if rules.stays_here.is_none() {
+                rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;
             }
             let what = ("this report", Purpose::Report);
             let chosen = ai.choose(account, what, &rules, agreed, &none).await?;
@@ -163,16 +166,21 @@ impl About {
         }
         add(&mut places.own, keys.iter().filter_map(project_of));
         let state = engine.lock();
-        let titles = page
-            .entries()
-            .filter_map(|(_, item)| item.deed(page.detail).1);
-        let in_titles = titles.flat_map(|title| mentions("", &title, ""));
-        let on_board = prs.iter().filter_map(|pr| state.named_by_pr(pr));
-        let named: Vec<StoryKey> = in_titles
-            .map(|mention| mention.key)
-            .chain(on_board.flat_map(|named| named.keys))
-            .chain(page.named.iter().cloned())
-            .collect();
+        add(&mut places.own, page.sure.iter().filter_map(project_of));
+        let mut named = page.named.clone();
+        for (_, item) in page.entries() {
+            let title = item.deed(page.detail).1.unwrap_or_default();
+            let keys = mentions("", &title, "").into_iter();
+            named.extend(keys.map(|mention| mention.key));
+            named.extend(issues_in_title(
+                &title,
+                item.done.repo().unwrap_or_default(),
+            ));
+        }
+        for of_pr in prs.iter().filter_map(|pr| state.named_by_pr(pr)) {
+            add(&mut places.own, NamedProjects::of(&of_pr).of_story);
+            named.extend(of_pr.keys);
+        }
         add(&mut places.mentioned, named.iter().filter_map(project_of));
         add(&mut keys, named);
         Self { places, prs, keys }

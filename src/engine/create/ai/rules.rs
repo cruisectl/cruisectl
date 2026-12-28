@@ -48,11 +48,12 @@ impl NamedProjects {
 /// Whose limits hold for a page of the report.
 #[derive(Default)]
 pub(super) struct ReportPlaces {
-    /// The projects of its stories, and the repos in which something was done.
+    /// The projects of its stories and of those that its pull requests are about, and the
+    /// repos in which something was done.
     pub own: Vec<String>,
     /// The projects of other stories that something on it names.
     pub mentioned: Vec<String>,
-    /// Whether something on it can belong to a story of which nobody knows.
+    /// Whether something on it can belong to a story, or name one, of which nobody knows.
     pub is_unsure: bool,
 }
 
@@ -228,12 +229,12 @@ impl<'a> RepoLimits<'a> {
 const ALL_OFF: &str = "Your settings turn off all AI programs, so nothing was sent. Name one in \
                        \"programs\" under [ai] first.";
 
-const UNSURE_FOR_ALL: &str = "cruisectl doesn't know to which story some pull request on this \
-                              page belongs, so the page may only go to a program that every repo \
+const UNSURE_FOR_ALL: &str = "cruisectl couldn't read which stories some pull request on this page \
+                              names, so the page may only go to a program that every repo \
                               allows, and nothing was sent. Read the report again, or choose \
                               other days.";
-const UNSURE_ONLY_HERE: &str = "cruisectl doesn't know to which story some pull request on this \
-                                page belongs, and one repo allows only models on this computer, \
+const UNSURE_ONLY_HERE: &str = "cruisectl couldn't read which stories some pull request on this \
+                                page names, and one repo allows only models on this computer, \
                                 so nothing was sent. Read the report again, or choose other days.";
 
 fn unknown(repo: &str) -> String {

@@ -1,25 +1,26 @@
 //! Lets an AI turn a page of the report into sentences.
 
-use std::collections::HashSet;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use self::claims::has_only_claims_of;
 use super::tidy::tidy_line;
 use super::{Field, Job, Shape, start};
 use crate::clean::cut_with;
 use crate::domain::pr_text::without_secrets;
 use crate::domain::report::{Detail, PageToTell, ToldSentence, Who};
 
+mod claims;
+
 /// All that we say to the AI. Nothing from the user or from outside may ever get in here.
 const INSTRUCTIONS: &str = "\
 `data` has what a software developer did in some days, by story. Turn it into a short report in \
 sentences that somebody can read who wasn't there.
 
-`stories` has each story with its `key` and `title`, and with its `entries`, the oldest first. An \
-entry has a `number`, `what` was done, and the `title` of the commit or the pull request if it has \
-one. A story without a key has what belongs to no story. If an entry has `by`, it says who did it: \
-`me` is the developer, and other names are AI agents.
+`stories` has each story with its `key` and `title`, and with its `entries`, the oldest first and \
+those of an unknown time at the end. An entry has a `number`, `what` was done, and the `title` of \
+the commit or the pull request if it has one. A story without a key has what belongs to no story. \
+If an entry has `by`, it says who did it: `me` is the developer, and other names are AI agents.
 
 Write one to three sentences for each story, in the order of the stories. Say what is different \
 now and what was finished, not each step on the way: many entries with the same goal are one \
@@ -31,8 +32,9 @@ For each sentence:
 `from`: the numbers of all entries that the sentence stands on. It never says more than these \
 entries and the title of their story. A sentence without them is thrown away.
 
-Never say how long something took, and never count hours, days or anything else: nobody has \
-measured it. Never invent numbers, names, dates, keys, reasons or results. Leave out what you don't \
+Write the names of stories, pull requests and commits exactly as the entries have them. Never say \
+how long something took, and never count hours, days or anything else: nobody has measured it. \
+Never invent numbers, names, dates, keys, reasons or results. Leave out what you don't \
 understand.
 
 Write in the language that most titles have, in short sentences and plain words. `(hidden)` stands \
@@ -47,14 +49,6 @@ const TITLE: usize = 300;
 const SENTENCE: usize = 500;
 const SENTENCES: usize = 100;
 const CUT: &str = " [cut here]";
-
-/// Words for time, in the languages that reports are likely to have. Only a number before
-/// one would be too little: "two hours" has none.
-const TIMES: [&str; 28] = [
-    "hour", "hours", "hourly", "hrs", "minute", "minutes", "mins", "days", "weeks", "stunde",
-    "stunden", "minuten", "tage", "tagen", "wochen", "heure", "heures", "jours", "semaines",
-    "hora", "horas", "días", "dias", "ore", "giorni", "uur", "uren", "dagen",
-];
 
 /// It doesn't tell what the answer was, because that may be confidential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -183,9 +177,7 @@ fn read(said: &SaidSentence, entries: &[String]) -> Option<ToldSentence> {
         && text.contains(char::is_alphabetic)
         && text.chars().count() <= SENTENCE
         && !has_address(&text)
-        && has_only(numbers, &text, &sources)
-        && has_only(keys, &text, &sources)
-        && has_only(times, &text, &sources);
+        && has_only_claims_of(&text, &sources);
     is_fine.then_some(ToldSentence { text, from })
 }
 
@@ -195,42 +187,6 @@ fn has_address(text: &str) -> bool {
     ["://", "www.", "mailto:"]
         .iter()
         .any(|sign| text.contains(sign))
-}
-
-/// Whether the text has nothing of this kind that its sources don't have.
-fn has_only(find: fn(&str) -> HashSet<String>, text: &str, sources: &str) -> bool {
-    find(text).is_subset(&find(sources))
-}
-
-/// `007` is the same as `7`.
-fn numbers(text: &str) -> HashSet<String> {
-    let numbers = text.split(|c: char| !c.is_numeric());
-    let numbers = numbers.filter(|number| !number.is_empty());
-    numbers
-        .map(|number| number.trim_start_matches('0').into())
-        .collect()
-}
-
-/// What looks like the key of a story.
-fn keys(text: &str) -> HashSet<String> {
-    let words = text.split(|c: char| !c.is_ascii_alphanumeric() && !"-_".contains(c));
-    let is_key = |word: &&str| {
-        word.rsplit_once('-').is_some_and(|(project, number)| {
-            let is_project = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
-            project.starts_with(|c: char| c.is_ascii_uppercase())
-                && project.chars().all(is_project)
-                && !number.is_empty()
-                && number.chars().all(|c| c.is_ascii_digit())
-        })
-    };
-    words.filter(is_key).map(Into::into).collect()
-}
-
-fn times(text: &str) -> HashSet<String> {
-    let text = text.to_lowercase();
-    let words = text.split(|c: char| !c.is_alphabetic());
-    let times = words.filter(|word| TIMES.contains(word));
-    times.map(Into::into).collect()
 }
 
 /// Secrets go first, since the part that is left of one can't be found any more.

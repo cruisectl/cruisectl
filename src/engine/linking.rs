@@ -7,6 +7,7 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
+use crate::domain::report::PrNames;
 use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, StoryService, issues_in_branch};
 use crate::github::{Mention, Place, mentions};
 use crate::ports::ActivePr;
@@ -192,18 +193,43 @@ impl Links {
         (link, story)
     }
 
-    /// All that it names, whether there is such a story or not.
-    pub fn names_of(&self, pr: &ActivePr) -> Vec<StoryKey> {
-        let said = self.said.get(&pr.id).cloned().flatten();
-        let texts = named(&pr.branch, &pr.title, &pr.names).into_iter();
-        let issues = pr.issues.named.iter().map(|(key, _)| key.clone());
-        let mut names: Vec<StoryKey> = Vec::new();
-        for key in texts.map(|named| named.key).chain(issues).chain(said) {
-            if !names.contains(&key) {
-                names.push(key);
+    /// All that it names, whether there is such a story or not. `story` is its own, if that is
+    /// known, and `service` has the stories.
+    pub fn names_of(
+        &self,
+        pr: &ActivePr,
+        story: Option<&StoryKey>,
+        service: StoryService,
+    ) -> PrNames {
+        let are_stories = service == StoryService::GitHub;
+        let said = self.said_with(&pr.id, service).into_iter().flatten();
+        let mut sure: Vec<StoryKey> = Vec::new();
+        let issues = pr.issues.named.iter();
+        let of_sure = issues.filter(|(_, link)| are_stories && link.is_sure());
+        for key in of_sure.map(|(key, _)| key).chain(said).chain(story) {
+            if !sure.contains(key) {
+                sure.push(key.clone());
             }
         }
-        names
+        let texts = named(&pr.branch, &pr.title, &pr.names).into_iter();
+        let mut all: Vec<StoryKey> = texts.map(|named| named.key).collect();
+        all.extend(pr.issues.named.iter().map(|(key, _)| key.clone()));
+        // Also a story of the other service, from the time in which it had the stories.
+        all.extend(self.said.get(&pr.id).cloned().flatten());
+        all.extend(sure.iter().cloned());
+        let mut keys: Vec<StoryKey> = Vec::new();
+        for key in all {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        PrNames {
+            pr: pr.id.clone(),
+            commits: pr.commits.clone(),
+            keys,
+            sure,
+            is_whole: !are_stories || pr.issues.knows_closed,
+        }
     }
 
     fn decide(

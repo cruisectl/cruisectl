@@ -24,6 +24,7 @@ fn names(number: u32, keys: &[&str]) -> PrNames {
         pr: pr(number),
         commits: vec![Sha("abcdef0123".into())],
         keys: keys.iter().map(|name| key(name)).collect(),
+        sure: Vec::new(),
         is_whole: true,
     }
 }
@@ -214,17 +215,105 @@ fn a_story_that_nobody_could_read_is_known_to_be_missing() {
     assert!(is_unsure(without_story(opened(7)), &[]));
     assert!(is_unsure(without_story(opened(7)), &[in_part]));
     assert!(!is_unsure(without_story(opened(7)), &[names(7, &[])]));
-    // It has a story.
+    // Its own story is known, but nobody knows what else it names.
+    let with_story = || items(vec![item("2026-12-08T10:00:00Z", opened(7))]);
+    assert!(is_unsure(with_story(), &[]));
+    assert!(is_unsure(with_story(), &[in_part_of(7)]));
+    assert!(!is_unsure(with_story(), &[names(7, &[])]));
     assert!(!is_unsure(
-        items(vec![item("2026-12-08T10:00:00Z", opened(7))]),
+        items(vec![item("2026-12-08T10:00:00Z", moved("Done"))]),
         &[]
     ));
     // Of these there are enough that really have none.
     assert!(!is_unsure(without_story(commit("a")), &[]));
     assert!(!is_unsure(without_story(deployed(&["prod"])), &[]));
-    let gap = Facts {
-        unread: missing(Missing::PullRequests).unread,
+    for what in [Missing::PullRequests, Missing::Commits, Missing::Something] {
+        let gap = Facts {
+            unread: missing(what).unread,
+            ..without_story(commit("a"))
+        };
+        assert!(is_unsure(gap, &[]), "{what:?}");
+    }
+    let other_gap = Facts {
+        unread: missing(Missing::Hours).unread,
         ..without_story(commit("a"))
     };
-    assert!(is_unsure(gap, &[]));
+    assert!(!is_unsure(other_gap, &[]));
+}
+
+fn in_part_of(number: u32) -> PrNames {
+    PrNames {
+        is_whole: false,
+        ..names(number, &[])
+    }
+}
+
+#[test]
+fn what_a_pull_request_is_surely_about_is_known() {
+    let page = whole(facts());
+    let closes = PrNames {
+        sure: vec![key("OPS-3")],
+        ..names(7, &["OPS-3", "UTF-8"])
+    };
+
+    let of = page.to_tell(Detail::ForClient, &[closes.clone(), closes]);
+
+    assert_eq!(of.named, ["OPS-3", "UTF-8"].map(key));
+    assert_eq!(of.sure, [key("OPS-3")]);
+}
+
+/// The AI is told so, and "then" would be wrong otherwise.
+#[test]
+fn the_entries_of_a_story_go_by_time() {
+    let no_time = Item {
+        at: None,
+        ..item("2026-12-08T09:00:00Z", deployed(&["prod"]))
+    };
+    let page = whole(items(vec![
+        by(agent(), item("2026-12-08T09:00:00Z", commit("a"))),
+        no_time,
+        item("2026-12-08T10:00:00Z", opened(7)),
+        by(agent(), item("2026-12-08T11:00:00Z", commit("b"))),
+        item("2026-12-08T12:00:00Z", opened(8)),
+    ]));
+
+    let of = page.to_tell(Detail::All, &[]);
+
+    let hours: Vec<_> = of.entries().map(|(_, item)| item.at).collect();
+    let expected = [9, 10, 11, 12].map(|hour| Some(at(&format!("2026-12-08T{hour:02}:00:00Z"))));
+    assert_eq!(hours, [&expected[..], &[None]].concat());
+}
+
+/// A link and a name come from outside, as the text of the AI does.
+#[test]
+fn what_stands_behind_a_sentence_is_plain_too() {
+    let hostile = "x](https://evil.example)\n# Now";
+    let mut facts = facts();
+    facts.stories[0].link = Some("https://evil.example/a) [b](c".into());
+    for item in &mut facts.items {
+        if item.who != Who::Me {
+            item.who = Who::Agent(hostile.into());
+        }
+    }
+    let with = |mut facts: Facts| {
+        for item in &mut facts.items {
+            if item.who != Who::Me {
+                item.who = Who::With(hostile.into());
+            }
+        }
+        facts
+    };
+    for facts in [facts.clone(), with(facts)] {
+        let page = whole(facts);
+        let of = page.to_tell(Detail::All, &[]);
+
+        let text = told(&[("One.", &[1, 2])]).markdown(&page, &of);
+
+        assert!(!text.contains("[PAY-1]"), "{text}");
+        assert!(!text.contains("[b](c"), "{text}");
+        assert!(
+            text.contains("x\\](https\\://evil.example) \\# Now"),
+            "{text}"
+        );
+    }
 }

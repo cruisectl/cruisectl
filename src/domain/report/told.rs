@@ -20,7 +20,10 @@ pub struct PageToTell {
     /// Stories that its pull requests name. The AI doesn't get them, but whoever may not
     /// read them may not read this page either.
     pub named: Vec<StoryKey>,
-    /// Whether something in it can belong to a story of which nobody knows.
+    /// Those of them that a pull request is about for sure, so they count as much as the
+    /// stories of the page. The report can lack them, as long as the board isn't read.
+    pub sure: Vec<StoryKey>,
+    /// Whether something in it can belong to a story, or name one, of which nobody knows.
     pub is_unsure: bool,
 }
 
@@ -53,33 +56,36 @@ impl Page {
     pub fn to_tell(&self, detail: Detail, names: &[PrNames]) -> PageToTell {
         let stories = self.stories.iter().map(|part| {
             let (mine, agents) = part.lists(detail);
+            let mut items: Vec<Item> = mine.into_iter().chain(agents).cloned().collect();
+            items.sort_by_key(|item| (item.at.is_none(), item.at));
             StoryToTell {
                 story: part.story.clone(),
-                items: mine.into_iter().chain(agents).cloned().collect(),
+                items,
             }
         });
         let stories: Vec<_> = stories.filter(|story| !story.items.is_empty()).collect();
-        let mut named = Vec::new();
+        let (mut named, mut sure) = (Vec::new(), Vec::new());
         let mut is_unsure = false;
         for item in stories.iter().flat_map(|story| &story.items) {
             let known: Vec<_> = names.iter().filter(|x| x.is_about(&item.done)).collect();
-            for key in known.iter().flat_map(|names| &names.keys) {
-                if !named.contains(key) {
-                    named.push(key.clone());
-                }
+            for names in &known {
+                add(&mut named, &names.keys);
+                add(&mut sure, &names.sure);
             }
-            is_unsure |= item.story.is_none() && self.can_have_a_story(&item.done, &known);
+            is_unsure |= self.can_name_more(&item.done, &known);
         }
         PageToTell {
             detail,
             stories,
             named,
+            sure,
             is_unsure,
         }
     }
 
-    /// Whether this has no story only because nobody could read which one.
-    fn can_have_a_story(&self, done: &Done, known: &[&PrNames]) -> bool {
+    /// Whether this can belong to a story, or name one, that nobody could read. Its own story
+    /// can be known from elsewhere.
+    fn can_name_more(&self, done: &Done, known: &[&PrNames]) -> bool {
         let is_known = || !known.is_empty() && known.iter().all(|names| names.is_whole);
         match done {
             Done::Moved(_) | Done::Answered(Place::Story) | Done::Deployed { .. } => false,
@@ -92,6 +98,14 @@ impl Page {
                 self.unread.iter().any(|unread| hides_prs(unread.what))
             }
             _ => !is_known(),
+        }
+    }
+}
+
+fn add(all: &mut Vec<StoryKey>, more: &[StoryKey]) {
+    for key in more {
+        if !all.contains(key) {
+            all.push(key.clone());
         }
     }
 }

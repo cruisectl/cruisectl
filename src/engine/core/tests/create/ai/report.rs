@@ -11,7 +11,10 @@ use crate::domain::report::{
     ToldSentence, Who,
 };
 use crate::domain::samples::account_on_github;
-use crate::domain::{PrId, StoryKey};
+use crate::domain::work::WorkId;
+use crate::domain::{Link, PrId, Sha, StoryKey};
+use crate::engine::core::tests::noted::run_sql;
+use crate::store::SavedWork;
 
 const RUN: Uuid = Uuid::from_u128(13);
 const SENTENCE: &str = "Payments are tried again after an error.";
@@ -61,6 +64,7 @@ fn page_of(story: Option<&str>, all: Vec<Done>) -> PageToTell {
             items: items.collect(),
         }],
         named: Vec::new(),
+        sure: Vec::new(),
         is_unsure: false,
     }
 }
@@ -257,6 +261,107 @@ async fn what_a_pull_request_of_the_board_names_counts_too() {
     assert!(a.sent().is_empty());
 }
 
+/// Nobody can say whose limits hold for its issue. One that is only mentioned can be of any
+/// library, and nothing of it is sent.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_an_unknown_repo_counts_if_a_pull_request_is_about_it() {
+    let retry = |title| merged("shop/pay", 7, title);
+    let secret = || vec![key("shop/secret#4")];
+    let of_story = page_of(Some("shop/secret#4"), vec![retry("Retry")]);
+    let sure = PageToTell {
+        named: secret(),
+        sure: secret(),
+        ..page_of(None, vec![retry("Retry")])
+    };
+    let mentioned = PageToTell {
+        named: secret(),
+        ..page_of(None, vec![retry("Retry")])
+    };
+    let limits = settings(&[("shop/ops", LOCAL), ("shop/pay", BOTH)]);
+    for (page, is_sent) in [(of_story, false), (sure, false), (mentioned, true)] {
+        let a = reporter_with(&limits).await;
+        a.w.t.engine.change(|state| state.board.stories.clear());
+        runs_at(&a, elsewhere());
+
+        let answer = a.ask(asking(page)).await;
+
+        if is_sent {
+            told(answer);
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("which repo is shop/secret"), "{why}");
+            assert!(a.sent().is_empty());
+        }
+    }
+}
+
+/// The report may know nothing of this pull request.
+#[tokio::test(start_paused = true)]
+async fn before_the_board_is_read_all_that_a_pull_request_names_counts() {
+    let limits = settings(&[("shop/ops", LOCAL), ("shop/billing-api", BOTH)]);
+    let page = page_of(None, vec![merged("shop/billing-api", 91, "Token refresh")]);
+    for is_read in [false, true] {
+        let a = reporter_with(&limits).await;
+        runs_at(&a, elsewhere());
+        a.w.t.engine.change(|state| {
+            let mut prs = state.github.data.prs.iter_mut();
+            let pr = prs.find(|pr| pr.id.number == 91);
+            let pr = pr.expect("the pull request");
+            pr.issues.named = vec![(key("shop/secret#4"), Link::Closes)];
+            if !is_read {
+                state.empty_board();
+            }
+        });
+
+        let answer = a.ask(asking(page.clone())).await;
+
+        if is_read {
+            // Its stories are in Jira, and that issue is none of them.
+            told(answer);
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("which repo is shop/secret"), "{why}");
+            assert!(a.sent().is_empty());
+        }
+    }
+}
+
+/// A commit can name it without any pull request.
+#[tokio::test(start_paused = true)]
+async fn an_issue_in_a_title_counts_too() {
+    let committed = |title: &str| Done::Committed {
+        repo: "shop/pay".into(),
+        sha: Sha("4f2a9c1e07".into()),
+        title: title.into(),
+    };
+    let limits = settings(&[("shop/ops", LOCAL), ("shop/pay", BOTH)]);
+    for title in ["Retry, see shop/ops#4", "Retry `Shop/Ops#4`"] {
+        let a = reporter_with(&limits).await;
+        runs_at(&a, elsewhere());
+
+        let why = failed(a.ask(asking(page_of(None, vec![committed(title)]))).await);
+
+        assert!(why.contains("only models on this computer"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// From somebody who can't be sure, only what everybody allows gets the page.
+#[tokio::test(start_paused = true)]
+async fn an_unsure_page_needs_a_program_that_every_repo_allows() {
+    let a = reporter_with(&settings(&[("shop/ops", CODEX), ("shop/pay", CLAUDE)])).await;
+    let unsure = PageToTell {
+        is_unsure: true,
+        ..page()
+    };
+
+    let why = failed(a.ask(asking(unsure)).await);
+
+    assert!(why.contains("a program that every repo allows"), "{why}");
+    assert!(a.sent().is_empty());
+    told(a.ask(asking(page())).await);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_promise_from_handing_over_holds_here_too() {
     let named = PageToTell {
@@ -281,6 +386,103 @@ async fn a_promise_from_handing_over_holds_here_too() {
         assert!(why.contains("When you handed over PAY-129"), "{why}");
         assert!(a.sent().is_empty());
     }
+}
+
+fn promised(saved: &mut SavedWork) {
+    saved.beside.only_here = true;
+    saved.work.pr = None;
+}
+
+/// Its new key is all that the report has, and the work keeps the old one.
+#[tokio::test(start_paused = true)]
+async fn the_promise_holds_after_the_story_got_a_new_key() {
+    let a = reporter_with(&settings(&[])).await;
+    a.hands_over("OLD-1", promised);
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("PAY-142")));
+    let moved = Done::Moved(To::Status("Done".into()));
+    let page = page_of(Some("PAY-142"), vec![moved]);
+
+    let why = failed(a.ask(asking(page)).await);
+
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Also if it isn't among the first that Jira is asked about, or if the rest of its work
+/// can't be read any more.
+#[tokio::test(start_paused = true)]
+async fn each_promised_story_is_looked_up() {
+    let page = || page_of(Some("PAY-142"), vec![Done::Answered(Place::Story)]);
+    for is_lost in [false, true] {
+        let a = reporter_with(&settings(&[])).await;
+        for number in 1..=7 {
+            a.hands_over(&format!("OLD-{number}"), |saved| {
+                promised(saved);
+                saved.work.id = WorkId(Uuid::from_u128(number));
+                saved.work.branch = format!("feat/old-{number}");
+            });
+        }
+        if is_lost {
+            let sql = "UPDATE works SET id = 'broken' WHERE story = 'OLD-7'";
+            run_sql(&a.w.t, sql);
+        }
+        *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-7"), key("PAY-142")));
+
+        let why = failed(a.ask(asking(page())).await);
+
+        assert!(
+            why.contains("When you handed over OLD-7") != is_lost,
+            "{why}"
+        );
+        assert!(
+            why.contains("handed over OLD-7 can't be read") == is_lost,
+            "{why}"
+        );
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// It can have a story with the same key.
+#[tokio::test(start_paused = true)]
+async fn a_promise_for_a_story_of_another_site_does_not_matter() {
+    let a = reporter_with(&settings(&[])).await;
+    a.hands_over("OLD-1", |saved| {
+        promised(saved);
+        saved.beside.account = Some(account_on_github());
+    });
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("PAY-1")));
+
+    told(a.ask(asking(page())).await);
+}
+
+/// Then nobody knows whether it is one of the page.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_sent_if_the_new_key_of_a_promised_story_can_not_be_read() {
+    let a = reporter_with(&settings(&[])).await;
+    a.hands_over("OLD-1", promised);
+    a.w.t.fake.on_story(after(60));
+
+    let why = failed(a.ask(asking(page())).await);
+
+    assert!(why.contains("OLD-1"), "{why}");
+    assert!(why.contains("nothing was sent"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Jira isn't asked about these.
+#[tokio::test(start_paused = true)]
+async fn a_story_without_a_promise_does_not_matter() {
+    let a = reporter_with(&settings(&[])).await;
+    a.hands_over("OLD-1", |saved| {
+        promised(saved);
+        saved.beside.only_here = false;
+    });
+    let asked = || a.w.t.fake.details_of.lock().expect("lock").len();
+    let before = asked();
+
+    told(a.ask(asking(page())).await);
+
+    assert_eq!(asked(), before);
 }
 
 #[tokio::test(start_paused = true)]

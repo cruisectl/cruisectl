@@ -180,9 +180,60 @@ async fn the_report_keeps_what_a_pull_request_names() {
         pr: pr_of(REPO),
         commits: vec![Sha("b2".into())],
         keys: vec![key("OPS-7"), key("OLD-3")],
+        sure: Vec::new(),
         is_whole: true,
     };
     assert_eq!(names, [expected]);
+}
+
+/// Before the board is there, nothing else says so.
+#[tokio::test(start_paused = true)]
+async fn the_report_says_what_a_pull_request_closes_without_a_board() {
+    let t = Two::of(account_on_github()).await.t;
+    t.engine.change(|state| state.board.stories.clear());
+    let mut found = Vec::new();
+    for knows_closed in [true, false] {
+        let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+        did.prs[0].issues = PrIssues {
+            named: vec![
+                (key("shop/ops#4"), Link::Closes),
+                (key("shop/lib#5"), Link::Guess),
+            ],
+            knows_closed,
+        };
+        did.prs[0].commits = vec![Sha("b2".into())];
+        t.fake.did_on_github(did);
+        let facts = t.report().await;
+        assert_eq!(facts.items[0].story, None);
+        found.push(facts.names[0].clone());
+    }
+    for (names, is_whole) in found.into_iter().zip([true, false]) {
+        assert_eq!(names.keys, [key("shop/ops#4"), key("shop/lib#5")]);
+        assert_eq!(names.sure, [key("shop/ops#4")]);
+        assert_eq!(names.is_whole, is_whole);
+    }
+}
+
+/// Also one that the board doesn't have any more.
+#[tokio::test(start_paused = true)]
+async fn the_report_keeps_what_the_user_said_about_a_pull_request() {
+    let t = synced_engine().await;
+    t.fake
+        .did_on_github(github(REPO, "patch-1", [commit(later(30), REPO, "b2")]));
+    // The issue is from the time in which the stories came from there.
+    for (story, is_sure) in [(key("OPS-9"), true), (key("shop/ops#9"), false)] {
+        t.engine.change(|state| {
+            state.links.load([PrLink {
+                pr: pr_of(REPO),
+                story: Some(story.clone()),
+            }]);
+        });
+
+        let names = t.report().await.names;
+
+        assert_eq!(names[0].keys, std::slice::from_ref(&story));
+        assert_eq!(names[0].sure.contains(&story), is_sure);
+    }
 }
 
 fn approval(repo: &str, names: &[&str]) -> Item {
@@ -428,7 +479,7 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         ("patch-1", true, true),
         ("patch-1", false, true),
         ("patch-1", false, false),
-        // It was handed over, so its story is known.
+        // It was handed over, so its story is known, but not what else it closes.
         ("patch-2", false, false),
     ] {
         let mut did = github(REPO, branch, [commit(later(30), REPO, "b2")]);
@@ -445,6 +496,9 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         let is_it =
             |item: &&Item| matches!(&item.done, Did::Committed { sha, .. } if sha.0 == "b2");
         let item = facts.items.iter().find(is_it).expect("the commit");
+        if branch == "patch-2" {
+            assert_eq!(facts.names[0].sure, [key("shop/pay#3")]);
+        }
         let is_unread = |unread: &&Unread| unread.what == Missing::Stories;
         let unread = facts.unread.iter().find(is_unread);
         let unread = unread.map(|unread| unread.place.clone().expect("a repo"));
@@ -454,7 +508,7 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         (Some(key("shop/pay#3")), None, true),
         (None, None, true),
         (None, Some(REPO.to_string()), false),
-        (Some(key("shop/pay#3")), None, true),
+        (Some(key("shop/pay#3")), None, false),
     ];
     assert_eq!(found, expected);
 }

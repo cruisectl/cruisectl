@@ -40,7 +40,7 @@ fn page_with(detail: Detail, title: &str) -> PageToTell {
     };
     let committed = Done::Committed {
         repo: "shop/pay".into(),
-        sha: Sha("abcdef0123".into()),
+        sha: Sha("4f2a9c1e07".into()),
         title: title(),
     };
     PageToTell {
@@ -62,6 +62,7 @@ fn page_with(detail: Detail, title: &str) -> PageToTell {
             },
         ],
         named: vec![StoryKey("SECRET-1".into())],
+        sure: vec![StoryKey("SECRET-1".into())],
         is_unsure: false,
     }
 }
@@ -91,7 +92,7 @@ fn an_ai_gets_the_entries_with_their_numbers() {
     let expected = json!({"stories": [
         {"key": "PAY-1", "title": title, "entries": [
             {"number": 1, "what": "Merged shop/pay#7", "title": title, "by": "me"},
-            {"number": 2, "what": "Committed abcdef0 in shop/pay", "title": title, "by": "claude"},
+            {"number": 2, "what": "Committed 4f2a9c1 in shop/pay", "title": title, "by": "claude"},
         ]},
         {"key": null, "title": null, "entries": [
             {"number": 3, "what": "Answered a comment on shop/pay#7", "by": "me with codex"},
@@ -188,12 +189,51 @@ fn a_number_that_no_entry_has_drops_the_sentence() {
         "This took 5h.",
         "PAY-10 is done.",
         "It is done to 100%.",
+        // Only as a part of a name they are there.
+        "Fixed 1 bug.",
+        "Fixed 7 bugs.",
+        "Payments are tried four times.",
+        "Es gibt zwölf neue Tests.",
+        "Il y a quatre tests.",
+        "Hay cuatro pruebas.",
+        "It has a dozen tests.",
+    ] {
+        assert_eq!(told(made_up, &[1]), None, "{made_up}");
+    }
+    for fine in [
+        "Payments are tried three times.",
+        "Payments are tried 03 times.",
+    ] {
+        assert!(told(fine, &[1]).is_some(), "{fine}");
+    }
+    // Each of the two numbers is there, but not this one.
+    for made_up in [
+        "It waits 3.2 seconds.",
+        "It waits 3,2 times.",
+        "It does 2-3 times.",
     ] {
         assert_eq!(told(made_up, &[1]), None, "{made_up}");
     }
     // It stands only in another entry.
     assert!(told("I answered in #7.", &[3]).is_some());
     assert_eq!(told("I answered 3 times.", &[3]), None);
+}
+
+/// Nearly every page has one, and each has some digits.
+#[test]
+fn the_digits_of_a_commit_are_no_numbers() {
+    assert!(told("I pushed 4f2a9c1.", &[2]).is_some());
+    for made_up in [
+        "Fixed 4 bugs.",
+        "I made 9 changes.",
+        "It took 2h.",
+        "I spent 4 h on it.",
+        "It took 9 min.",
+        "I pushed 4f2a9c2.",
+        "I pushed 4f2a.",
+    ] {
+        assert_eq!(told(made_up, &[2]), None, "{made_up}");
+    }
 }
 
 #[test]
@@ -203,8 +243,29 @@ fn a_length_of_time_that_no_entry_has_drops_the_sentence() {
         "I worked two hours on it.",
         "Das hat drei Stunden gedauert.",
         "This took several days.",
+        "It took a whole week.",
+        "It took some months.",
+        "It took all day.",
+        "It took half a day.",
+        "It took an afternoon.",
+        "Das hat einen Tag gedauert.",
+        "Das hat eine Woche gedauert.",
+        "Cela a duré une journée.",
+        "Cela a duré un jour.",
+        "Tomó una semana.",
     ] {
         assert_eq!(told(made_up, &[1]), None, "{made_up}");
+    }
+    // The same words can have nothing to do with time.
+    for fine in ["I added a tag.", "Je mets à jour le test."] {
+        assert!(told(fine, &[1]).is_some(), "{fine}");
+    }
+    // It is the same time in another form or language.
+    for fine in [
+        "Nach zwei Minuten ist Schluss.",
+        "There is a two-minute limit.",
+    ] {
+        assert!(told(fine, &[1]).is_some(), "{fine}");
     }
 }
 
@@ -212,8 +273,25 @@ fn a_length_of_time_that_no_entry_has_drops_the_sentence() {
 fn a_story_that_no_entry_has_drops_the_sentence() {
     assert!(told("PAY-1 is done.", &[1]).is_some());
     // Its number alone would be one that the entry has.
-    assert_eq!(told("OPS-1 is done.", &[1]), None);
+    for other in [
+        "OPS-1 is done.",
+        "ops-1 is done.",
+        "OPS\u{2011}1 is done.",
+        "The branch x-ops-1 is gone.",
+        "I fixed other/repo#7.",
+        "I fixed pay#1.",
+        "I fixed #17.",
+    ] {
+        assert_eq!(told(other, &[1]), None, "{other}");
+    }
     assert_eq!(told("PAY-1 is done.", &[3]), None);
+    for fine in [
+        "PAY\u{2011}1 is done.",
+        "It is in Shop/Pay#7.",
+        "It is in pay#7.",
+    ] {
+        assert!(told(fine, &[1]).is_some(), "{fine}");
+    }
 }
 
 #[test]
@@ -221,13 +299,36 @@ fn a_link_of_the_agent_is_ignored() {
     let sentence = told("See [the clock](https://evil.example).", &[1]);
     let text = sentence.map(|sentence| sentence.text).unwrap_or_default();
     assert!(!text.contains("evil"), "{text}");
-    for address in ["https://evil.example", "WWW.evil.example", "mailto:x"] {
+    for address in [
+        "https://evil.example",
+        "WWW.evil.example",
+        "mailto:x",
+        // Many programs make a link of these too.
+        "evil.example",
+        "evil.example/login",
+        "(Evil.Example)",
+        "evil.example:8080",
+        "a@evil.example",
+    ] {
         assert_eq!(
             told(&format!("See {address} now."), &[1]),
             None,
             "{address}"
         );
     }
+}
+
+#[test]
+fn a_name_with_a_dot_is_fine_if_an_entry_has_it() {
+    let page = page_with(Detail::All, "Correct README.md for v2.x and 1,5");
+    let is_told = |text: &str| {
+        let answer = json!({"sentences": [said(text, &[1])]});
+        !read_report(&answer, &page).expect("a report").0.is_empty()
+    };
+    assert!(is_told("I corrected README.md for v2.x."));
+    assert!(is_told("I corrected README.md."));
+    assert!(is_told("It is for 1.5, e.g. for users."));
+    assert!(!is_told("I corrected SETUP.md."));
 }
 
 #[test]

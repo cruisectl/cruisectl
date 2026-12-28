@@ -377,6 +377,7 @@ fn page_to_tell() -> PageToTell {
             items: facts.items,
         }],
         named: vec![key()],
+        sure: vec![key()],
         is_unsure: true,
     }
 }
