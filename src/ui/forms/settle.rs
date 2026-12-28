@@ -461,7 +461,7 @@ impl SettleForm {
         self.tell(match self.point() {
             Point::Check(_) => UserWish::Undo,
             Point::Dispute(point) | Point::Note(point) => UserWish::Decide {
-                point: point.clone(),
+                point: Box::new(point.clone()),
                 leave: (way == Way::Leave).then(String::new),
             },
             Point::Words(_) => UserWish::Go,
@@ -484,7 +484,7 @@ impl SettleForm {
                 },
                 Point::Dispute(point) | Point::Words(point) | Point::Note(point) => {
                     UserWish::Decide {
-                        point: point.clone(),
+                        point: Box::new(point.clone()),
                         leave: Some(reason),
                     }
                 }

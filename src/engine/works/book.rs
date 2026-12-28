@@ -5,17 +5,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use jiff::Timestamp;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep};
 
 use super::entries::ACCEPTED;
+use super::findings::Findings;
 use super::outside::{Book, Page};
 use crate::domain::numbers::WorkRecord;
+use crate::domain::rule::finding_to_keep;
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
-use crate::domain::{LogEntry, ReadyBy, ReadyRecord, StoryKey};
+use crate::domain::{LogEntry, Person, ReadyBy, ReadyRecord, StoryKey};
+use crate::secrets::Hidden;
 use crate::store::{
-    Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store, StoreError,
+    CommentsOfPr, Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store,
+    StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -26,6 +31,8 @@ const PAUSE: Duration = Duration::from_millis(100);
 #[derive(Clone)]
 pub struct StoreBook {
     store: Arc<Mutex<Store>>,
+    /// The logins that must not be in what outlasts a work.
+    hidden: Hidden,
     /// Hears of each saved answer whether a story is ready.
     hears: Option<Hears>,
 }
@@ -41,8 +48,12 @@ pub fn number_of_save() -> u64 {
 }
 
 impl StoreBook {
-    pub fn new(store: Arc<Mutex<Store>>) -> Self {
-        Self { store, hears: None }
+    pub fn new(store: Arc<Mutex<Store>>, hidden: Hidden) -> Self {
+        Self {
+            store,
+            hidden,
+            hears: None,
+        }
     }
 
     /// The number tells which of two answers was saved later.
@@ -217,11 +228,48 @@ impl Book for StoreBook {
     }
 
     async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
-        self.call(move |store| store.forget_work(work, &lines))
-            .await
+        let hidden = self.hidden.clone();
+        self.call(move |store| {
+            keep_findings(store, work, &hidden)?;
+            store.forget_work(work, &lines)
+        })
+        .await
     }
 
     async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), StoreError> {
         self.call(move |store| store.save_queue(&queue)).await
     }
+}
+
+/// They can become rules of the repo later, and without the work nobody else has them.
+fn keep_findings(store: &mut Store, work: WorkId, hidden: &Hidden) -> Result<(), StoreError> {
+    let mut works = store.works()?.items.into_iter();
+    let Some(saved) = works.find(|saved| saved.work.id == work) else {
+        return Ok(());
+    };
+    let (Some(pr), Some(whose)) = (saved.work.pr.clone(), saved.beside.me.clone()) else {
+        return Ok(());
+    };
+    // After a logout, nothing that can quote GitHub may come back.
+    let me = store.load::<Person>()?.items;
+    if me.iter().all(|me| me.id != whose) {
+        return Ok(());
+    }
+    let notes = store.notes(NoteKind::Finding, work)?;
+    let known = Findings::of(&notes, &saved.work);
+    // One that the user has rejected could look like one that counts.
+    if !known.is_complete {
+        return Ok(());
+    }
+    let since = saved.work.since;
+    let hide = |text: &str| hidden.redact(text);
+    let own = known.own();
+    let comments = own.filter_map(|it| finding_to_keep(&pr, it, since, hide));
+    store.keep_comments(&CommentsOfPr {
+        whose,
+        comments: comments.collect(),
+        pr,
+        is_whole: false,
+        read_at: Timestamp::now(),
+    })
 }

@@ -1,6 +1,7 @@
 //! Writes a commit without touching a branch, the index or a file.
 
 use super::blobs::one_line;
+use super::call::Call;
 use super::error::GitError;
 use super::fresh::SAVED;
 use super::refused::Refused;
@@ -58,6 +59,18 @@ pub(super) struct NewCommit<'a> {
 
 impl NewCommit<'_> {
     pub async fn write(&self, own: &StandIn<'_>, who: &Author) -> Result<Commit, GitError> {
+        commit_in(&own.ask(&self.call(own, who)?).await?)
+    }
+
+    /// A commit of the program that has the same ID whenever it is written.
+    pub async fn write_undated(&self, own: &StandIn<'_>) -> Result<Commit, GitError> {
+        const BEGIN: &str = "1970-01-01T00:00:00Z";
+        let call = self.call(own, &Author::program())?;
+        let call = call.with("GIT_AUTHOR_DATE", BEGIN);
+        commit_in(&own.ask(&call.with("GIT_COMMITTER_DATE", BEGIN)).await?)
+    }
+
+    fn call(&self, own: &StandIn<'_>, who: &Author) -> Result<Call, GitError> {
         let mut words = [&SAVED[..], &["commit-tree", self.tree.as_str()]].concat();
         for parent in self.parents {
             words.extend(["-p", parent.as_str()]);
@@ -69,7 +82,7 @@ impl NewCommit<'_> {
             .with("GIT_COMMITTER_NAME", &who.committer.0)
             .with("GIT_COMMITTER_EMAIL", &who.committer.1)
             .input(own.list(self.message.as_bytes())?);
-        commit_in(&own.ask(&call).await?)
+        Ok(call)
     }
 }
 

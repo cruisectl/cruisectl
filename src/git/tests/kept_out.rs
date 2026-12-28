@@ -43,6 +43,31 @@ fn refused<T>(files: impl Into<Vec<KeptOut>>) -> Result<T, GitError> {
     Err(GitError::Refused(Refused::Given(files.into())))
 }
 
+/// Neither in a file nor in the history that comes along.
+#[tokio::test]
+async fn a_reader_gets_no_copy_under_another_name() {
+    let story = with_copy().await;
+    let read = async |name: &str| {
+        let [to, git] = ["files", "git"].map(|part| story.world.path(&format!("{name}-{part}")));
+        for folder in [&to, &git] {
+            fs::create_dir(folder).expect("folder");
+        }
+        let folders = &story.world.folders;
+        let copied = folders.copy_without_given(&story.folder, &to, &git).await;
+        copied.map(|_| to)
+    };
+    let first = read("first").await.expect("a copy");
+    assert!(first.join("total.rs").exists() && !first.join(FILE).exists());
+
+    story.write("moved.txt", TEXT);
+    assert_eq!(read("moved").await, refused([copy("moved.txt")]));
+
+    commit_by_hand(&story, &["moved.txt"]);
+    fs::remove_file(story.path("moved.txt")).expect("delete");
+    commit_by_hand(&story, &["moved.txt"]);
+    assert_eq!(read("history").await, refused([copy("moved.txt")]));
+}
+
 /// A commit that nobody has looked at, as an agent makes one.
 fn commit_by_hand(story: &Story, files: &[&str]) -> Commit {
     story.git(&[&["add", "--force", "--all", "--"], files].concat());

@@ -6,6 +6,7 @@
 
 mod forget;
 mod given;
+mod part;
 
 use std::fs;
 

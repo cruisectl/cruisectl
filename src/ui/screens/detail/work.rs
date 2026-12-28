@@ -58,12 +58,18 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
         draw_notes_of(doc, page);
     }
     let tests = page.and_then(|page| page.tests.as_ref());
+    let setup = page.and_then(|page| page.setup.as_ref());
     // Whoever answers has to know what the tests lacked.
-    let is_about_tests = asks_about_tests(work);
+    let is_about_tests = asks_about(work, Step::Test);
+    let is_about_setup = asks_about(work, Step::Prepare);
     let asked = tests.filter(|_| is_about_tests);
     if let Some(tests) = asked {
         doc.part(format!("{name} tests"));
         draw_tests(doc, tests, context);
+    }
+    if let Some(setup) = setup.filter(|_| is_about_setup) {
+        doc.part(format!("{name} setup"));
+        draw_setup(doc, setup, context);
     }
     doc.part(format!("{name} facts"));
     doc.gap();
@@ -92,6 +98,10 @@ pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
     if let Some(tests) = tests.filter(|_| !is_about_tests) {
         doc.part(format!("{name} tests"));
         draw_tests(doc, tests, context);
+    }
+    if let Some(setup) = setup.filter(|_| !is_about_setup) {
+        doc.part(format!("{name} setup"));
+        draw_setup(doc, setup, context);
     }
     let Some(page) = page else {
         return;
@@ -140,6 +150,7 @@ pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
             page.story_changed,
             page.plan.as_ref().map(|plan| plan.at),
             page.tests.as_ref().map(|tests| tests.at),
+            page.setup.as_ref().map(|setup| setup.at),
         ];
         steps.chain(others.into_iter().flatten())
     });
@@ -160,11 +171,11 @@ fn is_at_end_of_rounds(work: &WorkView) -> bool {
     )
 }
 
-fn asks_about_tests(work: &WorkView) -> bool {
+fn asks_about(work: &WorkView, about: Step) -> bool {
     match &work.hold {
         Some(Hold::Needs(need)) => match need {
-            Need::TestsRed => true,
-            Need::StepFailed { step, .. } | Need::StepLimit { step, .. } => *step == Step::Test,
+            Need::TestsRed => about == Step::Test,
+            Need::StepFailed { step, .. } | Need::StepLimit { step, .. } => *step == about,
             _ => false,
         },
         _ => false,
@@ -379,6 +390,28 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
         );
         return;
     };
+    draw_result(doc, tests, command);
+    if tests.is_setup {
+        doc.prose_note(if tests.how == TestsEnd::TimeUp {
+            "This was the setup, so the tests didn't run. If it needs more time, raise \
+             \"setup_minutes\" in your settings."
+        } else {
+            "This was the setup, so the tests didn't run."
+        });
+    }
+    draw_output(doc, tests);
+}
+
+/// The setup of the work folder, before the first agent. If it failed, the question says what
+/// helps.
+fn draw_setup(doc: &mut Doc, setup: &SeenTests, context: &Context) {
+    doc.gap();
+    doc.heading("Setup of the work folder", &ago(setup.at, context));
+    draw_result(doc, setup, setup.command.as_deref().unwrap_or_default());
+    draw_output(doc, setup);
+}
+
+fn draw_result(doc: &mut Doc, tests: &SeenTests, command: &str) {
     let theme = doc.theme;
     doc.field_with(
         "Command",
@@ -400,14 +433,10 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));
     doc.field("Result", vec![sign, Span::styled(text, theme.word(tone))]);
-    if tests.is_setup {
-        doc.prose_note(if tests.how == TestsEnd::TimeUp {
-            "This was the setup, so the tests didn't run. If it needs more time, raise \
-             \"setup_minutes\" in your settings."
-        } else {
-            "This was the setup, so the tests didn't run."
-        });
-    }
+}
+
+/// What the sandbox kept from them, and what they wrote.
+fn draw_output(doc: &mut Doc, tests: &SeenTests) {
     for text in &tests.blocked {
         warn(doc, text);
     }

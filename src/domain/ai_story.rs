@@ -102,6 +102,15 @@ pub enum AiRequest {
         head: Sha,
         agreed: Option<AiTarget>,
     },
+    /// Prepares an answer to each comment of a colleague that waits in a pull request of the
+    /// user. The answers are only for them, see
+    /// [`Subject::Replies`](super::Subject::Replies).
+    Replies {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        pr: PrId,
+        agreed: Option<AiTarget>,
+    },
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].

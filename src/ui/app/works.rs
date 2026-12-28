@@ -39,7 +39,12 @@ const TAKEN_BACK: &str = "cruisectl tests and commits all that is in the work fo
     reviews.";
 const NO_PLAN: &str = "The agent doesn't go on with its plan. Finish what is missing first, or tell \
     the agent once it has nothing left to do.";
+const SET_UP_FIRST: &str = "No agent has worked there yet. cruisectl gets the work folder ready with \
+    your setup first. Then an agent plans and builds the story, with all that is in the folder \
+    now.";
 const MAY_BE_HERE: &str = "Commits that were never pushed may be only here.";
+const FINDINGS_STAY: &str =
+    "What the reviewer has found in its code stays there too, for about a year.";
 const NOBODY_TELLS: &str = "Nothing here tells you of it afterwards.";
 const CUT_SHORT: &str = "The step that runs is cut short. What it has changed so far stays in the \
     work folder.";
@@ -371,7 +376,7 @@ impl App {
         order: HandOver,
         way: Option<WayToWork>,
     ) -> (Vec<Effect>, Option<u64>) {
-        let effects = self.ask_works(WorkRequest::Start(order));
+        let effects = self.ask_works(WorkRequest::Start(Box::new(order)));
         let asked = self.works_asked.last_mut().filter(|_| !effects.is_empty());
         let id = asked.map(|asked| {
             asked.way = way;
@@ -630,8 +635,12 @@ fn what_becomes_of(step: Step) -> &'static str {
 
 fn ask_to_hand_back(work: &WorkView, story: &str) -> Vec<String> {
     let question = format!("Hand {story} in {} back?", clean(&work.repo));
-    let lines = [CLOSE_FIRST, TAKEN_BACK, LEFT_OUT, NO_PLAN];
-    let lines = lines.map(String::from);
+    let lines: &[&str] = match work.phase {
+        // Here it doesn't go on as if the story was built.
+        Phase::Doing(Step::Folder | Step::Prepare) => &[CLOSE_FIRST, SET_UP_FIRST],
+        _ => &[CLOSE_FIRST, TAKEN_BACK, LEFT_OUT, NO_PLAN],
+    };
+    let lines = lines.iter().map(ToString::to_string);
     std::iter::once(question).chain(lines).collect()
 }
 
@@ -659,11 +668,16 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         clean(&work.repo)
     )];
     if work.has_begun {
-        lines.extend([
+        lines.push(
             "cruisectl takes it off its lists and forgets how far it was. Its steps, with the \
              plan and the words of the agent, stay in the database on this computer. So do the \
              name of the agent, the price and why it stopped."
                 .into(),
+        );
+        if work.pr.is_some() {
+            lines.push(FINDINGS_STAY.into());
+        }
+        lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
             where_it_was(place),
