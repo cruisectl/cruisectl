@@ -111,12 +111,11 @@ impl Engine {
                 agreed,
             } => {
                 let wanted = ForReviewer { pr, head };
-                self.ask_about_pr(account, id, &wanted, agreed.as_ref())
-                    .await
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
-                self.ask_about_pr(account, id, &ForAuthor { pr }, agreed.as_ref())
-                    .await
+                let wanted = ForAuthor { pr };
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
