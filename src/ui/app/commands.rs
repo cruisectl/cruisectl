@@ -50,6 +50,11 @@ impl App {
                 self.prompt = Some(prompt);
             }
             Cmd::Menu => self.open_all_actions(),
+            Cmd::Show(ScreenId::Agents) => {
+                let session = self.agent_of_open_story();
+                self.show(ScreenId::Agents);
+                self.go_to_session(session);
+            }
             Cmd::Show(id) => self.show(id),
             Cmd::Sync => {
                 self.say_when_it_syncs();

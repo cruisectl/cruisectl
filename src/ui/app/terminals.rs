@@ -10,9 +10,10 @@ use super::pane_input::NO_STORY;
 use super::panes::{LIST, Outer};
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note, names};
-use crate::domain::{ItemRef, Session, SessionState};
+use crate::domain::{ItemRef, Session, SessionState, newest_sessions};
 use crate::protocol::ToEngine;
 use crate::terminal::{Colors, CursorShape};
+use crate::ui::hits::Spot;
 use crate::ui::layout::Shows;
 use crate::ui::pane::Pane;
 use crate::ui::pane::way_out::WayOut;
@@ -206,6 +207,41 @@ impl App {
     pub(super) fn agent(&self, id: Uuid) -> Option<&Session> {
         let mut sessions = self.snapshot.as_ref()?.sessions.iter();
         sessions.find(|session| session.id == id)
+    }
+
+    /// The one that works for the open story or waits for the user there.
+    pub(super) fn agent_of_open_story(&self) -> Option<Uuid> {
+        let ItemRef::Story(key) = self.detail.as_ref()?.scene().0 else {
+            return None;
+        };
+        let session = newest_sessions(self.snapshot.as_ref()?).find(|x| x.story == key)?;
+        (!session.state.is_over()).then_some(session.id)
+    }
+
+    /// Goes to its terminal if a pane has it, or else to its row in the list. With the focus
+    /// on another agent, the user would answer the wrong one.
+    pub(super) fn go_to_session(&mut self, session: Option<Uuid>) {
+        let Some(session) = session else {
+            return;
+        };
+        let tabs = &self.panes.tabs;
+        if let Some(pane) = tabs.find(&self.shows_of(session)) {
+            return self.arrange(tabs.focus_on(pane));
+        }
+        match tabs.find(&LIST) {
+            Some(pane) => self.arrange(tabs.focus_on(pane)),
+            None => self.show_in_pane(LIST),
+        }
+        let both = self.pages.get_mut(self.open).zip(self.snapshot.as_ref());
+        let Some((page, snapshot)) = both else {
+            return;
+        };
+        let spot = Spot::Session(session);
+        if !page.screen.select(&spot, snapshot) {
+            // The filter hides it.
+            page.screen.set_filter("");
+            page.screen.select(&spot, snapshot);
+        }
     }
 
     /// The story of an agent, at a tab. `None` if there is none.

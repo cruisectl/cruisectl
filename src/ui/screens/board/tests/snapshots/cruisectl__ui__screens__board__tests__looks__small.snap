@@ -2,9 +2,7 @@
 source: src/ui/screens/board/tests/looks.rs
 expression: "Ui::showing(demo_sprint(), SMALL).text()"
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- L Card right   / Filter   Enter Open   …   : Type a command   ? All keys
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]  In Progress 3   In Review 3   Done 1
 
@@ -16,3 +14,15 @@ expression: "Ui::showing(demo_sprint(), SMALL).text()"
 
    ○ PAY-158  Update API docs                                             2 pts
               nobody has it
+
+
+
+
+
+
+
+
+
+
+
+ s Start an agent   L Card right   / Filter   Enter Open   Space Menu   ? Keys

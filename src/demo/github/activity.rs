@@ -4,7 +4,7 @@ use jiff::Timestamp;
 
 use super::{REPO, ago, key, pr_id};
 use crate::domain::report::{AgentTime, Done, Facts, Item, Source, Who};
-use crate::domain::{Sha, Verdict};
+use crate::domain::{PrIssues, Sha, Verdict};
 use crate::ports::{ActivePr, GitHubActivity};
 
 const DAY: i64 = 24 * 60;
@@ -156,6 +156,7 @@ fn active((number, title, branch, story): (u32, &str, &str, u32)) -> ActivePr {
         title: title.into(),
         branch: branch.into(),
         names: (story > 0).then(|| key(story)).into_iter().collect(),
+        issues: PrIssues::default(),
         commits: commits.map(|(_, _, sha, ..)| Sha((*sha).into())).collect(),
     }
 }

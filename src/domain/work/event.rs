@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId, Why,
-    Work, Yield,
+    FindingId, LeftOver, Noted, Open, Picked, PrState, Spent, StepEnd, StepRecord, Tree, WeakId,
+    Why, Work, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -165,6 +165,11 @@ pub enum Wish {
     WithoutCopilot,
     /// The agent has to do this too.
     SendBack(String),
+    /// The same with notes on single lines. Then the text can be blank.
+    SendNotes {
+        text: String,
+        notes: Vec<Noted>,
+    },
     /// The agent has to look into this comment. While one is at work, the next one gets it.
     Pick(Picked),
     /// The pull request is about to go to the team, with what is on GitHub now. Nothing

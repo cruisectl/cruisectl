@@ -10,17 +10,21 @@ mod meter;
 mod settings;
 mod start;
 mod step;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod thread;
 
 use crate::domain::work::StepEnd;
 
-pub(super) use company::COMPANY;
-pub(super) use home::{StepHome, has_forgotten, login_command};
-pub(super) use meter::Meter;
-pub(super) use start::HOSTS;
-pub(super) use step::Codex;
+use super::agents::Known;
+use start::HOSTS;
+use step::Codex;
+
+pub(super) const KNOWN: Known = Known {
+    terminal: &terminal::Terminal,
+    agent: Ok(&start::CodexAgent),
+};
 
 const NAME: &str = "Codex";
 

@@ -311,7 +311,7 @@ impl App {
                 });
             }
             Ok(SavedFile::IsThere(behind)) => {
-                let question = Question::replace(file, behind);
+                let question = Question::replace_file(file, behind);
                 self.dialogs.push_back(question.into());
             }
             Err(why) => self.messages.fail(&why),

@@ -14,7 +14,6 @@ use cruisectl::ui::screens::looks::Looks;
 use jiff::civil::Date;
 use jiff::tz::{Offset, TimeZone};
 use jiff::{SignedDuration, Timestamp};
-use ratatui::style::Modifier;
 
 use super::lists::*;
 use super::support::*;
@@ -1295,12 +1294,19 @@ fn another_account_doesnt_see_the_report() {
 #[test]
 fn the_tab_is_only_there_while_the_report_is_open() {
     let mut ui = Ui::real();
-    assert!(!ui.lines()[1].contains("Report"));
+    assert!(!ui.lines()[0].contains("Report"));
     ui.command(":report");
-    assert!(ui.lines()[1].contains(" Report "));
-    assert_shows(&ui, &["synced 20s ago"]);
-    let (x, y) = ui.place_of("Report");
-    assert!(ui.buffer()[(x, y)].modifier.contains(Modifier::REVERSED));
+    assert!(ui.lines()[0].contains("[Report]"));
+    ui.command(":board");
+    assert!(!ui.lines()[0].contains("[Report]"));
+
+    // How old the board is still has its place.
+    let old = Snapshot {
+        synced_at: Some(now() - SignedDuration::from_mins(12)),
+        ..real_snapshot()
+    };
+    let ui = open(":report", old);
+    assert!(ui.hints().ends_with("! synced 12m ago"), "{}", ui.hints());
 }
 
 #[test]

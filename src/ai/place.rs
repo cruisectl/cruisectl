@@ -91,6 +91,13 @@ pub(super) struct Wanted {
     pub server: Server,
 }
 
+impl Wanted {
+    /// Whether the text goes to an Ollama on this computer, which can still hand it on.
+    pub fn is_here(&self) -> bool {
+        matches!(self.server, Server::Here(_))
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Server {
     /// At this port of this computer.
@@ -121,7 +128,18 @@ pub(super) enum Form {
 }
 
 impl Form {
-    fn field(self) -> &'static str {
+    pub const ALL: [Self; 2] = [Self::One, Self::Two];
+
+    /// Where the settings have their providers.
+    pub fn place(self) -> &'static str {
+        match self {
+            Self::One => "provider",
+            Self::Two => "providers",
+        }
+    }
+
+    /// Where a provider has its address and its limits.
+    pub fn field(self) -> &'static str {
         match self {
             Self::One => "options",
             Self::Two => "settings",

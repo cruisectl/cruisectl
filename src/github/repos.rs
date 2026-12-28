@@ -16,9 +16,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::budget::{Api, Pace};
 use super::error::Failed;
-use super::found::{Found, Missing};
 use super::prs::{self, About, Listed, WithList, WithOne};
 use super::reader::Reader;
 use super::runs::Runs;
@@ -50,6 +50,9 @@ pub struct Watched {
     pub teams: bool,
     /// Whether GitHub tells this login what is new.
     pub notifications: bool,
+    /// Whether the stories are issues on GitHub. Only then somebody has to know which ones a
+    /// pull request names.
+    pub issues: bool,
 }
 
 /// What was read when.
@@ -308,7 +311,7 @@ impl<'a> Round<'a> {
         &self,
         question: &'static str,
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         let found = self.on.ask(question, variables).await;
         if let Err(error) = &found {
             self.note_right(error);
@@ -330,7 +333,9 @@ impl<'a> Round<'a> {
         if !self.watched.repos.contains(&id.repo) {
             return Ok(());
         }
-        let variables = json!({"owner": owner, "name": name, "number": id.number});
+        let variables = json!({
+            "owner": owner, "name": name, "number": id.number, "closes": self.watched.issues,
+        });
         let question = prs::one_pr(self.watched.teams);
         let found = self.ask::<prs::Answer<WithOne>>(question, variables);
         let (answer, missing) = match found.await {
@@ -386,8 +391,10 @@ impl<'a> Round<'a> {
         let mut count = 0;
         loop {
             *pages += 1;
-            let variables =
-                json!({"owner": owner, "name": name, "first": PER_PAGE, "after": after});
+            let variables = json!({
+                "owner": owner, "name": name, "first": PER_PAGE, "after": after,
+                "closes": self.watched.issues,
+            });
             let found = self.ask::<prs::Answer<WithList>>(question, variables);
             let (answer, missing) = found.await?.split();
             let WithList {

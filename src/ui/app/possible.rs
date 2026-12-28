@@ -114,7 +114,7 @@ fn no_sprint(cmd: SprintCmd) -> &'static str {
     }
 }
 
-fn cmd_of(target: &Target) -> Option<Cmd> {
+pub(super) fn cmd_of(target: &Target) -> Option<Cmd> {
     match target {
         Target::Cmd(cmd) | Target::Change(cmd, _) => Some(*cmd),
         Target::Undo(_) => Some(Cmd::Undo),
@@ -222,7 +222,7 @@ impl App {
     fn no_engine(&self) -> Option<&'static str> {
         match self.engine {
             Engine::Connected => None,
-            Engine::Stopped => Some("the engine isn't running"),
+            Engine::Stopped | Engine::BrokeOff => Some("the engine isn't running"),
             Engine::Starting => Some("the engine is starting"),
             Engine::Late => Some("the engine isn't ready yet"),
             Engine::OtherVersion => Some("restart the engine first"),

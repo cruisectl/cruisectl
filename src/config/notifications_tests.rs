@@ -184,3 +184,22 @@ fn a_setting_below_a_table_it_does_not_belong_to_is_explained() {
         "\"notifications\" belongs to no table. Move it above the first line like [this].";
     assert_eq!(below_another, (3, expected.into()));
 }
+
+#[test]
+fn the_user_has_quiet_hours_only_if_they_say_so() {
+    let quiet = |text: &str| {
+        let config = Config::parse(text, None).expect("valid");
+        config.notifications.quiet
+    };
+    let night = "[notifications]\nquiet = \"22:00-07:00\"";
+    assert_eq!(quiet(night), Quiet::parse("22:00-07:00"));
+    assert_eq!(wanted(night), KINDS.map(|(_, kind)| kind));
+    for text in ["", "notifications = true", "[notifications]"] {
+        assert_eq!(quiet(text), None, "{text}");
+    }
+    let message = "\"quiet\" must be a time of the day from when to when, like \"22:00-07:00\".";
+    for wrong in ["true", "\"night\"", "22"] {
+        let text = format!("[notifications]\nquiet = {wrong}");
+        assert_eq!(problem(&text), (2, message.into()), "{wrong}");
+    }
+}

@@ -6,7 +6,7 @@ use serde_json::{Number, Value, json};
 use super::carry::{Now, Word, carry_over};
 use super::places::{Files, each_with_id, from_root, line_number};
 use super::{
-    About, AiFinding, Asked, CriterionAnswer, Described, FindingState, LeftOut, MOST_CHECKED,
+    About, AiFinding, AskedReview, CriterionAnswer, Described, FindingState, LeftOut, MOST_CHECKED,
     MOST_FINDINGS, ReviewAnswer, Said, Weight, is_blank,
 };
 use crate::domain::proof::{Answer, CriterionId, Proposal, Target};
@@ -171,7 +171,7 @@ pub(in crate::domain) fn object(parts: &Value) -> Value {
 ///
 /// A finding counts more than the parts that contradict it: than a criterion that
 /// is met, a description that fits, or an earlier finding that is gone.
-pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoReview> {
+pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, NoReview> {
     if !has_objects(answer) {
         return Err(NoReview::Form);
     }
@@ -302,7 +302,7 @@ fn index(number: u64) -> Option<usize> {
 fn criteria(
     raw: &[RawCriterion],
     ids: &[CriterionId],
-    asked: &Asked,
+    asked: &AskedReview,
 ) -> Result<Vec<CriterionAnswer>, NoReview> {
     let mut all: Vec<Option<CriterionAnswer>> = vec![None; ids.len()];
     for raw in raw {
@@ -322,7 +322,7 @@ fn fill<T>(place: &mut Option<T>, answer: T) -> Result<(), NoReview> {
     }
 }
 
-fn criterion(raw: &RawCriterion, id: &CriterionId, asked: &Asked) -> CriterionAnswer {
+fn criterion(raw: &RawCriterion, id: &CriterionId, asked: &AskedReview) -> CriterionAnswer {
     CriterionAnswer {
         proposal: Proposal {
             criterion: id.clone(),
@@ -364,7 +364,7 @@ fn target(raw: &RawProof) -> Option<Target> {
 }
 
 /// Where to look for a criterion that isn't met.
-fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::Place> {
+fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::FindingPlace> {
     match target? {
         Target::Test { path, .. } => files.place(path, None),
         Target::Change { path, line } => files.place(path, Some(&(*line).into())),
@@ -376,7 +376,7 @@ fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::Place> 
 fn finding(
     raw: &RawFinding,
     ids: &[CriterionId],
-    asked: &Asked,
+    asked: &AskedReview,
     files: &mut Files,
 ) -> Result<(AiFinding, String), NoReview> {
     let words = Said::of(&raw.words).ok_or(NoReview::NoWords)?;
@@ -396,10 +396,10 @@ fn finding(
 /// Without its ID.
 fn new_finding(
     about: About,
-    place: Option<super::Place>,
+    place: Option<super::FindingPlace>,
     words: Said,
     weight: Weight,
-    asked: &Asked,
+    asked: &AskedReview,
 ) -> AiFinding {
     AiFinding {
         id: FindingId(String::new()),

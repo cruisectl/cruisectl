@@ -14,7 +14,7 @@ use super::ui::Ui;
 
 /// Far more than anything here needs, even on a busy computer.
 pub const PATIENCE: Duration = Duration::from_secs(30);
-const PROGRAM: &str = env!("CARGO_BIN_EXE_cruisectl");
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_cruisectl");
 
 pub struct Home {
     folder: TempDir,

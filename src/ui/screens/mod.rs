@@ -80,7 +80,7 @@ pub struct Way {
     pub action: Action,
 }
 
-/// The part between the header and the message line.
+/// The part between the first two rows and the message line.
 ///
 /// Screens hold only their own state, such as the cursor. They get the newest
 /// snapshot with every call and never see a missing one.
@@ -113,9 +113,14 @@ pub trait Screen {
         Vec::new()
     }
 
-    /// The actions to list at the top, most important first. The app puts `Back`
+    /// The actions to list as hints, most important first. The app puts `Back`
     /// before them, and `Open` behind `Filter` if there is an item to open.
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd>;
+
+    /// What `Back` does now, if it doesn't lead back.
+    fn name_of_back(&self) -> Option<&'static str> {
+        None
+    }
 
     /// Called with every character typed after `/`, and with an empty text to
     /// clear the filter. The screen shows which filter is on.
