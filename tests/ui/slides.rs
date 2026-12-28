@@ -769,7 +769,10 @@ fn leaving_with_changed_text_asks() {
 
     let file = saved(&mut ui);
     assert_eq!(ui.command(":q"), []);
-    assert_shows(&ui, &["A file is still being saved. Quit anyway?"]);
+    assert_shows(
+        &ui,
+        &["A file is still being saved. Your text for OLD-1 is in"],
+    );
     ui.keys("n");
     ui.app
         .on_saved(file.clone(), Err("The disk is full.".into()));
