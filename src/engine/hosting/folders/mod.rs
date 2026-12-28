@@ -47,7 +47,7 @@ use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged,
+    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged, Missing,
     MissingChange, Refused, Taken, WorkFolder, WorkFolders,
 };
 
@@ -405,7 +405,9 @@ impl Folders for GitFolders {
         let Some(look) = look.map_err(failed)? else {
             return Ok(LostInMerge::default());
         };
-        *self.lost_lock() = Some(look.clone());
+        // That tells how busy the computer was, and nothing about the files.
+        let is_whole = look.missing.iter().all(|one| one.what != Missing::TooLong);
+        *self.lost_lock() = is_whole.then(|| look.clone());
         let (agreed, new) = lost::by_yes(look.missing, agreed);
         Ok(LostInMerge {
             main: Some(sha(&look.half.main)),

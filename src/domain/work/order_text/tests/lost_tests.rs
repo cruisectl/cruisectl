@@ -59,12 +59,12 @@ fn the_agent_gets_the_lines_with_their_place() {
     assert_eq!(order.data["lost_in_merge"], expected);
     assert_eq!(order.asked, [Open::Lost(file("src/a.rs"))]);
     assert_eq!(order.not_told, []);
-    // Copied from here, a line of a Makefile would have lost its tab.
+    // Copied from here, a line could have the name of a sign in it, or lack its end.
     for part in [
         "- `lost_in_merge`: ",
         "`more_lines`",
         "`git show <main_commit>:<file>`",
-        "a tab is one space",
+        "never copy them from here",
     ] {
         assert!(order.explains.contains(part), "{}", order.explains);
     }
@@ -237,6 +237,9 @@ fn a_sign_that_nobody_sees_has_a_name_for_the_agent() {
 
     // A secret stays one, whatever is in the middle of it.
     assert_eq!(place["missing"], json!(["\ttax<U+200B>(2)", "\t***"]));
+    // Or the agent would write the name into the file.
+    let named = "a name such as `<U+200B>`, which isn't in the file";
+    assert!(order.explains.contains(named), "{}", order.explains);
 }
 
 #[test]

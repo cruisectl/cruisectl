@@ -170,9 +170,12 @@ fn unseen_spaces(change: &LostChange) -> Vec<Text> {
     let has = |is_so: fn(&str) -> bool| lines.clone().any(|line| is_so(line));
     let tabs = has(|line| line.contains('\t'));
     let ends = has(|line| line.ends_with(char::is_whitespace));
+    // Such as one that doesn't break.
+    let others = has(|line| line.contains(|c: char| c.is_whitespace() && !matches!(c, ' ' | '\t')));
     let said = [
         tabs.then_some("Each tab is shown as four spaces here."),
         ends.then_some("Some of these lines have spaces or tabs at their end."),
+        others.then_some("Some of these lines have special spaces."),
     ];
     let said: Vec<&str> = said.into_iter().flatten().collect();
     if said.is_empty() {

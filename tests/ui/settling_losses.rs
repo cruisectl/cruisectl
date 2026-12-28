@@ -466,11 +466,15 @@ fn before_a_file_is_here_nobody_is_told_to_go_on() {
 fn spaces_that_nobody_sees_are_named() {
     let tabs = "Each tab is shown as four spaces here.";
     let ends = "Some of these lines have spaces or tabs at their end.";
-    for (line, has_tab, has_end) in [
-        ("\tpay()", true, false),
-        ("pay()  ", false, true),
-        ("pay()\t", true, true),
-        ("    pay()", false, false),
+    let others = "Some of these lines have special spaces.";
+    for (line, has_tab, has_end, has_other) in [
+        ("\tpay()", true, false, false),
+        ("pay()  ", false, true, false),
+        ("pay()\t", true, true, false),
+        ("    pay()", false, false, false),
+        ("let a =\u{a0}1;", false, false, true),
+        ("let a =\u{2003}1;", false, false, true),
+        ("pay()\u{a0}", false, true, true),
     ] {
         let mut change = change("a.rs");
         change.places[0].still_there = vec![line.into()];
@@ -479,6 +483,7 @@ fn spaces_that_nobody_sees_are_named() {
         let text = ui.text();
         assert_eq!(text.contains(tabs), has_tab, "{line:?}\n{text}");
         assert_eq!(text.contains(ends), has_end, "{line:?}\n{text}");
+        assert_eq!(text.contains(others), has_other, "{line:?}\n{text}");
     }
 }
 

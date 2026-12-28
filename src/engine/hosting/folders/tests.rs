@@ -423,6 +423,25 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
 
 /// A big merge takes many seconds, and an open page looks at it again and again.
 #[tokio::test]
+async fn a_look_that_took_too_long_is_not_kept() {
+    let (site, _) = solved("ours\n").await;
+    site.folders.lost(&place(), &[]).await.expect("a look");
+    let make_slow = || {
+        let mut known = site.folders.lost_lock();
+        known.as_mut().expect("a look").missing[0].what = Missing::TooLong;
+    };
+    let looks_like = async || {
+        let look = site.folders.lost(&place(), &[]).await.expect("a look");
+        look.changes[0].what
+    };
+    make_slow();
+    assert_eq!(looks_like().await, LostWhat::TooLong);
+    // It says nothing about the files. The commit compares them itself, so the user could agree
+    // to this one again and again.
+    assert_eq!(looks_like().await, LostWhat::Lines);
+}
+
+#[tokio::test]
 async fn a_merge_is_compared_again_only_after_a_change() {
     let (site, head) = solved("ours\n").await;
     let first = site.folders.lost(&place(), &[]).await.expect("a look");

@@ -34,8 +34,8 @@ pub(super) const LOST: &str = "- `lost_in_merge`: what your solution of the conf
     there, and `still_there` are lines that the main branch has deleted or changed. `only_here` are \
     lines that neither side has, and `replaced` are those that Git had merged there. `more_lines` \
     counts the lines that aren't shown. `elsewhere` are places that have such lines. All lines are \
-    only shown for reading: a tab is one space, hidden signs are left out, and `…` stands for the \
-    rest of a long line. So never copy them from here: `git show <main_commit>:<file>` has the real \
+    only shown for reading: a sign that nobody can see has a name such as `<U+200B>`, which \
+    isn't in the file, and `…` stands for the rest of a long line. So never copy them from here: `git show <main_commit>:<file>` has the real \
     ones. If it knows no such file, the main branch has deleted it or gave it another name.\n";
 
 pub(super) const TASK: &str = "Your change is in a pull request, and some points about it are open. \
