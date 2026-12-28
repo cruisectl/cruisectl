@@ -118,21 +118,25 @@ impl SlideRoom {
         self.lines(text) * LINE + GAP
     }
 
-    /// Words stay whole, unless one is longer than a line.
+    /// Words stay whole, unless one is longer than a line. That one starts a new line. If it is
+    /// an address, it is broken after its signs first, so its lines aren't full.
     fn lines(&self, text: &str) -> usize {
         let (mut lines, mut used) = (1, 0);
         for word in text.split_whitespace() {
-            let word = width(word);
-            let with_space = if used == 0 { word } else { used + 1 + word };
-            if with_space <= self.width {
-                used = with_space;
-                continue;
-            }
-            if used > 0 {
+            if used > 0 && used + 1 + width(word) > self.width {
                 lines += 1;
+                used = 0;
             }
-            lines += word.saturating_sub(1) / self.width;
-            used = word.saturating_sub(1) % self.width + 1;
+            used += usize::from(used > 0);
+            for part in word.split_inclusive(['/', '-']) {
+                let part = width(part);
+                if used + part <= self.width {
+                    used += part;
+                    continue;
+                }
+                lines += usize::from(used > 0) + part.saturating_sub(1) / self.width;
+                used = part.saturating_sub(1) % self.width + 1;
+            }
         }
         lines
     }

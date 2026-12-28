@@ -33,6 +33,15 @@ fn a_long_text_needs_the_lines_that_its_words_take() {
     // A word longer than a line is broken.
     assert!(fits_twice(&"x".repeat(4 * 48)));
     assert!(!fits_twice(&"x".repeat(4 * 48 + 1)));
+    // An address is broken after its slashes, so its lines aren't full: five parts for each.
+    assert!(fits_twice(&"payments/".repeat(4 * 5)));
+    assert!(!fits_twice(&"payments/".repeat(4 * 5 + 1)));
+    // It starts on a new line.
+    assert!(fits_twice(&format!("See {}", "payments/".repeat(3 * 5))));
+    assert!(!fits_twice(&format!(
+        "See {}",
+        "payments/".repeat(3 * 5 + 1)
+    )));
     // These letters are twice as wide.
     assert!(fits_twice(&"字".repeat(2 * 48)));
     assert!(!fits_twice(&"字".repeat(2 * 48 + 1)));
@@ -45,6 +54,7 @@ fn a_text_that_is_too_long_is_cut_after_a_word() {
     assert_eq!(shortened("Pay by card", 7), "Pay by…");
     assert_eq!(shortened("Pay by card", 6), "Pay…");
     assert_eq!(shortened("Paying", 4), "Pay…");
+    assert_eq!(shortened("Customers pay by card", 14), "Customers pay…");
     // The user wrote this one.
     assert_eq!(shortened("Pay by card…", 12), "Pay by card…");
 }
