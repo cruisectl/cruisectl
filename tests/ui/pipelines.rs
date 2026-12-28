@@ -784,6 +784,25 @@ fn a_repo_that_was_never_read_is_named() {
     assert!(!ui.shows("not read"), "{}", ui.text());
 }
 
+/// Only the newest runs of a repo are read, and an older one can have failed.
+#[test]
+fn a_cut_list_never_says_that_nothing_failed() {
+    let mut data = with_repo(one_repo(), "shop/docs");
+    data.runs.truncate(1);
+    data.runs[0].state = RunState::Cancelled;
+    data.repos[1].has_older_runs = true;
+
+    let ui = open(":pipelines", data.clone());
+    assert_shows(&ui, &["Failed  0", "None among the newest runs."]);
+    for claim in ["Nothing failed", "Nothing is", "Nothing passed"] {
+        assert!(!ui.shows(claim), "{}", ui.text());
+    }
+
+    data.repos[1].synced_at = None;
+    let ui = open(":pipelines", data);
+    assert_shows(&ui, &["Not all repos were read."]);
+}
+
 #[test]
 fn runs_from_before_are_not_shown_as_all_there_are() {
     let mut data = one_repo();
