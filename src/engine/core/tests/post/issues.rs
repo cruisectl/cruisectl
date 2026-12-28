@@ -6,11 +6,12 @@ use super::super::create::drafts;
 use super::super::fake::{failing, reading_after};
 use super::super::login::Two;
 use super::super::noted::run_sql;
+use super::super::open_store;
 use super::*;
 use crate::domain::samples::{account, account_on_github};
-use crate::domain::{PostRequest, StoryKey};
-use crate::engine::Desk;
-use crate::ports::PortError;
+use crate::domain::{LogEntry, PostRequest, StoryKey};
+use crate::engine::{Desk, Engine};
+use crate::ports::{AccountNow, PortError};
 
 fn names_github(text: &str, start: &str) {
     assert!(text.starts_with(start), "{text}");
@@ -175,6 +176,44 @@ async fn a_page_that_does_not_open_names_github() {
     let other = why(other.await);
     let text = "This wasn't sent to GitHub, because the account changed.";
     names_github(&other, text);
+}
+
+/// The settings can name the other service by the next start.
+#[tokio::test(start_paused = true)]
+async fn after_a_crash_the_log_names_the_service_that_got_the_comment() {
+    let services = [
+        (account(), LogEntry::UNKNOWN),
+        (account_on_github(), LogEntry::UNKNOWN_ON_GITHUB),
+    ];
+    for (first, expected) in &services {
+        for (next, _) in &services {
+            let Two { t, switch, .. } = Two::of(first.clone()).await;
+            let account = Some(first.clone());
+            let w = Writer { t, account };
+            w.begin().await;
+            let mut window = w.start(STORY, PostKind::Comment).await.typed("Done");
+            let (_, agree) = w.question(&mut window).await;
+            w.t.fake.on_post(reading_after(3_600_000));
+            let request = PostRequest::Send {
+                post: window.post(&[]),
+                agreed: Some(agree),
+            };
+            let (engine, account) = (w.t.engine.clone(), w.account.clone());
+            let sent = tokio::spawn(async move { engine.post(account, request).await });
+            while w.count("post") == 0 {
+                wait_ms(10).await;
+            }
+            w.t.engine.give_up_running();
+
+            switch.to(AccountNow::Known(next.clone()), &w.t.fake);
+            let engine = Engine::new(switch.ports(), open_store(&w.t.dir), false);
+
+            let log = engine.subscribe().borrow().log.clone();
+            let results: Vec<_> = log.iter().map(|line| &*line.result).collect();
+            assert_eq!(results, [*expected], "{} then {}", first.site, next.site);
+            sent.abort();
+        }
+    }
 }
 
 fn why_or_done(answer: PostAnswer) -> String {
