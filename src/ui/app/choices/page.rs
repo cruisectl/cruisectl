@@ -104,9 +104,16 @@ impl Page {
 
     /// Whether the entry may get this key. If not, the page says why.
     pub fn takes(&mut self, event: KeyEvent, now: Timestamp, is_undo: bool) -> bool {
+        let is_early = !self.shown.takes_answers(now);
+        let is_list = matches!(self.entry, Entry::List(_));
+        if is_early && is_list && !matches!(event.code, KeyCode::Char('0'..='9')) {
+            // Whoever goes on with what they did before never gets to an answer. A number
+            // is meant for this list more often.
+            self.shown.wait_again(now);
+        }
         self.unheard = if !self.entry.knows(event) {
             Some(unheard::others(&self.entry.hints(is_undo)))
-        } else if self.entry.is_answer(event) && !self.shown.takes_answers(now) {
+        } else if is_early && (is_list || self.entry.is_answer(event)) {
             Some(unheard::too_soon(event))
         } else {
             None

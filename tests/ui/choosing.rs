@@ -99,19 +99,18 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     let mut ui = two_on_their_way();
     ui.app
         .on_message(needs(1, vec![field("One", &["A"]), field("Two", &["B"])]));
-    ui.key_after(10, KeyCode::Char('j'));
-    for key in [ENTER, one] {
+    for key in [one, ENTER] {
         for soon in [0, 1, 399] {
             assert_eq!(ui.key_after(soon, key), [], "{key} after {soon} ms");
             assert!(ui.shows("One"), "{key} after {soon} ms");
         }
     }
 
-    assert_eq!(ui.key_after(400, ENTER), []);
+    // An early `Enter` starts the wait again, an early number doesn't.
+    ui.key_after(799, KeyCode::Char('j'));
+    assert_eq!(ui.key_after(800, ENTER), []);
     assert!(ui.shows("Two"), "{}", ui.text());
-    for key in [ENTER, one] {
-        assert_eq!(ui.key_after(399, key), [], "the next field");
-    }
+    assert_eq!(ui.key_after(399, one), [], "the next field");
     let both = [("one", "A"), ("two", "B")];
     assert_eq!(ui.key_after(400, one), moved(None, &both));
 
@@ -119,6 +118,26 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     ui.app.on_message(ways(2, &TWO));
     assert_eq!(ui.key_after(0, ESC), []);
     assert!(!ui.shows("Which way"));
+}
+
+/// Whoever still moves in the list behind it means nothing here.
+#[test]
+fn keys_for_the_list_behind_choose_no_way() {
+    for down in [KeyCode::Down, KeyCode::Char('j')] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(ways(1, &TWO));
+        for at in [50, 200, 350] {
+            ui.key_after(at, down);
+            assert!(!ui.shows("❯ 1  Approve"), "{}", ui.text());
+            assert!(ui.shows("! That key came too soon."), "{}", ui.text());
+        }
+        // Each of them starts the wait again.
+        assert_eq!(ui.key_after(500, ENTER), []);
+        ui.key_after(749, down);
+        assert_eq!(ui.key_after(750, ENTER), []);
+        ui.key_after(1150, down);
+        assert_eq!(ui.key_after(1151, ENTER), moved(Some("31"), &[]));
+    }
 }
 
 #[test]
