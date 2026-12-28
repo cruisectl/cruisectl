@@ -26,7 +26,7 @@ impl App {
             self.say_not_open();
             return Vec::new();
         }
-        let turned = self.report_screen().map(|screen| screen.turn_to_text());
+        let turned = self.report_screen().map(ReportScreen::turn_to_text);
         if let Some(TurnToText::Shown) = turned {
             return Vec::new();
         }
@@ -50,7 +50,7 @@ impl App {
 
     /// The engine asks first if the user hasn't agreed yet.
     pub(in crate::ui::app) fn write_text(&mut self) -> Vec<Effect> {
-        let Some(page) = self.open_report().and_then(|screen| screen.to_tell()) else {
+        let Some(page) = self.open_report().and_then(ReportScreen::to_tell) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
         };
@@ -145,7 +145,7 @@ impl App {
     pub(super) fn forget_report_texts(&mut self) {
         self.drop_waiting_reports();
         let screen = self.report_screen();
-        if screen.is_some_and(|screen| screen.forget_texts()) {
+        if screen.is_some_and(ReportScreen::forget_texts) {
             self.messages.fail(GONE);
         }
     }

@@ -106,7 +106,7 @@ impl Engine {
                     let read = in_background(move || read_report(&value, &of)).await?;
                     read.map_err(|bad| bad.to_string())
                 }
-                _ => Err(BadReport.to_string()),
+                Answer::Raw(_) => Err(BadReport.to_string()),
             },
             Err(error) => Err(error.to_string()),
         };
