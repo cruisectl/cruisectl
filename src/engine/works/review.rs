@@ -65,7 +65,12 @@ const EARLIER: &str = "- `earlier`: what earlier reviews have found and other AI
 const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mistakes, cases that \
     nobody thought of, criteria that aren't met, and code or tests that only pretend, for example \
     a special case for a test. Read the code around the changes too. Leave out taste and what a \
-    linter would say. Your answer has:\n\
+    linter would say.\n\
+    A search can leave out files without a word: those that a `.gitignore`, `.ignore` or \
+    `.rgignore` names, and those whose name begins with a dot. Open each file in `changes` by its \
+    path, and don't take a search without a result as a proof that something isn't there. If the \
+    pull request changes one of these three, look at what it leaves out now.\n\
+    Your answer has:\n\
     - `criteria`: one entry for each criterion, by its `number`. `answer` is `met`, `not_met`, or \
     `unsure` if you can't tell. `words` says why, in one or two sentences. `proof` is where to see \
     it: a `test` with its `path` and `name`, a `change` with its `path` and `line`, or a `check` \
