@@ -394,6 +394,36 @@ fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
+fn is_about_conflicts(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::WaitedTooLong(Why::Conflicts)))
+}
+
+/// Each of these questions belongs to a work of its own, after those of earlier versions.
+fn has_own_work(hold: &Hold) -> bool {
+    let kinds = [
+        is_about_price,
+        is_elsewhere,
+        is_about_checks,
+        is_about_notes,
+        is_about_lost,
+        is_about_conflicts,
+        is_about_story,
+    ];
+    kinds.iter().any(|is_one| is_one(hold))
+}
+
+/// GitHub never said whether there are conflicts.
+fn without_word_on_conflicts() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_conflicts),
+            ..queued(131)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -539,12 +569,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later = |hold: &Hold| {
-        let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold) || is_about_notes(hold);
-        let is_alone = is_alone || is_about_lost(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
-    };
+    let is_later = |hold: &Hold| has_own_work(hold) || *hold == about_copilot;
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -612,7 +637,12 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain([never_taken(), with_agreed_loss()]).collect()
+    let later = [
+        never_taken(),
+        with_agreed_loss(),
+        without_word_on_conflicts(),
+    ];
+    works.chain(later).collect()
 }
 
 /// How a check can end, and a plan that needs another one.

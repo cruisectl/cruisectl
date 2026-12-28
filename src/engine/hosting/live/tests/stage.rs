@@ -19,22 +19,24 @@ use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
+use crate::config::edit::save_setup;
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Preparing, Session,
-    Sha, Snapshot,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
-use crate::engine::hosting::live::Live;
+use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Cut, Failure, Prepared, Readied};
 use crate::git::Had;
+use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -59,6 +61,8 @@ pub struct Fake {
     /// What the user has agreed to, the last time.
     pub agreed: Mutex<Option<AgreedSetup>>,
     jobs: Mutex<Vec<LiveJob>>,
+    /// The repos whose files GitHub was asked for.
+    pub asked: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -90,13 +94,23 @@ pub struct Now {
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
+    /// What GitHub says about the root of a repo. Without it, it never answers.
+    pub root: Option<Result<RepoRoot, PortError>>,
     pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
     pub program: PathBuf,
+    /// The settings can't be written, or the engine ends right after it.
+    pub save_fails: Option<SaveFails>,
     /// Is done while the login is opened.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveFails {
+    Before,
+    After,
 }
 
 pub fn commit() -> Sha {
@@ -134,10 +148,12 @@ impl Fake {
             takes_over: Ok(None),
             about_login: None,
             models: HashMap::new(),
+            root: Some(Ok(RepoRoot::default())),
             lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
+            save_fails: None,
             meanwhile: None,
         };
         Self {
@@ -146,6 +162,7 @@ impl Fake {
             did: Mutex::default(),
             agreed: Mutex::default(),
             jobs: Mutex::default(),
+            asked: Mutex::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -365,6 +382,40 @@ pub fn of_repo(rest: &str) -> String {
     format!("[[repos]]\npath = \"~/billing\"\ngithub = \"{REPO}\"\nagents = [\"claude\"]\n{rest}")
 }
 
+/// The demo, which has no files, and what the test says about those of a repo.
+struct WithFiles {
+    demo: Arc<dyn GitHub>,
+    fake: Arc<Fake>,
+}
+
+#[async_trait]
+impl GitHub for WithFiles {
+    async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError> {
+        self.demo.fetch(ask).await
+    }
+
+    async fn pr(&self, id: &PrId) -> Result<Option<Pr>, PortError> {
+        self.demo.pr(id).await
+    }
+
+    async fn look(&self, at: &Subject) -> Result<Content, PortError> {
+        self.demo.look(at).await
+    }
+
+    async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
+        self.demo.pr_texts(pr).await
+    }
+
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        self.fake.asked.lock().expect("no panic").push(repo.into());
+        let root = self.fake.now().root.clone();
+        match root {
+            Some(root) => root,
+            None => std::future::pending().await,
+        }
+    }
+}
+
 /// An engine with agents in terminals. Works by themselves are made up too.
 pub struct Stage {
     pub engine: Engine,
@@ -394,9 +445,10 @@ impl Stage {
             ..Plan::default()
         };
         plan.people.me = Some("github-alex".into());
+        let fake = Arc::new(Fake::new(folder));
         let stage = Self {
-            engine: engine(&dir),
-            fake: Arc::new(Fake::new(folder)),
+            engine: engine(&dir, &fake),
+            fake,
             settings: Arc::new(Mutex::new(of_repo(""))),
             works: None,
             world: Arc::new(World::new(plan)),
@@ -430,7 +482,30 @@ impl Stage {
             config.map_err(|problems| problems[0].to_string())
         };
         let outside = outside(&self.world, Arc::new(self.engine.book()));
-        Host::new(outside, Arc::new(NoLogins), Arc::new(read))
+        let host = Host::new(outside, Arc::new(NoLogins), Arc::new(read));
+        host.saving_setups(self.saver())
+    }
+
+    /// Changes the settings as the real one does.
+    fn saver(&self) -> SaveSetup {
+        let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
+        let fake = self.fake.clone();
+        Arc::new(move |new: &NewSetup| {
+            let fails = fake.now().save_fails;
+            if fails == Some(SaveFails::Before) {
+                return Err("The disk is full.".into());
+            }
+            let mut text = settings.lock().expect("no panic");
+            let file = home.join("config.toml");
+            std::fs::write(&file, &*text).expect("write");
+            let seen = new.instead_of.as_deref();
+            let saved = save_setup(&file, Some(&home), &new.folder, seen, &new.command);
+            *text = std::fs::read_to_string(&file).expect("read");
+            if fails == Some(SaveFails::After) {
+                return Err("Nobody knows.".into());
+            }
+            saved.map_err(|error| error.to_string())
+        })
     }
 
     /// The settings and the folders give an agent all that they can. Returns the lines that
@@ -482,7 +557,7 @@ impl Stage {
         if let Some(works) = self.works.take() {
             works.abort();
         }
-        self.engine = engine(&self.dir);
+        self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
         self.begin();
     }
@@ -536,6 +611,7 @@ impl Stage {
             asks_copilot: false,
             only_here: false,
             prepare: Preparing::default(),
+            setup: None,
         }
     }
 
@@ -600,13 +676,23 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         instructions: offer.instructions.clone(),
         task: offer.task.clone(),
         prepare: repo.prepare.clone(),
+        setup: None,
         fresh: None,
     }
 }
 
-fn engine(dir: &TempDir) -> Engine {
+fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
+    let demo = crate::demo::ports(Timestamp::now());
+    let github = WithFiles {
+        demo: demo.github.clone(),
+        fake: fake.clone(),
+    };
+    let ports = Ports {
+        github: Arc::new(github),
+        ..demo
+    };
     // Only there may a script play an agent.
-    Engine::new(crate::demo::ports(Timestamp::now()), open_store(dir), true)
+    Engine::new(ports, open_store(dir), true)
 }
 
 fn open_store(dir: &TempDir) -> Store {

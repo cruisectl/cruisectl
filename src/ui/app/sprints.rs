@@ -279,7 +279,6 @@ impl App {
                 self.show_sprint(form);
             }
             SprintAnswer::End { report, note } => {
-                self.close_sprint_box();
                 let name = self.named(report.sprint.id, &report.sprint.name);
                 let text = words::report(&name, &report, note.as_deref());
                 let yes = if report.blocking.is_empty() {
@@ -288,6 +287,7 @@ impl App {
                     Yes::Look(report.sprint.id)
                 };
                 self.ask_sprint_question(&text, yes);
+                self.close_sprint_box();
             }
             SprintAnswer::NeedsConfirmation { question, active } => {
                 let sprint = self.sprint_box();
@@ -326,9 +326,9 @@ impl App {
         };
         let request = sprint.stop_waiting();
         if let Some(SprintRequest::Complete { seen, .. }) = request {
-            self.close_sprint_box();
             let text = [why.into(), String::new(), LOOK_AGAIN.into()];
             self.ask_sprint_question(&text, Yes::Look(seen.sprint.id));
+            self.close_sprint_box();
         } else if !sprint.say_problem(why) {
             self.close_sprint_box();
             self.messages.fail(why);
@@ -337,7 +337,7 @@ impl App {
 
     fn ask_sprint_question(&mut self, text: &[String], yes: Yes) {
         let question = Question::sprint(text, yes);
-        self.dialogs.push_front(question.into());
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Sprint(_)));
     }
 
     /// Nobody will answer any more.

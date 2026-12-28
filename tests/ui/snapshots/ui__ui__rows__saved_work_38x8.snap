@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+Could not be read  1
+❯ !          …hop/old
+
+Put aside  3
+    PAY-142  feat/PA…  until 21 …   3d
+                                1 of 4
+
+The window is too small for the rest.

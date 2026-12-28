@@ -25,7 +25,7 @@ cruisectl is in early development. It works with Jira Cloud and GitHub. Some cha
 
 ## Agent harness
 
-**This part is new.** It has only been tried with Claude Code in a small test repo, so start with a test repo too. The harness runs agents like a small factory: you queue issues from your backlog, and each one becomes a pull request that was checked before your team sees it.
+**This part is new.** It has only been tried on a few small issues, so start with a test repo. The harness runs agents like a small factory: you queue issues from your backlog, and each one becomes a pull request that was checked before your team sees it.
 
 1. cruisectl checks whether an issue is clear enough, and asks you if something is missing.
 2. An agent plans the change, writes the code and tests it. Several agents can work at once, each on its own branch and in its own folder.
@@ -70,7 +70,7 @@ nix run github:cruisectl/cruisectl -- --demo
 |---|---|---|
 | Issues | Jira Cloud, and [GitHub Issues](docs/guide.md#issues-on-github) to read, comment on and move | GitLab Issues, Linear, creating and editing GitHub Issues, and starting agents for them |
 | Pull requests and pipelines | GitHub | GitLab |
-| Coding agents | Claude Code. OpenCode, Codex, Gemini and local models work too, but haven't been tried with a real login yet | GitHub Copilot CLI |
+| Coding agents | Claude Code, Codex, Gemini, and OpenCode with a local model, each only tried on one or two small issues so far | GitHub Copilot CLI |
 | Systems | Linux | macOS |
 
 ## Contributing

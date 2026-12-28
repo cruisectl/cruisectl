@@ -39,6 +39,8 @@ pub(crate) struct Data {
     /// What time it is for GitHub, which every answer says. `None` if a proxy takes
     /// that out.
     pub(crate) time: Option<Timestamp>,
+    /// After so many more requests, each gets only this answer.
+    pub(crate) away: Option<(usize, Reply)>,
 }
 
 /// Makes the answer to a question from its variables and its text.
@@ -57,6 +59,7 @@ impl Default for Data {
             routes: HashMap::default(),
             actions: Actions::default(),
             time: Some(Timestamp::now()),
+            away: None,
         }
     }
 }
@@ -241,6 +244,11 @@ fn has_scopes(token: &str) -> bool {
 
 impl Service for Data {
     fn refuses(&mut self, seen: &Seen) -> Option<Reply> {
+        match &mut self.away {
+            Some((0, reply)) => return Some(reply.clone()),
+            Some((left, _)) => *left -= 1,
+            None => {}
+        }
         let is_known = seen.bearer().is_some_and(|x| self.people.contains_key(x));
         let is_open = is_known || seen.url.host_str() == Some(STORAGE);
         (!is_open).then(|| Reply::says(401, "Bad credentials"))

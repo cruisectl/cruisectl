@@ -453,6 +453,7 @@ fn every_wait_and_step_has_words() {
         OwnReview,
         Answers,
         Unreachable,
+        Conflicts,
         Jira,
         OwnData,
         OtherHead,

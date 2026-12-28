@@ -101,6 +101,7 @@ async fn the_rules_are_in_the_words_of_each_step() {
                 "Never weaken a check",
                 "Don't commit",
                 "don't use `git stash`",
+                "write no file for it",
                 "`cannot`",
                 "`plan`",
                 "`guide`",

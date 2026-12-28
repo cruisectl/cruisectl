@@ -44,9 +44,15 @@ pub fn last_files(work: &Work) -> Tree {
     last.cloned().unwrap_or(Tree("start".into()))
 }
 
+/// The user gives back the folder with these files, and nothing is left to commit.
+pub fn gives_back(files: Tree) -> Wish {
+    let commit = files.clone();
+    Wish::HandBack(GivenBack { files, commit })
+}
+
 /// The user gives back the folder and has changed nothing.
 pub fn hand_back(work: &Work) -> Next {
-    wish(work, Wish::HandBack(last_files(work)))
+    wish(work, gives_back(last_files(work)))
 }
 
 /// The same work after somebody has looked at its folder, in which nothing has

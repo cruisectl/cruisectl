@@ -1,7 +1,7 @@
 //! What a run keeps from older answers, and which pull request it belongs to.
 
 use super::*;
-use crate::domain::{Job, Sha};
+use crate::domain::{Check, CheckState, Job, Need, Sha};
 use crate::ports::RunId;
 
 /// What the hub has after an answer with these runs.
@@ -222,4 +222,153 @@ fn what_a_run_waits_for_stays_as_long_as_it_waits() {
         ..waits(waiting, None)
     };
     assert_eq!(after(again).waits_for, None);
+}
+
+fn named(id: u64) -> RunId {
+    RunId {
+        repo: repo_id(),
+        id,
+    }
+}
+
+fn check_of(run: Option<u64>) -> Check {
+    Check {
+        name: "test".into(),
+        workflow: None,
+        workflow_id: None,
+        event: None,
+        pr: None,
+        app: None,
+        run,
+        attempt: None,
+        state: CheckState::Passed,
+        need: Need::Optional,
+        job: None,
+        url: None,
+        at: None,
+    }
+}
+
+/// With a check of each of these runs.
+fn pr_with_runs(ids: impl IntoIterator<Item = u64>) -> Pr {
+    let checks = ids.into_iter().map(|id| check_of(Some(id)));
+    Pr {
+        checks: checks.collect(),
+        ..pr(1)
+    }
+}
+
+/// Showing it, with these runs in the data.
+fn hub_showing(pr: Pr, runs: Vec<Run>) -> Hub {
+    let on_screen = ItemRef::Pr(pr.id.clone());
+    let mut hub = Hub::of_saved(GitHubData {
+        prs: vec![pr],
+        runs,
+        ..data(&[&repo_id()], 1)
+    });
+    hub.show(Uuid::from_u128(1), Some(on_screen));
+    hub
+}
+
+/// Without them, its checks have neither jobs nor logs.
+#[test]
+fn the_runs_of_the_pr_on_the_screen_are_asked_for_by_name() {
+    let mut pr = pr_with_runs([1, 2, 3, 3]);
+    // Of another service.
+    pr.checks.push(check_of(None));
+    let mut hub = hub_showing(pr, vec![run(1, RunState::Passed)]);
+
+    assert_eq!(
+        hub.next_ask(at(0)).runs,
+        [named(3), named(2)],
+        "the newest first"
+    );
+
+    hub.read_again(GitHubItem::Run(named(2)));
+    assert_eq!(
+        hub.next_ask(at(0)).runs,
+        [named(2), named(3)],
+        "once is enough"
+    );
+
+    hub.show(Uuid::from_u128(1), None);
+    assert_eq!(hub.next_ask(at(0)).runs, [named(2)]);
+}
+
+#[test]
+fn a_run_of_the_pr_on_the_screen_that_is_gone_is_asked_for_once() {
+    let mut hub = hub_showing(pr_with_runs([1, 2]), Vec::new());
+    for data in [
+        Some(GitHubData {
+            runs: vec![run(1, RunState::Passed)],
+            ..data(&[&repo_id()], 1)
+        }),
+        None,
+    ] {
+        let mut hub = hub_showing(pr_with_runs([1, 2]), Vec::new());
+        hub.has_answer = true;
+        let answer = GitHubFetched {
+            data: data.map(|data| GitHubData {
+                prs: vec![pr_with_runs([1, 2])],
+                ..data
+            }),
+            gone: vec![GitHubItem::Run(named(2))],
+            ..fetched(GitHubData::default(), Vec::new())
+        };
+        sync(&mut hub, answer, 5);
+        assert!(!hub.next_ask(at(6)).runs.contains(&named(2)));
+    }
+    assert_eq!(hub.next_ask(at(7)).runs, [named(2), named(1)]);
+}
+
+#[test]
+fn another_login_asks_again_for_a_run_that_was_gone() {
+    let mut hub = hub_showing(pr_with_runs([2]), Vec::new());
+    hub.of_checks.note_gone(&[GitHubItem::Run(named(2))]);
+    assert_eq!(hub.next_ask(at(5)).runs, []);
+
+    hub.login_changed();
+
+    assert_eq!(hub.next_ask(at(6)).runs, [named(2)]);
+}
+
+/// The next answer would drop it again, and it would come and go on the screen.
+#[test]
+fn an_old_run_of_the_pr_on_the_screen_is_asked_for_each_time() {
+    let old = run(1, RunState::Passed);
+    let mut hub = hub_showing(pr_with_runs([1]), vec![old]);
+    assert_eq!(hub.next_ask(at(5)).runs, []);
+    assert_eq!(hub.next_ask(at(20 * DAY)).runs, [named(1)]);
+}
+
+#[test]
+fn a_pr_with_many_runs_asks_for_the_newest_ten() {
+    let mut hub = hub_showing(pr_with_runs(1..=30), Vec::new());
+    let newest: Vec<RunId> = (21..=30).rev().map(named).collect();
+    assert_eq!(hub.next_ask(at(0)).runs, newest);
+}
+
+#[test]
+fn a_repo_with_more_runs_than_were_read_says_so() {
+    let part = || GitHubPart::Runs(repo_id());
+    let answer = |cut: bool, missing: bool| GitHubFetched {
+        cut: cut.then(part).into_iter().collect(),
+        ..fetched(
+            data(&[&repo_id()], 1),
+            missing.then(part).into_iter().collect(),
+        )
+    };
+    let mut hub = Hub::default();
+    for (cut, missing, expected) in [
+        (false, false, false),
+        (true, false, true),
+        // Not read this time, so what was known still holds.
+        (false, true, true),
+        (false, false, false),
+        (false, true, false),
+    ] {
+        sync(&mut hub, answer(cut, missing), 5);
+        let found = hub.data.repos[0].has_older_runs;
+        assert_eq!(found, expected, "{cut} {missing}");
+    }
 }
