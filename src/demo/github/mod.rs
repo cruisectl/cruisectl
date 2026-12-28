@@ -1,5 +1,6 @@
 //! What GitHub has in the demo. All times count back from `now`.
 
+mod activity;
 mod changes;
 pub(super) mod deeds;
 mod deployments;
@@ -13,6 +14,8 @@ mod talk;
 mod workflows;
 
 use jiff::Timestamp;
+
+pub(super) use activity::activity;
 
 use super::data::{ago, key};
 use crate::domain::{

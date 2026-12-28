@@ -229,11 +229,19 @@ impl Engine {
         if self.is_stopped() {
             return Round::Failed;
         }
-        let (jira, login, ask) = {
+        // If nobody knows yet whose board it is, the fetch says why.
+        let (jira, login) = (self.ports().jira.clone(), *self.logins().borrow());
+        tokio::select! {
+            () = self.wait_for_stop() => return Round::Failed,
+            () = self.until_other_login(login) => return Round::Failed,
+            _ = timeout(CALL_LIMIT, jira.prepare()) => {}
+        }
+        let (jira, login, repos, ask) = {
             let mut state = self.lock();
             let jira = self.jira_now(&mut state);
             state.begin_fetch();
-            (jira, *self.logins().borrow(), state.next_ask())
+            let repos = state.whose.repos.clone();
+            (jira, *self.logins().borrow(), repos, state.next_ask())
         };
         let call = fetch(FETCH_LIMIT, "Jira", async move { jira.fetch(&ask).await });
         let answer = tokio::select! {
@@ -244,7 +252,7 @@ impl Engine {
             answer = self.sources().jira.follow(call) => answer,
         };
         let round = Round::of(&answer);
-        if self.take_jira(login, answer) {
+        if self.take_fetched(login, repos.as_deref(), answer) {
             if round == Round::Worked {
                 self.seek_again();
                 self.seek_edits();

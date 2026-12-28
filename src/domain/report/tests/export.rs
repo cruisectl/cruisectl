@@ -137,7 +137,7 @@ Time: 2h 15m
 #[test]
 fn the_page_of_a_day_names_the_day_only_once() {
     let facts = items(vec![item("2026-12-08T10:00:00Z", moved("Done"))]);
-    let pages = report(facts).pages(&zone());
+    let pages = report(facts).pages(&zone(), Date::MAX);
 
     let text = markdown(&pages[2], Detail::All, &zone());
 
@@ -560,7 +560,7 @@ fn a_name_at_the_start_of_an_entry_begins_no_list() {
         items(vec![by(Who::Agent(name.into()), deed)])
     };
     let of_the_day = |facts| {
-        let pages = report(facts).pages(&zone());
+        let pages = report(facts).pages(&zone(), Date::MAX);
         markdown(&pages[2], Detail::All, &zone())
     };
     let (_, plain) = read(&of_the_day(deed("x")));

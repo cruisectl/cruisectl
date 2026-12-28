@@ -3,12 +3,13 @@
 use super::hints::Hint;
 use super::{App, Engine, undoing};
 use crate::domain::{PrId, Snapshot};
-use crate::ui::command::{PaneCmd, ReadyCmd, SprintCmd};
+use crate::ui::command::{PaneCmd, ReadyCmd, ReportCmd, SprintCmd};
 use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
 use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Tab;
+use crate::ui::screens::report::ReportScreen;
 use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
@@ -54,7 +55,11 @@ impl Offers {
 pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
-        Cmd::Back | Cmd::AskAi | Cmd::Shell | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
+        Cmd::Back
+            | Cmd::AskAi
+            | Cmd::Shell
+            | Cmd::Mute
+            | Cmd::Ready(ReadyCmd::Sprint | ReadyCmd::Stop)
     );
     is_wide || is_for_no_item(cmd)
 }
@@ -75,6 +80,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Shutdown
             | Cmd::Sprints
             | Cmd::Sprint(_)
+            | Cmd::Report(_)
     )
 }
 
@@ -188,6 +194,8 @@ impl App {
         let own = own.chain(in_terminal.iter().copied());
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
+        let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
+        let own = own.chain(is_muted.then_some((Cmd::Mute, "Unmute notifications")));
         let is_there = self.is_for_work(Cmd::Shell);
         let own = own.chain(is_there.then_some((Cmd::Shell, "Open a shell in the work folder")));
         let own = own.map(|(cmd, name)| (cmd, name.to_string()));
@@ -256,7 +264,8 @@ impl App {
             | Cmd::Sync
             | Cmd::NewStory
             | Cmd::AskAi
-            | Cmd::Shell => return None,
+            | Cmd::Shell
+            | Cmd::Report(ReportCmd::Open) => return None,
             _ => {}
         }
         if self.snapshot.is_none() {
@@ -282,7 +291,14 @@ impl App {
         };
         let is_in_pane = self.panes.open().is_some();
         match cmd {
+            Cmd::Report(ReportCmd::Save) => self.has_report(),
+            Cmd::Report(_) => self.is_on(ScreenId::Report),
+            Cmd::MoveRight if self.is_on(ScreenId::Report) => {
+                self.open_report().is_some_and(ReportScreen::has_later)
+            }
+            Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
+            | Cmd::Mute
             | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown
             | Cmd::MoveUp
@@ -332,6 +348,9 @@ impl App {
         let is_open = self.detail.is_some();
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
+        if let Some(why) = self.not_in_report(cmd) {
+            return why;
+        }
         match cmd {
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
             Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
@@ -401,6 +420,26 @@ impl App {
             }
             _ => NOT_THIS,
         }
+    }
+
+    /// Why something isn't possible in a report, or without one.
+    fn not_in_report(&self, cmd: Cmd) -> Option<&'static str> {
+        let is_here = self.is_on(ScreenId::Report);
+        Some(match cmd {
+            Cmd::Report(_) if !is_here => "open the report first",
+            _ if !is_here => return None,
+            Cmd::Report(_) | Cmd::Copy => "the report isn't here yet",
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::NextTab | Cmd::PreviousTab
+                if !self.has_report() =>
+            {
+                "the report isn't here yet"
+            }
+            Cmd::MoveLeft => "this is the first day",
+            Cmd::MoveRight => "there is nothing later",
+            Cmd::NextTab | Cmd::PreviousTab => "this is the only day",
+            Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
     }
 
     /// Why a command for the work of an agent isn't possible.
