@@ -196,6 +196,7 @@ async fn a_line_that_both_have_changed_waits_for_somebody_to_solve_it() {
 
     let folder = &made.created.folder;
     assert_eq!(made.conflicts, paths(&["b.rs", "gone.rs"]));
+    assert_eq!(made.held_up, paths(&[]));
     let text = read(folder, "b.rs").expect("a file");
     assert!(text.starts_with("<<<<<<< ") && text.contains("\ntheirs\n=======\nB\n"));
     assert_eq!(read(folder, "gone.rs").as_deref(), Some("still in use\n"));
@@ -479,13 +480,15 @@ async fn files_at_which_a_commit_stops_are_named() {
         story.write("key.rs", &key);
         story.write("x.bin", "new\n");
         story.write("large.txt", "x".repeat(6 * 1024 * 1024));
+        story.write("marks.md", "<<<<<<< ours\nb\n=======\nc\n>>>>>>> theirs\n");
     })
     .await;
-    let files = ["a.rs", "key.rs", "x.bin", "large.txt"];
+    let files = ["a.rs", "key.rs", "x.bin", "large.txt", "marks.md"];
 
     let made = part(&story, &whole, &files).await;
 
-    assert_eq!(made.held_up, paths(&["key.rs", "large.txt", "x.bin"]));
+    let held_up = ["key.rs", "large.txt", "marks.md", "x.bin"];
+    assert_eq!(made.held_up, paths(&held_up));
     assert_eq!(made.missing, paths(&[]));
     let known = known(&story, &made.created.folder, &whole, &files).await;
     assert_eq!(known, Ok(Some(made)));

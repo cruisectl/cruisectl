@@ -21,6 +21,7 @@ use super::differ::{Change, differ};
 use super::doubts::Look;
 use super::error::GitError;
 use super::files::{on_disk, read_small, replace_bytes};
+use super::markers::marked;
 use super::merge::merged;
 use super::program::failure;
 use super::refused::Refused;
@@ -55,9 +56,9 @@ pub struct PartFolder {
     /// ignores them, they are new and look like a key or a login, or they are submodules. The
     /// whole change still has them.
     pub missing: Vec<PathBuf>,
-    /// Files of the part that make a commit of ours fail as they are now, apart from
-    /// `conflicts`. They belong to a filter such as Git LFS, or the user has to look at them
-    /// first, see [`Refused::Doubts`].
+    /// Files of the part that make a commit of ours fail as they are now, apart from the marks
+    /// in `conflicts`. They belong to a filter such as Git LFS, or the user has to look at them
+    /// first, see [`Refused::Doubts`] and [`Refused::Markers`].
     pub held_up: Vec<PathBuf>,
 }
 
@@ -95,7 +96,7 @@ impl WorkFolders {
         };
         made.write(&here, part).await?;
         let missing = missing(&own, &tree, &files.tree).await?;
-        let held_up = held_up(&own, main, &files).await?;
+        let held_up = held_up(&own, main, &files, &conflicts).await?;
         self.put_in_place(&temp, &created).await?;
         Ok(PartFolder {
             created,
@@ -129,11 +130,12 @@ impl WorkFolders {
         let alone = part.alone(&own, &main).await?;
         let (tree, conflicts) = merged(&own, &main, &alone).await?;
         let files = self.files_now(&own, folder, None, &Purpose::Commit).await?;
+        let held_up = held_up(&own, &main, &files, &conflicts).await?;
         Ok(Some(PartFolder {
             created: self.describe(&folder.path, folder.clone()).await?,
             conflicts,
             missing: missing(&own, &tree, &files.tree).await?,
-            held_up: held_up(&own, &main, &files).await?,
+            held_up,
         }))
     }
 
@@ -259,6 +261,7 @@ async fn held_up(
     own: &StandIn<'_>,
     main: &Commit,
     files: &Files,
+    conflicts: &[PathBuf],
 ) -> Result<Vec<PathBuf>, GitError> {
     let look = Look {
         files,
@@ -269,6 +272,10 @@ async fn held_up(
     let mut held_up: Vec<PathBuf> = doubts.into_iter().map(|doubt| doubt.path).collect();
     let before = tree_of(own, main).await?;
     held_up.extend(changed_with_filter(own, files, &before).await?);
+    // Such as a text about conflicts.
+    let marked = marked(own, &[before.as_str()], &files.tree, &[], &[]).await?;
+    let marked = marked.into_iter().map(|file| file.path);
+    held_up.extend(marked.filter(|path| !conflicts.contains(path)));
     held_up.sort();
     held_up.dedup();
     Ok(held_up)

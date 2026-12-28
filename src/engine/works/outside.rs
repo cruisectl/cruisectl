@@ -108,8 +108,9 @@ pub struct PartStart {
     /// Files of the part that every commit of ours would leave out without a word, such as
     /// ignored ones.
     pub missing: Vec<String>,
-    /// Files that would make a commit of ours fail as they are now: they belong to a filter
-    /// such as Git LFS, or the user has to look at them first.
+    /// Files that would make a commit of ours fail as they are now, apart from the marks in
+    /// `conflicts`: they belong to a filter such as Git LFS, or the user has to look at them
+    /// first.
     pub held_up: Vec<String>,
 }
 
