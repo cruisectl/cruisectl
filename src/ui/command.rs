@@ -17,6 +17,8 @@ pub enum ScreenId {
     Log,
     /// What was done on each day.
     Report,
+    /// The slides for the demo of a sprint.
+    Slides,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -77,6 +79,15 @@ pub enum ReportCmd {
     Client,
     /// Shows everything again.
     Full,
+}
+
+/// What a typed command does with the slides for a demo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlidesCmd {
+    /// Reads what the active sprint has to show.
+    Open,
+    /// Offers a name for the file.
+    Save,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +188,7 @@ pub enum Cmd {
     Sprint(SprintCmd),
     Ready(ReadyCmd),
     Report(ReportCmd),
+    Slides(SlidesCmd),
     /// Says which story a pull request belongs to.
     Link,
     Merge,
@@ -184,8 +196,6 @@ pub enum Cmd {
     OpenPr,
     /// Starts a workflow.
     StartRun,
-    /// A known command that comes later.
-    NotReady(&'static str),
 }
 
 impl Cmd {
@@ -243,21 +253,10 @@ impl Cmd {
                 | Cmd::Sync
                 | Cmd::OpenNews
                 | Cmd::Report(_)
+                | Cmd::Slides(_)
                 | Cmd::Quit
         )
     }
-
-    /// What to tell the user instead of running a command that comes later.
-    pub fn notice(self) -> Option<String> {
-        match self {
-            Cmd::NotReady(name) => Some(not_yet(name)),
-            _ => None,
-        }
-    }
-}
-
-fn not_yet(name: &str) -> String {
-    format!("\":{name}\" isn't available yet.")
 }
 
 /// A command that can be typed.
@@ -301,6 +300,8 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
     command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
+    command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
@@ -321,9 +322,6 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
-
-/// Commands that come later. They are known but not offered.
-const LATER: [&str; 1] = ["demo"];
 
 /// How other programs are left. They work but are not offered.
 const OTHER_WAYS_TO_QUIT: [&str; 5] = ["q!", "qa", "wq", "x", "exit"];
@@ -363,33 +361,42 @@ pub fn improve(input: &str) -> Option<String> {
     note_in(after("improve", input)?)
 }
 
-/// `:report` with something behind it.
+/// `:report` or `:demo` with something behind it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReportCommand {
+pub enum DaysCommand {
     /// The first and the last day.
     Days(Date, Date),
     /// Into the file with this name, as typed.
     Save(String),
 }
 
-const A_DAY: &str =
-    "Write a day like 2026-12-01, and the last one behind it: \":report 2026-12-01 2026-12-14\".";
-
 /// Reads `:report` with its days or a file. `None` if this is another command, or one
 /// without them. The error is the message to show.
-pub fn report(input: &str) -> Option<Result<ReportCommand, &'static str>> {
-    let rest = note_in(after("report", input)?)?;
+pub fn report(input: &str) -> Option<Result<DaysCommand, String>> {
+    with_days("report", input)
+}
+
+/// The same for `:demo`.
+pub fn slides(input: &str) -> Option<Result<DaysCommand, String>> {
+    with_days("demo", input)
+}
+
+fn with_days(name: &str, input: &str) -> Option<Result<DaysCommand, String>> {
+    let rest = note_in(after(name, input)?)?;
     if rest.is_empty() || parse(input).is_ok() {
         return None;
     }
     if let Some(file) = rest.strip_prefix("save").and_then(note_in) {
-        return Some(Ok(ReportCommand::Save(file)));
+        return Some(Ok(DaysCommand::Save(file)));
     }
     let days: Result<Vec<Date>, _> = rest.split_whitespace().map(str::parse).collect();
     Some(match days.as_deref() {
-        Ok(&[day]) => Ok(ReportCommand::Days(day, day)),
-        Ok(&[first, last]) => Ok(ReportCommand::Days(first, last)),
-        _ => Err(A_DAY),
+        Ok(&[day]) => Ok(DaysCommand::Days(day, day)),
+        Ok(&[first, last]) => Ok(DaysCommand::Days(first, last)),
+        _ => Err(format!(
+            "Write a day like 2026-12-01, and the last one behind it: \":{name} 2026-12-01 \
+             2026-12-14\"."
+        )),
     })
 }
 
@@ -410,9 +417,6 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
     let name = name_in(input);
     if OTHER_WAYS_TO_QUIT.contains(&name.as_str()) {
         return Ok(Cmd::Quit);
-    }
-    if let Some(later) = LATER.iter().find(|later| **later == name) {
-        return Ok(Cmd::NotReady(later));
     }
     COMMANDS
         .iter()
@@ -490,6 +494,8 @@ mod tests {
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
             (":report full", Cmd::Report(ReportCmd::Full)),
+            (":demo", Cmd::Slides(SlidesCmd::Open)),
+            (":demo save", Cmd::Slides(SlidesCmd::Save)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),
             (":shell", Cmd::Shell),
@@ -572,6 +578,7 @@ mod tests {
             // Two swapped letters are one slip, also at the beginning.
             (":shlel", "shell"),
             (":ready eys", "ready yes"),
+            (":dmeo", "demo"),
         ] {
             let name = name_in(typed);
             assert_eq!(
@@ -585,7 +592,7 @@ mod tests {
 
     #[test]
     fn what_is_like_no_command_gets_no_suggestion() {
-        for typed in [":foo", ":z", ":", ":board now", ":dmeo"] {
+        for typed in [":foo", ":z", ":", ":board now"] {
             let message = parse(typed).expect_err(typed);
             assert!(message.ends_with("Press ? for help."), "{message}");
         }
@@ -634,17 +641,6 @@ mod tests {
     }
 
     #[test]
-    fn later_commands_say_they_are_not_available() {
-        for name in LATER {
-            let cmd = Cmd::NotReady(name);
-            assert_eq!(parse(&format!(":{name}")), Ok(cmd));
-            let notice = format!("\":{name}\" isn't available yet.");
-            assert_eq!(cmd.notice(), Some(notice));
-        }
-        assert_eq!(Cmd::Quit.notice(), None);
-    }
-
-    #[test]
     fn completion_offers_matching_commands_by_name() {
         assert_eq!(complete(":bo"), ["board"]);
         assert_eq!(complete(":b"), ["backlog", "board"]);
@@ -667,6 +663,7 @@ mod tests {
                 "ai",
                 "backlog",
                 "board",
+                "demo",
                 "help",
                 "hints",
                 "improve",

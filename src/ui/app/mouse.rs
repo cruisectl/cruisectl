@@ -403,6 +403,12 @@ impl App {
                 Vec::new()
             }
             Target::SaveReport(format) => self.save_report(format),
+            Target::SaveSlides(path, agents) => self.write_slides(path, agents),
+            Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::OpenSlides(of) => {
+                self.read_slides(Some(of));
+                Vec::new()
+            }
             Target::Folder(folder) => self.start_shell(folder),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
             _ => Vec::new(),

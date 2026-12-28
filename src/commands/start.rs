@@ -3,8 +3,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use super::connect::{Offered, offer};
 use super::typing::leave_signals_to_ui;
-use super::{Context, connect};
+use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
 use crate::ui::app::{App, Effect};
@@ -22,20 +23,20 @@ const ERASE_LINE: &str = "\x1b[2K";
 
 /// Shows the UI until the user quits. Starts the engine if none runs, but only
 /// after everything else is known to be fine.
-pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
-    let settings = if demo {
+pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
+    let mut settings = if demo {
         Settings::default()
     } else {
-        read_settings(&context.paths.config_file, &context.flags)?
+        read_settings(&context.paths.config_file, context.home, &context.flags)?
     };
     if !(context.interactive && context.has_screen) {
         return Err(NEEDS_TERMINAL.to_string());
     }
     if !demo {
-        let offered = connect::offer(context, &settings.config);
-        // The UI needs the terminal now.
-        let ended = context.end_talk();
-        offered.and(ended)?;
+        settings = match ask_first(context, settings)? {
+            Some(settings) => settings,
+            None => return Ok(Next::Demo),
+        };
     }
     terminal::end_on_panic(context.paths);
     let (sender, inputs) = channel();
@@ -69,7 +70,27 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
     let result = terminal::run(app, sender, &inputs, &editor, on_effect);
     close(keeper, context.output);
     link.close();
-    result.map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))
+    result.map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
+    Ok(Next::End)
+}
+
+/// Offers what the settings lack. Returns those that the UI starts with, or `None` if the
+/// user wants to see the demo.
+pub(super) fn ask_first(
+    context: &mut Context,
+    settings: Settings,
+) -> Result<Option<Settings>, String> {
+    let offered = offer(context, &settings.config);
+    // The UI needs the terminal now.
+    let ended = context.end_talk();
+    match offered.and_then(|offered| ended.map(|()| offered))? {
+        Offered::Nothing => Ok(Some(settings)),
+        Offered::Demo => Ok(None),
+        Offered::Asked => {
+            let file = &context.paths.config_file;
+            read_settings(file, context.home, &context.flags).map(Some)
+        }
+    }
 }
 
 /// The key that leads out of a terminal, and what is wrong with the setting.
@@ -135,20 +156,20 @@ fn open_link(context: &mut Context, demo: bool, inputs: Sender) -> Result<Link, 
 
 /// What the UI needs of the settings.
 #[derive(Default)]
-struct Settings {
+pub(super) struct Settings {
     keymap: KeyMap,
     /// The host name of Jira.
-    site: Option<String>,
-    config: Config,
+    pub site: Option<String>,
+    pub config: Config,
 }
 
 /// Checks all the settings, also those that the UI doesn't need. Without a file,
 /// everything is as usual.
-fn read_settings(file: &Path, flags: &str) -> Result<Settings, String> {
+fn read_settings(file: &Path, home: Option<&Path>, flags: &str) -> Result<Settings, String> {
     if is_missing(file) {
         return Ok(Settings::default());
     }
-    let config = Config::load(file).map_err(|problems| explain(file, &problems, flags))?;
+    let config = Config::load_at(file, home).map_err(|problems| explain(file, &problems, flags))?;
     let keymap = KeyMap::with(&config.keys).map_err(|problems| {
         let locate = |problem: KeyProblem| ConfigProblem {
             line: config.key_lines.get(&problem.action).copied().unwrap_or(0),
@@ -258,7 +279,7 @@ mod tests {
         let text = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"me@shop.example\"\n";
         std::fs::write(&file, text).expect("write");
 
-        let settings = read_settings(&file, "").expect("valid settings");
+        let settings = read_settings(&file, None, "").expect("valid settings");
 
         assert_eq!(settings.site.as_deref(), Some("example.atlassian.net"));
     }

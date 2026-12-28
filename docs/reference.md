@@ -100,6 +100,8 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:report save` | Save the open page of the report in a file. `:report save week.csv` names it |
 | `:report client` | Leave out agents, commit IDs and names of repos in the report |
 | `:report full` | Show everything in the report again |
+| `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
+| `:demo save` | Save the slides in a file. `:demo save demo.md` names it |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
 | `:q` | Close cruisectl; the engine keeps running |
