@@ -15,7 +15,7 @@ mod workflows;
 
 use jiff::Timestamp;
 
-pub(super) use activity::activity;
+pub(super) use activity::{activity, merged};
 
 use super::data::{ago, key};
 use crate::domain::{

@@ -1,6 +1,6 @@
 //! Sprints that are created, started and completed, and what is still open in one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -42,22 +42,40 @@ pub struct SprintItem {
     pub is_on_board: bool,
 }
 
-/// What else is known about a story in a sprint. Nobody needs it to end the sprint.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SprintItemFacts {
+/// A story in a sprint, for whoever shows what came out of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SprintStory {
+    pub key: StoryKey,
+    pub title: String,
     /// The name of its type.
     pub kind: String,
     pub points: Option<f32>,
     /// The title of its epic.
     pub epic: Option<String>,
+    pub criteria: Vec<String>,
+    pub finish: SprintFinish,
+}
+
+/// Whether a story was finished in a sprint. A story that goes on in the next one stays in
+/// the list of the old one, so how it is now doesn't tell that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SprintFinish {
+    Done,
+    Open,
+    /// It is finished now, but wasn't when the sprint was closed.
+    Later,
+    /// The board has no column for its status. Jira counts it as done, which can also mean
+    /// that nobody will do it.
+    NoColumn,
+    /// Jira doesn't tell how it was when the sprint was closed.
+    Unclear,
 }
 
 /// Everything in a sprint, also what the filter of the board hides.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SprintContents {
     pub sprint: SprintFacts,
     pub items: Vec<SprintItem>,
-    pub facts: HashMap<StoryKey, SprintItemFacts>,
 }
 
 /// What the user has to know before a sprint ends.
@@ -79,7 +97,7 @@ pub struct SprintReport {
 
 impl SprintReport {
     pub fn new(contents: SprintContents) -> Self {
-        let SprintContents { sprint, items, .. } = contents;
+        let SprintContents { sprint, items } = contents;
         let (sub_tasks, stories): (Vec<_>, Vec<_>) = items
             .into_iter()
             .partition(|item| item.sub_task_of.is_some());
@@ -226,7 +244,6 @@ mod tests {
                 // Nobody knows its story, so nobody knows where it would go.
                 item("WEB-4", false, Some("WEB-9"), false),
             ],
-            facts: HashMap::new(),
         });
 
         assert_eq!(report.done, 2);

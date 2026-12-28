@@ -29,6 +29,7 @@ mod rights;
 mod round;
 mod sprint_changes;
 mod sprint_contents;
+mod sprint_stories;
 mod sprints;
 mod statuses;
 mod stories;

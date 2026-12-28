@@ -10,9 +10,12 @@ use super::*;
 use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, Zone};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::{Step as LoopStep, WorkId, Yield};
-use crate::domain::{BoardKind, Content, IssueId, SprintItem, SprintState, Subject};
+use crate::domain::{
+    Actor, BoardKind, Content, PrId, PrState, SprintFinish, SprintState, Status, StatusId, Subject,
+};
 use crate::engine::report::tests::*;
-use crate::ports::{ActivePr, GitHubActivity};
+use crate::engine::works::farewell;
+use crate::ports::{ActivePr, MergedPr, MergedPrs};
 
 const FINISHED: &str = "PAY-130";
 
@@ -22,6 +25,11 @@ impl Setup {
             Content::Slides(material) => Ok(*material),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Of the days around now.
+    async fn days(&self) -> DemoMaterial {
+        self.try_material(these_days()).await.expect("the stories")
     }
 
     async fn material(&self) -> DemoMaterial {
@@ -66,19 +74,50 @@ fn missing(material: &DemoMaterial) -> Vec<Missing> {
     material.unread.iter().map(|unread| unread.what).collect()
 }
 
-fn beside(name: &str, is_done: bool, of: Option<&str>) -> SprintItem {
-    SprintItem {
-        id: IssueId(name.replace("WEB-", "300")),
-        key: key(name),
-        title: format!("The story {name}"),
-        is_done,
-        sub_task_of: of.map(key),
-        is_on_board: false,
+fn whys(material: &DemoMaterial, what: Missing) -> Vec<&str> {
+    let unread = material.unread.iter().filter(|unread| unread.what == what);
+    unread.map(|unread| unread.why.as_str()).collect()
+}
+
+/// Somebody did that some days ago, so that the board knows the time.
+fn changed(t: &Setup, name: &str, days: i64) {
+    let at = Timestamp::now() - SignedDuration::from_hours(24 * days);
+    t.engine.change(|state| {
+        let mut stories = state.board.stories.iter_mut();
+        let story = stories.find(|story| story.key == key(name));
+        story.expect("the story").updated = Some(at);
+    });
+}
+
+fn merged(repo: &str, number: u32, branch: &str, names: &[&str]) -> MergedPr {
+    let pr = PrId {
+        repo: repo.into(),
+        number,
+    };
+    MergedPr {
+        url: page(&pr),
+        pr: ActivePr {
+            id: pr,
+            title: "Add card form".into(),
+            branch: branch.into(),
+            names: names.iter().map(|name| key(name)).collect(),
+            commits: Vec::new(),
+        },
     }
 }
 
+fn page(pr: &PrId) -> String {
+    format!("https://github.com/{}/pull/{}", pr.repo, pr.number)
+}
+
+fn merged_on_github(t: &Setup, prs: impl Into<Vec<MergedPr>>) {
+    let prs = prs.into();
+    let unread = Vec::new();
+    t.fake.merged.lock().expect("lock").1 = Ok(MergedPrs { prs, unread });
+}
+
 #[tokio::test(start_paused = true)]
-async fn a_sprint_tells_its_stories_and_what_the_finished_ones_promise() {
+async fn a_sprint_tells_its_stories_and_what_they_promise() {
     let t = with_sprint().await;
     t.act(move_to(STORY, "Done")).await;
 
@@ -90,7 +129,9 @@ async fn a_sprint_tells_its_stories_and_what_the_finished_ones_promise() {
     assert_eq!(material.title, known.name);
     assert_eq!(material.goal.as_ref(), Some(&known.goal));
     assert_eq!(names(&material, StoryState::Done), [STORY, FINISHED]);
-    assert!(names(&material, StoryState::Open).contains(&"PAY-133"));
+    let open = names(&material, StoryState::Open);
+    // One of them is of another board.
+    assert!(open.contains(&"PAY-133") && open.contains(&"WEB-12"));
 
     let (told, story) = (of(&material, STORY), t.story(STORY));
     assert_eq!(told.story.title.as_ref(), Some(&story.title));
@@ -98,144 +139,98 @@ async fn a_sprint_tells_its_stories_and_what_the_finished_ones_promise() {
     assert!(!told.criteria.is_empty());
     assert_eq!(of(&material, FINISHED).kind, "Task");
     assert_eq!(missing(&material), []);
+    assert_eq!(*t.fake.closed_at.lock().expect("lock"), [None]);
 }
 
+/// Nobody announces as next what users have already, or what nobody will do.
 #[tokio::test(start_paused = true)]
-async fn stories_of_other_boards_are_told_and_sub_tasks_are_not() {
+async fn a_story_that_may_be_finished_is_neither_shown_nor_next() {
     let t = with_sprint().await;
-    t.fake.put_beside(beside("WEB-1", true, None));
-    t.fake.put_beside(beside("WEB-2", true, Some(FINISHED)));
+    let finishes = [
+        (FINISHED, SprintFinish::NoColumn),
+        (STORY, SprintFinish::Later),
+        ("PAY-133", SprintFinish::Later),
+        ("PAY-158", SprintFinish::Unclear),
+    ];
+    let finishes = finishes.map(|(name, finish)| (key(name), finish));
+    *t.fake.finishes.lock().expect("lock") = finishes.into();
 
     let material = t.material().await;
 
-    assert_eq!(names(&material, StoryState::Done), [FINISHED, "WEB-1"]);
-    // The made-up Jira has no page of it.
-    assert_eq!(missing(&material), [Missing::Criteria]);
+    assert_eq!(names(&material, StoryState::Done), [""; 0]);
+    let mut unknown = names(&material, StoryState::Unknown);
+    unknown.sort_unstable();
+    assert_eq!(unknown, [FINISHED, "PAY-133", STORY, "PAY-158"]);
+    let open = names(&material, StoryState::Open);
+    assert!(unknown.iter().all(|name| !open.contains(name)));
+    let mut whys = whys(&material, Missing::Finished);
+    whys.sort_unstable();
+    assert_eq!(whys.len(), 3, "{whys:?}");
+    assert_eq!(
+        whys[0],
+        "Jira doesn't say whether these were finished when the sprint ended: PAY-158."
+    );
+    assert!(whys[1].starts_with("Only after the end of the sprint, somebody finished PAY-1"));
+    assert!(whys[1].contains(STORY) && whys[1].contains("PAY-133"));
+    let no_column = "The board has no column for the status of PAY-130.";
+    assert_eq!(whys[2], no_column);
 }
 
-/// Each is a question to Jira, and nobody shows an unfinished one.
 #[tokio::test(start_paused = true)]
-async fn only_finished_stories_are_read_in_full() {
+async fn a_closed_sprint_is_asked_for_what_was_finished_by_its_end() {
     let t = with_sprint().await;
-    t.fake.details_of.lock().expect("lock").clear();
-
+    let is_end = |t: &Setup, hours: i64| {
+        let at = t.fake.closed_at.lock().expect("lock").pop();
+        let at = at.expect("a question").expect("an end");
+        let expected = Timestamp::now() - SignedDuration::from_hours(hours);
+        at.duration_since(expected).abs() < SignedDuration::from_mins(1)
+    };
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        let ago = |hours: i64| Some(Timestamp::now() - SignedDuration::from_hours(hours));
+        sprint.state = SprintState::Closed;
+        (sprint.starts, sprint.ends, sprint.closed) = (ago(700), ago(400), ago(380));
+    };
     t.material().await;
+    assert!(is_end(&t, 380));
 
-    assert_eq!(*t.fake.details_of.lock().expect("lock"), [key(FINISHED)]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_finished_story_that_cant_be_read_stays_and_is_named() {
-    let t = with_sprint().await;
-    t.fake.on_story(failing(PortError::Offline));
-
-    let material = t.material().await;
-
-    assert_eq!(names(&material, StoryState::Done), [FINISHED]);
-    assert_eq!(of(&material, FINISHED).criteria, [""; 0]);
-    let gap = &material.unread[0];
-    assert_eq!(gap.what, Missing::Criteria);
-    assert_eq!(gap.place.as_deref(), Some(FINISHED));
-}
-
-/// Somebody waits for it.
-#[tokio::test(start_paused = true)]
-async fn a_slow_jira_costs_criteria_and_not_the_stories() {
-    let t = with_sprint().await;
-    let finished = [FINISHED, STORY, "PAY-158", "PAY-129", "PAY-155", "PAY-157"];
-    for name in &finished[1..] {
-        let moved = t.act(move_to(name, "Done")).await;
-        assert!(!matches!(moved, Failed(_)), "{name}: {moved:?}");
-    }
-    t.fake.on_story(after(600));
-
-    let began = Instant::now();
-    let material = t.material().await;
-
-    assert!(began.elapsed() < Duration::from_secs(30));
-    assert_eq!(names(&material, StoryState::Done).len(), finished.len());
-    assert_eq!(missing(&material), [Missing::Criteria]);
-    let place = material.unread[0].place.as_deref().unwrap_or_default();
-    assert!(place.ends_with(" and 1 more"), "{place}");
-    assert_eq!(place.matches("PAY-").count(), 5, "{place}");
-
-    // The list of the stories may take longer than one of them.
-    t.fake.on_story(after(1));
-    t.fake.look_takes(Duration::from_secs(20));
-    let began = Instant::now();
-    let material = t.material().await;
-    assert_eq!(missing(&material), []);
-    // Not all at once: Jira counts the questions.
-    assert!(began.elapsed() >= Duration::from_secs(22));
-}
-
-#[tokio::test(start_paused = true)]
-async fn different_reasons_are_not_told_as_one() {
-    let t = with_sprint().await;
-    t.fake.on_story(failing(PortError::Offline));
-    t.fake.put_beside(beside("WEB-1", true, None));
-
-    let material = t.material().await;
-
-    assert_eq!(missing(&material), [Missing::Criteria]);
-    let why = &material.unread[0].why;
-    assert!(why.starts_with("The first of them: "), "{why}");
+    // Jira doesn't have the day for every old one.
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        let ago = |hours: i64| Some(Timestamp::now() - SignedDuration::from_hours(hours));
+        sprint.state = SprintState::Closed;
+        (sprint.starts, sprint.ends, sprint.closed) = (ago(700), ago(400), None);
+    };
+    t.material().await;
+    assert!(is_end(&t, 400));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_sprint_without_a_goal_has_none() {
     let t = with_sprint().await;
-    t.fake.edit_sprint(|sprint| sprint.goal = "  ".into());
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        sprint.starts = Some(Timestamp::now() - SignedDuration::from_hours(24));
+        sprint.goal = "  ".into();
+    };
 
     assert_eq!(t.material().await.goal, None);
 }
 
 #[tokio::test(start_paused = true)]
-async fn of_very_many_finished_stories_the_last_ones_come_without_criteria() {
-    let t = with_sprint().await;
-    for number in 100..140 {
-        t.fake
-            .put_beside(beside(&format!("WEB-{number}"), true, None));
-    }
-    t.fake.details_of.lock().expect("lock").clear();
-
-    let material = t.material().await;
-
-    assert_eq!(names(&material, StoryState::Done).len(), 41);
-    assert_eq!(t.fake.details_of.lock().expect("lock").len(), 30);
-    // One gap for those that failed, and one for those that nobody asked for.
-    assert_eq!(missing(&material), [Missing::Criteria; 2]);
-    let place = material.unread[1].place.as_deref().unwrap_or_default();
-    assert!(place.starts_with("WEB-129, "), "{place}");
-}
-
-#[tokio::test(start_paused = true)]
 async fn a_story_has_its_pull_requests_and_each_once() {
     let t = with_sprint().await;
-    let mut did = github(REPO, "feat/pay-130", [opened(later(0), REPO)]);
-    did.prs[0].names = vec![key(FINISHED)];
-    let page = "https://github.com/shop/pay/pull/7";
-    let without_page = did.facts.items[0].clone();
-    did.facts.items.insert(0, without_page);
-    did.facts.items[1].link = Some(page.into());
-    // GitHub tells of one on the board too.
     let on_board = t.now();
     let known = on_board.prs.iter().find(|pr| pr.story.is_some());
     let known = known.expect("one with a story");
-    let twice = ActivePr {
-        id: known.id.clone(),
-        branch: String::new(),
-        names: known.story.iter().cloned().collect(),
-        ..did.prs[0].clone()
-    };
-    did.prs.push(twice);
-    t.fake.did_on_github(did);
+    let story = known.story.clone().expect("a story");
+    let own = merged(REPO, 7, "feat/pay-130", &[FINISHED]);
+    // GitHub tells of one on the board too.
+    let twice = merged(&known.id.repo, known.id.number, "x", &[&story.0]);
+    merged_on_github(&t, [own.clone(), twice]);
 
     let material = t.material().await;
 
     let own = PrLine {
-        pr: pr_of(REPO),
-        link: Some(page.into()),
+        pr: own.pr.id,
+        link: Some(own.url),
     };
     assert_eq!(of(&material, FINISHED).prs, [own]);
     // Those that are on the board come with their pages too.
@@ -254,6 +249,218 @@ async fn a_story_has_its_pull_requests_and_each_once() {
     }
     assert!(count > 1);
     assert_eq!(missing(&material), []);
+}
+
+/// It leads to an attempt that somebody threw away.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_that_was_closed_without_a_merge_is_left_out() {
+    let t = with_sprint().await;
+    let mut saved = work(None);
+    t.save_work(&saved, &[]);
+    let has_it = |material: &DemoMaterial, id: &PrId| {
+        let mut prs = of(material, STORY).prs.iter();
+        prs.any(|line| line.pr == *id)
+    };
+    let on_board = t.now();
+    let mut prs = on_board.prs.iter();
+    let known = prs.find(|pr| pr.story == Some(key(STORY)));
+    let id = known.expect("one of the story").id.clone();
+    // The work of an agent leads to the same one.
+    saved.work.pr = Some(id.clone());
+    t.save_work(&saved, &[]);
+    assert!(has_it(&t.material().await, &id));
+
+    t.engine.change(|state| {
+        let mut prs = state.github.data.prs.iter_mut();
+        let pr = prs.find(|pr| pr.id == id).expect("the pull request");
+        pr.state = PrState::Closed(Timestamp::now());
+    });
+
+    assert!(!has_it(&t.material().await, &id));
+}
+
+/// GitHub only tells the new name, and the work has the old one.
+#[tokio::test(start_paused = true)]
+async fn a_repo_with_a_new_name_gives_a_pull_request_once() {
+    let t = with_sprint().await;
+    t.save_work(&work(None), &[]);
+    let new = merged("shop/new", 7, BRANCH, &[STORY]);
+    merged_on_github(&t, [new.clone()]);
+
+    let material = t.material().await;
+
+    let prs = of(&material, STORY).prs.iter();
+    let prs: Vec<&PrId> = prs.map(|line| &line.pr).collect();
+    assert!(prs.contains(&&new.pr.id), "{prs:?}");
+    assert!(!prs.contains(&&pr_of(REPO)), "{prs:?}");
+}
+
+/// A story is often merged on Friday and moved to the last column in the next sprint.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_was_ready_before_the_sprint_is_known_too() {
+    let days = |days: i64| Timestamp::now() - SignedDuration::from_hours(24 * days);
+    let is_told = async |t: &Setup| {
+        let material = t.material().await;
+        let story = of(&material, STORY);
+        assert!(!of(&material, FINISHED).by_agent);
+        story.by_agent && story.prs.iter().any(|line| line.pr == pr_of(REPO))
+    };
+    let t = with_sprint().await;
+    let mut saved = work(None);
+    saved.work.since = days(12);
+    t.save_work(&saved, &[]);
+    assert!(is_told(&t).await, "a work from before the sprint");
+
+    let t = with_sprint().await;
+    t.write_log(&farewell(&saved, Actor::Me, days(12)));
+    assert!(is_told(&t).await, "a forgotten one");
+
+    let t = with_sprint().await;
+    *t.fake.sprint_dates.lock().expect("lock") = |sprint| {
+        sprint.starts = Some(Timestamp::now() - SignedDuration::from_hours(24 * 200));
+    };
+    saved.work.since = days(150);
+    t.save_work(&saved, &[]);
+    assert!(is_told(&t).await, "the first days of a long sprint");
+}
+
+/// GitHub doesn't show all of its repos to everybody.
+#[tokio::test(start_paused = true)]
+async fn what_github_lacks_is_named() {
+    let t = with_sprint().await;
+    let unread = crate::domain::report::Unread {
+        what: Missing::PullRequests,
+        place: Some(REPO.into()),
+        why: "No answer.".into(),
+    };
+    t.fake.merged.lock().expect("lock").1 = Ok(MergedPrs {
+        prs: Vec::new(),
+        unread: vec![unread.clone()],
+    });
+
+    assert_eq!(t.material().await.unread, [unread]);
+}
+
+/// A board without sprints has no list of what was finished when.
+#[tokio::test(start_paused = true)]
+async fn days_have_the_finished_stories_of_the_board() {
+    let t = with_sprint().await;
+    changed(&t, FINISHED, 20);
+    let before = t.days().await;
+    assert_eq!(names(&before, StoryState::Done), [""; 0]);
+    assert_eq!(names(&before, StoryState::Unknown), [""; 0]);
+    // Nobody shows an unfinished one.
+    assert_eq!(t.fake.criteria_of.lock().expect("lock").len(), 0);
+    changed(&t, FINISHED, 0);
+
+    let material = t.days().await;
+
+    assert_eq!(names(&material, StoryState::Done), [FINISHED]);
+    let open = names(&material, StoryState::Open);
+    assert!(open.contains(&STORY));
+    // What is only in the backlog isn't next.
+    assert!(!open.contains(&"PAY-160"), "{open:?}");
+    assert_eq!((material.title.as_str(), &material.goal), ("", &None));
+    // Nobody knows the day on which each was finished, and that is said.
+    assert_eq!(missing(&material), [Missing::Something]);
+    assert_eq!(*t.fake.criteria_of.lock().expect("lock"), [[key(FINISHED)]]);
+}
+
+/// Jira can still refuse it.
+#[tokio::test(start_paused = true)]
+async fn for_days_a_move_that_jira_doesnt_have_yet_isnt_told_as_finished() {
+    let t = with_sprint().await;
+    changed(&t, STORY, 20);
+    t.fake.on_change(after(600));
+    let (engine, me) = (t.engine.clone(), t.me);
+    let moving = tokio::spawn(async move { engine.act(me, 0, move_to(STORY, "Done"), true).await });
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(t.now().pending, [key(STORY)]);
+
+    let material = t.days().await;
+
+    assert_eq!(names(&material, StoryState::Unknown), [STORY]);
+    let why = format!("Jira hasn't taken the last change yet of {STORY}.");
+    assert_eq!(whys(&material, Missing::Finished), [why]);
+    moving.abort();
+}
+
+/// The board has the time of its last change only after the next sync.
+#[tokio::test(start_paused = true)]
+async fn for_days_an_old_story_counts_as_soon_as_it_is_moved() {
+    let t = with_sprint().await;
+    changed(&t, STORY, 20);
+    changed(&t, FINISHED, 20);
+    t.act(move_to(STORY, "Done")).await;
+
+    let material = t.days().await;
+
+    assert_eq!(names(&material, StoryState::Done), [STORY]);
+    assert_eq!(names(&material, StoryState::Unknown), [""; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn for_days_a_status_without_a_column_isnt_open() {
+    let t = with_sprint().await;
+    t.engine.change(|state| {
+        let mut stories = state.board.stories.iter_mut();
+        let story = stories.find(|story| story.key == key(FINISHED));
+        let status = &mut story.expect("the story").status;
+        *status = Status {
+            id: StatusId("nowhere".into()),
+            name: "Released".into(),
+        };
+    });
+    changed(&t, FINISHED, 0);
+
+    let material = t.days().await;
+
+    assert_eq!(names(&material, StoryState::Unknown), [FINISHED]);
+    let why = "The board has no column for the status of PAY-130.";
+    assert_eq!(whys(&material, Missing::Finished), [why]);
+
+    // Otherwise all that a team ever released would be there.
+    changed(&t, FINISHED, 20);
+    let material = t.days().await;
+    assert_eq!(names(&material, StoryState::Unknown), [""; 0]);
+    assert!(!names(&material, StoryState::Open).contains(&FINISHED));
+}
+
+#[tokio::test(start_paused = true)]
+async fn for_days_a_board_that_is_old_says_so() {
+    let t = with_sprint().await;
+    assert_eq!(whys(&t.days().await, Missing::Stories), [""; 0]);
+    let synced_at = t.now().synced_at.expect("a sync");
+    t.fake.on_fetch(failing(PortError::Offline));
+    t.engine.sync().await;
+
+    let material = t.days().await;
+
+    let at = synced_at.strftime("%Y-%m-%d %H:%M");
+    let why =
+        format!("The last sync with Jira failed, so the board can be old. It is from {at} UTC.");
+    assert_eq!(whys(&material, Missing::Stories), [why]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn for_days_a_story_whose_promise_cant_be_read_stays_and_is_named() {
+    let t = with_sprint().await;
+    changed(&t, FINISHED, 0);
+    assert_eq!(missing(&t.days().await), [Missing::Something]);
+    t.fake.hidden.lock().expect("lock").push(key(FINISHED));
+    let gap = |material: &DemoMaterial| {
+        assert_eq!(names(material, StoryState::Done), [FINISHED]);
+        assert_eq!(of(material, FINISHED).criteria, [""; 0]);
+        let gap = material.unread.last().expect("a gap").clone();
+        assert_eq!(gap.what, Missing::Criteria);
+        assert_eq!(gap.place.as_deref(), Some(FINISHED));
+        gap.why
+    };
+    let why = gap(&t.days().await);
+    assert_eq!(why, "Jira doesn't show these stories right now.");
+
+    t.fake.on_story(failing(PortError::Offline));
+    assert_eq!(gap(&t.days().await), PortError::Offline.to_string());
 }
 
 #[tokio::test(start_paused = true)]
@@ -312,7 +519,7 @@ async fn what_cant_be_read_of_agents_is_named_once() {
 async fn without_github_or_the_log_the_stories_are_told() {
     let t = with_sprint().await;
     run_sql(&t, BREAK);
-    t.fake.github_did.lock().expect("lock").1 = Err(PortError::Offline);
+    t.fake.merged.lock().expect("lock").1 = Err(PortError::Offline);
 
     let material = t.material().await;
 
@@ -322,30 +529,13 @@ async fn without_github_or_the_log_the_stories_are_told() {
     assert_eq!(all, [Missing::PullRequests, Missing::WhoDidIt]);
 }
 
-/// What is missing about reviews and commits says nothing about a slide.
-#[tokio::test(start_paused = true)]
-async fn only_gaps_that_matter_for_slides_are_named() {
-    let t = with_sprint().await;
-    let mut did = GitHubActivity::default();
-    did.facts.unread = [Missing::Reviews, Missing::PullRequests, Missing::Commits]
-        .map(|what| crate::domain::report::Unread {
-            what,
-            place: None,
-            why: "No answer.".into(),
-        })
-        .into();
-    t.fake.did_on_github(did);
-
-    assert_eq!(missing(&t.material().await), [Missing::PullRequests]);
-}
-
 #[tokio::test(start_paused = true)]
 async fn without_jira_there_is_nothing_to_show() {
     let t = with_sprint().await;
     t.fake.on_looks([Some(PortError::Offline)]);
 
     let began = Instant::now();
-    t.fake.github_did.lock().expect("lock").0 = Duration::from_secs(20);
+    t.fake.merged.lock().expect("lock").0 = Duration::from_secs(20);
     let why = t.try_material(sprint()).await.expect_err("nothing");
 
     assert_eq!(why, PortError::Offline.to_string());
@@ -377,35 +567,6 @@ async fn a_very_long_sprint_says_that_pull_requests_can_be_missing() {
     assert_eq!(missing(&material), [Missing::PullRequests]);
     let why = &material.unread[0].why;
     assert!(why.contains(&MOST_DAYS.to_string()), "{why}");
-}
-
-/// A board without sprints has no list of what was finished when.
-#[tokio::test(start_paused = true)]
-async fn days_have_the_finished_stories_of_the_board() {
-    let t = with_sprint().await;
-    let changed = |name: &str, hours: i64| {
-        let at = Timestamp::now() - SignedDuration::from_hours(hours);
-        t.engine.change(|state| {
-            let mut stories = state.board.stories.iter_mut();
-            let story = stories.find(|story| story.key == key(name));
-            story.expect("the story").updated = Some(at);
-        });
-    };
-    changed(FINISHED, 24 * 20);
-    let before = t.try_material(these_days()).await.expect("the stories");
-    assert_eq!(names(&before, StoryState::Done), [""; 0]);
-    changed(FINISHED, 1);
-
-    let material = t.try_material(these_days()).await.expect("the stories");
-
-    assert_eq!(names(&material, StoryState::Done), [FINISHED]);
-    let open = names(&material, StoryState::Open);
-    assert!(open.contains(&STORY));
-    // What is only in the backlog isn't next.
-    assert!(!open.contains(&"PAY-160"), "{open:?}");
-    assert_eq!((material.title.as_str(), &material.goal), ("", &None));
-    // Nobody knows the day on which each was finished, and that is said.
-    assert_eq!(missing(&material), [Missing::Something]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -451,7 +612,7 @@ async fn days_need_a_board() {
 #[tokio::test(start_paused = true)]
 async fn after_another_login_nothing_of_the_old_one_is_told() {
     let two = Two::new().await;
-    two.t.fake.github_did.lock().expect("lock").0 = Duration::from_secs(10);
+    two.t.fake.merged.lock().expect("lock").0 = Duration::from_secs(10);
     let engine = two.t.engine.clone();
     let asked = tokio::spawn(async move { engine.look_at(Subject::Slides(sprint())).await });
     sleep(Duration::from_secs(5)).await;

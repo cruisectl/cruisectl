@@ -20,6 +20,7 @@ use crate::ports::GitHubActivity;
 
 mod approvals;
 mod commits;
+pub(super) mod merged;
 mod prs;
 mod repo;
 

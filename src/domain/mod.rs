@@ -140,8 +140,8 @@ pub use snapshot::{
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{
-    SprintAnswer, SprintContents, SprintFacts, SprintItem, SprintItemFacts, SprintReport,
-    SprintRequest, SprintState, is_same_name,
+    SprintAnswer, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintReport,
+    SprintRequest, SprintState, SprintStory, is_same_name,
 };
 pub use story::{
     Comment, IssueId, IssueParts, Person, Readiness, Status, StatusId, Story, StoryKey,

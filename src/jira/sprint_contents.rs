@@ -4,18 +4,18 @@
 //! they are: the search can lag behind. Whatever can't be read is an error here,
 //! because it would be lost from sight with the sprint.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
 use super::board::Board;
 use super::client::Question;
 use super::outline::Outline;
-use super::reading::{BATCH, MOST_NAMED, read_batch};
-use super::stories::{epic_title, story};
+use super::reading::{BATCH, MOST_NAMED, names, read_batch};
+use super::stories::story;
 use super::wire::{issue_id, list, text, unexpected};
 use super::writer::Writer;
-use crate::domain::{IssueId, SprintContents, SprintItem, SprintItemFacts, StoryKey};
+use crate::domain::{IssueId, SprintContents, SprintItem};
 use crate::ports::PortError;
 
 const FIELDS: &str = "summary,issuetype,status,parent";
@@ -24,26 +24,24 @@ const PAGE: usize = 1000;
 /// More than any sprint has.
 const MOST_PAGES: usize = 20;
 
+/// What is in a sprint right now.
+pub(super) struct InSprint {
+    pub outline: Outline,
+    /// What the board shows of it.
+    pub on_board: Vec<IssueId>,
+    /// In the order of the board, with the others behind.
+    pub ids: Vec<IssueId>,
+}
+
 impl Writer<'_> {
     pub async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         let sprint = self.sprint(id).await?;
-        // The columns say what is done, so they have to be the ones of now.
-        let board = Board::read(self.client, self.board, None).await?;
-        let outline = Outline::of_board(&board, Vec::new());
-        let on_board = self.members(&outline, Some(id), &[]).await?.stories();
-        let on_board: Vec<IssueId> = on_board.into_iter().map(|story| story.id).collect();
-
-        let found = self.in_sprint(id).await?;
-        // The board can lag too, and it knows only some of our own changes.
-        let known: HashSet<&IssueId> = found.iter().collect();
-        let doubted = on_board.iter().filter(|id| !known.contains(id));
-        let gone = self.gone(id, doubted.cloned().collect()).await?;
-        // In the order of the board, with the others behind.
-        let mut ids = on_board.clone();
-        ids.retain(|id| !gone.contains(id));
-        add(&mut ids, found);
-        let mut facts = HashMap::new();
-        let mut items = self.items(&outline, &ids, &on_board, &mut facts).await?;
+        let InSprint {
+            outline,
+            on_board,
+            ids,
+        } = self.what_is_in(id).await?;
+        let mut items = self.items(&outline, &ids, &on_board).await?;
         // A sub-task leaves with its story, but the search can be late with it.
         let is_alone = |item: &SprintItem| {
             let story = item.sub_task_of.as_ref();
@@ -62,19 +60,37 @@ impl Writer<'_> {
             add(&mut children, self.search(&query, &[]).await?);
         }
         children.retain(|id| !ids.contains(id));
-        let children = self
-            .items(&outline, &children, &on_board, &mut facts)
-            .await?;
+        let children = self.items(&outline, &children, &on_board).await?;
         // Whatever else has a parent isn't in the sprint because of it.
         items.extend(
             children
                 .into_iter()
                 .filter(|item| item.sub_task_of.is_some()),
         );
-        Ok(SprintContents {
-            sprint,
-            items,
-            facts,
+        Ok(SprintContents { sprint, items })
+    }
+
+    /// Whatever is in the sprint, as the board and the search have it together.
+    pub(super) async fn what_is_in(&self, id: u64) -> Result<InSprint, PortError> {
+        // The columns say what is done, so they have to be the ones of now.
+        let board = Board::read(self.client, self.board, None).await?;
+        let outline = Outline::of_board(&board, Vec::new());
+        let on_board = self.members(&outline, Some(id), &[]).await?.stories();
+        let on_board: Vec<IssueId> = on_board.into_iter().map(|story| story.id).collect();
+
+        let found = self.in_sprint(id).await?;
+        // The board can lag too, and it knows only some of our own changes.
+        let known: HashSet<&IssueId> = found.iter().collect();
+        let doubted = on_board.iter().filter(|id| !known.contains(id));
+        let gone = self.gone(id, doubted.cloned().collect()).await?;
+        // In the order of the board, with the others behind.
+        let mut ids = on_board.clone();
+        ids.retain(|id| !gone.contains(id));
+        add(&mut ids, found);
+        Ok(InSprint {
+            outline,
+            on_board,
+            ids,
         })
     }
 
@@ -145,34 +161,24 @@ impl Writer<'_> {
         outline: &Outline,
         ids: &[IssueId],
         on_board: &[IssueId],
-        facts: &mut HashMap<StoryKey, SprintItemFacts>,
     ) -> Result<Vec<SprintItem>, PortError> {
-        let estimate = outline.estimate.as_deref();
-        let fields = estimate.map_or(FIELDS.into(), |field| format!("{FIELDS},{field}"));
         let mut items = Vec::new();
         for some in ids.chunks(BATCH) {
-            let batch = read_batch(self.client, some, &fields).await?;
+            let batch = read_batch(self.client, names(some), FIELDS).await?;
             for id in some {
                 let issue = batch
                     .items
                     .iter()
                     .find(|x| issue_id(x).as_ref() == Some(id));
-                let issue = issue.ok_or_else(unreadable)?;
-                let (item, about) = item(outline, issue, on_board)?;
-                facts.insert(item.key.clone(), about);
-                items.push(item);
+                items.push(item(outline, issue.ok_or_else(unreadable)?, on_board)?);
             }
         }
         Ok(items)
     }
 }
 
-fn item(
-    outline: &Outline,
-    issue: &Value,
-    on_board: &[IssueId],
-) -> Result<(SprintItem, SprintItemFacts), PortError> {
-    let story = story(issue, outline.estimate.as_deref()).ok_or_else(unexpected)?;
+fn item(outline: &Outline, issue: &Value, on_board: &[IssueId]) -> Result<SprintItem, PortError> {
+    let story = story(issue, None).ok_or_else(unexpected)?;
     let category = text(&issue["fields"]["status"]["statusCategory"]["key"]);
     let is_on_board = on_board.contains(&story.id);
     // This board counts what is in its last column. A status that it doesn't have
@@ -180,20 +186,14 @@ fn item(
     let is_done = outline
         .is_done(&story.status.id)
         .unwrap_or_else(|| !is_on_board && category.as_deref() == Some("done"));
-    let facts = SprintItemFacts {
-        kind: story.kind,
-        points: story.points,
-        epic: epic_title(issue),
-    };
-    let item = SprintItem {
+    Ok(SprintItem {
         id: story.id,
         key: story.key,
         title: story.title,
         is_done,
         sub_task_of: story.sub_task_of,
         is_on_board,
-    };
-    Ok((item, facts))
+    })
 }
 
 /// Adds those that aren't there yet.
@@ -207,7 +207,7 @@ fn joined(ids: &[IssueId]) -> String {
     ids.join(",")
 }
 
-fn unreadable() -> PortError {
+pub(super) fn unreadable() -> PortError {
     let text = "Jira doesn't show every story of this sprint right now. Try again in a moment.";
     PortError::NotYet(text.into())
 }
