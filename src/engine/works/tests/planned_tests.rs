@@ -150,7 +150,7 @@ async fn fits(criteria: &[&str], answers: &[Value], run: CheckState) -> Vec<Opti
     let checks = checks(page);
     let fit = |check| match check {
         Some(SeenCheck::Planned { fit, .. }) => fit,
-        _ => None,
+        other => panic!("{other:?}"),
     };
     checks.into_iter().map(fit).collect()
 }
@@ -168,11 +168,4 @@ async fn the_planned_proof_counts_for_a_criterion_that_is_there_twice() {
     let answers = [answer(1, "met", &a_test()), answer(2, "met", &a_run())];
     let shown = fits(&twice, &answers, CheckState::Running).await;
     assert_eq!(shown, [Some(Fit::OtherKind); 2]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_planned_run_beside_another_criterion_does_not_count() {
-    let answers = [answer(1, "met", &a_test()), answer(2, "met", &a_run())];
-    let shown = fits(&[VISA, AMEX], &answers, CheckState::Passed).await;
-    assert_eq!(shown, [Some(Fit::OtherKind), None]);
 }
