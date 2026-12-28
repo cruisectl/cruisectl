@@ -1,7 +1,6 @@
 //! What an AI told the reviewer, above the files and below the lines that it means. It is no
 //! verdict, so nothing here looks like a check that has passed.
 
-use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
@@ -9,8 +8,8 @@ use super::changes::ago;
 use super::doc::{About, Doc};
 use super::shorten::Long;
 use crate::domain::{
-    ChangeBody, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere, KnownHints, PrId,
-    RiskyPlace, Row, RowKind, Side, Subject,
+    ChangeBody, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere, KnownHints,
+    NoLines, PrId, RiskyPlace, Row, RowKind, Side, Subject,
 };
 use crate::ui::screens::looks::Looks;
 use crate::ui::signs::LOOK;
@@ -22,9 +21,9 @@ const DEEPER: usize = 4;
 /// The columns of what the AI says about a criterion.
 const SAYS: usize = 16;
 /// In front of a hint between the code.
-const MARK: &str = "    AI hint: ";
-/// So many of the things that the AI didn't get are named. The rest is only counted.
-const GAPS: usize = 10;
+const MARK: &str = "    AI hint ";
+/// So many of the files that the AI didn't get are named. The rest is only counted.
+const FILES: usize = 10;
 
 const LIMITS: &str =
     "It got only the changed lines and those around them. It can be wrong and miss things.";
@@ -91,34 +90,51 @@ impl<'a> Hints<'a> {
 
     /// What it said about this line. In changes that are only the new ones, removed lines have
     /// the numbers of another version.
-    pub fn draw_below(self, doc: &mut Doc, path: &str, row: &Row, is_new: bool) {
+    fn below(self, path: &str, row: &Row, is_new: bool) -> impl Iterator<Item = &'a RiskyPlace> {
         let places = self.known.said.places.iter();
-        for place in places.filter(|_| self.is_current) {
-            let HintPlace::Line(of, line) = &place.at else {
-                continue;
-            };
-            if of == path && is_at(row, *line) && !(is_new && line.side == Side::Old) {
-                let lead = Span::styled(MARK, doc.theme.warning());
-                doc.wrapped(lead, &one_line(&place.words), Style::new());
+        let places = places.filter(move |_| self.is_current);
+        places.filter(move |place| match &place.at {
+            HintPlace::Line(of, line) => {
+                of == path && is_at(row, *line) && !(is_new && line.side == Side::Old)
             }
+            _ => false,
+        })
+    }
+
+    pub fn draw_below(self, doc: &mut Doc, path: &str, row: &Row, is_new: bool) {
+        for place in self.below(path, row, is_new) {
+            let lead = Span::styled(MARK, doc.theme.warning());
+            doc.quoted_behind(lead, &one_line(&place.words));
         }
     }
 
+    /// How many hints stand below the lines of this file.
+    pub fn count_below(self, file: &FileChange, is_new: bool) -> usize {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return 0;
+        };
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        rows.map(|row| self.below(&file.path, row, is_new).count())
+            .sum()
+    }
+
     /// No hint at a file that the AI didn't get says nothing about it.
-    pub fn draw_missing(self, doc: &mut Doc, path: &str) {
+    pub fn missing(self, path: &str) -> Option<Missing> {
         let mut gaps = self.known.said.gaps.iter().filter(|_| self.is_current);
-        let text = gaps.find_map(|gap| match gap {
-            HintGap::File { path: of, .. } if of == path => {
-                Some("No hints here: the AI got none of its lines.")
-            }
-            HintGap::PartOfFile { path: of } if of == path => {
-                Some("The AI got only a part of its lines.")
-            }
+        gaps.find_map(|gap| match gap {
+            HintGap::File { path: of, .. } if of == path => Some(Missing::All),
+            HintGap::PartOfFile { path: of } if of == path => Some(Missing::Part),
             _ => None,
-        });
-        if let Some(text) = text {
-            doc.wrapped(Span::raw(" ".repeat(DEEPER)), text, doc.theme.dim());
-        }
+        })
+    }
+
+    pub fn draw_missing(self, doc: &mut Doc, path: &str) {
+        let text = match self.missing(path) {
+            Some(Missing::All) => "No hints here: the AI got none of its lines.",
+            Some(Missing::Part) => "The AI got only a part of its lines.",
+            None => return,
+        };
+        doc.wrapped(Span::raw(" ".repeat(DEEPER)), text, doc.theme.dim());
     }
 
     /// The file of a place, and the line if it can be found.
@@ -127,6 +143,23 @@ impl<'a> Hints<'a> {
             HintPlace::Texts => None,
             HintPlace::File(path) | HintPlace::UnknownLine(path) => Some((path, None)),
             HintPlace::Line(path, line) => Some((path, self.is_current.then_some(*line))),
+        }
+    }
+}
+
+/// What the AI didn't get of a file.
+#[derive(Clone, Copy)]
+pub enum Missing {
+    All,
+    Part,
+}
+
+impl Missing {
+    /// Behind the name of a file whose lines aren't shown.
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::All => "the AI got none of it",
+            Self::Part => "the AI got a part of it",
         }
     }
 }
@@ -209,12 +242,47 @@ fn draw_gaps(doc: &mut Doc, gaps: &[HintGap]) {
         return;
     }
     doc.prose_note(NOT_SEEN);
-    for gap in gaps.iter().take(GAPS) {
+    let is_file = |gap: &&HintGap| matches!(gap, HintGap::File { .. } | HintGap::PartOfFile { .. });
+    let (mut files, others): (Vec<_>, Vec<_>) = gaps.iter().partition(is_file);
+    // Nothing else on the page tells of them.
+    for gap in others {
         doc.wrapped(Span::raw(INDENT), &gap.words(), doc.theme.dim());
     }
-    if let Some(more) = gaps.len().checked_sub(GAPS).filter(|more| *more > 0) {
-        doc.note(&format!("{INDENT}and {more} more"));
+    files.sort_by_key(|gap| !is_private(gap));
+    let (named, more) = files.split_at(files.len().min(FILES));
+    for gap in named {
+        draw_file_gap(doc, gap);
     }
+    if more.is_empty() {
+        return;
+    }
+    let private = match more.iter().filter(|gap| is_private(gap)).count() {
+        0 => String::new(),
+        1 => ", 1 of them looks like a key or a login".into(),
+        some => format!(", {some} of them look like a key or a login"),
+    };
+    doc.prose_note(&format!("{INDENT}and {} more{private}", more.len()));
+}
+
+fn is_private(gap: &HintGap) -> bool {
+    let why = match gap {
+        HintGap::File { why, .. } => Some(why),
+        _ => None,
+    };
+    why == Some(&NoLines::Private)
+}
+
+/// In one row, since a name can hold spaces and would pass for another gap in the next one.
+fn draw_file_gap(doc: &mut Doc, gap: &HintGap) {
+    let (before, path, after) = match gap {
+        HintGap::File { path, why } => ("", path, format!(" ({})", why.words())),
+        HintGap::PartOfFile { path } => ("a part of ", path, String::new()),
+        _ => return,
+    };
+    let before = doc.dim(format!("{INDENT}{before}"));
+    let path = Long::path(doc.dim(clean(path)));
+    let after = doc.dim(after);
+    doc.line_with(vec![before], path, vec![after]);
 }
 
 fn one_line(text: &str) -> String {

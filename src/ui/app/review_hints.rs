@@ -3,9 +3,10 @@
 use uuid::Uuid;
 
 use super::{App, Effect};
-use crate::domain::{AiRequest, PrId, Sha, Subject};
+use crate::domain::{AiRequest, Pr, PrId, Sha, Subject};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
+use crate::ui::screens::detail::Detail;
 
 /// For the menu that a right click opens.
 const GET: &str = "Get hints from an AI (:hints)";
@@ -43,6 +44,10 @@ impl NoHints {
 impl App {
     /// The same command again stops it.
     pub(super) fn run_hints(&mut self) -> Vec<Effect> {
+        // Also once the pull request is closed: it goes on, and costs usage.
+        if let Some(id) = self.hints_under_way() {
+            return self.stop_ai(id);
+        }
         let (pr, head) = match self.pr_for_hints() {
             Ok(both) => both,
             Err(why) => {
@@ -50,9 +55,6 @@ impl App {
                 return Vec::new();
             }
         };
-        if let Some(id) = self.hints_under_way(&pr) {
-            return self.stop_ai(id);
-        }
         let request = AiRequest::Hints {
             id: Uuid::new_v4(),
             pr,
@@ -66,13 +68,7 @@ impl App {
     /// The pull request whose changes are in front, and their commit. The hints have to be
     /// about what the user sees.
     pub(super) fn pr_for_hints(&self) -> Result<(PrId, Sha), NoHints> {
-        let both = self.detail.as_ref().zip(self.snapshot.as_ref());
-        let (detail, snapshot) = both.ok_or(NoHints::NoPr)?;
-        // The page of a story is no pull request, but one can be in another tab.
-        let page = detail
-            .page(snapshot)
-            .filter(|(_, is_in_changes)| *is_in_changes);
-        let (pr, _) = page.ok_or(NoHints::OtherTab)?;
+        let (detail, pr) = self.pr_in_changes()?;
         if !pr.is_open() {
             return Err(NoHints::Closed);
         }
@@ -80,9 +76,22 @@ impl App {
         Ok((pr.id.clone(), changes.head.clone()))
     }
 
-    fn hints_under_way(&self, of: &PrId) -> Option<Uuid> {
+    fn pr_in_changes(&self) -> Result<(&Detail, &Pr), NoHints> {
+        let both = self.detail.as_ref().zip(self.snapshot.as_ref());
+        let (detail, snapshot) = both.ok_or(NoHints::NoPr)?;
+        // The page of a story is no pull request, but one can be in another tab.
+        let page = detail
+            .page(snapshot)
+            .filter(|(_, is_in_changes)| *is_in_changes);
+        let (pr, _) = page.ok_or(NoHints::OtherTab)?;
+        Ok((detail, pr))
+    }
+
+    /// For the pull request in front.
+    fn hints_under_way(&self) -> Option<Uuid> {
+        let (_, of) = self.pr_in_changes().ok()?;
         self.request_under_way(|wanted| match wanted {
-            AiRequest::Hints { id, pr, .. } if pr == of => Some(*id),
+            AiRequest::Hints { id, pr, .. } if *pr == of.id => Some(*id),
             _ => None,
         })
     }
@@ -92,10 +101,11 @@ impl App {
         if self.shows_no_item() {
             return None;
         }
-        let (pr, _) = self.pr_for_hints().ok()?;
-        let text = match self.hints_under_way(&pr) {
-            Some(_) => STOP,
-            None => GET,
+        let text = if self.hints_under_way().is_some() {
+            STOP
+        } else {
+            self.pr_for_hints().ok()?;
+            GET
         };
         Some((text.into(), Target::Cmd(Cmd::Hints)))
     }

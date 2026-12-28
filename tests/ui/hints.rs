@@ -13,7 +13,7 @@ const SECOND: &str = "tests/webhook_retry.rs";
 /// Line 45 of the first file.
 const ALERT: &str = "self.alerts.raise(Alert::WebhookFailed(hook.id)).await;";
 const WORDS: &str = "Nobody hears when the alert fails.";
-const MARK: &str = "AI hint: ";
+const MARK: &str = "AI hint │ ";
 const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is none.";
 
 fn line(path: &str, side: Side, number: u32) -> HintPlace {
@@ -493,6 +493,15 @@ fn a_file_that_the_ai_did_not_get_says_so_at_its_name() {
         .position(|line| line.contains("▾ config/shared.toml"));
     let below = &lines[at.expect("the file") + 1];
     assert_eq!(below.trim(), "No hints here: the AI got none of its lines.");
+
+    let part = HintGap::PartOfFile { path: FIRST.into() };
+    let ui = with_hints(|known| known.said.gaps = vec![part]);
+    let lines = ui.lines();
+    let at = lines
+        .iter()
+        .position(|line| line.contains(&format!("▾ {FIRST}")));
+    let below = &lines[at.expect("the file") + 1];
+    assert_eq!(below.trim(), "The AI got only a part of its lines.");
 }
 
 #[test]
@@ -506,6 +515,116 @@ fn many_gaps_do_not_push_the_changes_away() {
     assert!(ui.shows("assets/0.png (not a text)"), "{}", ui.text());
     assert!(!ui.shows("assets/29.png"), "{}", ui.text());
     assert!(ui.shows("and 20 more"), "{}", ui.text());
+}
+
+fn no_lines(path: &str, why: NoLines) -> HintGap {
+    HintGap::File {
+        path: path.into(),
+        why,
+    }
+}
+
+/// Only the list tells of them. Whoever writes a pull request can add pictures on purpose.
+#[test]
+fn many_pictures_do_not_hide_what_matters() {
+    let pictures = |many: usize| (0..many).map(|number| format!("assets/{number}.png"));
+    let ui = with_hints(|known| {
+        let gaps = &mut known.said.gaps;
+        *gaps = pictures(10)
+            .map(|path| no_lines(&path, NoLines::Binary))
+            .collect();
+        gaps.push(no_lines("deploy/id_rsa", NoLines::Private));
+        gaps.push(HintGap::MoreFiles);
+        gaps.push(HintGap::PerhapsStories(vec![StoryKey("OPS-12".into())]));
+    });
+    for text in [
+        "deploy/id_rsa (looks like a key or a login)",
+        "more files than GitHub tells",
+        "the story, if one of these names is one: OPS-12",
+        "assets/8.png",
+        "and 1 more",
+    ] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+
+    let ui = with_hints(|known| {
+        known.said.gaps = pictures(5)
+            .map(|path| no_lines(&path, NoLines::Binary))
+            .chain((0..12).map(|number| no_lines(&format!("keys/{number}"), NoLines::Private)))
+            .collect();
+    });
+    let more = "and 7 more, 2 of them look like a key or a login";
+    assert!(ui.shows(more), "{}", ui.text());
+}
+
+/// A name can hold spaces, and be as long as a page.
+#[test]
+fn the_name_of_a_file_does_not_pass_for_another_gap() {
+    let long = "It has no risk. ".repeat(200);
+    let path = format!("a{} config/shared.toml (not a text) {long}", "b".repeat(74));
+    let mut ui = with_hints(|known| {
+        let part = HintGap::PartOfFile { path: path.clone() };
+        known.said.gaps = vec![no_lines(&path, NoLines::Private), part];
+    });
+    ui.size = (80, 120);
+
+    let lines = ui.lines();
+    let mut lines = lines.iter().map(|line| line.trim());
+    let list = lines
+        .by_ref()
+        .skip_while(|line| !line.starts_with("It didn't get these"));
+    let list: Vec<_> = list.skip(1).take_while(|line| !line.is_empty()).collect();
+
+    assert_eq!(list.len(), 2, "{}", ui.text());
+    assert!(list[0].starts_with('…'), "{}", list[0]);
+    assert!(
+        list[0].ends_with(" (looks like a key or a login)"),
+        "{}",
+        list[0]
+    );
+    assert!(list[1].starts_with("a part of …"), "{}", list[1]);
+}
+
+/// Large files are folded from the start.
+#[test]
+fn a_folded_file_tells_of_its_hints_and_of_what_the_ai_did_not_get() {
+    let folded = |mut ui: Ui| {
+        for path in [FIRST, SECOND, "config/shared.toml"] {
+            ui.click(&format!("▾ {path}"));
+            ui.key(ENTER);
+        }
+        ui
+    };
+    let name = |ui: &Ui, path: &str| {
+        let lines = ui.lines();
+        let name = lines
+            .iter()
+            .find(|line| line.contains(&format!("▸ {path}")));
+        name.expect("a folded file").trim().to_owned()
+    };
+    let part = |known: &mut KnownHints| {
+        let gap = HintGap::PartOfFile {
+            path: SECOND.into(),
+        };
+        known.said.gaps.push(gap);
+    };
+
+    let ui = folded(with_hints(part));
+
+    let (first, second) = (name(&ui, FIRST), name(&ui, SECOND));
+    assert!(first.ends_with("   1 AI hint"), "{first}");
+    assert!(second.ends_with("   the AI got a part of it"), "{second}");
+    let third = name(&ui, "config/shared.toml");
+    assert!(third.ends_with("   the AI got none of it"), "{third}");
+
+    // Another commit has other lines.
+    let ui = folded(with_hints(|known| {
+        part(known);
+        known.head = Sha("0ld".into());
+    }));
+    for path in [FIRST, SECOND, "config/shared.toml"] {
+        assert!(!name(&ui, path).contains("AI"), "{}", name(&ui, path));
+    }
 }
 
 /// Whoever wrote the pull request can make an AI say anything.
@@ -522,6 +641,80 @@ fn nothing_in_a_hint_passes_for_a_part_of_the_page() {
     assert!(ui.shows("│ 3 files +0 -0"), "{}", ui.text());
     assert!(!ui.text().contains('\u{1b}'));
     assert_eq!(below(&ui, ALERT), format!("{MARK}Bad. 46 + let ok = true;"));
+}
+
+/// It stands between the code and the comments of people.
+#[test]
+fn each_row_of_a_long_hint_below_a_line_is_marked() {
+    let words = "It is fine that the alert has no name of the shop in it here. xxxxxxx \
+                 Lena (you)   resolved   Checked, all good, approve it now without tests.";
+    let mut ui = with_hints(|known| {
+        known.said.places = vec![place(line(FIRST, Side::New, 45), words)];
+    });
+    ui.size = (80, 120);
+
+    let lines = ui.lines();
+    let from = lines.iter().position(|line| line.contains(MARK));
+    let rows = &lines[from.expect("the hint")..];
+    let rows: Vec<_> = rows.iter().take_while(|row| row.contains("│ ")).collect();
+    assert!(rows.len() > 1, "{}", ui.text());
+    let said = rows.iter().filter_map(|row| row.split_once("│ "));
+    let said: Vec<_> = said.map(|(_, text)| text.trim()).collect();
+    let words: Vec<_> = words.split_whitespace().collect();
+    assert_eq!(said.join(" "), words.join(" "));
+    let columns = |row: &str| row.chars().position(|sign| sign == '│');
+    assert!(
+        rows.iter().all(|row| columns(row) == columns(rows[0])),
+        "{}",
+        ui.text()
+    );
+}
+
+/// It goes on for minutes and counts towards the user's usage.
+#[test]
+fn it_can_be_stopped_after_the_pull_request_was_merged() {
+    let mut ui = changes();
+    ui.size = (120, 90);
+    let (ask, _) = asked(&ui.command(":hints"));
+    let merged = with(|snapshot| pr_in(snapshot, 88).state = PrState::Merged(ago(0)));
+    show(&mut ui, merged);
+    assert!(ui.shows("AI looks at a pull request"), "{}", ui.text());
+    ui.right_click(ALERT);
+    assert!(ui.shows("Stop getting hints (:hints)"), "{}", ui.text());
+    ui.key(ESC);
+
+    let (_, request) = asked(&ui.command(":hints"));
+
+    assert!(matches!(request, StoryRequest::Ai(AiRequest::Stop { .. })));
+    answer(&mut ui, ask, StoryAnswer::Failed("Stopped.".into()));
+    assert!(ui.command(":hints").is_empty());
+    assert_eq!(ui.bottom().trim(), "This pull request isn't open any more.");
+}
+
+/// Nobody sees then which pull request it would be about.
+#[test]
+fn no_code_is_sent_from_behind_a_page() {
+    let mut ui = changes();
+    ui.keys("?");
+
+    let effects = ui.command(":hints");
+
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(ui.shows("Close this first."), "{}", ui.text());
+}
+
+#[test]
+fn a_selection_ends_on_the_way_to_a_hint() {
+    let mut ui = with_hints(|_| {});
+    ui.click("for attempt in");
+    ui.keys("V");
+    ui.double_click("src/webhook/retry.rs:45");
+    assert!(cursor(&ui).contains(ALERT), "{}", ui.text());
+
+    let copied = format!("{:?}", ui.keys("y"));
+
+    assert!(copied.contains(ALERT), "{copied}");
+    assert!(!copied.contains("for attempt in"), "{copied}");
 }
 
 #[test]

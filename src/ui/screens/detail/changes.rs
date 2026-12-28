@@ -9,7 +9,7 @@ use ratatui::text::Span;
 use super::Context;
 use super::diff::{self, Below};
 use super::doc::{About, Doc, GAP, removed};
-use super::hints::{self, Hints};
+use super::hints::{self, Hints, Missing};
 use super::said::{self, ByFile, Said};
 use super::shorten::{Long, fit_path};
 use super::since::{Lost, Shown};
@@ -308,7 +308,14 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         let said = said.unwrap_or_default();
         if is_folded(file, beside.folds) {
             let notes = beside.notes.iter().filter(|note| note.path == file.path);
-            draw_name(doc, file, Some((said.open(), notes.count())));
+            let hints = beside.hints;
+            let inside = Inside {
+                comments: said.open(),
+                notes: notes.count(),
+                hints: hints.map_or(0, |hints| hints.count_below(file, beside.is_new)),
+                missing: hints.and_then(|hints| hints.missing(&file.path)),
+            };
+            draw_name(doc, file, Some(&inside));
             doc.about(About::File(index));
             continue;
         }
@@ -336,9 +343,20 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     }
 }
 
+/// What a folded file has between its lines.
+struct Inside {
+    /// Only the open ones.
+    comments: usize,
+    /// The user's own.
+    notes: usize,
+    /// Of an AI.
+    hints: usize,
+    missing: Option<Missing>,
+}
+
 /// The name and what happened to the file. If no lines follow, also its size, why it may be
-/// folded, and how many open comments and own notes are in there.
-fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<(usize, usize)>) {
+/// folded, and what is in there.
+fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let mark = if hidden.is_some() {
         signs::FOLDED
     } else {
@@ -355,17 +373,23 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<(usize, usize)>) {
     };
     let word = (!word.is_empty()).then(|| doc.dim(word));
     let mut after: Vec<_> = word.into_iter().collect();
-    if let Some((comments, notes)) = hidden {
+    if let Some(inside) = hidden {
         after.extend(sizes(doc, file.added.into(), file.removed.into()));
         let why = file.skipped().map(|why| match why {
             Skipped::Generated => "generated",
             Skipped::Large => "large",
         });
         after.extend(why.map(|why| doc.dim(format!("{GAP}{why}"))));
-        let comments = (comments > 0).then(|| count(comments, "open comment", "open comments"));
-        let notes = (notes > 0).then(|| count(notes, "note", "notes"));
-        let inside = comments.into_iter().chain(notes);
-        after.extend(inside.map(|text| Span::styled(format!("{GAP}{text}"), doc.theme.warning())));
+        let counts = [
+            (inside.comments, "open comment", "open comments"),
+            (inside.notes, "note", "notes"),
+            (inside.hints, "AI hint", "AI hints"),
+        ];
+        let counts = counts.into_iter().filter(|(many, ..)| *many > 0);
+        let counts = counts.map(|(many, one, more)| format!("{GAP}{}", count(many, one, more)));
+        after.extend(counts.map(|text| Span::styled(text, doc.theme.warning())));
+        let missing = inside.missing.map(Missing::short);
+        after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
     doc.line_with(vec![mark], Long::path(path), after);
 }

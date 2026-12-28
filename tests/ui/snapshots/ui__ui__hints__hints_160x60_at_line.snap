@@ -38,7 +38,7 @@ expression: ui.text()
         44 +         }
 ▌       45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
      Copilot (AI)   resolved   Raise the alert only once.
-     AI hint: Nobody hears when the alert fails.
+     AI hint │ Nobody hears when the alert fails.
         46 +         Err(Error::RetriesExhausted)
    40   47       }
 
