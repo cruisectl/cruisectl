@@ -1,19 +1,22 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! So far they can be read and commented on. A Project can give them columns, sprints,
+//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
 //! estimates and an order. Without one, GitHub has no sprints and no order that somebody
 //! chose, so the newest issue comes first.
 
 mod list;
 mod look;
+mod moves;
 mod one;
 mod project;
 mod status;
 mod talk;
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
+use jiff::Timestamp;
 use tokio::sync::Mutex;
 
 use self::list::Lists;
@@ -24,11 +27,15 @@ use super::answer::Missing;
 use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
-use crate::domain::{PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::report::Facts;
+use crate::domain::{IssueGap, PostKind, Status, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
     Refusal, SprintMove, StatusMove, Unplanned,
 };
+
+const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
+                           GitHub.";
 
 /// The issues of some repos, with one login.
 #[derive(Debug)]
@@ -70,6 +77,30 @@ impl Issues {
     pub fn with_project(mut self, project: String) -> Self {
         self.project = Some(project);
         self
+    }
+
+    /// Whether the issues of this repo can be read, for the setup.
+    pub async fn check_repo(&self, repo: &str) -> Result<(), Failed> {
+        let reader = self.reader();
+        let all = list::All {
+            on: &reader,
+            preview: &self.preview,
+            repos: &self.repos,
+        };
+        all.check(repo).await
+    }
+
+    /// The same for the Project, if there is one.
+    pub async fn check_project(&self) -> Result<(), Failed> {
+        let Some(name) = &self.project else {
+            return Ok(());
+        };
+        let project = Project {
+            on: &self.reader(),
+            preview: &self.preview,
+            name,
+        };
+        project.check().await
     }
 
     fn reader(&self) -> Reader {
@@ -128,16 +159,21 @@ impl Jira for Issues {
         Ok(one::read(&reader, &self.preview, key, known_comments).await?)
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
-        Err(only_read())
+    async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
+        Err(PortError::Refused(NO_ACTIVITY.into()))
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
     async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(only_read())
+        Err(no_plan())
     }
 
     async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(only_read().into())
+        Err(no_plan().into())
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
@@ -211,9 +247,8 @@ fn reason(missing: Option<&Missing>, path: &str) -> Option<String> {
     why(missing, path).map(|why| why.to_string())
 }
 
-fn only_read() -> PortError {
-    let text = "cruisectl can't change issues of GitHub yet. Change this one on GitHub.";
-    PortError::NotSent(text.into())
+fn no_plan() -> PortError {
+    PortError::NotSent(IssueGap::Plan.why().into())
 }
 
 #[cfg(test)]

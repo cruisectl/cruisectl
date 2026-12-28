@@ -2,26 +2,28 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::agreed::AboutChecks;
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
-    WorkPlace,
+    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
+    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
-use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -62,6 +64,18 @@ pub struct Failure {
     pub again: bool,
 }
 
+/// What became of the files that a step wanted to commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoopCommit {
+    /// `None` if there is nothing new.
+    Made(Option<Sha>),
+    /// The merge is committed without this, because the user has agreed to that.
+    MadeWithout { commit: Sha, left_out: Vec<LeftOut> },
+    /// Nothing was committed: the merge that waits lacks something of the main branch in these
+    /// files. See [`Folders::lost`].
+    Lacks { files: Vec<LostFile>, main: Sha },
+}
+
 /// How a step ended that a stop can cut short.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cut<T> {
@@ -85,6 +99,21 @@ pub struct Start {
     pub base: Sha,
     /// The files of that commit.
     pub tree: Tree,
+}
+
+/// The folder for a part of a finished change as it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartStart {
+    pub start: Start,
+    /// Files that the main branch has changed too, in a way that somebody has to sort out.
+    pub conflicts: Vec<String>,
+    /// Files of the part that every commit of ours would leave out without a word, such as
+    /// ignored ones.
+    pub missing: Vec<String>,
+    /// Files that would make a commit of ours fail as they are now, apart from the marks in
+    /// `conflicts`: they belong to a filter such as Git LFS, or the user has to look at them
+    /// first.
+    pub held_up: Vec<String>,
 }
 
 /// The newest commit of a folder.
@@ -222,6 +251,25 @@ pub trait Folders: Send + Sync {
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
 
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
+    /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
+    /// for another part, or if somebody has changed something in it.
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure>;
+
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;
 
@@ -248,6 +296,11 @@ pub trait Folders: Send + Sync {
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
@@ -304,7 +357,7 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
 
     /// The template of the main branch as it was at the last fetch. `wanted` is its path in
@@ -322,15 +375,20 @@ pub trait Folders: Send + Sync {
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. `None` if there is
-    /// nothing new. Fails if a login of the agents would get into it.
+    /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
+    /// `agreed`. Fails if a login of the agents would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure>;
+        agreed: &[AgreedLoss],
+    ) -> Result<LoopCommit, Failure>;
+
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
 
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.
@@ -358,10 +416,17 @@ pub trait Folders: Send + Sync {
 pub enum Reading {
     Plan {
         text: String,
-        /// The checks that it names, which are saved together with the end of the step.
-        checks: Option<Note>,
+        /// The checks that it names, if it was asked for any.
+        checks: Option<AboutChecks>,
     },
+    /// What it says about the checks of the plan.
+    Checks(AboutChecks),
     Built(Built),
+    /// The writer was only asked about the words of the pull request. With the new ones, if it
+    /// has any.
+    Reworded(Built, Option<Note>),
+    /// It has found no other words for these, and may say why.
+    NoWords(Vec<Open>, Option<String>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -390,6 +455,10 @@ pub enum NoJob {
     OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
+    /// The step has no job, because of the checks for the criteria: nothing is left for it to
+    /// say about them, or something else has to happen before the story is built. The list says
+    /// what comes next.
+    Checks(AboutChecks),
     /// GitHub gives no answer for now. Trying again later can help, and nobody has to do
     /// anything.
     Unreachable,
@@ -403,7 +472,7 @@ pub enum NoJob {
         not_told: Vec<Open>,
     },
     /// The same, but these points are about the title or the description of the pull request,
-    /// which no agent can change.
+    /// and an agent has already tried to find other words, or they could never arrive.
     OnlyWords {
         tree: Tree,
         points: Vec<Open>,
@@ -428,8 +497,8 @@ pub struct Assignment {
 /// What an agent was given, if its answer can only be read with it.
 #[derive(Clone)]
 pub enum Given {
-    /// The criteria that need a check.
-    Plan(agreed::Agreed),
+    /// The checks for the criteria, as they were when the agent was asked.
+    Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
 }
@@ -464,6 +533,12 @@ pub trait Script: Judge {
         Vec::new()
     }
 
+    /// What an agent has noticed outside of its story, before anybody has looked for the files.
+    /// The agent has worked in `folder`. `None` without an answer.
+    fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
+        None
+    }
+
     /// What to remember if the story has changed since an agent has read it last. Nobody
     /// is held up by a service that doesn't answer.
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory>;
@@ -477,6 +552,10 @@ pub trait Script: Judge {
 
     /// The criteria that the story has now. An error is for the user.
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String>;
+
+    /// What others may read of these reasons of the writer, or `None` for each that has to stay
+    /// here. Everybody can read the pull request if nobody knows better.
+    async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>>;
 
     /// Whether the settings of now ask Copilot for a review of this work.
     async fn wants_copilot(&self, saved: &SavedWork) -> Result<bool, Failure>;
@@ -509,6 +588,12 @@ pub trait Answers: Send + Sync {
     /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
     /// is on the disk.
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+
+    /// The number of the login on GitHub that counts now. `None` if the engine is stopping.
+    fn login(&self) -> Option<u64>;
+
+    /// A work has read this with the login of that number.
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk);
 }
 
 /// `None` is no answer.
@@ -565,6 +650,7 @@ pub struct Page {
     pub notes: Vec<(NoteKind, Note)>,
     /// How it went so far. `None` before its first step.
     pub record: Option<WorkRecord>,
+    pub noticed: StepNoticed,
 }
 
 /// What the user set.

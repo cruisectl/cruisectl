@@ -11,6 +11,7 @@ use tokio::time::{sleep, timeout};
 use super::{Context, say};
 use crate::clean::clean;
 use crate::cli::Service;
+use crate::config::Config;
 use crate::demo;
 use crate::domain::Snapshot;
 use crate::engine::account::{Access, Account};
@@ -68,6 +69,7 @@ pub(super) fn engine(context: &mut Context, demo: bool) -> Result<(), String> {
                 env: Box::new(|name| std::env::var(name).ok()),
                 web: Box::new(Web::new),
                 hidden: hidden.clone(),
+                github: Some(github.clone()),
             };
             Ports {
                 jira: Arc::new(Account::new(access)),
@@ -135,6 +137,9 @@ async fn tell_the_next(paths: &Paths, service: Service) -> Told {
 /// so no engine may be running. The error says what is left and what is next.
 pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> {
     let database = &context.paths.database;
+    // An upgrade empties the database, and then only the settings may still say it.
+    let config = Config::load_at(&context.paths.config_file, context.home);
+    let mut has_issues = config.is_ok_and(|config| config.issues.is_some());
     let files = match service {
         Service::Jira => Ok(()),
         Service::Github => remove_all_copies(&context.paths.data_dir),
@@ -142,7 +147,13 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
     let saved = match service {
         _ if is_missing(database) => Ok(true),
         Service::Jira => with_store(context.paths, |store| store.forget_board(Copies::Delete)),
-        Service::Github => with_store(context.paths, Store::forget_github),
+        Service::Github => with_store(context.paths, |store| {
+            if store.load_account()?.is_some_and(|x| x.is_on_github()) {
+                has_issues = true;
+                store.forget_board(Copies::Delete)?;
+            }
+            store.forget_github()
+        }),
     };
     let saved = match saved {
         Ok(true) => None,
@@ -157,8 +168,12 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
     let (what, why) = match (saved, files) {
         (None, Ok(())) => return Ok(()),
         (None, Err(error)) => ("files for the editor are", format!("{}.", error.kind())),
+        (Some(why), Err(_)) if has_issues => {
+            ("pull requests, issues and files for the editor are", why)
+        }
         (Some(why), Err(_)) => ("pull requests and files for the editor are", why),
         (Some(why), Ok(())) if service == Service::Jira => ("board is", why),
+        (Some(why), Ok(())) if has_issues => ("pull requests and issues are", why),
         (Some(why), Ok(())) => ("pull requests are", why),
     };
     let (it, name) = match service {

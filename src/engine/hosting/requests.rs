@@ -17,8 +17,10 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{LineRemark, Story, StoryKey};
+use crate::domain::work::{
+    HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
+};
+use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
@@ -33,6 +35,8 @@ const OTHER_OFFER: &str = "Something on the form is different by now, so no agen
 const GIVEN: &str = "The agent gets this comment.";
 const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
     to see them as they are now.";
+const DECIDED: &str =
+    "This file isn't asked about any more, so nothing was changed. Look at the work again.";
 const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
     everything still fits.";
 const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
@@ -49,6 +53,7 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
+            WorkRequest::PutAway(away) => self.put_noticed_away(away).await.map(nothing_to_say),
             WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
@@ -124,6 +129,7 @@ impl Engine {
         if let Some(why) = host.closed {
             return Err(why.into());
         }
+        self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
@@ -206,6 +212,14 @@ impl Engine {
         looks.join_all().await.into_iter().flatten().collect()
     }
 
+    /// Whether agents can work on the stories at all, also those in a terminal.
+    pub(super) fn starts_agents(&self) -> Result<(), String> {
+        match self.lock().service() {
+            StoryService::Jira => Ok(()),
+            StoryService::GitHub => Err(IssueGap::Agents.why().into()),
+        }
+    }
+
     /// The story, if the user still has the accounts that they saw.
     fn story_for(&self, order: &HandOver) -> Result<Story, String> {
         let state = self.lock();
@@ -266,6 +280,18 @@ impl Host {
         })
     }
 
+    /// Whether the user hasn't decided yet about what this file lacks. The time of the question
+    /// stays the same while they answer for one file after the other.
+    fn asks_about(&self, work: WorkId, file: &LostFile) -> bool {
+        let mut states = self.works.states().into_iter();
+        let state = states.find(|state| state.saved.work.id == work);
+        let hold = state.and_then(|state| state.saved.work.hold);
+        let Some(Hold::Needs(Need::LinesLost { files, .. })) = hold else {
+            return false;
+        };
+        files.iter().any(|left| left.file == *file)
+    }
+
     async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
@@ -282,6 +308,13 @@ impl Host {
                 }
                 return self.works.accept(work, checks, reason).await;
             }
+            // It is only between the user and the agent, so it needs no reason.
+            UserWish::Decide { point, leave } if matches!(*point, Open::Noted { .. }) => {
+                Wish::Decide {
+                    point: *point,
+                    is_wanted: leave.is_none(),
+                }
+            }
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,
@@ -289,6 +322,10 @@ impl Host {
                 };
                 return self.works.decide(work, *point, decision).await;
             }
+            UserWish::DecideLoss { file, .. } if !self.asks_about(work, &file) => {
+                return Err(DECIDED.into());
+            }
+            UserWish::DecideLoss { file, agreed } => Wish::DecideLoss { file, agreed },
             UserWish::Undo => Wish::Undo,
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,
@@ -389,10 +426,14 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
-    let missing = config.missing_repos.iter();
-    let missing = missing.filter(|other| other.github.eq_ignore_ascii_case(name));
+    let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+    let missing = config.missing_repos.iter();
+    missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
 
 /// The program for the work. It may see the code only if the user has said so for every
@@ -403,24 +444,32 @@ pub(super) fn agent_of(
     wanted: Option<&str>,
 ) -> Result<String, String> {
     let name = repo.github.as_deref().unwrap_or_default();
-    let repos = repos_of(config, name);
-    let named: Vec<&str> = repos.filter_map(|x| x.agent.as_deref()).collect();
-    let folders = folders_of(config, name);
-
-    let github = clean(name);
-    let agent = match (wanted, &named[..]) {
-        (Some(agent), _) => agent,
-        (None, []) => only_agent(&github, &folders)?,
-        (None, [first, rest @ ..]) if rest.iter().all(|other| other == first) => first,
-        (None, _) => {
-            return Err(format!(
-                "Your settings name several agents for {github}. Name the same \"agent\" in all \
-                 folders of it."
-            ));
-        }
+    let named = match wanted {
+        Some(agent) => Some(agent),
+        None => named_agent(config, name)?,
+    };
+    let agent = match named {
+        Some(agent) => agent,
+        None => only_agent(&clean(name), &folders_of(config, name))?,
     };
     may_work(config, repo, agent)?;
     program_of(agent).map(|program| program.command().into())
+}
+
+/// The one that the settings name for the work in this repo. It can be one that can't start. A
+/// folder that is missing counts too, or a disk that isn't connected would change the choice.
+pub(super) fn named_agent<'a>(config: &'a Config, name: &str) -> Result<Option<&'a str>, String> {
+    let there = repos_of(config, name).map(|repo| &repo.agent);
+    let missing = missing_of(config, name).map(|repo| &repo.agent);
+    let mut named = there.chain(missing).filter_map(Option::as_deref);
+    let first = named.next();
+    if named.all(|other| Some(other) == first) {
+        return Ok(first);
+    }
+    Err(format!(
+        "Your settings name several agents for {}. Name the same \"agent\" in all folders of it.",
+        clean(name)
+    ))
 }
 
 /// Whether every folder of the repo allows this agent, also one that only works in a terminal.

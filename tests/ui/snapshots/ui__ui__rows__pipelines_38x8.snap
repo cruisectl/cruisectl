@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+Failed  2
+❯ ✗ CI        bill…  #90 …  unit…   4m
+  ✗ Nightly…  bill…  main   chec…   6h
+
+Waiting for approval  1
+  ! Deploy …  bill…  v2.1…  depl…  25m
+
+                                1 of 8

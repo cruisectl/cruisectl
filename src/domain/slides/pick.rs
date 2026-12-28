@@ -208,8 +208,8 @@ fn note(material: &DemoMaterial, done: usize) -> Option<String> {
     };
     let unknown = match unknown {
         0 => None,
-        1 => Some("Whether 1 more is finished isn't known.".into()),
-        more => Some(format!("Whether {more} more are finished isn't known.")),
+        1 => Some("1 more doesn't count as finished.".into()),
+        more => Some(format!("{more} more don't count as finished.")),
     };
     let cut = is_cut.then(|| "Not all stories could be read.".to_string());
     let sentences: Vec<String> = [found, unknown, cut].into_iter().flatten().collect();

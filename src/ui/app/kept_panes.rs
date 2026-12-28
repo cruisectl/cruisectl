@@ -51,7 +51,7 @@ impl App {
         let is_ours = problem != Some(LoadError::Newer);
         self.panes.kept.last = is_ours.then(|| (tabs.clone(), numbers.clone()));
         self.panes.tabs = tabs;
-        self.names = Names::with(numbers);
+        self.panes.names = Names::with(numbers);
         self
     }
 
@@ -66,7 +66,7 @@ impl App {
         self.follow_story();
         let (tabs, numbers) = self.panes.kept.last.as_mut()?;
         // Before the first snapshot, nobody has a number yet.
-        let current = self.snapshot.as_ref().map(|_| self.names.numbers());
+        let current = self.snapshot.as_ref().map(|_| self.panes.names.numbers());
         let current = current.unwrap_or_else(|| numbers.clone());
         if self.panes.drag.is_some() || (*tabs == self.panes.tabs && *numbers == current) {
             return None;

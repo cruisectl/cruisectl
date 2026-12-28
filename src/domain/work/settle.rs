@@ -6,7 +6,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{Open, WeakId};
+use super::{LostChange, LostFile, Open, RefusedNote, WeakId};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 use crate::domain::weakened::WeakChange;
 
@@ -23,8 +23,33 @@ pub enum Unsettled {
     /// All that the question names, in its order.
     Weakened(Vec<AskedChange>),
     Disputed(Dispute),
-    /// What the reviewer says about the title and the description, which no agent can change.
+    /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
+    /// All notes that the question names, in its order.
+    Notes(Vec<RefusedNote>),
+    /// All files that the question names, in its order.
+    Lost(Vec<AskedLoss>),
+}
+
+/// A file that may lack something of the main branch.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedLoss {
+    pub file: LostFile,
+    pub now: LossNow,
+    /// Why the agent has left it so, if it says so.
+    pub reason: Option<String>,
+}
+
+/// What a look into the work folder finds about it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LossNow {
+    Lacks(LostChange),
+    /// It lacks nothing any more.
+    Nothing,
+    /// The user has agreed to it as it is now.
+    Agreed,
+    /// Nobody could look, for this reason.
+    Unread(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,7 +179,9 @@ impl fmt::Debug for ToSettle {
         let (what, count) = match &self.what {
             Unsettled::Weakened(changes) => ("weakened", changes.len()),
             Unsettled::Disputed(dispute) => ("disputed", dispute.points.len()),
+            Unsettled::Notes(notes) => ("notes", notes.len()),
             Unsettled::WrongWords(dispute) => ("wrong_words", dispute.points.len()),
+            Unsettled::Lost(losses) => ("lost", losses.len()),
         };
         f.debug_struct("ToSettle")
             .field("since", &self.since)

@@ -4,6 +4,7 @@
 mod agents;
 mod codex;
 mod company;
+mod gemini;
 mod home;
 mod leftover;
 mod limits;

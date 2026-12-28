@@ -7,7 +7,7 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                                                                                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ! with you   9m   shop/billing-api
+❯claude   ! with you   9m   shop/billing-api
 
  You have taken over. Hand it back when you are done.
 
@@ -46,4 +46,4 @@ expression: ui.text()
 
 
 
- Esc Back   t Hand back   S Shell there   x Drop   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   Space Menu   ? Keys
+ Esc Back   t Hand back   S Shell there   x Drop   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   W Why stuck   Space Menu   ? Keys

@@ -4,9 +4,13 @@
 //! In a public repository, they tell nothing about the story unless the settings allow it.
 //! One that nobody could look at counts as public.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::task::spawn_blocking;
 use tokio::time::{Instant, timeout};
+use tokio_util::sync::CancellationToken;
 
 use super::deeds::github_failed;
 use super::findings::Findings;
@@ -17,10 +21,11 @@ use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
+use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reviewed, stricter, summary,
+    headings, name, our_part, proven, reason, reviewed, safe_words, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -28,6 +33,7 @@ use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
 use crate::domain::{Effort, PartHash, Sha};
 use crate::ports::{AboutRepo, LoopDeed};
+use crate::secrets::Hidden;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// Stands for a reason of the user in which something private could still be read.
@@ -89,6 +95,59 @@ struct Facts<'a> {
     logins: LoginValues,
     proof: Loaded<Note>,
     review: Option<Review>,
+}
+
+/// All that a text must not tell, also for another thread.
+struct KeptPrivate {
+    places: Places,
+    titles: Vec<String>,
+    texts: Vec<String>,
+    site: Option<String>,
+    tells_story: bool,
+    hidden: Hidden,
+    logins: LoginValues,
+}
+
+impl KeptPrivate {
+    /// Without those that cruisectl knows, and those of its agents.
+    fn without_logins(&self, text: &str) -> String {
+        without_known(text, &self.hidden, &self.logins)
+    }
+
+    fn with<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
+        let story = StoryNames {
+            titles: &self.titles,
+            texts: &self.texts,
+            site: self.site.as_deref(),
+        };
+        write(&Private {
+            places: &self.places,
+            story: (!self.tells_story).then_some(story),
+            without_logins: &|text| self.without_logins(text),
+        })
+    }
+}
+
+/// Also where the rest of a color parts one of them.
+fn without_known(text: &str, hidden: &Hidden, logins: &LoginValues) -> String {
+    hidden_behind_colors(text, |text| logins.without(&hidden.redact(text)))
+}
+
+/// Lets only one write the reasons for others at a time. Clones wait for each other.
+#[derive(Clone, Default)]
+pub struct ReasonTurn(Arc<Mutex<()>>);
+
+impl ReasonTurn {
+    /// It is over with what this returns.
+    pub(super) async fn take(&self) -> OwnedMutexGuard<()> {
+        self.0.clone().lock_owned().await
+    }
+
+    /// How many have it, wait for it or could take it.
+    #[cfg(test)]
+    pub(super) fn users(&self) -> usize {
+        Arc::strong_count(&self.0)
+    }
 }
 
 /// What a second agent says about the commit.
@@ -316,6 +375,40 @@ impl Words {
         Ok(LoopDeed::Retitle { pr, title, was })
     }
 
+    /// See [`Script::for_others`](super::outside::Script::for_others).
+    pub(super) async fn reasons(
+        &self,
+        saved: &SavedWork,
+        reasons: &[String],
+    ) -> Vec<Option<String>> {
+        let none = vec![None; reasons.len()];
+        let about = self.about_soon(saved).await;
+        let Ok(facts) = self.facts_for(saved, about).await else {
+            return none;
+        };
+        // Then nobody can tell what is from the story.
+        if !facts.tells_story() && saved.beside.told.is_none() {
+            return none;
+        }
+        let (private, reasons) = (facts.private(), reasons.to_vec());
+        let turn = self.reasons.take().await;
+        let is_over = CancellationToken::new();
+        // If nobody waits for them any more, the rest isn't written.
+        let _over = is_over.clone().drop_guard();
+        let write = move || {
+            let _turn = turn;
+            private.with(|private| {
+                let texts = reasons.iter().map(|text| {
+                    let is_wanted = !is_over.is_cancelled();
+                    is_wanted.then(|| reason(text, private)).flatten()
+                });
+                texts.collect()
+            })
+        };
+        // A long story takes a while, and this thread also answers the windows.
+        spawn_blocking(write).await.unwrap_or(none)
+    }
+
     async fn about(&self, saved: &SavedWork) -> Result<AboutRepo, Failure> {
         let about = self.github.about_repo(&saved.work.repo).await;
         about.map_err(|error| github_failed(&error))
@@ -364,7 +457,7 @@ impl Facts<'_> {
 
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.words.hidden.redact(text))
+        without_known(text, &self.words.hidden, &self.logins)
     }
 
     /// For each text right before it goes out. All words in it were looked at before, but only
@@ -377,22 +470,23 @@ impl Facts<'_> {
     }
 
     /// What the texts must not tell.
-    fn with_private<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
-        let told = self.saved.beside.told.iter();
-        let titles = told.flat_map(|told| told.other_titles.iter().chain([&told.title]));
-        let titles: Vec<String> = titles.cloned().collect();
+    fn private(&self) -> KeptPrivate {
         let told = self.saved.beside.told.as_ref();
-        let told_texts = told.map_or(&[][..], |told| &told.texts);
-        let story = StoryNames {
-            titles: &titles,
-            texts: told_texts,
-            site: self.site(),
-        };
-        write(&Private {
-            places: &self.places,
-            story: (!self.tells_story()).then_some(story),
-            without_logins: &|text| self.without_logins(text),
-        })
+        let titles = told.iter();
+        let titles = titles.flat_map(|told| told.other_titles.iter().chain([&told.title]));
+        KeptPrivate {
+            places: self.places.clone(),
+            titles: titles.cloned().collect(),
+            texts: told.map_or_else(Vec::new, |told| told.texts.clone()),
+            site: self.site().map(str::to_owned),
+            tells_story: self.tells_story(),
+            hidden: self.words.hidden.clone(),
+            logins: self.logins.clone(),
+        }
+    }
+
+    fn with_private<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
+        self.private().with(write)
     }
 
     /// The text with the words of the agents. If they bring something private along, the text
@@ -495,6 +589,7 @@ impl Facts<'_> {
             template,
             summary: &summary,
             accepted: accepted(seen.as_deref()).as_deref(),
+            left_out: &work.left_out,
         });
         Ok(self.without_logins(&part))
     }
@@ -504,7 +599,7 @@ impl Facts<'_> {
         let mut seen = seen.clone();
         if let Some(agreed) = &mut seen.agreed {
             agreed.reason = self.with_private(|private| {
-                let reason = private.taken_out(&agreed.reason);
+                let reason = safe_words(&private.taken_out(&agreed.reason));
                 match private.count_in(&reason) {
                     0 => reason,
                     _ => NO_REASON.into(),

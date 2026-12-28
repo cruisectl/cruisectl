@@ -7,7 +7,7 @@ expression: ui.text()
  Weakened check in PAY-155
 
  This file decides what is checked, and it has changed.
-▌
+
  │ .github/workflows/ci.yml
  It runs other commands now.
  │ -   9     - run: just test

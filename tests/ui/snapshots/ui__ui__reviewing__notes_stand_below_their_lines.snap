@@ -17,7 +17,7 @@ expression: ui.text()
  ▾ src/auth/token.rs
  @@ -63,3 +63,6 @@ impl TokenStore {
    63   63       async fn refresh(&self) -> Result<Token> {
-▌  64      -         self.client.renew().await
+❯  64      -         self.client.renew().await
      Your note: Why not the old one?
                 It worked.
         64 +         let new = self.client.renew().await?;
@@ -41,4 +41,4 @@ expression: ui.text()
 
 
 
- a Give your review   Esc Back   c Note   x Request changes   Space Menu   ? Keys   synced just now
+ a Give your review   Esc Back   c Note   x Request changes   W Why stuck   Space Menu   ? Keys

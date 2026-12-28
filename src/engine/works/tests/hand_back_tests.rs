@@ -14,7 +14,7 @@ fn newest(truth: &mut Truth) -> Commit {
 }
 
 /// The user commits something in the folder.
-fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
+pub fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
     let mut truth = stage.world.truth();
     let parents = vec![newest(&mut truth).sha];
     let folder = folder(&mut truth);
@@ -28,12 +28,12 @@ fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
     commit
 }
 
-async fn take_over(stage: &Stage, id: WorkId) {
+pub async fn take_over(stage: &Stage, id: WorkId) {
     stage.wish(id, Wish::TakeOver).await;
     stage.until(id, "quiet", |state| !state.is_busy).await;
 }
 
-async fn hand_back(stage: &Stage, id: WorkId) {
+pub async fn hand_back(stage: &Stage, id: WorkId) {
     assert_eq!(stage.works.hand_back(id).await, Ok(()));
 }
 

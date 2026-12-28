@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::actions::ACTIONS;
-use crate::ui::command::{COMMANDS, ReadyCmd};
+use crate::ui::command::{COMMANDS, ReadyCmd, ReportCmd, SlidesCmd};
 use crate::ui::layout::{Arrangement, Direction, Flow};
 use crate::ui::{PaneCmd, ScreenId, SprintCmd};
 
@@ -91,6 +91,7 @@ fn every_cmd() -> Vec<Cmd> {
             EditComment,
             LogTime,
             Unsent,
+            Why,
             Edit,
             Status,
             Rerun,
@@ -102,8 +103,13 @@ fn every_cmd() -> Vec<Cmd> {
             NewStory,
             AskAi,
             Improve,
+            Hints,
             Redraw,
             Sync,
+            Mute,
+            OpenNews,
+            Connect,
+            NextNeed,
             Quit,
             Shutdown,
             Shell,
@@ -121,10 +127,11 @@ fn every_cmd() -> Vec<Cmd> {
         }
         Tab(1..=6),
         Pane(every_pane_cmd()),
-        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log })),
+        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report, Slides, Noticed })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
-        NotReady(["demo", "report"]),
+        Report(every!(ReportCmd { Open, Save, Client, Full })),
+        Slides(every!(SlidesCmd { Open, Save })),
     )
 }
 
@@ -143,8 +150,12 @@ fn everything_is_in_the_list_or_left_out_on_purpose() {
 
     for cmd in every_cmd() {
         // The first one works only while typing, where no list can open. The
-        // others do nothing yet.
-        let is_left_out = matches!(cmd, Cmd::LeaveTyping | Cmd::NotReady(_));
+        // others are there as `Cmd::Report` and `Cmd::Slides`, which also read what
+        // they show.
+        let is_left_out = matches!(
+            cmd,
+            Cmd::LeaveTyping | Cmd::Show(ScreenId::Report | ScreenId::Slides)
+        );
         assert_eq!(listed.contains(&cmd), !is_left_out, "{cmd:?}");
     }
 }

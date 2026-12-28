@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
+use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::edit::save_setup;
 use crate::config::{Config, Prepare};
@@ -95,6 +96,7 @@ pub struct Now {
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
     /// What GitHub says about the root of a repo. Without it, it never answers.
     pub root: Option<Result<RepoRoot, PortError>>,
+    pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -147,6 +149,7 @@ impl Fake {
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
+            lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -341,6 +344,11 @@ impl LiveAgents for Arc<Fake> {
             None => std::future::pending().await,
         }
     }
+
+    fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
+        let lacks = self.now().lacks_login == Some(program);
+        lacks.then(|| format!("{} needs a key.", program.name()))
+    }
 }
 
 struct FakeLogin(Arc<Fake>);
@@ -474,7 +482,7 @@ impl Stage {
         self.engine.set_host(self.host().with_live(live));
     }
 
-    fn host(&self) -> Host {
+    pub fn host(&self) -> Host {
         let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
         let read = move |_| {
             let text = settings.lock().expect("no panic").clone();

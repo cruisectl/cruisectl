@@ -75,6 +75,7 @@ fn about(config: &Config) -> Part {
         of_loop,
         mouse,
         leave_terminal,
+        demo_template,
         notifications,
         sounds,
         continue_after_limit,
@@ -106,6 +107,10 @@ fn about(config: &Config) -> Part {
         "the usual one"
     };
     part.say("Key that leaves a terminal", leave);
+    part.say(
+        "Template for the slides of a demo",
+        Words::yes_or_no(demo_template.is_some()),
+    );
     let mut own = vec![Words::of(&[&keys.len()])];
     if let Err(problems) = KeyMap::with(keys) {
         let mistakes = count(problems.len(), "mistake", "mistakes");
@@ -328,6 +333,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         pr_template,
         public_story,
         review_column,
+        most_lines,
         templates,
         network: Network {
             hosts,
@@ -355,6 +361,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
         (review_column.is_some(), "a status or column for reviews"),
+        (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
     ];

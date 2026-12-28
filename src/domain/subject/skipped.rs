@@ -49,11 +49,16 @@ impl FileChange {
         if hunks.is_empty() {
             return None;
         }
-        if is_generated(&self.path) {
+        if self.is_generated() {
             return Some(Skipped::Generated);
         }
         let lines = self.added.saturating_add(self.removed);
         (lines > MOST_LINES).then_some(Skipped::Large)
+    }
+
+    /// By its name. Nobody wrote it by hand.
+    pub fn is_generated(&self) -> bool {
+        is_generated(&self.path)
     }
 }
 

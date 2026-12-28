@@ -17,7 +17,6 @@ use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
-use super::hints::Hints;
 use super::hub::Hub;
 use super::last_looks::LastLooks;
 use super::linking::Links;
@@ -28,16 +27,21 @@ use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
 use super::questions::Question;
 use super::recent::Recent;
+use super::rules::ReviewComments;
+use super::said::SaidByAi;
 use super::sessions::Own;
 use super::stop::Stop;
 use super::text::NO_DATA;
 use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
+use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
-use crate::domain::{BoardKind, Person, PrId, Session, Snapshot, Story, StoryKey};
+use crate::domain::{
+    BoardKind, JiraAccount, Mute, Person, PrId, ReviewHints, Session, Snapshot, Story, StoryKey,
+};
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
-use crate::store::{Loaded, Store, StoreError};
+use crate::store::{Loaded, OldGitHub, Store, StoreError};
 
 /// Without news, only the age of the data changes. If the last one gets lost, the
 /// next start shows an older one, and syncs at once.
@@ -95,7 +99,11 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
-    pub hints: Hints,
+    /// Whether the user wants no notifications.
+    pub mute: Mute,
+    pub hints: SaidByAi<ReviewHints>,
+    pub replies: SaidByAi<Replies>,
+    pub comments: ReviewComments,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -158,7 +166,10 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
-            hints: Hints::default(),
+            mute: Mute::default(),
+            hints: SaidByAi::default(),
+            replies: SaidByAi::default(),
+            comments: ReviewComments::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -204,9 +215,17 @@ impl State {
             Ok(account) => self.whose.account = account,
             Err(error) => self.trouble.add(Source::SavedBoard, [error.to_string()]),
         }
-        let has_to_go = self.store.is_marked();
+        // Issues go together with all else that GitHub told.
+        let is_on_github = self
+            .whose
+            .account
+            .as_ref()
+            .is_some_and(JiraAccount::is_on_github);
+        let is_logged_out = is_on_github && self.store.old_github() == Some(OldGitHub::All);
+        let has_to_go = self.store.is_marked() || is_logged_out;
         if has_to_go || self.is_foreign(now) {
-            return self.change_account(now.known(), has_to_go);
+            let for_good = has_to_go || self.has_left_for(now);
+            return self.change_account(now.known(), for_good);
         }
         self.board.sprints = self.loaded(Source::SavedBoard, self.store.load());
         self.board.stories = self.loaded(Source::SavedBoard, self.store.load());
@@ -216,9 +235,8 @@ impl State {
     /// wrong there.
     pub fn empty_board(&mut self) {
         self.board = NO_BOARD;
-        self.fetched = None;
+        self.forget_answer();
         self.unread = Unread::default();
-        self.lacks_answer = true;
         self.synced_at = None;
         self.offline = false;
         for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
@@ -231,7 +249,9 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
-        self.load_hints();
+        self.load_muted();
+        self.load_said();
+        self.save_comments();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -270,6 +290,7 @@ impl State {
             elsewhere: self.new_stories.elsewhere(account),
             revision: self.revision,
             demo: self.demo,
+            service: self.service(),
             account: self.whose.account.clone(),
             me: self.board.me.clone(),
             github_me: self.github.data.me.clone(),
@@ -299,6 +320,7 @@ impl State {
             synced_at: self.synced_at,
             problems: self.trouble.lines(self.offline),
             pauses: self.trouble.pauses(),
+            mute: self.mute,
             is_cut: false,
         }
     }
@@ -324,6 +346,12 @@ impl State {
             .chain(shells)
             .filter(|state| !state.is_over())
             .count()
+    }
+
+    /// "Nothing changed" can't be about what the next fetch asks for.
+    pub fn forget_answer(&mut self) {
+        self.fetched = None;
+        self.lacks_answer = true;
     }
 
     /// What the next fetch has to ask for. Until its answer is taken, it
@@ -359,16 +387,18 @@ impl State {
             Err(_) => LastSync::Failed,
         };
         self.heard(&answer);
+        let service = self.service();
         let answer = answer.and_then(|fetched| {
             let last = self.fetched.take();
             self.cut = fetched.cut;
             let (data, missing) = match fetched.data {
                 Some(data) => (once_each(data), fetched.missing),
-                None => last.ok_or_else(|| PortError::Other(NO_DATA.into()))?,
+                None => last.ok_or_else(|| PortError::Other(service.says(NO_DATA)))?,
             };
             Ok((data, missing, fetched.problems))
         });
-        let Some((data, missing, problems)) = self.trouble.accept(Source::Jira, "Jira", answer)
+        let Some((data, missing, problems)) =
+            self.trouble.accept(Source::Jira, service.name(), answer)
         else {
             return;
         };
@@ -404,7 +434,12 @@ impl State {
     }
 
     pub fn take_sessions(&mut self, answer: Result<Vec<Session>, PortError>) {
+        let is_not_set_up = matches!(answer, Err(PortError::NotConnected { .. }));
         let Some(sessions) = self.trouble.accept(Source::Agents, "The agents", answer) else {
+            if is_not_set_up {
+                // Most people never allow an agent, and nobody misses what they didn't ask for.
+                self.trouble.clear(Source::Agents);
+            }
             return;
         };
         if sessions != self.sessions || self.trouble.is_in(Source::SavedSessions) {
@@ -414,6 +449,11 @@ impl State {
             self.store
                 .save(Source::SavedSessions, "the agent sessions", save);
         }
+    }
+
+    /// Whether the board is older than the last look at Jira, because that failed.
+    pub fn has_failed_sync(&self) -> bool {
+        self.last_sync == LastSync::Failed
     }
 
     pub fn synced_at(&self) -> Option<Timestamp> {

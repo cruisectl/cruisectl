@@ -1,12 +1,12 @@
 //! Stories in panes. The one in the pane with the focus is the open story of the
 //! app, as on every other screen. The others wait here until it is their turn.
 
-use super::panes::LIST;
+use super::panes::{LIST, Panes};
 use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
 use crate::ui::screens::detail::Detail;
-use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, before_jira};
+use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, before_jira, no_stories};
 use crate::ui::screens::{GITHUB, not_connected};
 
 /// A story in a pane without the focus.
@@ -31,11 +31,6 @@ impl App {
         self.panes.stories.get(&pane).map(|shelved| &shelved.detail)
     }
 
-    /// Whether the pane with the focus waits for its story from the last time.
-    pub(super) fn awaits_story(&self) -> bool {
-        self.panes.is_shown && self.panes.awaited.contains(&self.panes.focused())
-    }
-
     /// Brings the arrangement in line with the open story, which links and the
     /// way back can change.
     pub(super) fn follow_story(&mut self) {
@@ -46,7 +41,7 @@ impl App {
         let shown = self.panes.tabs.shows(pane);
         let next = match &self.detail {
             Some(detail) => Shows::Item(detail.scene().0),
-            None if matches!(shown, Some(Shows::Item(_))) && !self.awaits_story() => LIST,
+            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => LIST,
             None => return,
         };
         if shown != Some(&next) {
@@ -68,7 +63,7 @@ impl App {
         if !self.panes.is_shown {
             return;
         }
-        let way = std::mem::take(&mut self.way);
+        let way = std::mem::take(&mut self.way.stories);
         if let Some(detail) = self.detail.take() {
             let pane = self.panes.focused();
             self.panes.stories.insert(pane, Shelved { detail, way });
@@ -84,7 +79,7 @@ impl App {
         let pane = self.panes.focused();
         if let Some(Shelved { detail, way }) = self.panes.stories.remove(&pane) {
             self.detail = Some(detail);
-            self.way = way;
+            self.way.stories = way;
         }
     }
 
@@ -142,7 +137,7 @@ impl App {
 /// What a pane says until its item is there, which can take long if something is wrong.
 fn why_missing(item: &ItemRef, s: &Snapshot) -> Option<String> {
     match item {
-        ItemRef::Story(_) => not_connected(s, "Jira").or_else(|| before_jira(s).map(Into::into)),
+        ItemRef::Story(_) => no_stories(s).or_else(|| before_jira(s).map(Into::into)),
         ItemRef::Pr(_) | ItemRef::Run(_) => not_connected(s, GITHUB).or_else(|| {
             let text = if s.github_me.is_some() {
                 "GitHub hasn't told about this yet."
@@ -173,5 +168,12 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
         // It doesn't say of which repo it is.
         ItemRef::Run(_) => was_all_read(),
         ItemRef::Work(_) => snapshot.works.is_some(),
+    }
+}
+
+impl Panes {
+    /// Whether the pane with the focus waits for its story from the last time.
+    pub(super) fn awaits_story(&self) -> bool {
+        self.is_shown && self.awaited.contains(&self.focused())
     }
 }

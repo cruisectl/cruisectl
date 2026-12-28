@@ -24,7 +24,7 @@ use super::kept::{GONE, Rest};
 use super::questions::Question;
 use super::shown::Shown;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest};
+use crate::domain::{JiraAccount, PrId, StoryKey, StoryPage, StoryRequest};
 use crate::protocol::ToEngine;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::new_story::{Form, Wish, draw_frame};
@@ -50,6 +50,8 @@ pub(super) struct Writing {
     edits: Option<StoryKey>,
     /// `None` until Jira has said what it wants.
     form: Option<Form>,
+    /// The work type that the form began with. Another one alone makes no draft.
+    first_kind: Option<String>,
     /// The question whose answer the user has to wait for.
     waits_for: Option<u64>,
     /// The last save on its way.
@@ -84,7 +86,7 @@ pub(super) struct Asked {
     kept: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum What {
     Page,
     Keep,
@@ -97,6 +99,8 @@ pub(super) enum What {
     Ai,
     /// Deletes the story that an AI wrote from this draft.
     Back(Uuid),
+    /// Puts away a hint about this pull request, or brings it back.
+    Hint(PrId),
     Other,
 }
 
@@ -155,6 +159,7 @@ impl Writing {
             account,
             edits,
             form: None,
+            first_kind: None,
             waits_for: Some(ask),
             keeping: None,
             seen: Vec::new(),
@@ -391,6 +396,7 @@ impl App {
             Wish::Send => self.send_story(false),
             Wish::Browse(url) => self.open_edited_page(&url),
             Wish::Close => self.leave_story(),
+            Wish::Drop if self.is_untouched() => self.throw_away(),
             Wish::Drop => {
                 let text = self.drop_question();
                 let question = Question::story(&text, Yes::ThrowAway);

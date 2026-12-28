@@ -140,6 +140,8 @@ pub async fn until_disputed(stage: &Stage, id: WorkId) {
 #[tokio::test(start_paused = true)]
 async fn the_reviewer_gets_the_change_and_what_it_should_do() {
     let (stage, id) = office([finds_nothing()]).await;
+    stage.until_step(id, Step::AskCopilot).await;
+    let body = stage.world.truth().prs[0].body.clone();
     stage.until_phase(id, Phase::Clean).await;
 
     let job = &jobs(&stage)[2];
@@ -150,7 +152,6 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         data["criteria"],
         json!([{ "number": 1, "text": "Visa works" }])
     );
-    let body = stage.world.truth().prs[0].body.clone();
     assert!(
         body.contains("No other agent has reviewed it yet."),
         "{body}"
@@ -180,6 +181,21 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
     }
     assert!(!job.instructions.contains("Pay by card"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_knows_that_a_search_does_not_find_every_file() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    for file in [".gitignore", ".ignore", ".rgignore"] {
+        assert!(words.contains(&format!("`{file}`")), "{file}");
+    }
+    for words_of_ours in ["`changes` or `left_out`", "by its path", "a zero byte"] {
+        assert!(words.contains(words_of_ours), "{words_of_ours}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -888,9 +904,10 @@ async fn a_review_counts_for_the_program_that_does_it() {
     };
     let words = stage.words();
     let does = |step| words.program(&saved, step, &settings);
-    assert_eq!(does(Step::Review), "opencode");
-    assert_eq!(
-        (does(Step::Plan), does(Step::Fix)),
-        ("claude".into(), "claude".into())
-    );
+    for step in [Step::Agree, Step::Review] {
+        assert_eq!(does(step), "opencode");
+    }
+    for step in [Step::Plan, Step::Reply, Step::Fix] {
+        assert_eq!(does(step), "claude");
+    }
 }

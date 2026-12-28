@@ -52,6 +52,7 @@ fn the_folders_are_those_that_the_programs_read() {
         (Program::Claude, "/etc/claude-code"),
         (Program::OpenCode, "/etc/opencode"),
         (Program::Codex, "/etc/codex"),
+        (Program::Gemini, "/etc/gemini-cli"),
     ] {
         assert_eq!(runner.company_folder(program), Path::new(folder));
     }
@@ -60,7 +61,7 @@ fn the_folders_are_those_that_the_programs_read() {
 #[tokio::test]
 async fn without_a_company_nothing_stops_an_agent() {
     let stage = Stage::new();
-    for program in [Program::Claude, Program::OpenCode, Program::Codex] {
+    for program in agent_programs() {
         assert_eq!(stage.why(program).await, None);
         fs::create_dir_all(stage.runner.company_folder(program)).expect("create");
         assert_eq!(stage.why(program).await, None);
@@ -443,6 +444,7 @@ async fn a_link_of_a_company_stops_an_agent() {
         (Program::Claude, "managed-settings.d/10-a.json"),
         (Program::OpenCode, "opencode.json"),
         (Program::Codex, "requirements.toml"),
+        (Program::Gemini, "settings.json"),
     ] {
         let stage = Stage::new();
         let link = stage.runner.company_folder(program).join(name);
@@ -466,7 +468,7 @@ async fn a_link_of_a_company_stops_an_agent() {
 /// Such as a share that isn't there right now. Nobody knows what the company has set in it.
 #[tokio::test]
 async fn a_folder_of_a_company_that_leads_nowhere_stops_an_agent() {
-    for program in [Program::Claude, Program::OpenCode, Program::Codex] {
+    for program in agent_programs() {
         let stage = Stage::new();
         let link = stage.runner.company_folder(program);
         fs::create_dir_all(link.parent().expect("a folder")).expect("create");
@@ -501,6 +503,8 @@ async fn what_nobody_knows_or_can_read_stops_an_agent() {
         // Codex reads these, and rules can allow commands.
         (Program::Codex, "rules"),
         (Program::Codex, "hooks.json"),
+        // With one, Gemini CLI forgets ours.
+        (Program::Gemini, "policies"),
     ] {
         let stage = Stage::new();
         let file = stage.of_company(program, file, "{}");
@@ -738,5 +742,66 @@ async fn a_company_file_that_can_not_be_read_stops_it() {
             let what = format!("but {} can't be read", file.display());
             assert!(why.contains(&what), "{text:?}: {why}");
         }
+    }
+}
+
+#[tokio::test]
+async fn what_can_allow_gemini_more_stops_it() {
+    let stage = Stage::new();
+    for (name, value) in [
+        ("mcpServers.own.command", json!("x")),
+        ("mcp.serverCommand", json!("x")),
+        ("hooks.SessionStart", json!([])),
+        ("hooksConfig.enabled", json!(true)),
+        ("adminPolicyPaths", json!(["/x"])),
+        ("tools.allowed", json!(["run_shell_command"])),
+        ("security.disableYoloMode", json!(false)),
+        ("security.folderTrust.enabled", json!(false)),
+        ("telemetry.enabled", json!(true)),
+        ("general.plan", json!(true)),
+        ("general", json!("x")),
+        ("something", json!("new")),
+    ] {
+        for file in ["settings.json", "system-defaults.json"] {
+            assert!(
+                stage
+                    .is_stopped_by(Program::Gemini, file, name, value.clone())
+                    .await,
+                "{name}"
+            );
+            fs::remove_file(stage.runner.company_folder(Program::Gemini).join(file))
+                .expect("remove");
+        }
+    }
+}
+
+/// Its settings don't count in our sandbox, so what a company forbids there would be lost.
+#[tokio::test]
+async fn what_a_company_forbids_gemini_beyond_our_rules_stops_it() {
+    let stage = Stage::new();
+    for settings in [
+        json!({"tools": {"exclude": ["read_file"]}}),
+        json!({"tools": {"core": ["read_file"]}}),
+        json!({"security": {"auth": {"enforcedType": "oauth-personal"}}}),
+    ] {
+        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
+        let why = stage.why(Program::Gemini).await.expect("a reason");
+        assert!(why.contains("can't work with"), "{settings}: {why}");
+    }
+}
+
+#[tokio::test]
+async fn what_forbids_gemini_no_more_than_we_do_does_not_stop_it() {
+    let stage = Stage::new();
+    for settings in [
+        json!({}),
+        json!({"security": {"disableYoloMode": true, "folderTrust": {"enabled": true}}}),
+        json!({"security": {"auth": {"enforcedType": "gemini-api-key"}}}),
+        json!({"hooksConfig": {"enabled": false}, "telemetry": {"enabled": false}}),
+        json!({"mcp": {"allowed": [], "excluded": ["x"]}}),
+        json!({"admin": {"secureModeEnabled": true, "mcp": {"enabled": false}}}),
+    ] {
+        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
+        assert_eq!(stage.why(Program::Gemini).await, None, "{settings}");
     }
 }

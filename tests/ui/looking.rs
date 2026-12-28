@@ -134,7 +134,7 @@ fn answered_behind_the_detail_view(change: impl FnOnce(&mut Failure)) -> Ui {
     ui.size = (100, 24);
     let (ask, at) = ui.looks_for(now()).expect("a question");
     ui.key(ENTER);
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
+    let answer = look_in_demo(&at);
     let Ok(Content::Failure(mut failure)) = answer else {
         panic!("{answer:?}");
     };

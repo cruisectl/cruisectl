@@ -107,17 +107,16 @@ fn how_totals_look() {
     }
 }
 
-/// GitHub and the agents are not connected, which is no error here.
+/// GitHub is not connected, which is no error here.
 #[test]
 fn my_work_is_quiet_about_what_is_not_connected() {
     let github = "No connection to GitHub yet.";
-    let agents = "No connection to any agent yet.";
     let data = Snapshot {
         demo: false,
         prs: Vec::new(),
         runs: Vec::new(),
         sessions: Vec::new(),
-        problems: vec![github.into(), agents.into()],
+        problems: vec![github.into()],
         ..snapshot()
     };
 

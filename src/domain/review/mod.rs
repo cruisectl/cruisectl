@@ -80,6 +80,8 @@ pub struct LeftOut {
     /// Findings that the writer would have to do something about.
     pub high: usize,
     pub low: usize,
+    /// Those of the low ones that the story doesn't need.
+    pub needless: usize,
     pub checked: usize,
 }
 
@@ -135,6 +137,8 @@ pub enum About {
     NotDone,
     /// The change does something that neither of them tells.
     NotDescribed,
+    /// The change does something that neither the story nor one of its criteria needs.
+    NotNeeded,
 }
 
 /// Where a finding is. The path comes from an agent or from the repo, so clean
@@ -247,7 +251,17 @@ impl Said {
     }
 
     pub(in crate::domain) fn cut_at(text: &str, most: usize) -> Option<Self> {
-        let line = Self::whole(text);
+        Self::hidden_and_cut_at(text, most, str::to_owned)
+    }
+
+    /// `hide` takes out what nobody may read. It gets the cleaned text, since cleaning can put a
+    /// secret together, and before the cut, which could leave a half of one.
+    pub(in crate::domain) fn hidden_and_cut_at(
+        text: &str,
+        most: usize,
+        hide: impl Fn(&str) -> String,
+    ) -> Option<Self> {
+        let line = hide(&Self::whole(text));
         if !line.contains(char::is_alphanumeric) {
             return None;
         }

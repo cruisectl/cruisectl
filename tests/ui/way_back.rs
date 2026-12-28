@@ -36,7 +36,7 @@ fn details(number: u32, links: &[u32]) -> StoryDetails {
 }
 
 /// The Story tab of the open story gets a text with these links.
-fn read(ui: &mut Ui, number: u32, links: &[u32]) {
+pub fn read(ui: &mut Ui, number: u32, links: &[u32]) {
     ui.keys("2");
     let (ask, asked) = asked(ui, 0).expect("a question");
     assert_eq!(asked, key(number));
@@ -46,7 +46,7 @@ fn read(ui: &mut Ui, number: u32, links: &[u32]) {
 /// Follows the last link to this story in the text.
 fn try_link(ui: &mut Ui, number: u32) {
     ui.keys("G");
-    let row = |ui: &Ui| ui.lines().iter().position(|line| line.contains('▌'));
+    let row = |ui: &Ui| ui.lines().iter().position(|line| line.contains('❯'));
     while row(ui).is_some_and(|y| !ui.lines()[y].contains(&format!("PAY-{number}"))) {
         ui.keys("k");
     }
@@ -105,7 +105,7 @@ fn esc_goes_back_story_by_story_to_the_same_place() {
     assert!(
         ui.lines()
             .iter()
-            .any(|x| x.contains('▌') && x.contains("PAY-133"))
+            .any(|x| x.contains('❯') && x.contains("PAY-133"))
     );
     ui.key(ESC);
     assert_eq!(ui.text(), before);
@@ -127,7 +127,7 @@ fn a_story_on_the_way_is_gone_back_to() {
     assert!(
         ui.lines()
             .iter()
-            .any(|x| x.contains('▌') && x.contains("PAY-151"))
+            .any(|x| x.contains('❯') && x.contains("PAY-151"))
     );
     ui.key(ESC);
     assert!(is_list(&ui), "{}", ui.text());

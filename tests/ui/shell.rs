@@ -107,6 +107,13 @@ fn quitting_leaves_the_engine_running() {
     assert_eq!(Ui::fresh().command(":quit"), [Effect::Quit]);
 }
 
+/// It may need the whole terminal, so the UI goes first.
+#[test]
+fn connecting_closes_the_ui_for_the_setup() {
+    assert_eq!(Ui::demo().command(":connect"), [Effect::SetUp]);
+    assert_eq!(Ui::fresh().command(":connect"), [Effect::SetUp]);
+}
+
 #[test]
 fn sync_asks_the_engine() {
     assert_eq!(Ui::demo().command(":sync"), [Effect::Send(ToEngine::Sync)]);

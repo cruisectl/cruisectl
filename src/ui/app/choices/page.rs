@@ -12,7 +12,7 @@ use super::list::List;
 use crate::ui::app::dialogs::SKIP;
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::app::keys::is_plain;
-use crate::ui::app::questions::{AROUND, INNER, draw_box};
+use crate::ui::app::questions::{AROUND, INNER, draw_box, rows_of};
 use crate::ui::app::shown::Shown;
 use crate::ui::app::unheard;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -36,7 +36,8 @@ const EMPTY: &str = "Please type something.";
 pub(in crate::ui::app) struct Page {
     pub asks: Asks,
     pub title: &'static str,
-    question: String,
+    /// Each paragraph starts on a row of its own.
+    question: Vec<String>,
     pub entry: Entry,
     /// Whether the user can read all of a long question.
     is_whole: bool,
@@ -74,7 +75,7 @@ impl Page {
         Self {
             asks,
             title,
-            question: clean(question.trim()),
+            question: vec![clean(question.trim())],
             entry,
             is_whole: false,
             offset: 0,
@@ -84,11 +85,12 @@ impl Page {
         }
     }
 
-    /// With all of the question. What has no room can be scrolled to.
-    pub fn whole(self) -> Self {
+    /// With all lines of the question. What has no room can be scrolled to.
+    pub fn whole(asks: Asks, title: &'static str, question: &str, entry: Entry) -> Self {
         Self {
+            question: question.trim().lines().map(clean).collect(),
             is_whole: true,
-            ..self
+            ..Self::new(asks, title, "", entry)
         }
     }
 
@@ -238,7 +240,8 @@ impl Page {
     /// The visible rows of the question. One that is too long ends with a sign for
     /// that, if it isn't one to scroll.
     fn question_rows(&self, body: Rect) -> Vec<Line<'static>> {
-        let mut rows = wrap(&self.question, INNER);
+        let question = self.question.iter();
+        let mut rows: Vec<_> = question.flat_map(|line| rows_of(line)).collect();
         if self.is_whole {
             let room = usize::from(body.height).saturating_sub(usize::from(AROUND) + BELOW);
             let visible = rows.len().min(room.max(1));

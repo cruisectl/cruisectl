@@ -86,7 +86,7 @@ impl App {
     /// Asks before a program ends that still runs.
     pub(super) fn ask_to_stop(&mut self) -> Vec<Effect> {
         let session = self.current_session();
-        let named = session.and_then(|id| Some((id, self.session_name(id)?)));
+        let named = session.and_then(|id| Some((id, self.panes.session_name(id)?)));
         let (id, name) = match named {
             Some((_, (_, state))) if state.is_over() => {
                 self.messages.inform(HAS_ENDED);
@@ -140,7 +140,7 @@ impl App {
         let Some(id) = self.dialogs.iter().find_map(is_it) else {
             return false;
         };
-        let paragraphs = about_stop(&self.name_of(id), &unsaved);
+        let paragraphs = about_stop(&self.panes.name_of(id), &unsaved);
         let mut dialogs = self.dialogs.iter_mut();
         if let Some(Dialog::Question(question)) = dialogs.find(|x| is_it(x).is_some()) {
             question.yes = Answer::Stop(id, unsaved);
@@ -162,7 +162,7 @@ impl App {
                 },
                 _ => return true,
             };
-            let ended = self.session_name(id);
+            let ended = self.panes.session_name(id);
             let ended = ended.filter(|(_, state)| state.is_over()).map(|x| x.0);
             if let Some(name) = &ended {
                 self.messages.inform(&format!("{name} has ended."));

@@ -90,7 +90,7 @@ pub fn form(key: &str, waiting: &[Deployment]) -> Ui {
 pub fn later(ui: &mut Ui, change: impl Fn(&mut Deployments)) {
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
-    let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     if let Content::Deployments(found) = &mut content {
         change(found);
     }
@@ -111,7 +111,7 @@ fn a_waiting_run_is_approved_or_rejected() {
         let title = format!("{what} \"Deploy production\" in shop/billing-api on \"v2.14.0\"");
         assert!(ui.shows(&title), "{}", ui.text());
         ui.read();
-        assert!(ui.shows("▌ production"), "{}", ui.text());
+        assert!(ui.shows("❯ production"), "{}", ui.text());
 
         let effects = ui.key(ENTER);
         let expected = deploy(approve, (PRODUCTION, "production"), "");
@@ -432,7 +432,7 @@ fn a_new_attempt_is_not_approved_by_an_old_question() {
         later(&mut ui, change);
         let text = "The run isn't as you saw it any more.";
         assert!(ui.shows(text), "{}", ui.text());
-        assert!(!ui.shows("▌ production"), "{}", ui.text());
+        assert!(!ui.shows("❯ production"), "{}", ui.text());
         assert_eq!(ui.key(ENTER), []);
 
         let mut ui = opened("a");
@@ -491,6 +491,26 @@ fn the_name_must_be_typed() {
     );
     // Until there is an answer, nothing else goes out.
     assert_eq!(ui.key(ENTER), []);
+}
+
+/// The form was closed before the answer, so something else can be open by now.
+#[test]
+fn a_name_to_type_is_counted_behind_what_is_open() {
+    let mut ui = opened("a");
+    ui.read();
+    ui.keys("Ship it");
+    ui.key(ENTER);
+    ui.key(KeyCode::Esc);
+    ui.app.on_no_browser("https://github.com/shop/billing-api");
+    assert!(ui.shows("No browser could be started"), "{}", ui.text());
+    assert!(!ui.shows("more)"), "{}", ui.text());
+
+    let outcome = ActionOutcome::NeedsTyped {
+        question: "Type production to go on.".into(),
+        word: "production".into(),
+    };
+    ui.app.on_message(super::support::outcome(1, outcome));
+    assert!(ui.shows("(1 more)"), "{}", ui.text());
 }
 
 #[test]
@@ -630,7 +650,7 @@ fn many_environments_can_be_scrolled() {
     for _ in 0..39 {
         ui.key(KeyCode::Down);
     }
-    assert!(ui.shows("▌ env-39"), "{}", ui.text());
+    assert!(ui.shows("❯ env-39"), "{}", ui.text());
 }
 
 #[test]
@@ -813,7 +833,7 @@ fn environments_and_changes_share_the_room() {
         .collect();
     many[0].new_there = Some(shipped(50, 0));
     let ui = form("a", &many);
-    for text in ["▌ env-0", "env-1", "New in \"env-0\"", "Change 50"] {
+    for text in ["❯ env-0", "env-1", "New in \"env-0\"", "Change 50"] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }
@@ -830,7 +850,7 @@ fn long_texts_leave_room_for_the_environment_and_its_changes() {
         found.title = "a long title ".repeat(60);
         found.waiting = vec![production.clone(), staging.clone()];
     });
-    for text in ["▌ production", "New in \"production\""] {
+    for text in ["❯ production", "New in \"production\""] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
 }

@@ -102,7 +102,7 @@ impl App {
 
     pub(super) fn head_of(&self, pane: &Pane, head: &Head) -> Vec<Span<'static>> {
         let session = pane.session();
-        let named = session.and_then(|id| self.session_name(id));
+        let named = session.and_then(|id| self.panes.session_name(id));
         let mut parts = self.first_parts(head, Some(pane));
         if !head.is_alone && named.as_ref().is_some_and(|(_, state)| needs_user(state)) {
             let style = self.theme.warning().bold().reversed();
@@ -111,7 +111,7 @@ impl App {
         parts.extend(session.and_then(|id| self.choice(id, head.is_focused)));
         match named {
             Some((_, state)) => {
-                let name = session.map_or_else(String::new, |id| self.short_name(id));
+                let name = session.map_or_else(String::new, |id| self.panes.short_name(id));
                 parts.push(Span::styled(name, self.theme.title()));
                 parts.push(session_mark(state, self.theme).span());
             }

@@ -47,11 +47,11 @@ fn enter_folds_the_file_and_opens_it_again() {
     ui.key(ENTER);
 
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), format!("▌▸ {FIRST}   +8 -1"));
+    assert_eq!(cursor(&ui), format!("❯▸ {FIRST}   +8 -1"));
     assert!(ui.shows("async fn a_failed_webhook"), "the others stay");
     ui.key(ENTER);
     assert!(ui.shows(INSIDE));
-    assert_eq!(cursor(&ui), format!("▌▾ {FIRST}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {FIRST}"));
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn enter_in_the_list_goes_to_the_file() {
 
     ui.key(ENTER);
 
-    assert_eq!(cursor(&ui), format!("▌▾ {SECOND}"));
+    assert_eq!(cursor(&ui), format!("❯▾ {SECOND}"));
     // Nothing is folded by that.
     assert!(ui.shows("async fn a_failed_webhook"));
 }
@@ -176,6 +176,22 @@ fn the_next_change_skips_a_folded_file() {
     assert!(cursor(&ui).ends_with("39 +"), "{}", cursor(&ui));
     ui.keys("[c");
     assert!(cursor(&ui).ends_with("39 +"), "there is none before");
+}
+
+#[test]
+fn one_key_goes_from_change_to_change() {
+    let ui = || on_line(INSIDE);
+    let mut long = ui();
+    let mut short = ui();
+    for (keys, key) in [("]c", ")"), ("]c", ")"), ("[c", "(")] {
+        let before = cursor(&short);
+        long.keys(keys);
+        short.keys(key);
+        assert_ne!(cursor(&short), before, "{key}");
+        assert_eq!(cursor(&short), cursor(&long), "{key}");
+    }
+    short.size = (160, 45);
+    assert!(short.hints().contains(") Next change"), "{}", short.hints());
 }
 
 #[test]
@@ -340,7 +356,7 @@ fn a_new_head_is_announced_where_its_changes_are() {
         ui.read();
         let at = now() + SignedDuration::from_secs(20);
         let (ask, about) = ui.looks_for(at).expect("a question");
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+        let answer = look_in_demo(&about);
         let Ok(Content::Changes(mut changes)) = answer else {
             panic!("no changes");
         };
@@ -523,7 +539,7 @@ fn ten_thousand_lines_scroll() {
 
     // Wide numbers move no line.
     ui.keys("jj");
-    assert_eq!(cursor(&ui), "▌          1 + let x1 = 1;");
+    assert_eq!(cursor(&ui), "❯          1 + let x1 = 1;");
     for _ in 0..3 {
         ui.ctrl('d');
     }
@@ -532,7 +548,7 @@ fn ten_thousand_lines_scroll() {
     assert_ne!(cursor(&ui), before);
     ui.keys("/x10000 ");
     ui.key(ENTER);
-    assert_eq!(cursor(&ui), "▌      10000 + let x10000 = 10000;");
+    assert_eq!(cursor(&ui), "❯      10000 + let x10000 = 10000;");
     ui.keys("G");
     assert!(
         cursor(&ui).ends_with("5 + max_retries = 5"),

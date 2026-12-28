@@ -15,6 +15,8 @@ use crate::github::fake::activity::{Repo, with_repos};
 use crate::github::repos::Watched;
 use crate::ports::{GitHub, GitHubActivity, LOOK_LIMIT, LoginProblem, PortError};
 
+mod merged;
+
 const SHOP: &str = "shop/pay";
 const NOON: &str = "2026-12-23T12:00:00Z";
 const BEFORE: &str = "2026-12-20T12:00:00Z";

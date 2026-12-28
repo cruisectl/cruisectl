@@ -9,7 +9,7 @@ use crate::domain::review::{
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
 use crate::domain::work::{
-    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers,
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
 };
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
@@ -65,18 +65,36 @@ fn named(part: &str, name: Option<&String>) -> String {
     name.map_or(part.into(), |name| format!("{part} ({})", clean(name)))
 }
 
-fn ours(text: impl Into<String>) -> Text {
+pub(super) fn ours(text: impl Into<String>) -> Text {
     Text::Ours(text.into())
 }
 
-fn quoted(text: &str) -> Vec<Text> {
+pub(super) fn quoted(text: &str) -> Vec<Text> {
     let lines = text.lines().skip_while(|line| line.trim().is_empty());
     lines.map(|line| Text::Quoted(clean(line))).collect()
 }
 
-fn code(text: &str) -> Vec<Text> {
+pub(super) fn code(text: &str) -> Vec<Text> {
     let text = clean_code(text);
     text.lines().map(|line| Text::Code(line.into())).collect()
+}
+
+/// A note of the user, and why the agent did nothing about it.
+pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
+    let RefusedNote { note, reason, .. } = refused;
+    let place = note.note.place();
+    let mut texts = vec![ours(format!("You wrote this at {place}{}:", note.doubt()))];
+    texts.extend(quoted(&note.note.body));
+    texts.push(Text::Gap);
+    let agent = named("The agent", writer.map(str::to_owned).as_ref());
+    match reason {
+        Some(reason) => {
+            texts.push(ours(format!("{agent} says why it did nothing:")));
+            texts.extend(quoted(reason));
+        }
+        None => texts.push(ours(format!("{agent} gave no clear answer about it."))),
+    }
+    texts
 }
 
 /// `folder` is the work folder, if it is known.
@@ -339,8 +357,8 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
 pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = vec![
         ours(
-            "No agent can change the title or the description. Correct them on GitHub and go on, \
-             or leave this finding for a reason.",
+            "No agent settles this for you. Correct the title or the description on GitHub and \
+             go on, or leave this finding for a reason.",
         ),
         Text::Gap,
     ];
@@ -385,6 +403,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         About::NotDescribed => {
             Some("The change is said to do something that the pull request doesn't tell.")
         }
+        About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
     };
     texts.extend(about.map(ours));
     if let Some(place) = &finding.place {
