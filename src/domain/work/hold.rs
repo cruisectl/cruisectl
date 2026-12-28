@@ -128,6 +128,8 @@ pub enum Need {
     /// The agent has rejected these, and our reviewer still holds them up. The user decides
     /// about each.
     Disputed(Vec<Open>),
+    /// The agent did nothing about these notes of the user, who decides about each.
+    NotesRefused(Vec<Open>),
     /// People can read the pull request now, but there is still something to do
     /// for it. The user can have it finished or leave it out.
     NotFinished {
@@ -282,8 +284,10 @@ pub enum Settled {
     /// Only a claim. The files, the tests and the next review show whether it
     /// is true.
     Fixed,
-    /// The reason. Only the comments of an AI can be rejected, and that something of the main
-    /// branch is missing.
+    /// The same for a note of the user, with what the agent says that it has changed.
+    Changed(String),
+    /// The reason. Only the comments of an AI and the notes of the user can be rejected, and
+    /// that something of the main branch is missing.
     Rejected(String),
 }
 

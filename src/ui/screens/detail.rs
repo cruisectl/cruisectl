@@ -15,6 +15,7 @@ pub(super) mod frame;
 mod hints;
 mod look;
 mod mouse;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;
