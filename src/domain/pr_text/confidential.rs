@@ -4,7 +4,7 @@
 //! secret past this can. The logins that cruisectl itself has are known, so the engine can
 //! look for exactly those.
 
-use crate::clean::{clean_but_tabs, without_colors};
+use crate::clean::{clean_but_tabs, hidden_behind_colors};
 use crate::domain::{key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
@@ -56,16 +56,9 @@ pub(crate) fn without_secrets(text: &str) -> String {
 
 /// The same for code: a path stays as it is, since another one would be another program.
 pub(crate) fn code_without_secrets(code: &str) -> String {
-    let hidden = |text: &str| without_tokens(&without_keys(text));
-    let safe = hidden(&clean_but_tabs(code));
-    // Programs color a part of a word, and the rest of such a code parts a secret.
-    let plain = without_colors(&safe);
-    let safe_plain = hidden(&plain);
-    if safe_plain == plain {
-        safe
-    } else {
-        safe_plain
-    }
+    hidden_behind_colors(&clean_but_tabs(code), |text| {
+        without_tokens(&without_keys(text))
+    })
 }
 
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and

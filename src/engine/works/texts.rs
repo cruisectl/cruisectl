@@ -17,6 +17,7 @@ use super::sent::Kept;
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
+use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
@@ -364,7 +365,9 @@ impl Facts<'_> {
 
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.words.hidden.redact(text))
+        hidden_behind_colors(text, |text| {
+            self.logins.without(&self.words.hidden.redact(text))
+        })
     }
 
     /// For each text right before it goes out. All words in it were looked at before, but only
