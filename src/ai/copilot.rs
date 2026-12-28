@@ -4,9 +4,11 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::about::{About, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::prompt::prompt;
@@ -17,9 +19,48 @@ use super::{
     AiError, Candidate, Environment, Host, Job, Launch, Login, Output, Program, RunFile, Service,
     Writer,
 };
+use crate::files::remove_if_there;
 use crate::paths::create_private_dir;
 
 const PROGRAM: Program = Program::Copilot;
+pub(super) const ABOUT: About = About {
+    name: "GitHub Copilot CLI",
+    command: "copilot",
+    login_command: "copilot login",
+    login_for_us: Some(login_command),
+    is_usual: true,
+    receiver: "GitHub",
+    has_providers: false,
+    own: &[
+        "COPILOT_CACHE_HOME",
+        // It can use the login of the GitHub CLI.
+        "GH_CONFIG_DIR",
+    ],
+    risky: &[
+        "COPILOT_GITHUB_TOKEN",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "COPILOT_ALLOW_ALL",
+        "COPILOT_HOME",
+        "COPILOT_ASSISTED_APPROVAL",
+        "COPILOT_MODEL",
+        "COPILOT_PROVIDER_BASE_URL",
+        "COPILOT_PROVIDER_API_KEY",
+    ],
+    never: &["COPILOT_", "GITHUB_COPILOT_"],
+    logins: &["COPILOT_GITHUB_TOKEN", "COPILOT_PROVIDER_"],
+    elsewhere: |_, _| SERVICES.map(String::from).into(),
+    usual_place: Some("github.com"),
+    if_outdated: UPDATE,
+    version,
+    writer: |host, choice| Ok(Arc::new(Copilot::new(host, choice.model.clone())?)),
+};
+const SERVICES: [&str; 3] = [
+    "COPILOT_PROVIDER_BASE_URL",
+    // Another GitHub than the public one.
+    "COPILOT_GH_HOST",
+    "GH_HOST",
+];
 /// There must be no `-p`: with it, the text on the standard input is ignored.
 const OPTIONS: [&str; 11] = [
     "--output-format=json",
@@ -98,10 +139,7 @@ fn prepare(home: &Path) -> io::Result<()> {
     fs::write(file.path(), settings.to_string())?;
     file.persist(home.join("settings.json"))?;
     // Copilot would use it, and nobody has seen the addresses in it.
-    fs::remove_file(home.join(OWN_PROVIDERS)).or_else(|error| match error.kind() {
-        io::ErrorKind::NotFound => Ok(()),
-        _ => Err(error),
-    })
+    remove_if_there(&home.join(OWN_PROVIDERS))
 }
 
 /// The file that the user has named, if any.
@@ -124,7 +162,7 @@ fn providers(environment: &Environment) -> Result<Option<Value>, AiError> {
 }
 
 /// The user has to log in for our home folder, and not for the usual one.
-pub(super) fn login_command(host: &Host) -> String {
+fn login_command(host: &Host) -> String {
     let home = home(host).display().to_string().replace('\'', r"'\''");
     format!("COPILOT_HOME='{home}' {}", PROGRAM.login_command())
 }
@@ -141,7 +179,7 @@ impl Copilot {
 }
 
 /// Without our own folder for its settings.
-pub(super) fn version() -> Launch {
+fn version() -> Launch {
     let arguments = OPTIONS.into_iter().chain(["--version"]);
     Launch {
         arguments: arguments.map(String::from).collect(),

@@ -4,6 +4,7 @@
 mod check;
 mod check_many;
 mod consent;
+mod hints;
 mod improve;
 mod known;
 mod log;

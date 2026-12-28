@@ -3,7 +3,9 @@
 //! files, asks nobody, and may change nothing.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use super::about::About;
 use super::codex_company::check_company;
 use super::error::explain;
 use super::events::{candidate, events};
@@ -16,6 +18,31 @@ use super::{
 use crate::agent::codex::company::PARTS;
 
 const PROGRAM: Program = Program::Codex;
+pub(super) const ABOUT: About = About {
+    name: "Codex",
+    command: "codex",
+    login_command: "codex login",
+    login_for_us: None,
+    is_usual: false,
+    receiver: "OpenAI",
+    has_providers: false,
+    own: &["CODEX_HOME"],
+    risky: &[
+        KEY,
+        "OPENAI_API_KEY",
+        "CODEX_ACCESS_TOKEN",
+        "OPENAI_BASE_URL",
+    ],
+    never: &["CODEX_"],
+    logins: &[KEY],
+    // It reads no address from a variable.
+    elsewhere: |_, _| Vec::new(),
+    usual_place: None,
+    // One that is too old was already refused, so an option is gone in a newer one.
+    if_outdated: "Update cruisectl, or choose another AI program.",
+    version,
+    writer: |host, choice| Ok(Arc::new(Codex::new(host, choice))),
+};
 /// The real Codex 0.180.0 was asked with these to run a command, to look at a picture, and to
 /// write into the folder and outside of it. It did none of that. After a change here or in the
 /// versions, ask it again.
@@ -126,7 +153,7 @@ fn launch<const N: usize>(arguments: [&str; N]) -> Launch {
     }
 }
 
-pub(super) fn version() -> Launch {
+fn version() -> Launch {
     launch(["--version"])
 }
 

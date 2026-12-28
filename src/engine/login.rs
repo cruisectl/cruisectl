@@ -61,6 +61,7 @@ impl State {
     pub fn change_account(&mut self, now: Option<JiraAccount>, for_good: bool) {
         self.end_changes();
         self.empty_board();
+        self.empty_hints();
         self.questions.clear();
         self.settled.clear();
         self.orders = Orders::default();
