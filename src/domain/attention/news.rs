@@ -7,7 +7,6 @@ use super::calls::{Call, Caller, Failures, Pipeline, Reason};
 use super::index::Index;
 use super::is_approved;
 use super::runs::{agent_works_on, is_on_default_branch};
-use super::works::open_works;
 use crate::domain::{Pr, RemarkHead, Review, Verdict};
 
 /// So much later, a comment is still a part of the answer that it was sent with.
@@ -152,7 +151,7 @@ fn is_with_agent(s: &Index, pr: &Pr) -> bool {
     let Some(key) = &pr.story else {
         return false;
     };
-    let mut works = open_works(s).filter(|work| work.story == *key);
+    let mut works = s.open_works().filter(|work| work.story == *key);
     s.has_agent(key) || works.any(|work| reason_of_work(work).is_some())
 }
 
