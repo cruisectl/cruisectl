@@ -13,14 +13,16 @@ pub(super) const RULES: &str = "cruisectl.toml";
 const HIGHEST: u32 = 5;
 
 /// These only look at files in the work folder and at what a command has written that the
-/// user has allowed.
-const READS: [&str; 6] = [
+/// user has allowed. The last one keeps the list of what the agent wants to do, which is in no
+/// file: who has to agree to harmless things all the time soon agrees to everything.
+const HARMLESS: [&str; 7] = [
     "glob",
     "grep_search",
     "list_background_processes",
     "list_directory",
     "read_background_output",
     "read_file",
+    "write_todos",
 ];
 /// They would send something to other places, or start agents and texts of the repo. Google
 /// does the search on the web, so our sandbox can't stop that one.
@@ -66,7 +68,7 @@ fn all_rules() -> impl Iterator<Item = Rule> {
         priority: 985,
         with_user: Some(true),
     };
-    of(&READS, "allow", 990, None)
+    of(&HARMLESS, "allow", 990, None)
         .chain(of(&OFF, "deny", 990, None))
         .chain([commands])
         .chain(of(&["*"], "ask_user", 980, Some(true)))
@@ -200,7 +202,7 @@ mod tests {
                 .iter()
                 .map(|(tool, _)| *tool)
                 .collect::<Vec<_>>(),
-            READS
+            HARMLESS
         );
         assert_eq!(of("ask_user"), [(SHELL, &985.into()), ("*", &980.into())]);
         let denied = of("deny");

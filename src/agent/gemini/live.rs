@@ -27,11 +27,16 @@ const FIRST: Version = Version(0, 74, 1);
 const AFTER: Version = Version(1, 0, 0);
 /// It ends with this if nobody could be asked whether to trust the folder.
 const NO_TRUST: i32 = 55;
+/// It ends with this if it can't read its settings. It reads those of the repo also before it
+/// tells its version.
+const BAD_SETTINGS: i32 = 52;
 
 const ASKS_NOTHING: &str = "Gemini CLI doesn't say that it would ask you before it changes files \
     or runs commands, so the agent didn't start. Update cruisectl, or choose another AI program.";
 const CANT_GO_ON: &str = "Gemini CLI can't go on with an earlier conversation in a terminal yet. \
     Start a new agent for the story.";
+const REPAIR: &str = "Gemini CLI can't read `.gemini/settings.json` in the work folder, so the \
+    agent didn't start. Repair that file, or choose another AI program.";
 const ODD_FOLDER: &str = "The work folder has a name that isn't text, so Gemini CLI can't use it.";
 
 impl Runner {
@@ -53,6 +58,9 @@ impl Runner {
             Refusal::Start(StartError::NoInterpreter { .. }) => unusable(HIDDEN),
             other => other,
         })?;
+        if version.code == Some(BAD_SETTINGS) {
+            return Err(unusable(REPAIR));
+        }
         let version = version.whole().map_err(|_| unusable(HIDDEN))?;
         check_version(&version).map_err(Refusal::Version)?;
 
