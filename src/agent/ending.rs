@@ -2,10 +2,9 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::domain::work::{LimitKind, Spent, StepEnd};
+use crate::domain::work::{LimitKind, PriceBefore, Spent, StepEnd};
 
 /// What a program tells about itself.
 ///
@@ -102,22 +101,9 @@ pub enum PriceOf {
     Conversation,
 }
 
-/// What is known about the price of a conversation before a run, in millionths
-/// of a dollar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PriceBefore {
-    /// The run began the conversation.
-    New,
-    /// The next run surely counts on from this total.
-    Known(u64),
-    /// Also after the user went on with the conversation by hand: what that
-    /// cost doesn't belong to the work, but the next total has it.
-    Unknown,
-}
-
 impl AgentEnd {
     /// Nothing is known but this, because the program didn't run.
-    pub(super) fn only(end: StepEnd) -> Self {
+    pub(crate) fn only(end: StepEnd) -> Self {
         Self {
             end,
             answer: None,

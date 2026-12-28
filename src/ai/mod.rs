@@ -23,6 +23,7 @@ mod place;
 mod process;
 mod programs;
 mod prompt;
+mod rules;
 mod run;
 mod services;
 mod shape;
@@ -45,7 +46,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-pub use environment::Environment;
+pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
@@ -53,6 +54,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
+pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
@@ -272,6 +274,8 @@ enum RunFile {
     /// Nothing yet.
     New,
     EmptyFolder,
+    /// A folder with only this one in it, which can't be written to.
+    ClosedFolder(&'static str),
     /// A file that only this user can read.
     Text(String),
 }

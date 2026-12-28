@@ -5,7 +5,7 @@
 
 use crate::clean::clean_code;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
 use crate::domain::work::{
@@ -339,8 +339,8 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
 pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = vec![
         ours(
-            "No agent can change the title or the description. Correct them on GitHub and go on, \
-             or leave this finding for a reason.",
+            "No agent settles this for you. Correct the title or the description on GitHub and \
+             go on, or leave this finding for a reason.",
         ),
         Text::Gap,
     ];
@@ -406,16 +406,16 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     texts
 }
 
-fn of_place(place: &Place) -> Vec<Text> {
+fn of_place(place: &FindingPlace) -> Vec<Text> {
     let start = match place.line {
         Some(line) => format!("It names line {line} of this file:"),
         None => "It names this file:".into(),
     };
     let doubt = match place.found {
-        Found::Yes => None,
-        Found::NoFile => Some("The pull request changes no such file."),
-        Found::NoLine => Some("The file has no such line."),
-        Found::Unread => Some("cruisectl couldn't look into this file."),
+        PlaceFound::Yes => None,
+        PlaceFound::NoFile => Some("The pull request changes no such file."),
+        PlaceFound::NoLine => Some("The file has no such line."),
+        PlaceFound::Unread => Some("cruisectl couldn't look into this file."),
     };
     let mut texts = vec![ours(start), Text::Code(clean_code(&place.path))];
     texts.extend(doubt.map(ours));

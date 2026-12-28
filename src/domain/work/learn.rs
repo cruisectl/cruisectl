@@ -83,7 +83,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             },
             ..work
         },
-        (Step::Build | Step::Fix, Yield::Files { answers, .. }) => Work {
+        (Step::Build | Step::Fix, Yield::Files { answers, .. })
+        | (Step::Fix, Yield::Reworded { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
             ..work
         },
@@ -94,6 +95,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Push, Yield::Pushed(commit)) if is_same(commit) => Work {
             pushed: Some(commit.clone()),
+            has_new_words: false,
             files: work.files.pushed(),
             carried_out: Vec::new(),
             waited: Vec::new(),
@@ -105,6 +107,17 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Review, Yield::Reviewed) => Work {
             reviewed: record.before.head.clone(),
+            has_new_words: false,
+            ..work
+        },
+        // The commit is the same, but what the reviewer has read isn't there any more.
+        (Step::Describe, Yield::Nothing | Yield::Noted(_)) if work.has_new_words => Work {
+            reviewed: None,
+            has_new_words: false,
+            ..work
+        },
+        (Step::Describe, Yield::NotDescribed(_)) => Work {
+            has_new_words: false,
             ..work
         },
         (Step::MergeMain, Yield::MergedMain(Merged::Done { commit, tree })) => Work {
@@ -128,8 +141,13 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             copilot: work.copilot.was_refused(record, why, *refusal),
             ..work
         },
+        (Step::Agree | Step::Reply | Step::Build, Yield::Checks(left))
+            if left.can_follow(record.step) =>
+        {
+            work
+        }
         (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
-        | (Step::Plan, Yield::Plan(_) | Yield::Outdated)
+        | (Step::Plan, Yield::Plan(_) | Yield::PlanWithChecks(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })
         | (Step::ReadFolder, Yield::Read(_))

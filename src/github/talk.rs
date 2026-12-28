@@ -120,6 +120,7 @@ pub(super) async fn read(on: &Reader, id: &PrId, ai_reviewers: &[String]) -> Res
     );
     Ok(Talk {
         is_refused: lacks_more && said.talk.is_cut,
+        for_others: Vec::new(),
         ..said.talk
     })
 }

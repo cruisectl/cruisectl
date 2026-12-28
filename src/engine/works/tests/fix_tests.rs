@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::review_tests::*;
+use super::reword_tests::rewords_all;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::samples;
@@ -116,6 +117,7 @@ fn talk(remarks: Vec<Remark>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -771,22 +773,22 @@ async fn the_reason_against_a_small_finding_reaches_the_reviewer() {
 }
 
 /// A finding that is only about the title or the description of the pull request.
-fn about_words(words: &str) -> Value {
+pub fn about_words(words: &str) -> Value {
     let mut finding = finding(words, "high");
     finding["about"] = "not_described".into();
     finding
 }
 
-const WRONG_WORDS: &str = "Fixing what is open failed: \"the title or the description is wrong. \
+pub const WRONG_WORDS: &str = "Fixing what is open failed: \"the title or the description is wrong. \
     Correct it on GitHub, or leave the finding for a reason\". Fix the cause and go on.";
 
 #[tokio::test(start_paused = true)]
-async fn no_agent_starts_for_words_that_it_can_not_change() {
+async fn wrong_words_are_a_question_if_the_agent_finds_no_others() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     let hold = stage.until_held(id).await;
     assert_eq!(hold.to_string(), WRONG_WORDS);
-    assert_eq!(jobs(&stage).len(), 3);
+    assert_eq!(jobs(&stage).len(), 4);
     let page = stage.works.page(id).await.expect("a page");
     let last = page.steps.last().expect("a step");
     let how = last.end.as_ref().map(|end| &end.how);
@@ -813,14 +815,14 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
         .await;
     assert_eq!(decided, Ok(()));
     stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(jobs(&stage).len(), 3);
+    assert_eq!(jobs(&stage).len(), 4);
 }
 
 /// Without them, no key opens the page where the user can leave them for a reason.
 #[tokio::test(start_paused = true)]
 async fn the_window_hears_about_which_words_a_work_asks() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     stage.until_held(id).await;
 
     let seen = seen(stage.state(id), &[], false);
@@ -833,7 +835,7 @@ async fn the_window_hears_about_which_words_a_work_asks() {
 #[tokio::test(start_paused = true)]
 async fn a_lost_finding_about_the_words_is_named_as_such() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     stage.until_held(id).await;
     stage.damage("UPDATE findings SET json = 'x' WHERE id = 'review'");
 
@@ -852,22 +854,23 @@ async fn a_lost_finding_about_the_words_is_named_as_such() {
 #[tokio::test(start_paused = true)]
 async fn words_that_the_user_has_corrected_are_reviewed_once_more() {
     let finds = || review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds(), says("gone")]).await;
+    let (stage, id) = office([finds(), Turn::fixes(""), says("gone")]).await;
     stage.until_held(id).await;
     stage.world.truth().prs[0].body = "Now names refunds".into();
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
-    let again = &jobs(&stage)[3];
+    let again = &jobs(&stage)[4];
     let body = &again.data["pull_request"]["description"];
     assert_eq!(body, "Now names refunds");
     assert_eq!(again.data["earlier"][0]["state"], "open");
 
-    // They are still wrong. One look for each answer of the user is enough.
-    let (stage, id) = office([finds(), says("still_there")]).await;
+    // They are still wrong. One look for each answer of the user is enough, and the agent has
+    // had its try.
+    let (stage, id) = office([finds(), Turn::fixes(""), says("still_there")]).await;
     stage.until_held(id).await;
     stage.wish(id, Wish::Go).await;
     assert_eq!(stage.until_held(id).await.to_string(), WRONG_WORDS);
-    assert_eq!(jobs(&stage).len(), 4);
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 #[tokio::test(start_paused = true)]
@@ -876,6 +879,7 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     let gone = |number| json!({ "number": number, "now": "gone", "line": null, "words": "Fine" });
     let turns = [
         review("met", &two, &json!([])),
+        rewords_all(None, 2),
         review("met", &json!([]), &json!([gone(1), gone(2)])),
     ];
     let (stage, id) = office(turns).await;
@@ -889,7 +893,7 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     assert_eq!(work.open, points[1..]);
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(jobs(&stage).len(), 4);
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 /// A long conversation can have lost them again. The one that reviews judges the change by the

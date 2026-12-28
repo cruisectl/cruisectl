@@ -48,14 +48,7 @@ fn a_change_happens_only_once() {
 
 #[test]
 fn a_number_shows_until_it_is_used_or_given_up() {
-    let last_line = |ui: &Ui| {
-        let text = ui.text();
-        text.trim_end()
-            .lines()
-            .last()
-            .unwrap_or_default()
-            .to_string()
-    };
+    let last_line = Ui::bottom;
     let mut ui = open(":backlog", snapshot());
     let start = cursor_row(&ui);
 

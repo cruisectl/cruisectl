@@ -8,7 +8,7 @@ use super::code::span;
 use super::confidential::without_secrets;
 use super::summary::{Count, SecondReview};
 use crate::domain::review::{
-    AiFinding, Decision, Described, FindingState, Found, Reply, ReviewAnswer, Said,
+    AiFinding, Decision, Described, FindingState, PlaceFound, Reply, ReviewAnswer, Said,
 };
 
 /// In characters, for each of the three lists. All of the description has to fit into what
@@ -145,10 +145,10 @@ fn state<'a>(finding: &'a AiFinding, count: &mut Count) -> Option<State<'a>> {
 /// anything into the name of another file.
 fn seen_place(finding: &AiFinding) -> String {
     let place = finding.place.as_ref();
-    match place.filter(|place| place.found != Found::NoFile) {
+    match place.filter(|place| place.found != PlaceFound::NoFile) {
         Some(place) => {
             // Nobody has seen the line in a large file, for example.
-            let line = place.line.filter(|_| place.found == Found::Yes);
+            let line = place.line.filter(|_| place.found == PlaceFound::Yes);
             let line = line.map(|line| format!(", line {line}"));
             let path = span(&without_secrets(&place.path));
             format!("{path}{}", line.unwrap_or_default())

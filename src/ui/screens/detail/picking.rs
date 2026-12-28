@@ -49,6 +49,10 @@ impl Picked {
         self.folds.get(pr)
     }
 
+    pub fn has_selection(&self) -> bool {
+        self.from.is_some()
+    }
+
     /// `false` if nothing was selected.
     pub fn end_selection(&mut self) -> bool {
         self.from.take().is_some()

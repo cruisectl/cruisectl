@@ -152,12 +152,16 @@ impl Screen for Backlog {
         self.list.has_match()
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let has_story = self.list.current().is_some();
         let changes = [Cmd::ToggleSprint, Cmd::RankDown, Cmd::RankUp].into_iter();
         let changes = changes.filter(|cmd| self.plan(*cmd, snapshot).is_some());
-        let to_sprint = (!self.ways(snapshot).is_empty()).then_some(Cmd::ToSprint);
+        let to_sprint = (!self.ways(Cmd::ToSprint, snapshot).is_empty()).then_some(Cmd::ToSprint);
         let select = (has_story && takes_several(snapshot)).then_some(Cmd::Select);
         let edit = has_story.then_some(Cmd::Edit);
         let sprints = snapshot.can_change_sprints().then_some(Cmd::Sprints);
@@ -187,7 +191,10 @@ impl Screen for Backlog {
         self.list.current().map(ItemRef::Story)
     }
 
-    fn ways(&self, snapshot: &Snapshot) -> Vec<Way> {
+    fn ways(&self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Way> {
+        if cmd != Cmd::ToSprint {
+            return Vec::new();
+        }
         self.update(snapshot);
         self.ways_out(snapshot)
     }
@@ -198,8 +205,7 @@ impl Screen for Backlog {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && not_connected(snapshot, "Jira").is_some()
+        self.list.says_not_connected(snapshot, "Jira")
     }
 
     fn take_notice(&mut self) -> Option<String> {

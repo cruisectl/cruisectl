@@ -12,7 +12,7 @@ use super::*;
 use crate::domain::fixtures::{alex, at};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, Decision, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
 use crate::domain::work::FindingId;
 use crate::domain::{
@@ -85,6 +85,14 @@ impl Case {
     }
 
     fn order(&self) -> FixOrder {
+        self.with(fix_order)
+    }
+
+    fn words_order(&self) -> FixOrder {
+        self.with(words_order)
+    }
+
+    fn with(&self, write: impl Fn(&[Open], &PointFacts) -> FixOrder) -> FixOrder {
         let (failures, mut logs) = as_read(&self.failures);
         if !self.are_logs_read {
             logs.clear();
@@ -100,7 +108,7 @@ impl Case {
             criteria: &self.criteria,
             hide: &|text| text.replace(TOKEN, "***"),
         };
-        fix_order(&self.told, &known)
+        write(&self.told, &known)
     }
 
     fn data(&self) -> Value {
@@ -226,6 +234,7 @@ fn talk(threads: Vec<Thread>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -300,10 +309,10 @@ fn finding(id: &str, words: &str) -> AiFinding {
         id: FindingId(id.into()),
         about: About::Code,
         criterion: None,
-        place: Some(Place {
+        place: Some(FindingPlace {
             path: "src/pay.rs".into(),
             line: Some(8),
-            found: Found::Yes,
+            found: PlaceFound::Yes,
         }),
         words: said(words),
         weight: Weight::High,

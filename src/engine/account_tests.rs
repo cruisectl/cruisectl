@@ -8,10 +8,10 @@ use tempfile::TempDir;
 use tokio::time::Instant;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::cli::Service;
 use crate::domain::{IssueId, Spot, StatusId, StoryKey};
 use crate::engine::Engine;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::jira::fake::data::Data;
 use crate::jira::fake::{Fake, Reply, SITE, Seen};
@@ -115,6 +115,7 @@ impl World {
                 Ok(Web::to_fake(&fake))
             }),
             hidden: self.hidden.clone(),
+            github: None,
         })
     }
 

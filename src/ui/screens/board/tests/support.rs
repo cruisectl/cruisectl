@@ -8,8 +8,8 @@ use ratatui::buffer::Buffer;
 
 use crate::demo;
 use crate::domain::{
-    Action, BoardKind, IssueId, Person, Pr, Readiness, RemarkHead, RemarkId, RemarkKind, Snapshot,
-    Sprint, Story, StoryKey, samples,
+    Action, BoardKind, IssueId, Mute, Person, Pr, Readiness, RemarkHead, RemarkId, RemarkKind,
+    Snapshot, Sprint, Story, StoryKey, samples,
 };
 use crate::ports::{Ask, GitHubAsk};
 use crate::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi};
@@ -130,6 +130,7 @@ pub fn nothing() -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
@@ -324,8 +325,8 @@ impl Ui {
     }
 
     pub fn bottom(&self) -> String {
-        let last = self.lines().pop().expect("a last line");
-        last.trim().to_string()
+        let lines = self.lines();
+        lines[lines.len() - 2].trim().to_string()
     }
 
     /// The key on the card with the cursor.
@@ -339,8 +340,11 @@ impl Ui {
     /// The name and count in brackets.
     pub fn column(&self) -> String {
         let buffer = self.buffer();
-        let (x, y) = find(&buffer, "[").expect("one column has the cursor");
-        let label = row(&buffer, x + 1, y);
+        // The first row names the open screen in the same way.
+        let mut rows = (1..buffer.area.height).map(|y| row(&buffer, 0, y));
+        let row = rows.find(|row| row.contains('['));
+        let row = row.expect("one column has the cursor");
+        let (_, label) = row.split_once('[').expect("just seen");
         let label = label.split(']').next().unwrap_or_default();
         label.split_whitespace().collect::<Vec<_>>().join(" ")
     }

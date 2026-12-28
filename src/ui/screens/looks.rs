@@ -8,6 +8,7 @@ use ratatui::style::Style;
 
 use super::words::{LOADING, age};
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::report::Report;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
     Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
@@ -46,6 +47,10 @@ struct Look {
 impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
+        // It takes very many requests, so the user says when.
+        if is_report(&self.at) {
+            return self.asked == Timestamp::UNIX_EPOCH;
+        }
         let content = self.content.as_ref().map(|(content, _)| &**content);
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
@@ -58,6 +63,10 @@ impl Look {
         let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
         is_time && !is_final
     }
+}
+
+fn is_report(at: &Subject) -> bool {
+    matches!(at, Subject::Report(_))
 }
 
 #[derive(Debug, Default)]
@@ -115,10 +124,14 @@ impl Looks {
     }
 
     /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    /// So would the last report on the way back to it, and that takes long.
     fn drop_old(&mut self, wanted: &[Subject]) {
         let mut extra = self.known.len().saturating_sub(KEPT);
+        let mut reports = self.known.iter().filter(|look| is_report(&look.at));
+        let report = reports.next_back().map(|look| look.at.clone());
         self.known.retain(|look| {
-            let goes = extra > 0 && !wanted.contains(&look.at);
+            let stays = wanted.contains(&look.at) || report.as_ref() == Some(&look.at);
+            let goes = extra > 0 && !stays;
             extra -= usize::from(goes);
             !goes
         });
@@ -201,6 +214,10 @@ impl Looks {
         if let Some((_, at)) = self.open.take() {
             self.known
                 .retain(|look| look.at != at || look.content.is_some());
+            // It isn't due by itself.
+            if is_report(&at) {
+                self.read_again(&at);
+            }
         }
     }
 
@@ -297,6 +314,19 @@ impl Looks {
             Content::Proof(file) => Some(file),
             _ => None,
         }
+    }
+
+    pub fn report(&self, at: &Subject) -> Option<&Report> {
+        match self.content(at)? {
+            Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    /// What was done with another login is nobody's business now.
+    pub fn forget_reports(&mut self) {
+        self.open.take_if(|(_, at)| is_report(at));
+        self.known.retain(|look| !is_report(&look.at));
     }
 
     /// When the content was asked for that is here.

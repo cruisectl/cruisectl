@@ -6,7 +6,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
 use crate::domain::work::{Wish, WorkId, WorkPage, WorkView};
-use crate::domain::{AboutWork, PrId, Snapshot};
+use crate::domain::{AboutWork, Answered, PrId, Remark, Snapshot, Talk};
 use crate::engine::Engine;
 use crate::engine::works::{Around, WorkState};
 
@@ -20,6 +20,28 @@ impl Engine {
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.page(work).await
+    }
+
+    /// With what others may read of the reasons for which an agent has rejected remarks.
+    pub(in crate::engine) async fn with_reasons(&self, pr: &PrId, talk: Talk) -> Talk {
+        let rejected = |remark: &Remark| match &remark.answer {
+            Some(Answered::Rejected(why)) if remark.by_agent => {
+                Some((remark.id.clone(), why.clone()))
+            }
+            _ => None,
+        };
+        let remarks = talk.threads.iter().flat_map(|thread| &thread.remarks);
+        let (ids, reasons): (Vec<_>, Vec<_>) = remarks.filter_map(rejected).unzip();
+        let Some(host) = self.host().filter(|_| !ids.is_empty()) else {
+            return talk;
+        };
+        let texts = host.works.for_others(pr, &reasons).await;
+        let for_others = ids.into_iter().zip(texts);
+        let for_others = for_others.filter_map(|(id, text)| Some((id, text?)));
+        Talk {
+            for_others: for_others.collect(),
+            ..talk
+        }
     }
 
     /// What the work on this pull request has left, and which proofs are missing. `None` if

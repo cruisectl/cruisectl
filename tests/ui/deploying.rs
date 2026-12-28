@@ -493,6 +493,26 @@ fn the_name_must_be_typed() {
     assert_eq!(ui.key(ENTER), []);
 }
 
+/// The form was closed before the answer, so something else can be open by now.
+#[test]
+fn a_name_to_type_is_counted_behind_what_is_open() {
+    let mut ui = opened("a");
+    ui.read();
+    ui.keys("Ship it");
+    ui.key(ENTER);
+    ui.key(KeyCode::Esc);
+    ui.app.on_no_browser("https://github.com/shop/billing-api");
+    assert!(ui.shows("No browser could be started"), "{}", ui.text());
+    assert!(!ui.shows("more)"), "{}", ui.text());
+
+    let outcome = ActionOutcome::NeedsTyped {
+        question: "Type production to go on.".into(),
+        word: "production".into(),
+    };
+    ui.app.on_message(super::support::outcome(1, outcome));
+    assert!(ui.shows("(1 more)"), "{}", ui.text());
+}
+
 #[test]
 fn a_refusal_leaves_the_form_as_it_was() {
     let mut ui = opened("x");
@@ -1053,7 +1073,8 @@ fn a_doubt_about_what_is_there_is_told() {
                 let text = in_one_line(&ui);
                 assert!(text.contains(expected), "{expected}\n{}", ui.text());
                 assert!(text.contains(why), "{why}\n{}", ui.text());
-                assert!(!text.contains(" now"), "{}", ui.text());
+                let says = text.replace("synced just now", "");
+                assert!(!says.contains(" now"), "{}", ui.text());
             }
         }
     }

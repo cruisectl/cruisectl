@@ -15,10 +15,11 @@ use super::repos::{Lists, Watched};
 use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
-    activity, changes, deeds, deployments, failure, file, merge_plan, now, owners, repos, talk,
-    texts, workflows, writers,
+    about_rules, activity, changes, deeds, deployments, failure, file, merge_plan, now, owners,
+    repos, talk, texts, workflows, writers,
 };
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, ToTeam};
+use crate::domain::repo_check::BranchRules;
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
     LOOK_LIMIT, LoginProblem, PortError, PrTexts, Sent, other_login,
@@ -105,9 +106,8 @@ impl GitHubCloud {
                 waiting.map(Content::Deployments)
             }
             Subject::ToTeam(pr) => {
-                let owners = owners::read(on, pr).await?;
-                let work = None;
-                Ok(Content::ToTeam(Box::new(ToTeam { owners, work })))
+                let team = owners::for_team(on, pr).await?;
+                Ok(Content::ToTeam(Box::new(team)))
             }
             Subject::Work(_) | Subject::Proofs(_) | Subject::Proof(..) => {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
@@ -147,6 +147,10 @@ impl GitHub for GitHubCloud {
 
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
+    }
+
+    async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {
+        Ok(about_rules::read(&self.reader().for_user(), repo, branch).await?)
     }
 
     async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {

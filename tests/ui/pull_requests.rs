@@ -228,5 +228,5 @@ fn leaving_asks_only_about_own_texts() {
     let mut ui = texts(|_| {});
     ui.keys("!");
     ui.key(ESC);
-    shows(&ui, &["Throw your text away?"]);
+    shows(&ui, &["Throw your text away? n keeps it for next time."]);
 }

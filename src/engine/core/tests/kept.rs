@@ -69,7 +69,7 @@ async fn an_upgrade_keeps_its_copy_until_the_account_changes() {
         let ports = two.switch.ports();
         let engine = Engine::with_pause(ports, store, false, Duration::ZERO);
         engine.saved().await;
-        let copy = folder.join("data.db.before-v14");
+        let copy = folder.join("data.db.before-v16");
         assert!(copy.exists() && files_hold(folder, &title));
         assert!(engine.subscribe().borrow().stories.is_empty());
 
@@ -98,7 +98,7 @@ async fn the_first_start_with_accounts_keeps_the_copy_without_its_board() {
     engine.saved().await;
 
     assert!(!files_hold(dir.path(), TITLE));
-    let copy = dir.path().join("data.db.before-v13");
+    let copy = dir.path().join("data.db.before-v15");
     assert!(copy.exists());
 
     engine.logged_out(Service::Jira);
@@ -119,7 +119,7 @@ async fn upgraded(t: &Setup) -> (Engine, PathBuf) {
     let engine = Engine::with_pause(t.fake.ports(), store, false, Duration::ZERO);
     engine.saved().await;
     tell(t, without);
-    (engine, t.dir.path().join("data.db.before-v14"))
+    (engine, t.dir.path().join("data.db.before-v16"))
 }
 
 #[tokio::test(start_paused = true)]

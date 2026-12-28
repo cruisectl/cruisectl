@@ -11,13 +11,18 @@ use uuid::Uuid;
 
 use super::editing::EditorFiles;
 use super::order::Order;
-use super::record::write_through;
+use super::record::{version_for, write_through};
 use crate::domain::{Audience, JiraAccount, PostInput, PostKind, PostNotice, StoryKey};
+use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 use crate::ports::OpenedComment;
 
 /// Raise it whenever [`PostDraft`] or a type in it changes.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
+/// Never raise this one. The next `VERSION` is 3, for every file, and this constant goes
+/// away: 2 already stands for a file for GitHub, so a file for Jira with that number would
+/// be opened by a cruisectl that doesn't know what is new in it.
+const VERSION_FOR_JIRA: u64 = 1;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";
 
@@ -162,17 +167,14 @@ impl PostStore {
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
         self.editing.clear()?;
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// Writes a new file and gives it the name of the old one, so a crash leaves
     /// one of the two.
     pub fn save(&self, post: &PostDraft) -> Result<(), String> {
         let record = Record {
-            version: VERSION,
+            version: version_for(post.account.as_ref(), VERSION, VERSION_FOR_JIRA),
             post: post.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| error.to_string())?;
@@ -189,7 +191,7 @@ impl PostStore {
     fn write(&self, id: Uuid, bytes: &[u8]) -> io::Result<()> {
         create_private_dir(&self.folder)?;
         let (path, partial) = (self.path(id), self.folder.join(format!("{id}.{PARTIAL}")));
-        remove(&partial)?;
+        remove_if_there(&partial)?;
         let mut options = OpenOptions::new();
         options.write(true).create_new(true).mode(0o600);
         let mut file = options.open(&partial)?;
@@ -205,7 +207,7 @@ impl PostStore {
 
     pub fn remove(&self, id: Uuid) -> Result<(), String> {
         self.order.next(id, || {
-            remove(&self.path(id)).map_err(|error| {
+            remove_if_there(&self.path(id)).map_err(|error| {
                 format!(
                     "Could not remove this from this computer: {}.",
                     error.kind()
@@ -261,13 +263,6 @@ fn read(path: &Path) -> Result<PostDraft, String> {
         return Err("Its name doesn't fit.".into());
     }
     Ok(record.post)
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

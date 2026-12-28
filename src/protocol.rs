@@ -241,6 +241,8 @@ pub enum ToEngine {
     /// What the user has in front of them now, so that it is kept new.
     OnScreen(Option<ItemRef>),
     Sync,
+    /// No notifications from now on, or notifications again.
+    Mute(bool),
     /// The login or the account at this service has changed. The engine reads both
     /// anew, so that no message ever holds a token.
     LoginChanged(Service),

@@ -2,9 +2,7 @@
 source: tests/ui/pipelines.rs
 expression: long_run().text()
 ---
-  DEMO    Sprint 42   4 days left                                6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                     synced 20s ago
- / Filter   Enter Open   : Type a command   ? All keys
+ My work 6  Board  Backlog [Pipelines] Agents 2  Log                  DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Failed  2                                     │  CI
    ✗  CI                 #90 PAY-148   4m      │  shop/billing-api   PAY-148-fix-date-par…   4m ago
@@ -25,3 +23,6 @@ expression: long_run().text()
                                                │
                                                │
                                                │
+                                               │
+
+ Enter See what failed   / Filter   Space Menu   ? Keys                             synced just now

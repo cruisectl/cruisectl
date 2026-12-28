@@ -1,0 +1,28 @@
+---
+source: tests/ui/guide.rs
+expression: "person.frame_with(\"Payments\")"
+---
+ cruisectl  Set up                                                  step 2 of 4
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ! Jira     the token isn't saved
+   ? Board    you choose now
+   ○ Repos    later
+   ○ GitHub   later
+
+ Choose your board
+
+   Payments
+ ▌ Web (without sprints)
+
+   Go on                                                                  Enter
+   Skip this step                                                           Esc
+
+
+
+
+
+
+
+
+ Enter Go on   Esc Skip   Ctrl+c Stop, and go on later

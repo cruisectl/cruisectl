@@ -203,6 +203,7 @@ fn snapshot() -> Snapshot {
         synced_at: Some(at(7)),
         problems: vec!["You're offline.".into()],
         pauses: [Some(at(8)), None].map(pause).into(),
+        mute: Mute::On,
         is_cut: true,
     }
 }
@@ -788,6 +789,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(for_code()),
             json!(screens),
             json!(ToEngine::Sync),
+            json!(ToEngine::Mute(true)),
             json!([Service::Jira, Service::Github].map(ToEngine::LoginChanged)),
             json!([Service::Jira, Service::Github].map(ToEngine::LoggedOut)),
             json!(terminal::to_engine()),

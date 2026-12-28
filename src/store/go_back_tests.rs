@@ -382,11 +382,11 @@ fn the_steps_in_the_docs_open_the_old_data() {
     };
     let folder = "~/.local/share/cruisectl/default";
     assert!(
-        steps.contains(folder) && steps.contains(".before-v12"),
+        steps.contains(folder) && steps.contains(".before-v15"),
         "{steps}"
     );
     let here = path.parent().expect("a folder").display().to_string();
-    let steps = steps.replace(folder, &here).replace("v12", "v2");
+    let steps = steps.replace(folder, &here).replace("v15", "v2");
 
     run(&steps);
 

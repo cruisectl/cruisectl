@@ -5,6 +5,7 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agree;
 mod agreed;
 mod answers;
 mod book;
@@ -21,6 +22,7 @@ mod fix;
 mod judged;
 mod left;
 mod look_up;
+mod noticed;
 mod old;
 mod open_points;
 mod outside;
@@ -30,7 +32,10 @@ mod plan;
 mod proofs;
 mod questions;
 mod readiness;
+mod reasons;
+mod record;
 mod review;
+mod reword;
 mod saying;
 mod sent;
 mod settle;
@@ -42,6 +47,7 @@ mod texts;
 mod wake;
 mod words;
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -66,9 +72,10 @@ use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
-pub use self::texts::PrMeans;
+pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
@@ -139,6 +146,7 @@ impl Works {
         let book = &self.hub.outside.book;
         let works = book.works().await?;
         let lost = book.lost().await?;
+        let records = book.records().await?;
         let queue = book.queue().await.unwrap_or_else(|_| Loaded {
             items: Vec::new(),
             problems: vec![NO_QUEUE.into()],
@@ -148,8 +156,15 @@ impl Works {
         }
         self.hub.set_queue(queue.items);
         self.hub.set_lost(lost);
+        if !records.problems.is_empty() {
+            // Whoever looks at the figures hears of it.
+            tracing::warn!("some records of works can't be read");
+        }
+        let records = records.items.into_iter();
+        let mut records: HashMap<_, _> = records.map(|record| (record.work, record)).collect();
         for saved in works.items {
-            self.drive(saved, Driver::after_restart);
+            let record = records.remove(&saved.work.id);
+            self.drive(saved, |driver| driver.after_restart(record));
         }
         self.spawn(wake::wake(self.hub.clone()));
         self.spawn(old::forget_old(self.hub.clone()));
@@ -217,6 +232,8 @@ impl Works {
             saved: saved.clone(),
             lines: Vec::new(),
             notes: Vec::new(),
+            record: None,
+            noticed: StepNoticed::default(),
         };
         let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;
@@ -404,8 +421,8 @@ impl Works {
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:
-    /// it still is as it was at `seen`, with this `left`. Its steps stay in the database. It
-    /// touches no folder, no branch and no pull request.
+    /// it still is as it was at `seen`, with this `left`. Its steps and its record stay in
+    /// the database. It touches no folder, no branch and no pull request.
     pub async fn forget(
         &self,
         id: WorkId,

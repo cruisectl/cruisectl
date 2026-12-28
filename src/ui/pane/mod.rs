@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::protocol::{Input, ToEngine};
 use crate::terminal::{Changes, CursorShape, Page, Size, View};
 use crate::ui::Cmd;
+use crate::ui::screens::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use mouse::Pointer;
 use reader::{Did, Reader};
 use typing::Typing;
@@ -364,6 +365,15 @@ impl Pane {
             None => return Wish::Close,
         }
         Wish::Say("")
+    }
+
+    /// What `Back` does as long as it has something to clear.
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        let reader = self.reader.as_ref()?;
+        if reader.has_selection() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.search.is_empty()).then_some(CLEAR_SEARCH)
     }
 
     /// Whether a search is on, with matches to go to.

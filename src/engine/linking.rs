@@ -37,7 +37,9 @@ pub fn keep_link(state: &mut State, deed: &Deed) -> Result<Disk, String> {
 
 fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), String> {
     if !state.github.data.prs.iter().any(|known| known.id == *pr) {
-        return Err(format!("{pr} isn't among the pull requests any more."));
+        return Err(format!(
+            "{pr} isn't among the pull requests any more. Look at it on GitHub."
+        ));
     }
     let unknown = story.filter(|key| find(&state.shown_stories(), key).is_none());
     unknown.map_or(Ok(()), |key| {

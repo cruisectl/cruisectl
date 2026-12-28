@@ -94,6 +94,10 @@ impl Disk {
         lock(&self.0.store).last_looks()
     }
 
+    pub fn is_muted(&self) -> Result<bool, StoreError> {
+        lock(&self.0.store).is_muted()
+    }
+
     pub fn said<T: Said>(&self) -> Result<Loaded<SavedSaid<T>>, StoreError> {
         lock(&self.0.store).said()
     }

@@ -204,7 +204,10 @@ impl App {
                     writing.is_dirty = writing.is_typed;
                     form.with_page(page, snapshot.as_ref())
                 }
-                None => Form::new(page, snapshot.as_ref()),
+                None => {
+                    writing.first_kind = Some(page.input.kind.clone());
+                    Form::new(page, snapshot.as_ref())
+                }
             });
         }
         self.snapshot = snapshot;

@@ -2,6 +2,7 @@
 
 use super::world::*;
 use super::*;
+use crate::agent::LoginValues;
 use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
@@ -9,6 +10,8 @@ use std::path::PathBuf;
 pub const COPY: &str = "copy of ";
 /// The only file that has changed.
 const PAY: &str = "src/pay.rs";
+/// It is in every commit, and is no text.
+pub const LOGO: &str = "logo.png";
 
 /// The text of the only file. `code` is what a test wants to stand in it.
 fn text_of(code: Option<&String>, files: &str) -> Text {
@@ -138,6 +141,27 @@ impl Folders for World {
         Ok(self.in_folder(work, files).await)
     }
 
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().plan.agents_leak {
+            return Err(Failure {
+                why: "Your login for agents is in a file".into(),
+                again: false,
+            });
+        }
+        self.tree(work).await
+    }
+
+    async fn logins_of(&self, _: &WorkPlace) -> Result<LoginValues, Failure> {
+        if self.truth().plan.hides_logins {
+            return Err(Failure {
+                why: "nobody knows the logins".into(),
+                again: false,
+            });
+        }
+        let login = self.truth().plan.agents_login;
+        Ok(login.map(LoginValues::of).unwrap_or_default())
+    }
+
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let no = |why: &str| {
             Err(Failure {
@@ -244,6 +268,10 @@ impl Folders for World {
         path: &str,
     ) -> Result<Option<Text>, Failure> {
         sleep(SHORT).await;
+        if self.truth().plan.slow_files.iter().any(|slow| slow == path) {
+            sleep(Duration::from_secs(60)).await;
+            return Err(missing());
+        }
         let mut truth = self.truth();
         if truth.plan.has_no_commits {
             return Err(missing());
@@ -251,7 +279,11 @@ impl Folders for World {
         let code = truth.plan.code.clone();
         let mut commits = truth.folder(work).commits.iter();
         let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
-        Ok((path == PAY).then(|| text_of(code.as_ref(), &its.files)))
+        Ok(match path {
+            PAY => Some(text_of(code.as_ref(), &its.files)),
+            LOGO => Some(Text::NotText("its hash".into())),
+            _ => None,
+        })
     }
 
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {

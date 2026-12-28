@@ -54,7 +54,7 @@ impl App {
         Vec::new()
     }
 
-    /// Lists what the header offers, also what has no room there.
+    /// Lists what the hints offer, also what has no room there.
     pub(super) fn open_menu(&mut self) {
         // The menu takes the keys from now on.
         if let Some(pane) = self.panes.open_mut() {
@@ -70,6 +70,7 @@ impl App {
         };
         let entries = optional.into_iter().filter_map(entry);
         let entries = entries.chain(self.undo_entry());
+        let entries = entries.chain(self.column_entry());
         let entries = entries.chain(self.link_entry());
         let entries = entries.chain(self.run_entries());
         let entries = entries.chain(self.pr_entries());
@@ -85,12 +86,12 @@ impl App {
         self.dialogs.extend(menu.map(Dialog::Menu));
     }
 
-    /// It has no key of its own, so the header can't offer it.
+    /// It has no key of its own, so the hints can't offer it.
     pub(super) fn link_entry(&self) -> Option<(String, Target)> {
         (!self.shows_no_item() && self.can_link()).then(|| (LINK.into(), Target::Cmd(Cmd::Link)))
     }
 
-    /// What can be done with runs. The header doesn't offer it.
+    /// What can be done with runs. The hints don't offer it.
     pub(super) fn run_entries(&self) -> Vec<(String, Target)> {
         let entry = |(cmd, what): (Cmd, &str)| {
             let keys = match cmd {
@@ -117,7 +118,7 @@ impl App {
         works.map(entry).collect()
     }
 
-    /// What can be done with the code of a pull request. The header has room for little of
+    /// What can be done with the code of a pull request. The hints have room for little of
     /// it.
     pub(super) fn pr_entries(&self) -> Vec<(String, Target)> {
         let entry = |(cmd, keys): (Cmd, Option<&str>)| {
@@ -129,7 +130,7 @@ impl App {
                 Wanted::Review(_, Wish::Approve, _) => "Approve the code",
                 Wanted::Review(_, Wish::RequestChanges, _) => "Request changes",
                 Wanted::Review(_, Wish::Note, _) => "Write a note on these lines",
-                // The header has it already.
+                // The hints have it already.
                 Wanted::Review(_, Wish::SendToTeam, _) if self.offers_team() => return None,
                 Wanted::Review(_, Wish::SendToTeam, _) => "Send to the team",
                 Wanted::Merge(..) => "Merge",
