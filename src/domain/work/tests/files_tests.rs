@@ -241,8 +241,8 @@ fn hand_back(work: &Work, tree: &str) -> Work {
 }
 
 /// An agent works after this one, and leaves these files.
-fn after_an_agent(work: Work, tree: &str) -> Work {
-    let held = send(&work, &ends(&work, StepEnd::GaveUp("no".into()))).work;
+fn after_an_agent(work: &Work, tree: &str) -> Work {
+    let held = send(work, &ends(work, StepEnd::GaveUp("no".into()))).work;
     done(&until(orders(&held, "rename x"), Step::Fix), tree)
 }
 
@@ -292,7 +292,7 @@ fn an_agent_that_goes_back_to_a_merge_from_before_a_change_of_the_user_is_a_ques
         assert_eq!(back.hold, None);
         for step in [Step::Test, Step::Inspect] {
             // The second time, the change of the user is the newest commit.
-            let asked = after_an_agent(until(back.clone(), step), "merged");
+            let asked = after_an_agent(&until(back.clone(), step), "merged");
             assert!(asks_about_older_files(&asked), "{step:?}: {asked:?}");
         }
     }
