@@ -141,11 +141,12 @@ fn a_good_sentence_is_not_broken() {
 
 #[test]
 fn a_verb_behind_want_to_is_small() {
-    let note = "slack my team, or call Stripe";
+    let note = "Pay it. Have it: See Stripe, slack my team";
     for (text, after) in [
         ("I want to Have it", "I want to have it"),
         ("**I want to** Have it", "**I want to** have it"),
         ("I want to\nPay", "I want to\npay"),
+        ("I want to See it", "I want to see it"),
         ("I want to Stripe it", "I want to Stripe it"),
         (
             "I want to SMS it. Want to Pay",

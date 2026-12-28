@@ -106,7 +106,7 @@ pub(super) fn going_on(text: &str, note: &str) -> String {
         let is_capital = signs.next().is_some_and(char::is_uppercase);
         let small = signs.as_str();
         let is_word = is_capital && !small.is_empty() && small.chars().all(char::is_lowercase);
-        if between > 0 && is_word && !note.contains(word) {
+        if between > 0 && is_word && !is_name(word, note) {
             out.push_str(&after[..between]);
             out.push_str(&word.to_lowercase());
             rest = &after[between + word.len()..];
@@ -137,6 +137,15 @@ pub(super) fn is_broken(text: &str) -> bool {
         }
     }
     false
+}
+
+/// Whether the word has its capital letter also in the middle of a sentence.
+fn is_name(word: &str, note: &str) -> bool {
+    let mut places = note.match_indices(word);
+    places.any(|(at, _)| {
+        let before = note[..at].trim_end_matches(' ');
+        before.ends_with(|sign: char| !ENDS.contains(&sign) && !":\n-*".contains(sign))
+    })
 }
 
 fn is_broken_paragraph(words: &[&str]) -> bool {
