@@ -2,7 +2,8 @@
 //!
 //! It only reads, begins without a conversation, and gets a copy of the pushed commit. It
 //! hears what the writer has said about earlier findings, but not what the writer was
-//! told or how it explains its work: a reviewer that hears that too easily agrees.
+//! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
+//! planned checks can have something in them that the user has told the writer.
 
 use std::fmt::Write;
 use std::time::{Duration, Instant};

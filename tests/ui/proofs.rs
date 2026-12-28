@@ -687,7 +687,8 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
             planned(a_test(None), CheckBy::AfterAnswer, Some(Fit::OtherKind)),
             "! Refunds work",
             "Not as planned: the reviewing agent names another kind of proof. An agent named this \
-             check after your answer. No other agent has read it. A test has to show this:",
+             check after your answer. No other agent read it before the build. A test has to show \
+             this:",
         ),
         (
             planned(
@@ -697,7 +698,7 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
             ),
             "✓ Refunds work",
             "The test is in another file than planned. An agent named this check after an \
-             objection. No other agent has read it. A test has to show this:",
+             objection. No other agent read it before the build. A test has to show this:",
         ),
         (
             SeenCheck::Missing,
