@@ -315,6 +315,7 @@ fn hints_about_an_older_commit_say_so() {
     );
     assert!(ui.shows(":hints asks again"), "{}", ui.text());
     assert!(!ui.shows(MARK), "{}", ui.text());
+    assert!(!ui.shows("No hints here"), "{}", ui.text());
     ui.click("src/webhook/retry.rs:45");
     ui.size.0 = 200;
     assert!(hints_at_top(&ui).contains("Enter Go to the file"));
@@ -435,6 +436,10 @@ fn only_new_changes_show_only_hints_about_new_lines() {
     ui.double_click("src/webhook/retry.rs:40");
     let why = "This line isn't among the new changes. Press d to see all changes.";
     assert_eq!(ui.bottom().trim(), why);
+    ui.keys("gg");
+    ui.double_click("src/webhook/retry.rs, removed line 44");
+    assert_eq!(ui.bottom().trim(), why);
+    assert!(cursor(&ui).contains("removed line 44"), "{}", ui.text());
 }
 
 #[test]

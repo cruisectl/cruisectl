@@ -55,7 +55,7 @@ expression: ui.text()
         45 + }
 
  ▾ config/shared.toml
- No hints here: the AI got none of its lines.
+     No hints here: the AI got none of its lines.
  @@ -4 +4,2 @@ [http]
     4      - timeout_seconds = 10
          4 + timeout_seconds = 30
