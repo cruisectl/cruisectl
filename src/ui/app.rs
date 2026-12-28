@@ -80,7 +80,7 @@ pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{FileAbout, NewFile, SavedFile, SlidesInFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
