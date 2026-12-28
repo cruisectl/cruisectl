@@ -18,6 +18,7 @@ pub(super) struct Talk<'a> {
     file: PathBuf,
     /// Those of the user that the program gets.
     variables: Vec<(OsString, OsString)>,
+    began: Instant,
     end: End<'a>,
 }
 
@@ -28,14 +29,16 @@ impl<'a> Talk<'a> {
         cancel: &'a CancellationToken,
     ) -> Result<Self, AiError> {
         let file = host.environment.find(program.command());
+        let began = Instant::now();
         Ok(Self {
             host,
             program,
             file: file.ok_or(AiError::NotInstalled(program))?,
             variables: host.environment.passed(program, &[]),
+            began,
             end: End {
                 cancel,
-                deadline: Instant::now() + host.limits.answer,
+                deadline: began + host.limits.answer,
             },
         })
     }
@@ -47,6 +50,16 @@ impl<'a> Talk<'a> {
     /// From now on, the program also gets what the user agreed to.
     pub fn pass(&mut self, names: &[String]) {
         self.variables = self.host.environment.passed(self.program, names);
+    }
+
+    /// Only a model that surely runs on this computer may take longer than a service.
+    pub fn wait_for(&mut self, place: Option<&Place>) {
+        let limits = &self.host.limits;
+        let most = match place {
+            Some(Place::Here { .. }) => limits.here,
+            _ => limits.answer,
+        };
+        self.end.deadline = self.began + most;
     }
 
     /// A question about the program itself, which has less time.

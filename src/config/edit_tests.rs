@@ -711,3 +711,39 @@ fn a_yes_without_settings_leaves_nothing_behind() {
     assert_eq!(allowed.expect("no failure"), Allowed::Gone);
     assert!(!folder.path().join("new").exists());
 }
+
+/// Settings for tidying up a repo, also without the one that switches it on. They come with a
+/// warning, and a line above them moves them.
+fn with_tidy_topics() -> [(Settings, String); 3] {
+    ["", "tidy = \"weekly\" # often\n", "tidy = \"off\"\n"].map(|tidy| {
+        let settings = Settings::new("");
+        let pay = settings.repo("pay");
+        let text = format!(
+            "{JIRA}\n[[repos]]\npath = \"{}\" # mine\n{tidy}tidy_topics = [\"old names\"] # ours\n",
+            pay.display()
+        );
+        fs::write(&settings.file, &text).expect("write");
+        (settings, text)
+    })
+}
+
+#[test]
+fn a_board_is_added_above_topics_for_tidying_up() {
+    for (settings, before) in with_tidy_topics() {
+        settings.complete().expect(&before);
+
+        let after = before.replace(JIRA, &format!("{JIRA}board = 42\n"));
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn an_agent_is_allowed_above_topics_for_tidying_up() {
+    for (settings, before) in with_tidy_topics() {
+        let allowed = settings.allow(&["pay"], "claude").expect(&before);
+
+        assert_eq!(allowed, Allowed::Now);
+        let after = before.replace("# mine\n", "# mine\nagents = [\"claude\"]\n");
+        assert_eq!(settings.text(), after);
+    }
+}

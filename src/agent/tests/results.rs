@@ -5,6 +5,7 @@ use super::super::keeper::Keeper;
 use super::super::verdict::Verdict;
 use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
+use crate::agent::agents::Care;
 use crate::ai::Program;
 
 const SAID: &str = "The total now has the discount.";
@@ -145,7 +146,7 @@ async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
     let people = Arc::clone(&stage.people) as _;
     let keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
 
-    assert!(keeper.finish().await.is_left);
+    assert!(Box::new(keeper).finish().await.is_left);
     new_runner(&stage).settle_logins(Program::Claude).await;
     assert_eq!(
         (stage.counts(), stage.copies()),
@@ -200,7 +201,7 @@ async fn a_login_counts_also_if_nobody_asks_whose_it_is() {
         }
         write(&file, &last);
 
-        assert_eq!(keeper.finish().await.verdict, verdict);
+        assert_eq!(Box::new(keeper).finish().await.verdict, verdict);
 
         let value = a_token("renewed");
         assert!(knows(&stage.runner, &value), "{verdict:?}");
@@ -248,7 +249,7 @@ async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
     fs::remove_file(&notes).expect("remove");
     fs::create_dir(&notes).expect("create");
 
-    let finished = keeper.finish().await;
+    let finished = Box::new(keeper).finish().await;
 
     assert_eq!(
         (finished.verdict, finished.is_left),

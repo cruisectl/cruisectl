@@ -7,11 +7,13 @@ use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 
 use super::about::About;
+use super::agents::Care;
 use super::copy::{StepCopy, Taken};
 use super::leak::{self, LoginValues, Seen};
 use super::login::{Tokens, tokens_in};
@@ -55,6 +57,29 @@ pub(super) struct Finished {
     pub is_left: bool,
 }
 
+#[async_trait]
+impl Care for Keeper {
+    /// Wait for the end, and don't drop it before. A look that is cut off can have put a
+    /// renewed login in its place already, and then nobody knows of it.
+    async fn watch(&mut self, over: &CancellationToken) {
+        while !matches!(self.look(false).await, Verdict::Foreign | Verdict::Restless) {
+            tokio::select! {
+                () = over.cancelled() => return,
+                () = sleep(self.pause) => {}
+            }
+        }
+    }
+
+    /// It knows by now, and asks nobody again.
+    async fn verdict(&mut self) -> Verdict {
+        self.look(false).await
+    }
+
+    async fn finish(self: Box<Self>) -> Finished {
+        self.finish_with(Verdict::about).await
+    }
+}
+
 impl Keeper {
     pub fn new(
         copy: StepCopy,
@@ -74,24 +99,6 @@ impl Keeper {
             changes: 0,
             is_foreign: false,
         }
-    }
-
-    /// Ends when the step may not go on with its login, or when it is `over`.
-    ///
-    /// Wait for that end, and don't drop it before. A look that is cut off can have
-    /// put a renewed login in its place already, and then nobody knows of it.
-    pub async fn watch(&mut self, over: &CancellationToken) {
-        while !matches!(self.look(false).await, Verdict::Foreign | Verdict::Restless) {
-            tokio::select! {
-                () = over.cancelled() => return,
-                () = sleep(self.pause) => {}
-            }
-        }
-    }
-
-    /// Looks a last time. Nothing of the step may run any more.
-    pub async fn finish(self) -> Finished {
-        self.finish_with(Verdict::about).await
     }
 
     async fn finish_with(mut self, about: fn(Verdict, bool) -> Option<About>) -> Finished {

@@ -10,19 +10,16 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use super::about::About;
-use super::claude::Claude;
-use super::codex::Codex;
+use super::agents::{Step, agent_of};
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
 use super::lines::Lines;
-use super::opencode::OpenCode;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::refusal::Refusal;
-use super::start::Agent;
 use super::watch::{Limit, Watch};
 use super::words::Words;
 use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
@@ -183,16 +180,16 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
-        let mut agent = match agent_for(&job, place) {
-            Ok(agent) => agent,
+        let step = match step_for(&job, place) {
+            Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
         };
-        let started = self.start_agent(work, place, &job, &agent, &stop).await;
-        let (piped, mut care) = match started {
+        let started = self.start_agent(work, place, &job, step, &stop).await;
+        let (piped, mut running) = match started {
             Ok(started) => started,
             Err(refusal) => return self.refused(&refusal, &job),
         };
-        let program = agent.program();
+        let (program, care) = running.parts();
         // The start can wait for the service, which is no work of the agent either.
         let begun = Instant::now();
         let mut watch = self.watch(place, job.limits.time, Some(job.limits.quiet));
@@ -236,10 +233,9 @@ impl StepRunner for Runner {
             // Nobody wanted it but we, and the program tells the limit.
             followed.cut = None;
         }
-        self.count(&mut agent, &mut care, place, &followed, &stop)
-            .await;
+        running.count(self, place, &followed, &stop).await;
+        let (program, care) = running.split();
         let login = care.finish().await;
-        let program = agent.program();
         let end = program.end(followed.code, took);
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
@@ -329,7 +325,7 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 
 /// Checks what can be known before a start. The reason has the form of the one in
 /// [`StepEnd::Failed`].
-fn agent_for(job: &StepJob, place: &AgentPlace) -> Result<Agent, String> {
+fn step_for(job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
     let choice = &job.choice;
     let name = choice.program.name();
     if !choice.allowed.contains(&choice.program) {
@@ -342,12 +338,9 @@ fn agent_for(job: &StepJob, place: &AgentPlace) -> Result<Agent, String> {
     {
         return Err("The name of the model in the settings isn't valid".into());
     }
-    match choice.program {
-        ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
-        ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Codex => Ok(Agent::Codex(Box::new(Codex::new(job, place)))),
-        ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
-    }
+    let agent = agent_of(choice.program);
+    let agent = agent.map_err(|_| format!("{name} can't work on a story by itself yet"))?;
+    agent.step(job, place)
 }
 
 /// Adds what only the errors of the program tell. There is no answer if the step

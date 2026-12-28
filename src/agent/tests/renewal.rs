@@ -5,6 +5,7 @@ use super::super::home::prepare;
 use super::super::keeper::Keeper;
 use super::super::verdict::Verdict;
 use super::*;
+use crate::agent::agents::Care;
 use crate::ai::Program;
 use crate::pty::tests::fake::wait_until;
 
@@ -378,6 +379,6 @@ async fn an_agent_can_not_flood_the_service_with_questions() {
             assert_eq!(keeper.look(false).await, verdict);
         }
     }
-    assert_eq!(keeper.finish().await.verdict, Verdict::Restless);
+    assert_eq!(Box::new(keeper).finish().await.verdict, Verdict::Restless);
     assert_eq!(stage.people.asked().len(), 20);
 }
