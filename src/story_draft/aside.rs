@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::editing::{ABOUT, EditorFiles, TEXT, is_left, read};
 use crate::domain::KnownText;
+use crate::files::remove_if_there;
 
 /// Of a file that is about to go.
 const ASIDE: &str = "aside";
@@ -173,11 +174,8 @@ fn is_there(path: &Path) -> bool {
 }
 
 pub(super) fn delete(path: &Path) {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            tracing::warn!("could not remove the file of an editor: {}", error.kind());
-        }
-        _ => {}
+    if let Err(error) = remove_if_there(path) {
+        tracing::warn!("could not remove the file of an editor: {}", error.kind());
     }
 }
 

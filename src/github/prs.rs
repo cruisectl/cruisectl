@@ -6,8 +6,8 @@ pub(super) mod checks;
 use jiff::Timestamp;
 use serde::Deserialize;
 
+use super::answer::{Denied, Missing};
 use super::error::Failed;
-use super::found::{Denied, Missing};
 use super::mentions::mentions;
 use super::named_issues::{CLOSES, ClosedIssue, PrTexts, issues};
 use super::one::Full;

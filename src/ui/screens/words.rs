@@ -17,6 +17,10 @@ use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
+/// What `Back` is called while there is something to clear.
+pub const CLEAR_FILTER: &str = "Clear the filter";
+pub const CLEAR_SELECTION: &str = "Clear the selection";
+pub const CLEAR_SEARCH: &str = "Clear the search";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";

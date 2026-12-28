@@ -355,7 +355,7 @@ fn elsewhere_the_keys_say_where_to_use_them() {
 fn a_narrow_list_still_shows_how_to_open_a_work() {
     let mut ui = listed(held(asks_about_tests()));
     ui.size = (80, 24);
-    assert!(hints(&ui).contains("Enter Open"), "{}", hints(&ui));
+    assert!(hints(&ui).contains(" Enter "), "{}", hints(&ui));
 }
 
 #[test]

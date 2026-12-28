@@ -278,7 +278,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
     ui.keys("?");
     // The first keys come below all the commands. Below this one is only the
     // position, so there is more to scroll to.
-    let size = (80, ui.place_of("j, Down").1 + 3);
+    let size = (80, ui.place_of("j, Down").1 + 4);
     ui.size = size;
     let before = ui.text();
     ui.click("j, Down");

@@ -2,9 +2,7 @@
 source: tests/ui/looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- / Filter   Enter Open   c Comment   T Log time   s Start an agent   : Type a command   ? All keys
+ My work 6  Board  Backlog  Pipelines  Agents 2 [Log]                                                                             DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Today
    11:57    You          Move to Done        PAY-133    PAY-133 needs one more approval first.
@@ -17,3 +15,35 @@ expression: ui.text()
 
  Thu 5 March
    12:00    You          Move up             PAY-160    Done
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ / Filter   Enter Open   c Comment   T Log time   s Start an agent   Space Menu   ? Keys                                                        synced just now

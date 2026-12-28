@@ -2,9 +2,7 @@
 source: tests/ui/choosing_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]┌ Fill in ─────────────────────────────────────────────────┐
           │ Jira needs this field: Fix version                       │
@@ -15,13 +13,16 @@ expression: ui.text()
           │  4  Release 2.4                                          │
           │  5  Release 2.5                                          │
    ○ PAY-1│  6  Release 2.6                                          │    2 pts
-          │ ▌7  Release 2.7                                          │
-          │  8  Release 2.8                                          │
+          │  7  Release 2.7                                          │
+          │ ▌8  Release 2.8                                          │
           │  9  Release 2.9                                          │
           │     Release 2.10                                         │
           │     Release 2.11                                         │
           │     Release 2.12                                         │
           │     Release 2.13                                         │
+          │     Release 2.14                                         │
           │                                                          │
           │ Enter Choose   j Down   k Up   Esc Cancel                │
-          └────────────────────────────────────────────── 1-13 of 40 ┘
+          └────────────────────────────────────────────── 1-14 of 40 ┘
+
+                                                                synced just now

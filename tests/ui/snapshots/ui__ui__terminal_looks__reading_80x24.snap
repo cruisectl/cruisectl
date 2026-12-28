@@ -2,10 +2,10 @@
 source: tests/ui/terminal_looks.rs
 expression: look(size).ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- i Type   Esc Back   / Search   v Select   …   : Type a command   ? All keys
-─ NAVIGATION ─ shell in api ─ ● running ─ 9 lines below ─ "~/work/api" ─────────
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+─ NAVIGATION ─ shell in api ─ ● running ─ 10 lines below ─ "~/work/api" ────────
+row 71
+row 72
 row 73
 row 74
 row 75
@@ -24,4 +24,5 @@ row 87
 row 88
 row 89
 row 90
-row 91
+
+ i Type   Esc Back   / Search   v Select   Space Menu   ? Keys
