@@ -45,6 +45,7 @@ async fn commits_of_an_agent_without_a_work_folder_can_be_kept() {
     let old = put_aside(&world).await;
 
     let rescued = world.folders.rescue(&old, &base).await.expect("rescue");
+    let rescued = rescued.expect("commits");
 
     let folder = rescued.created.folder;
     assert_eq!(world.commit_of(folder.path(), "HEAD"), base);
@@ -103,12 +104,36 @@ async fn the_folder_of_a_later_agent_joins_the_old_ones() {
     let base = world.commit_of("remote", "main");
 
     let rescued = world.folders.rescue(&old, &base).await.expect("rescue");
+    let rescued = rescued.expect("commits");
 
     assert!(rescued.commits.iter().all(|kept| kept.id != later));
     assert!(!agent.git.exists());
     let left = world.folders.old_agents().await.expect("list").entries;
     assert_eq!((left.len(), &left[1]), (2, &old));
     assert_eq!(world.commit_of(&left[0].path, BRANCH), later);
+}
+
+/// An empty work folder would only keep a removed one from coming back.
+#[tokio::test]
+async fn without_commits_there_is_no_new_work_folder() {
+    let world = World::new().await;
+    if !has_sandbox(&world.git) {
+        return;
+    }
+    let folder = world.create().await;
+    let agent = world.prepare(&folder).await;
+    fs::write(folder.path().join("staged.rs"), "staged").expect("write");
+    world.agent_git(&agent, &["add", "staged.rs"]);
+    fs::remove_dir_all(folder.path()).expect("delete");
+    let old = put_aside(&world).await;
+    let base = world.commit_of("remote", "main");
+
+    let rescued = world.folders.rescue(&old, &base).await;
+
+    assert_eq!(rescued, Ok(None));
+    assert_eq!(world.folders.find(BRANCH).await, Ok(None));
+    assert!(old.path.exists());
+    assert_eq!(world.leftovers(), 0);
 }
 
 #[tokio::test]

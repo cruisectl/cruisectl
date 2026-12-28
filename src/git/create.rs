@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::branch::check_branch;
 use super::call::{Call, Settings};
 use super::error::{GitError, Taken};
-use super::files::{on_disk, rename, stream};
+use super::files::{on_disk, stream};
 use super::filters::{QUESTION, has_filter};
 use super::layout::{Layout, core, quoted};
 use super::repo::Commit;
@@ -144,8 +144,9 @@ impl WorkFolders {
         temp: &Temp,
         created: &Created,
     ) -> Result<(), GitError> {
-        self.set_aside(&created.folder.branch).await?;
-        rename(&temp.path, &created.folder.path).await
+        let folder = &created.folder;
+        self.replace_agent(&folder.branch, &temp.path, &folder.path)
+            .await
     }
 
     async fn write_clone(

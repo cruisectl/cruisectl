@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use super::agent::mark_unattended;
 use super::create::Created;
 use super::error::{GitError, Taken};
-use super::files::rename;
 use super::leads::check_leads;
 use super::lost::{LostCommit, everything, heads, lines, lost_commits};
 use super::remove::{Forgotten, Kept, repos_of_agent};
@@ -38,8 +37,9 @@ impl WorkFolders {
     /// For a story whose work folder is gone, although an agent had commits in one of
     /// [`WorkFolders::old_agents`]. The new work folder starts at the branch of the remote, or
     /// else at `base`. The commits are kept in it, but not on the branch. The old folder stays,
-    /// and the one of a later agent joins it.
-    pub async fn rescue(&self, old: &Trashed, base: &Commit) -> Result<Rescued, GitError> {
+    /// and the one of a later agent joins it. `None` if the agent has no commits that the remote
+    /// lacks: then there is no new work folder.
+    pub async fn rescue(&self, old: &Trashed, base: &Commit) -> Result<Option<Rescued>, GitError> {
         self.check_name(&old.branch)?;
         let _lock = self.lock(&old.branch).await?;
         self.check_old(old)?;
@@ -53,24 +53,30 @@ impl WorkFolders {
         }
         let repos = repos_of_agent(&old.path).await?;
         let left = self.only_in_agent(&old.path, None).await?;
+        if left.commits.is_empty() {
+            return Ok(None);
+        }
         let (temp, created) = self.write_folder(folder, &tip).await?;
         self.keep_commits(&old.path, &left.commits, &temp.path)
             .await?;
-        self.set_aside(&old.branch).await?;
         self.put_in_place(&temp, &created).await?;
-        Ok(Rescued {
+        Ok(Some(Rescued {
             created,
             commits: left.commits,
             staged: left.staged,
             repos: repos.iter().map(|repo| inside(repo, &old.path)).collect(),
-        })
+        }))
     }
 
     fn check_old(&self, old: &Trashed) -> Result<(), GitError> {
-        if old.path.parent() != Some(&self.place("git/old")) || !old.path.exists() {
+        let is_there = old.path.symlink_metadata();
+        if old.path.parent() != Some(&self.place("git/old")) || is_there.is_err() {
             return Err(GitError::Missing(old.path.clone()));
         }
-        Ok(())
+        if is_there.is_ok_and(|entry| entry.is_dir()) {
+            return Ok(());
+        }
+        Err(GitError::Changed(old.path.clone()))
     }
 
     /// What the agent has committed or staged and the remote doesn't have. Files that are just
@@ -134,13 +140,17 @@ impl WorkFolders {
     pub async fn restore_agent(&self, old: &Trashed) -> Result<(), GitError> {
         let _lock = self.lock(&old.branch).await?;
         self.check_old(old)?;
-        self.set_aside(&old.branch).await?;
+        let folder = self.folder_of(&old.branch);
+        // The work folder can have come back with one.
+        self.take_out(&folder).await?;
+        self.replace_agent(&old.branch, &old.path, &self.agent_of(&old.branch))
+            .await?;
         // The user wants its commits, whoever made them.
-        let data = self.folder_of(&old.branch).data();
+        let data = folder.data();
         if data.exists() {
             mark_unattended(&data, false).await?;
         }
-        rename(&old.path, &self.agent_of(&old.branch)).await
+        Ok(())
     }
 
     /// Deletes such a folder at once. If it has anything that the remote lacks,

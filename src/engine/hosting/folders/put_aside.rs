@@ -86,14 +86,21 @@ impl AsideFolders for GitFolders {
             let folder = folders.restore(&found).await.map_err(is_taken)?;
             return Ok(PutBack::WorkFolder(shown(folder.path())));
         }
-        if let Some(folder) = folders.find(&found.branch).await.map_err(failed)? {
-            folders.restore_agent(&found).await.map_err(failed)?;
+        if let Some(folder) = folders.find(&found.branch).await.map_err(is_taken)? {
+            folders.restore_agent(&found).await.map_err(is_taken)?;
             return Ok(PutBack::AgentGit(shown(folder.path())));
         }
         // The new work folder starts where the branch is now.
         let folders = self.linked.newest(&id.repo).await?;
         let main = main_of(&folders).await?;
         let rescued = folders.rescue(&found, &main).await.map_err(is_taken)?;
+        let Some(rescued) = rescued else {
+            return Err(question(format!(
+                "The agent has no commits there that GitHub lacks, so nothing was put back. If it \
+                 has staged files or other repos, they are in {}",
+                shown(&found.path)
+            )));
+        };
         Ok(PutBack::NewFolder(rescued_work(&rescued)))
     }
 }
@@ -180,8 +187,15 @@ fn find(data: &Path, repo: &RepoName, id: &AsideId) -> Result<Trashed, Failure> 
 /// Nothing was moved then.
 fn in_its_place(error: GitError, found: &Trashed) -> Failure {
     let there = match &error {
+        GitError::Changed(path) if *path == found.path => {
+            return question(format!(
+                "Somebody has changed {} by hand, so it can't be put back. Take what you need \
+                 from there",
+                shown(path)
+            ));
+        }
         GitError::Taken(Taken::WorkFolder(folder)) => folder.path(),
-        GitError::Taken(Taken::Path(path)) => path,
+        GitError::Taken(Taken::Path(path)) | GitError::Changed(path) => path,
         _ => return failed(error),
     };
     question(format!(
