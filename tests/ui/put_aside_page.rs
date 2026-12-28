@@ -347,6 +347,7 @@ fn commits_have_their_own_advice() {
         ..nothing()
     }));
     assert_says(&ui, AGENT);
+    assert_says(&ui, ".git/agent.git");
     assert!(!below(&ui).contains(OWN), "{}", ui.text());
 }
 
@@ -394,6 +395,36 @@ fn the_search_does_not_deny_what_it_does_not_know() {
     ui.keys("/many_230");
     assert_says(&ui, "no match");
     assert!(!below(&ui).contains("in what is listed"), "{}", ui.text());
+}
+
+#[test]
+fn the_search_does_not_deny_what_nobody_looked_into() {
+    let unread = [
+        Ok(OnlyAside {
+            files: None,
+            ..nothing()
+        }),
+        Ok(OnlyAside {
+            repos: first_of(1),
+            ..nothing()
+        }),
+        Ok(OnlyAside {
+            too_deep: first_of(1),
+            ..nothing()
+        }),
+        Err("Git took too long"),
+    ];
+    for only in unread {
+        let case = format!("{only:?}");
+        let mut ui = opened(only);
+        ui.keys("/notes.txt");
+        assert!(ui.shows("no match in what is listed"), "{case}");
+    }
+
+    let mut ui = showing(three());
+    ui.key(KeyCode::Enter);
+    ui.keys("/notes.txt");
+    assert_says(&ui, "no match in what is listed");
 }
 
 const LONG_REASON: &str = "Your settings have no repo shop/pay any more, so cruisectl doesn't \
