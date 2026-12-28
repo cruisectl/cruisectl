@@ -417,7 +417,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 17;
+const PLACES: usize = 18;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {

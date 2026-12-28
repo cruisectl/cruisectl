@@ -6,6 +6,7 @@ use super::fix_tests::is_missing;
 use super::folders::lost_line;
 use super::review_tests::*;
 use super::*;
+use crate::engine::works::page::how_ended;
 
 const TAX: &str = "+tax";
 const MEANT: &str = "Both rules are in one line now";
@@ -143,6 +144,27 @@ async fn an_answer_about_lost_lines_is_no_answer_to_a_comment() {
     assert_eq!(found, ["the merge may lack what main has changed in a.rs"]);
 }
 
+#[test]
+fn a_step_names_each_file_once() {
+    let file = |id: &str, name: &str| LostFile {
+        id: LostId(id.into()),
+        name: name.into(),
+    };
+    let lacks = Yield::Lacks {
+        files: vec![file("1", "a.rs"), file("2", "b.rs"), file("3", "a.rs")],
+        main: Sha("main".into()),
+    };
+
+    let HowEnded::Found(text) = how_ended(StepResult::Seen(lacks)) else {
+        panic!("it has found something");
+    };
+
+    assert_eq!(
+        text,
+        "the merge may lack what main has changed in a.rs, b.rs"
+    );
+}
+
 /// Two tries without a word, and then the question. The agent would put it back now.
 async fn asked_without_a_reason() -> (Stage, WorkId) {
     let nothing = || Turn::answers(json!({ "cannot": null, "answers": [] }));
@@ -193,6 +215,14 @@ async fn a_line_that_the_user_left_out_of_their_own_merge_is_not_put_back() {
     stage.wish(id, Wish::TakeOver).await;
     stage.until(id, "quiet", |state| !state.is_busy).await;
     let files = change_by_hand(&stage);
+    commit_by_hand(&stage, files);
+
+    assert_eq!(stage.works.hand_back(id).await, Ok(()));
+
+    is_asked_again(&stage, id).await;
+}
+
+fn commit_by_hand(stage: &Stage, files: String) {
     let mut truth = stage.world.truth();
     let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
     let newest = folder.commits.last().expect("a commit").sha.clone();
@@ -201,9 +231,4 @@ async fn a_line_that_the_user_left_out_of_their_own_merge_is_not_put_back() {
         parents: vec![newest, Sha("main".into())],
         files,
     });
-    drop(truth);
-
-    assert_eq!(stage.works.hand_back(id).await, Ok(()));
-
-    is_asked_again(&stage, id).await;
 }
