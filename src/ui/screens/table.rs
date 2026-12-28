@@ -93,6 +93,8 @@ pub struct Table<'a, E: Entry> {
 
 /// What all rows of a frame share.
 struct Look<Id> {
+    /// How wide the table is.
+    width: usize,
     widths: Vec<usize>,
     gap: usize,
     current: Option<Id>,
@@ -285,6 +287,7 @@ impl<E: Entry> Table<'_, E> {
         // All entries count, so that nothing jumps while scrolling or filtering.
         let content = self.entries().map(cells);
         Look {
+            width: usize::from(area.width),
             widths: widths(self.columns, content, room, gap),
             gap,
             current: self.list.current(),
@@ -302,7 +305,7 @@ impl<E: Entry> Table<'_, E> {
     ) -> Vec<Line<'static>> {
         let entry = match row {
             Row::Blank => return vec![Line::default()],
-            Row::Heading(group, shown) => return vec![heading(group, *shown, look.theme)],
+            Row::Heading(group, shown) => return vec![heading(group, *shown, look)],
             Row::Empty(group) => {
                 let text = format!("{INDENT}{}", group.empty);
                 return vec![Line::styled(text, look.theme.dim())];
@@ -456,12 +459,15 @@ pub fn draw_footer<Id: Clone + PartialEq>(
     rest
 }
 
-fn heading<E>(group: &Group<E>, shown: Option<usize>, theme: Theme) -> Line<'static> {
+fn heading<E, Id>(group: &Group<E>, shown: Option<usize>, look: &Look<Id>) -> Line<'static> {
     let shown = shown.map(|shown| format!("{shown} shown"));
     let notes = [Some(group.note.clone()), shown].into_iter().flatten();
     let notes: Vec<String> = notes.filter(|note| !note.is_empty()).collect();
+    let name = fit(&group.name, look.width);
+    let room = look.width.saturating_sub(width(&name));
+    let notes = fit(&format!("  {}", notes.join(", ")), room);
     Line::from(vec![
-        Span::styled(group.name.clone(), theme.title()),
-        Span::styled(format!("  {}", notes.join(", ")), theme.dim()),
+        Span::styled(name, look.theme.title()),
+        Span::styled(notes, look.theme.dim()),
     ])
 }
