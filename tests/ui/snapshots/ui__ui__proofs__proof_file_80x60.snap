@@ -10,7 +10,7 @@ expression: ui.text()
    1 use super::*;
    2
    3 #[test]
-▌> 4 fn refunds_a_part() {
+❯> 4 fn refunds_a_part() {
    5     assert_eq!(refund(half()), Ok(()));
    6 }
 

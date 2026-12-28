@@ -32,7 +32,7 @@ fn a_card_shows_what_matters_now() {
         ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
             "PAY-133",
-            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d / not proven: checks missing / waiting for Lena",
+            "○ PAY-133 #83 5 pts / Audit log endpoint / late: 5d · waiting for Lena / not proven: checks missing",
         ),
         (
             "PAY-129",
@@ -132,7 +132,7 @@ fn a_wide_card_has_the_title_beside_the_key() {
     let card = &lines[usize::from(y)..];
 
     assert!(
-        card[0].starts_with(" ▌ ! PAY-142  Cache the customer"),
+        card[0].starts_with(" ❯ ! PAY-142  Cache the customer"),
         "{card:?}"
     );
     assert!(card[0].ends_with("  #88  5 pts"), "{card:?}");
@@ -249,18 +249,26 @@ fn wide_characters_keep_the_columns_aligned() {
     }
 }
 
+/// As the chosen row of a list.
 #[test]
-fn the_card_under_the_cursor_is_reversed_without_colors() {
+fn the_card_under_the_cursor_is_bold_and_keeps_its_colors() {
     for theme in [Theme::new(true), Theme::new(false)] {
         let mut ui = Ui::showing(demo_sprint(), LARGE);
         ui.app = ui.app.with_theme(theme);
+        ui.keys("l");
         let buffer = ui.buffer();
         let (x, y) = find(&buffer, signs::CURSOR).expect("a card has the cursor");
 
-        let style = |x| buffer[(x, y + 1)].style();
-        assert!(style(x + 2).add_modifier.contains(Modifier::REVERSED));
-        assert_eq!(style(x + 2).fg, Some(Color::Reset), "no color");
-        assert_eq!(style(x + 2), style(x + 30), "one block to the edge");
+        let end = (x..buffer.area.width).find(|x| buffer[(*x, y)].symbol() == "│");
+        let end = end.expect("a card beside it");
+        let cells = (x..end).flat_map(|x| [&buffer[(x, y)], &buffer[(x, y + 1)]]);
+        for cell in cells.filter(|cell| cell.symbol() != " ") {
+            assert!(cell.modifier.contains(Modifier::BOLD), "{cell:?}");
+            assert!(!cell.modifier.intersects(Modifier::REVERSED | Modifier::DIM));
+        }
+        let sign = &buffer[(x + 2, y)];
+        let color = theme.warning().fg.unwrap_or(Color::Reset);
+        assert_eq!((sign.symbol(), sign.fg), (signs::LOOK, color));
     }
 }
 

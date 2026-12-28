@@ -87,7 +87,7 @@ fn the_demo_needs_no_answer_but_one() {
     for part in [
         "First start",
         "Jira isn't connected yet.",
-        "▌ See a demo with made-up stories",
+        "❯ See a demo with made-up stories",
         "Connect Jira",
         "No Jira, and don't ask again",
         "Not now",
@@ -266,7 +266,7 @@ fn repos_are_found_without_a_question_for_their_folder() {
     assert!(shown.frame("Your Jira site").contains(of_jira));
     assert!(!list.contains(of_jira), "that step is over:\n{list}");
     for part in [
-        "▌ [ ] ~/work/api",
+        "❯ [ ] ~/work/api",
         "[ ] ~/work/pay",
         "shop/pay",
         "Another folder",
@@ -720,11 +720,11 @@ fn who_gets_the_code_is_there_in_every_window() {
             let words: Vec<_> = frame.split_whitespace().collect();
             let text = "It sends their code to Anthropic, or the service you logged in to.";
             assert!(words.join(" ").contains(text), "{size:?}:\n{frame}");
-            assert!(frame.contains('▌'), "{frame}");
+            assert!(frame.contains('❯'), "{frame}");
             // How many there are, unless the question fills its rows.
             assert!(frame.contains(" of 9") || size.0 < 80, "{frame}");
         }
-        assert!(shown.has("▌ [x] shop/r4"), "{size:?}");
+        assert!(shown.has("❯ [x] shop/r4"), "{size:?}");
     }
 }
 

@@ -5,24 +5,24 @@ expression: ui.text()
  My work 5  Board [Backlog] Pipelines  Agents  Log           DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
-   PAY-155┌ Please confirm ──────────────────────────────────────────┐
-   PAY-157│ Claude Code has rewritten PAY-142. This would change in  │
-   PAY-158│ Jira:                                                    │
-   PAY-142│                                                          │
-   PAY-151│ “Title”                                                  │
-   PAY-148│ ┃ - Retry webhooks                                       │
-   PAY-139│ ┃ + Retry failed webhooks                                │
-   PAY-133│                                                          │
-   PAY-129│ “Description”                                            │
-   PAY-130│ 4 lines stay as they are.                                │
+     PAY-1┌ Please confirm ──────────────────────────────────────────┐
+     PAY-1│ Claude Code has rewritten PAY-142. This would change in  │
+     PAY-1│ Jira:                                                    │
+     PAY-1│                                                          │
+     PAY-1│ “Title”                                                  │
+     PAY-1│ ┃ - Retry webhooks                                       │
+     PAY-1│ ┃ + Retry failed webhooks                                │
+     PAY-1│                                                          │
+     PAY-1│ “Description”                                            │
+     PAY-1│ 4 lines stay as they are.                                │
           │ ┃   - [ ] It works                                       │
  Sprint 43│ ┃ + - [ ] A shop sees within a minute that a webhook     │
-   PAY-163│ ┃ + failed, and which one it was                         │
-   PAY-164│ 3 lines stay as they are.                                │
+     PAY-1│ ┃ + failed, and which one it was                         │
+     PAY-1│ 3 lines stay as they are.                                │
           │                                                          │
  Backlog  │ Save this in Jira?                                       │
-   PAY-160│                                                          │
-   PAY-161│ y Yes   n No                                             │
+     PAY-1│                                                          │
+     PAY-1│ y Yes   n No                                             │
           └──────────────────────────────────────────────────────────┘
 
                                                                 synced just now
