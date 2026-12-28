@@ -89,11 +89,9 @@ pub(super) trait Agent: Sync {
     /// as it is.
     fn renews_login(&self) -> bool;
 
-    /// The file with the login in the folder where the user logs in.
-    fn login_file(&self) -> &'static str;
-
-    /// Which login it needs for this model, as a sentence for the user.
-    fn needs(&self, model: Option<&str>) -> Option<String>;
+    /// Which login the user has to get for this model, as a sentence for them. `None` if a
+    /// start would find one that fits. It reads the login, but changes nothing.
+    fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String>;
 
     fn price(&self, model: Option<&str>) -> Price;
 

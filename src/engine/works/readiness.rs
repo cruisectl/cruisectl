@@ -114,7 +114,7 @@ pub(super) async fn look(
         ..asked.job.clone()
     };
     let end = match task.run_job(&agent_place, job).await {
-        Ok(end) => end,
+        Ok((end, _)) => end,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
         Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
         Err(_) => return unspent(failed(other_agent())),
