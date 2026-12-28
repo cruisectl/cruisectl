@@ -294,7 +294,7 @@ impl App {
     pub(super) fn read_changed(&mut self, key: Option<&StoryKey>) {
         let others = self.panes.stories.values_mut();
         let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
-        let stories = self.way.iter_mut().chain(&mut self.detail).chain(others);
+        let stories = self.way.stories_mut().chain(&mut self.detail).chain(others);
         let readings = stories.filter_map(|detail| detail.reading_mut());
         for reading in readings.filter(|reading| key.is_none_or(|key| reading.is_of(key))) {
             reading.want_newer();
@@ -361,7 +361,7 @@ impl App {
         let text = if self.demo {
             "The stories of the demo have no page.".into()
         } else {
-            no_connection("Jira")
+            no_connection(self.service().name())
         };
         self.messages.inform(&text);
     }

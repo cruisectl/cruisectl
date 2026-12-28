@@ -74,6 +74,13 @@ fn ends_of_steps_are_kept() {
             passed: false,
         },
         Yield::Commit(None),
+        Yield::Lacks {
+            files: vec![LostFile {
+                id: LostId("l1".into()),
+                name: "a.rs".into(),
+            }],
+            main: sha(),
+        },
         Yield::Inspected(vec![WeakId("w1".into())]),
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),
@@ -125,6 +132,10 @@ fn questions_are_kept() {
         Open::Remark(RemarkId("r".into())),
         Open::Finding(FindingId("f".into())),
         Open::Conflict(Vec::new()),
+        Open::Lost(LostFile {
+            id: LostId("l1".into()),
+            name: "a.rs".into(),
+        }),
         wish("Use the old form"),
         Open::Weakened(WeakId("w".into())),
         Open::Undo {

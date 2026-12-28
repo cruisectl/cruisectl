@@ -556,6 +556,10 @@ impl Findings {
             claims.rejected.extend(rejected.cloned());
         }
         for Answer { point, how } in answers {
+            // What a merge lacks is no comment.
+            if id_of(point).is_none() {
+                continue;
+            }
             let point = point.clone();
             match how {
                 Settled::Fixed => claims.points.push(point),
@@ -563,7 +567,7 @@ impl Findings {
                     let reason = reason.clone();
                     claims.rejected.push(Rejection { point, reason });
                 }
-                Settled::Rejected(_) => {}
+                Settled::Rejected(_) | Settled::Changed(_) => {}
             }
         }
         let is_empty = claims.points.is_empty() && claims.rejected.is_empty();

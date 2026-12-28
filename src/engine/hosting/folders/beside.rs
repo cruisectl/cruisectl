@@ -14,10 +14,10 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{Merged, Tree, WorkPlace};
+use crate::domain::work::{LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, Readied, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -229,10 +229,16 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
         let (work, since, files) = (work.clone(), since.clone(), files.clone());
         let message = message.to_string();
         self.run(|inner| async move { inner.commit(&work, &since, &files, &message).await })
+            .await
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.lost(&work).await })
             .await
     }
 

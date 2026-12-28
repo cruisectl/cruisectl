@@ -435,11 +435,13 @@ fn wrong_host() -> Failed {
     Failed::Refused(text.into())
 }
 
+/// Ends a text about a token that GitHub refused, for whoever isn't asked for another one.
+pub const THEN_LOG_IN: &str = ", then run: cruisectl login github";
+
 pub(super) fn own_is_refused(host: &str) -> String {
     format!(
         "GitHub didn't accept this login. The token may be wrong or expired. \
-         Create a new one at https://{host}/settings/tokens, \
-         then run: cruisectl login github"
+         Create a new one at https://{host}/settings/tokens{THEN_LOG_IN}"
     )
 }
 

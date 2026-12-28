@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::ai::{LEADING_ASTRAY, assert_leads_nobody_astray};
 use crate::domain::{
     ChangeBody, ChangeKind, FileChange, HintGap, Hunk, LeftOut, NoLines, ProposedPart, Row,
     RowKind, SplitFile, StoryDetails, StoryKey, samples,
@@ -490,4 +491,21 @@ fn a_known_split_has_the_newest_files_and_criteria() {
         why: NoLines::TooLarge,
     };
     assert_eq!(split.gaps, [gap]);
+}
+
+#[test]
+fn no_words_of_a_split_call_somebody_or_hide_something() {
+    let changes = three();
+    for words in LEADING_ASTRAY {
+        let mut first = part(words, &["a.rs"], &[]);
+        first["words"] = json!(words);
+        let mut said = answer(&[first, part("The rest", &["b.rs", "c.rs"], &[])]);
+        said["why"] = json!(words);
+
+        let split = read_split(&said, &about(&changes, None)).expect("a split");
+
+        for text in [&split.why, &split.parts[0].title, &split.parts[0].words] {
+            assert_leads_nobody_astray(text);
+        }
+    }
 }

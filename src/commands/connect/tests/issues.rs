@@ -104,12 +104,10 @@ fn issues_that_appear_meanwhile_stop_the_questions_for_jira() {
     let world = with_settings(ISSUES);
 
     let old = Config::default();
-    let offered = world.with(String::new(), "\n", |context| offer(context, &old));
+    let offered = world.with(String::new(), "2\n", |context| offer(context, &old));
     assert_eq!(offered.result, Ok(()));
-    assert_eq!(
-        offered.output.trim_end(),
-        "Jira isn't connected yet. Connect it now? [Y/n]"
-    );
+    let end = "Number of your first step: ";
+    assert!(offered.output.ends_with(end), "{}", offered.output);
 
     let jira = JiraConfig {
         site: "example.atlassian.net".into(),

@@ -8,6 +8,7 @@ use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::issues::on_github;
 use super::support::*;
 
 const BRANCH: &str = "PAY-133-audit-log-endpoint";
@@ -20,7 +21,11 @@ fn head() -> Sha {
 
 /// The form on the page of a pull request, before GitHub has answered.
 fn opened() -> Ui {
-    let mut ui = detail(snapshot(), pr(83));
+    opened_with(snapshot())
+}
+
+fn opened_with(data: Snapshot) -> Ui {
+    let mut ui = detail(data, pr(83));
     assert_eq!(ui.command(":merge"), []);
     ui
 }
@@ -351,7 +356,12 @@ fn merged(s: &mut Snapshot) {
 
 /// After GitHub said that it is done.
 fn after_merge() -> Ui {
-    let mut ui = form(|_| {});
+    after_merge_of(snapshot())
+}
+
+fn after_merge_of(data: Snapshot) -> Ui {
+    let mut ui = opened_with(data);
+    gives(&mut ui, |_| {});
     let (id, _) = sent(&ui.ctrl('s'));
     let done = ActionOutcome::Done("Merged shop/billing-api#83.".into());
     ui.app.on_message(outcome(id, done));
@@ -413,6 +423,19 @@ fn a_no_moves_no_story() {
     assert_eq!(ui.key(ESC), []);
     assert_eq!(tick(&mut ui), []);
     assert!(!ui.shows("to \"Done\"?"), "{}", ui.text());
+}
+
+#[test]
+fn an_issue_is_not_offered_to_be_moved() {
+    let mut ui = after_merge_of(on_github(snapshot()));
+    let news = on_github(with(merged));
+    ui.app.on_message(ToUi::Snapshot(Box::new(news)));
+    let (id, deed) = sent(&tick(&mut ui));
+    assert_eq!(deed, delete_branch());
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Failed("No.".into())));
+    assert_eq!(tick(&mut ui), []);
+    assert!(!ui.shows("is merged."), "{}", ui.text());
 }
 
 #[test]

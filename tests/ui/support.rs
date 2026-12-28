@@ -6,7 +6,9 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use cruisectl::demo;
 use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
-use cruisectl::domain::{Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, Subject};
+use cruisectl::domain::{
+    Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
+};
 use cruisectl::ports::{Ask, GitHubAsk};
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer};
 use cruisectl::ui::app::{App, Effect};
@@ -47,6 +49,7 @@ pub fn snapshot() -> Snapshot {
     Snapshot {
         revision: 1,
         demo: true,
+        service: StoryService::Jira,
         account: None,
         me: jira.me,
         board: jira.board,

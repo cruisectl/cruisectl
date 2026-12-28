@@ -8,7 +8,7 @@ use fastrand::Rng;
 use uuid::Uuid;
 
 use super::contents::{Contents, Mark, mark};
-use super::support::{files, good, last_files};
+use super::support::{changed, files, good, last_files, with_answers};
 use crate::domain::agreed::Agreed;
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
@@ -282,6 +282,16 @@ impl World {
                 let is_new = self.head != record.before.head;
                 Yield::Commit(self.head.clone().filter(|_| is_new))
             }
+            Step::Commit if rarely => {
+                let file = |id| LostFile {
+                    id: LostId(format!("{id}")),
+                    name: format!("{id}.rs"),
+                };
+                Yield::Lacks {
+                    files: (0..=random.u8(..2)).map(file).collect(),
+                    main: Sha("main".into()),
+                }
+            }
             Step::Inspect if rarely => {
                 let ids = (0..=random.u8(..2)).map(|id| WeakId(id.to_string()));
                 Yield::Inspected(ids.collect())
@@ -365,8 +375,16 @@ impl World {
                 to_know: None,
             },
             _ => {
-                let done = told.iter().filter_map(mark);
-                files(self.contents.change(&self.folder, done))
+                let is_done = |_: &&Open| self.is_calm || random.u8(..3) > 0;
+                let (notes, others): (Vec<&Open>, Vec<&Open>) = told
+                    .iter()
+                    .partition(|point| matches!(point, Open::Noted { .. }));
+                let (done, left): (Vec<&Open>, Vec<&Open>) = notes.into_iter().partition(is_done);
+                let marks = others.into_iter().chain(done.iter().copied());
+                let tree = self.contents.change(&self.folder, marks.filter_map(mark));
+                let refused = left.into_iter().filter(|_| random.bool()).map(rejection);
+                let done = done.into_iter().filter_map(changed);
+                with_answers(tree, done.chain(refused).collect())
             }
         }
     }
