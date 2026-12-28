@@ -248,7 +248,45 @@ async fn the_page_asks_nothing_about_a_file_as_the_user_has_agreed_to_it() {
     });
 
     let back = asked(&stage, id).await.remove(0);
-    assert!(matches!(back.now, LossNow::Nothing));
+    assert!(matches!(back.now, LossNow::Agreed));
+}
+
+/// The agent only takes out what has come since, so the file is again as it was at the first yes.
+#[tokio::test(start_paused = true)]
+async fn putting_a_line_back_counts_more_than_an_older_yes() {
+    let undoes = || Turn {
+        removes: "+more",
+        ..rejects("Not needed")
+    };
+    let turns = [finds_nothing(), solves(), rejects(MEANT), undoes()];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let change = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+more");
+    };
+    change(&mut stage.world.truth());
+    stage.wish(id, yes).await;
+    stage.until_held(id).await;
+    let file = asked(&stage, id).await.remove(0).file;
+
+    let agreed = None;
+    stage.wish(id, Wish::DecideLoss { file, agreed }).await;
+    let hold = stage.until_held(id).await;
+    let is_old =
+        |need: &Need| matches!(need, Need::NoProgress { sign, .. } if *sign == Standstill::OldTree);
+    assert!(
+        matches!(&hold, Hold::Needs(need) if is_old(need)),
+        "{hold:?}"
+    );
+    stage.wish(id, Wish::Go).await;
+    let hold = stage.until_held(id).await;
+
+    let left = &needs_lines(&hold)[0];
+    assert_eq!(left.reason.as_deref(), Some("Not needed"));
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("main"), "{remote}");
 }
 
 #[tokio::test(start_paused = true)]

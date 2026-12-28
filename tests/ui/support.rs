@@ -135,6 +135,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         last_run: None,
         has_begun: *phase != Phase::Queued,
         wrong_words: Vec::new(),
+        puts_back: false,
         left: None,
         conflict: Vec::new(),
     };

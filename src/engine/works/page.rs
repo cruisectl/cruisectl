@@ -13,8 +13,8 @@ use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    Hold, HowEnded, LimitKind, Merged, Need, Open, PastEnd, PastStep, SeenPlan, Settled, Spent,
-    Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
+    Hold, HowEnded, LimitKind, LostInMerge, Merged, Need, Open, PastEnd, PastStep, SeenPlan,
+    Settled, Spent, Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -58,10 +58,9 @@ impl Works {
                     LONGEST_COMPARISON,
                     folders.lost(&place, &saved.work.agreed_losses),
                 );
-                let look = look.await.unwrap_or_else(|_| Err(slow()));
-                look.map(|lost| lost.changes)
+                look.await.unwrap_or_else(|_| Err(slow()))
             }
-            _ => Ok(Vec::new()),
+            _ => Ok(LostInMerge::default()),
         };
         page.to_settle = to_settle(&saved, &findings, &lost);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);

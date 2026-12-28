@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::Texts;
 use crate::domain::Sha;
-use crate::domain::work::{LostChange, LostFile, LostPlace, LostWhat, Open, loss_of};
+use crate::domain::work::{LostChange, LostFile, LostPlace, LostWhat, Open, cut_to_room, loss_of};
 
 /// In one file. The rest is found with the next look.
 const MOST_ELSEWHERE: usize = 10;
@@ -29,8 +29,10 @@ pub(super) fn all(
     main: Option<&Sha>,
     texts: &Texts,
 ) -> Value {
-    let numbered = (1 + comments as u64..).zip(lost);
-    let files = numbered.map(|(number, (_, change))| told(number, change, texts));
+    let mut changes: Vec<LostChange> = lost.iter().map(|(_, change)| (*change).clone()).collect();
+    cut_to_room(&mut changes);
+    let numbered = (1 + comments as u64..).zip(&changes);
+    let files = numbered.map(|(number, change)| told(number, change, texts));
     json!({
         "main_commit": main.map(|main| texts.line(&main.0)),
         "files": files.collect::<Vec<_>>(),
@@ -45,7 +47,7 @@ fn told(number: u64, change: &LostChange, texts: &Texts) -> Value {
     json!({
         "number": number,
         "file": texts.line(&change.file.name),
-        "what": what(change.what),
+        "what": what(change),
         "places": places.collect::<Vec<_>>(),
         "more_lines": change.more,
         "elsewhere": elsewhere.collect::<Vec<_>>(),
@@ -53,7 +55,7 @@ fn told(number: u64, change: &LostChange, texts: &Texts) -> Value {
 }
 
 fn place(place: &LostPlace, what: LostWhat, texts: &Texts) -> Value {
-    let lines = |all: &[String]| all.iter().map(|line| texts.whole(line)).collect::<Vec<_>>();
+    let lines = |all: &[String]| all.iter().map(|line| texts.code(line)).collect::<Vec<_>>();
     // These lines are from nobody but the agent, so it must not take them for old ones of main.
     let [gone, there] = if what == LostWhat::Besides {
         ["replaced", "only_here"]
@@ -68,8 +70,14 @@ fn place(place: &LostPlace, what: LostWhat, texts: &Texts) -> Value {
     })
 }
 
-fn what(what: LostWhat) -> &'static str {
-    match what {
+fn what(change: &LostChange) -> &'static str {
+    match change.what {
+        LostWhat::Besides if change.is_gone => {
+            "Git had this file in the merge, but it isn't there any more"
+        }
+        what if change.is_gone && what != LostWhat::TooLong => {
+            "the main branch has this file, but it isn't there"
+        }
         LostWhat::Lines => {
             "lines of the main branch are missing, or lines that it has deleted are still there"
         }

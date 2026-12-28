@@ -18,6 +18,9 @@ use crate::domain::Sha;
 /// branch has changed. The rest is found with the next look.
 pub const LOST_FILES: usize = 200;
 
+/// So many lines are shown of all files together. More only make it harder to see what is wrong.
+const MOST_LINES: usize = 200;
+
 /// Stands for what is missing in one file, as long as the same lines are missing at the same
 /// places.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -64,6 +67,8 @@ pub struct LostInMerge {
     /// The commit of the main branch that is merged. `None` if no merge waits.
     pub main: Option<Sha>,
     pub changes: Vec<LostChange>,
+    /// These lack something too, but the user has agreed to them as they are now.
+    pub agreed: Vec<LostFile>,
 }
 
 /// What one file lacks. The lines are code of the repo, so there is no `Debug` with them.
@@ -78,6 +83,8 @@ pub struct LostChange {
     pub more: usize,
     /// Where lines of the main branch are that aren't at their place: a path and a line.
     pub elsewhere: Vec<(String, usize)>,
+    /// The merge doesn't have the file at all.
+    pub is_gone: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,7 +131,7 @@ impl Turn<'_> {
     /// is a new round: with too many of those, the half merge would be thrown away.
     pub(super) fn lacks(self, work: Work, files: &[LostFile], main: &Sha) -> Next {
         let points: Vec<Open> = files.iter().cloned().map(Open::Lost).collect();
-        let is_other = |open: &&Open| !matches!(open, Open::Lost(_));
+        let is_other = |open: &&Open| !is_lost(open);
         let others: Vec<Open> = work.open.iter().filter(is_other).cloned().collect();
         let has_no_reason = |point: &&Open| !is_rejected(&work, point);
         let new: Vec<Open> = points.iter().filter(has_no_reason).cloned().collect();
@@ -154,8 +161,10 @@ impl Turn<'_> {
         self.ask(work, need)
     }
 
-    /// Nothing begins before the user has answered for each file. Then the agent puts back what
-    /// they want back, or the merge is committed without the rest.
+    /// Nothing begins before the user has answered for each file.
+    ///
+    /// What they want back ends each older yes for this file. Otherwise the agent could leave the
+    /// line out once more, and as soon as the file is as it was then, that yes would let it pass.
     pub(super) fn decide_loss(
         self,
         mut work: Work,
@@ -180,14 +189,31 @@ impl Turn<'_> {
             });
         } else {
             work.rejected.retain(|old| old.point != point);
+            work.agreed_losses.retain(|yes| yes.file.name != file.name);
         }
         if !left.is_empty() {
             let main = main.clone();
             work.hold = Some(Hold::Needs(Need::LinesLost { files: left, main }));
             return Next::rest(work);
         }
+        self.after_losses(work)
+    }
+
+    /// The user goes on without a word about these files, so each is compared again.
+    pub(super) fn go_on_with_losses(self, mut work: Work, asked: &[LeftWithout]) -> Next {
+        let is_asked = |open: &Open| {
+            asked
+                .iter()
+                .any(|left| Open::Lost(left.file.clone()) == *open)
+        };
+        work.open.retain(|open| !is_asked(open));
+        self.after_losses(work)
+    }
+
+    /// The agent puts back what the user wants back, or the merge is committed without the rest.
+    fn after_losses(self, work: Work) -> Next {
         let open = work.open.clone();
-        let is_wanted_back = open.iter().any(|open| matches!(open, Open::Lost(_)));
+        let is_wanted_back = open.iter().any(is_lost);
         let work = start_afresh(work);
         if !is_wanted_back {
             return self.resume(work);
@@ -231,9 +257,62 @@ fn reason_for(work: &Work, file: &LostFile, all: &[LostFile]) -> Option<String> 
     Some(reason.clone())
 }
 
+fn is_lost(point: &Open) -> bool {
+    matches!(point, Open::Lost(_))
+}
+
+/// Cuts off what is too much for all of them together. Each stays, if only with its name.
+pub fn cut_to_room<'a>(changes: impl IntoIterator<Item = &'a mut LostChange>) {
+    let mut left = MOST_LINES;
+    for change in changes {
+        for place in &mut change.places {
+            for lines in [&mut place.missing, &mut place.still_there] {
+                let all = lines.len();
+                lines.truncate(left);
+                left -= lines.len();
+                change.more += all - lines.len();
+            }
+        }
+        let is_shown = |place: &LostPlace| {
+            let LostPlace {
+                missing,
+                still_there,
+                ..
+            } = place;
+            !missing.is_empty() || !still_there.is_empty()
+        };
+        change.places.retain(is_shown);
+    }
+}
+
+/// Whoever writes to the agent instead of a yes hasn't agreed to these files again. An older yes
+/// must not let them pass if they get back to how they were then.
+pub(super) fn without_old_yes(mut work: Work) -> Work {
+    let Some(Hold::Needs(Need::LinesLost { files, .. })) = &work.hold else {
+        return work;
+    };
+    let is_asked = |name: &str| files.iter().any(|left| left.file.name == name);
+    let agreed = work.agreed_losses.iter();
+    let agreed = agreed.filter(|yes| !is_asked(&yes.file.name));
+    work.agreed_losses = agreed.cloned().collect();
+    work
+}
+
+impl Work {
+    /// Whether the user has had something put back while they are still asked about other files.
+    /// The agent starts with that.
+    pub fn puts_back(&self) -> bool {
+        let Some(Hold::Needs(Need::LinesLost { files, .. })) = &self.hold else {
+            return false;
+        };
+        let is_asked = |file: &LostFile| files.iter().any(|left| left.file == *file);
+        let mut open = self.open.iter();
+        open.any(|open| matches!(open, Open::Lost(file) if !is_asked(file)))
+    }
+}
+
 /// The merge is committed, or another one has begun, so nothing of this counts any more.
 pub(super) fn without_lost(mut work: Work) -> Work {
-    let is_lost = |point: &Open| matches!(point, Open::Lost(_));
     work.open.retain(|point| !is_lost(point));
     work.rejected.retain(|old| !is_lost(&old.point));
     work.agreed_losses.clear();

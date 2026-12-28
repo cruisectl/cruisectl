@@ -423,13 +423,14 @@ impl Folders for World {
             });
         }
         let lost = self.lost_now(work).await;
-        let is_new = |lost: &LostChange| agreed.iter().all(|yes| yes.seal != lost.seal);
-        let changes = lost.filter(is_new).into_iter().collect();
+        let is_agreed = |lost: &LostChange| agreed.iter().any(|yes| yes.seal == lost.seal);
+        let (agreed, changes): (Vec<_>, Vec<_>) = lost.into_iter().partition(is_agreed);
         let look = |truth: &mut Truth| truth.folder(work).half_merge.is_some();
         let waits = self.in_folder(work, look).await;
         Ok(LostInMerge {
             main: waits.then(main_branch),
             changes,
+            agreed: agreed.into_iter().map(|lost| lost.file).collect(),
         })
     }
 
@@ -576,5 +577,6 @@ pub fn lost_line(line: &str) -> LostChange {
         }],
         more: 0,
         elsewhere: Vec::new(),
+        is_gone: false,
     }
 }

@@ -47,7 +47,7 @@ fn changes(asked: Option<ToSettle>) -> Vec<AskedChange> {
 }
 
 fn asked_now(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSettle> {
-    to_settle(saved, notes, &Ok(Vec::new()))
+    to_settle(saved, notes, &Ok(LostInMerge::default()))
 }
 
 fn no_notes() -> Loaded<Note> {
@@ -366,7 +366,10 @@ async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
     change.elsewhere = vec![(EVIL.into(), 3)];
     let second = lost_line("second");
 
-    let lost = Ok(vec![second.clone(), change]);
+    let lost = Ok(LostInMerge {
+        changes: vec![second.clone(), change],
+        ..LostInMerge::default()
+    });
     let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
 
     let Unsettled::Lost(losses) = asked.what else {
@@ -387,4 +390,80 @@ async fn a_loss_that_has_moved_is_still_shown_and_safe_to_read() {
             .expect("a reason")
             .contains('\u{1b}')
     );
+}
+
+/// What is decided already must not take the room of the files that are left.
+#[tokio::test(start_paused = true)]
+async fn the_file_in_front_always_has_its_lines() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let name = |number: usize| format!("file {number}");
+    let lacks = |number: usize| {
+        let mut change = lost_line("a line");
+        change.file.name = name(number);
+        change.file.id = LostId(name(number));
+        change.places[0].missing = vec!["a line".into(); 20];
+        change
+    };
+    let changes: Vec<LostChange> = (1..=12).map(lacks).collect();
+    let mut shown = |asked: &[usize]| {
+        let files = asked.iter().map(|number| LeftWithout {
+            file: changes[number - 1].file.clone(),
+            reason: None,
+        });
+        saved.work.hold = Some(Hold::Needs(Need::LinesLost {
+            files: files.collect(),
+            main: Sha("main".into()),
+        }));
+        let lost = Ok(LostInMerge {
+            changes: changes.clone(),
+            ..LostInMerge::default()
+        });
+        let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
+        let Unsettled::Lost(losses) = asked.what else {
+            panic!("another question");
+        };
+        let lines = losses.iter().map(|one| match &one.now {
+            LossNow::Lacks(change) => {
+                let shown = change.places.iter().map(|place| place.missing.len());
+                (shown.sum::<usize>(), change.more)
+            }
+            _ => panic!("it lacks nothing"),
+        });
+        lines.collect::<Vec<_>>()
+    };
+
+    let all: Vec<usize> = (1..=12).collect();
+    assert_eq!(shown(&all)[9..], [(20, 0), (0, 20), (0, 20)]);
+    assert_eq!(shown(&[11, 12]), [(20, 0), (20, 0)]);
+}
+
+/// Four spaces in the file aren't the tab that the main branch has there.
+#[tokio::test(start_paused = true)]
+async fn a_tab_of_a_missing_line_stays_one() {
+    let (stage, id) = weakened().await;
+    let mut saved = stage.saved(id);
+    saved.work.phase = Phase::Doing(Step::Test);
+    let change = lost_line("\tpay()\u{200b}");
+    let files = vec![LeftWithout {
+        file: change.file.clone(),
+        reason: None,
+    }];
+    let main = Sha("main".into());
+    saved.work.hold = Some(Hold::Needs(Need::LinesLost { files, main }));
+    let lost = Ok(LostInMerge {
+        changes: vec![change],
+        ..LostInMerge::default()
+    });
+
+    let asked = to_settle(&saved, &no_notes(), &lost).expect("a question");
+
+    let Unsettled::Lost(losses) = asked.what else {
+        panic!("another question");
+    };
+    let LossNow::Lacks(change) = &losses[0].now else {
+        panic!("it lacks nothing");
+    };
+    assert_eq!(change.places[0].missing, ["\tpay()<U+200B>"]);
 }

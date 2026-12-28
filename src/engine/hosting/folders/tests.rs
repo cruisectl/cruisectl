@@ -421,6 +421,101 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     );
 }
 
+/// A big merge takes many seconds, and an open page looks at it again and again.
+#[tokio::test]
+async fn a_merge_is_compared_again_only_after_a_change() {
+    let (site, head) = solved("ours\n").await;
+    let first = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(first.changes.len(), 1);
+    let forget = || {
+        let mut known = site.folders.lost_lock();
+        known.as_mut().expect("a look").missing.clear();
+    };
+
+    forget();
+    let again = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(again.changes, [], "the last look still holds");
+    site.write("total.rs", "ours\nmore\n").await;
+    let changed = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!(changed.changes.len(), 1);
+
+    // The same files can be the solution of another merge.
+    site.write("total.rs", "ours\n").await;
+    site.folders.lost(&place(), &[]).await.expect("a look");
+    forget();
+    let left = site.folders.leave_merge(&place(), Some(&head)).await;
+    assert_eq!(left, Ok(()));
+    let later = site.main_moves("total.rs", "later\n");
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", "ours\n").await;
+    let other = site.folders.lost(&place(), &[]).await.expect("a look");
+    assert_eq!((other.main, other.changes.len()), (Some(later), 1));
+}
+
+#[tokio::test]
+async fn a_look_says_which_files_the_user_has_agreed_to() {
+    let (site, _) = solved("ours\n").await;
+    let lost = site.folders.lost(&place(), &[]).await.expect("a look");
+    let agreed = [yes_to(&lost.changes[0])];
+
+    let look = site.folders.lost(&place(), &agreed).await.expect("a look");
+
+    assert_eq!(look.changes, []);
+    assert_eq!(look.agreed, [lost.changes[0].file.clone()]);
+}
+
+/// A yes to it deletes a file of the main branch.
+#[tokio::test]
+async fn a_look_says_whether_the_merge_has_the_file_at_all() {
+    let site = Site::new().await;
+    site.main_moves("old.txt", "old\n");
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    for (name, text) in [
+        ("new.rs", "one\n"),
+        ("pic.bin", "a\0b"),
+        ("total.rs", "theirs\n"),
+    ] {
+        site.main_moves(name, text);
+    }
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    let folder = site.folder().await;
+    for name in ["new.rs", "pic.bin", "old.txt"] {
+        fs::remove_file(folder.join(name)).expect("remove");
+    }
+    site.write("total.rs", "ours\n").await;
+
+    let look = site.folders.lost(&place(), &[]).await.expect("a look");
+
+    let seen = look.changes.iter();
+    let seen = seen.map(|one| (one.file.name.as_str(), one.what, one.is_gone));
+    let expected = [
+        ("new.rs", LostWhat::Lines, true),
+        ("old.txt", LostWhat::Besides, true),
+        ("pic.bin", LostWhat::Content, true),
+        ("total.rs", LostWhat::Lines, false),
+    ];
+    assert_eq!(seen.collect::<Vec<_>>(), expected);
+}
+
+/// The user finds a line in the file that looks the same.
+#[tokio::test]
+async fn a_missing_line_keeps_the_signs_that_nobody_sees() {
+    let looks_the_same = "ours\ntheirs\n";
+    for (main, solution) in [
+        ("the\u{200b}irs", looks_the_same),
+        ("\ttheirs", looks_the_same),
+        ("theirs  ", "ours\n"),
+    ] {
+        let (site, _) = solved_against(&format!("{main}\n"), solution).await;
+        let look = site.folders.lost(&place(), &[]).await.expect("a look");
+        assert_eq!(look.changes[0].places[0].missing, [main]);
+    }
+}
+
 /// Or a reason for one line would count for the next one too.
 #[tokio::test]
 async fn an_answer_to_one_missing_line_does_not_fit_another() {

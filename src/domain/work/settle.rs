@@ -44,6 +44,8 @@ pub enum LossNow {
     Lacks(LostChange),
     /// It lacks nothing any more.
     Nothing,
+    /// The user has agreed to it as it is now.
+    Agreed,
     /// Nobody could look, for this reason.
     Unread(String),
 }

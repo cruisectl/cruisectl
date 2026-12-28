@@ -16,7 +16,9 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::work::{
+    HandOver, Hold, LostFile, Need, Noted, OwnWords, UserWish, Wish, WorkId, WorkRequest,
+};
 use crate::domain::{LineRemark, Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::text::missing;
@@ -32,6 +34,8 @@ const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent 
 const GIVEN: &str = "The agent gets this comment.";
 const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
     to see them as they are now.";
+const DECIDED: &str =
+    "This file isn't asked about any more, so nothing was changed. Look at the work again.";
 const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
     everything still fits.";
 const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
@@ -255,6 +259,18 @@ impl Host {
         })
     }
 
+    /// Whether the user hasn't decided yet about what this file lacks. The time of the question
+    /// stays the same while they answer for one file after the other.
+    fn asks_about(&self, work: WorkId, file: &LostFile) -> bool {
+        let mut states = self.works.states().into_iter();
+        let state = states.find(|state| state.saved.work.id == work);
+        let hold = state.and_then(|state| state.saved.work.hold);
+        let Some(Hold::Needs(Need::LinesLost { files, .. })) = hold else {
+            return false;
+        };
+        files.iter().any(|left| left.file == *file)
+    }
+
     async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
@@ -277,6 +293,9 @@ impl Host {
                     Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NO_REASON)?),
                 };
                 return self.works.decide(work, point, decision).await;
+            }
+            UserWish::DecideLoss { file, .. } if !self.asks_about(work, &file) => {
+                return Err(DECIDED.into());
             }
             UserWish::DecideLoss { file, agreed } => Wish::DecideLoss { file, agreed },
             UserWish::Undo => Wish::Undo,

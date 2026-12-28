@@ -3,6 +3,7 @@
 use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
+use super::lost::without_old_yes;
 use super::next::after_that;
 use super::readiness;
 use super::rules::LOST_TRIES;
@@ -195,7 +196,7 @@ impl Turn<'_> {
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
-        let work = add(work);
+        let work = add(without_old_yes(work));
         let open = work.open.clone();
         let work = start_afresh(work);
         let work = Work {
@@ -304,6 +305,7 @@ impl Turn<'_> {
                 reviewed: None,
                 ..new_rounds(start_afresh(work))
             }),
+            Hold::Needs(Need::LinesLost { files, .. }) => self.go_on_with_losses(work, &files),
             Hold::Needs(need) => self.answer(start_afresh(work), &need),
         }
     }

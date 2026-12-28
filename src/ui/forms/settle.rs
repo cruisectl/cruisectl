@@ -65,7 +65,28 @@ const SURE_PUT_BACK: &str = "Have it put back? The agent starts with that.";
 const SURE_PUT_BACK_LATER: &str = "Have it put back? The agent starts once all files are decided.";
 const SURE_FINE: &str = "Commit the merge with this file as it is?";
 const SURE_FINE_UNSEEN: &str = "Not all of it is shown here. Commit it as it is all the same?";
+const SURE_WITHOUT: &str = "Commit the merge without this file?";
+const SURE_WITHOUT_UNSEEN: &str =
+    "Not all of it is shown here. Commit without the file all the same?";
+/// While other files are asked too.
+const SURE_LATER: &str = "Leave this file as it is? Nothing starts before all files are decided.";
+const SURE_LATER_UNSEEN: &str =
+    "Not all is shown. Leave it as it is? Nothing starts before all are decided.";
+const SURE_WITHOUT_LATER: &str =
+    "Leave this file out? Nothing starts before all files are decided.";
+const SURE_WITHOUT_LATER_UNSEEN: &str =
+    "Not all is shown. Leave the file out? Nothing starts before all are decided.";
+/// If an agent puts others back.
+const SURE_NEXT: &str = "Leave this file as it is? Then the agent starts and puts back the others.";
+const SURE_NEXT_UNSEEN: &str =
+    "Not all is shown. Leave it as it is? Then the agent puts back the others.";
+const SURE_WITHOUT_NEXT: &str =
+    "Leave this file out? Then the agent starts and puts back the others.";
+const SURE_WITHOUT_NEXT_UNSEEN: &str =
+    "Not all is shown. Leave the file out? Then the agent puts back the others.";
 const SURE_GO: &str = "Run the tests and commit the merge? What is still missing is asked again.";
+const SURE_GO_NEXT: &str =
+    "Go on? The agent starts and puts back the others. The rest is compared again.";
 const NOTHING_MISSING: &str = "This isn't missing any more, so just go on.";
 const FILE_CHANGED: &str = "The file is another one now. Look at it again.";
 const SURE_CORRECTED: &str = "Is all of it corrected on GitHub? The reviewer looks once more.";
@@ -108,6 +129,15 @@ enum Known<'a> {
     Loss(&'a AskedLoss),
 }
 
+/// What is known about a merge that may lack something.
+#[derive(Debug, Default)]
+struct AskedMerge {
+    /// The commit of the main branch that it brings in.
+    main: Option<Sha>,
+    /// The user has had something of another file put back.
+    puts_back: bool,
+}
+
 #[derive(Debug)]
 struct SettleForm {
     work: WorkId,
@@ -128,8 +158,7 @@ struct SettleForm {
     is_over: bool,
     asked: Option<ToSettle>,
     folder: Option<String>,
-    /// The commit of the main branch that a merge may lack something of.
-    main: Option<Sha>,
+    merge: AskedMerge,
     /// What there is to read about the current point.
     texts: Vec<Text>,
     /// Which content of the file that is. Not all of a change can be seen in the texts.
@@ -170,7 +199,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         is_over: false,
         asked: None,
         folder: None,
-        main: None,
+        merge: AskedMerge::default(),
         texts: Vec::new(),
         seal: None,
         top: Cell::default(),
@@ -208,10 +237,11 @@ fn points(work: &WorkView) -> Vec<Point> {
 impl SettleForm {
     fn take(&mut self, work: &WorkView) {
         self.seen = work.since;
+        self.merge.puts_back = work.puts_back;
         self.writer.clone_from(&work.agent);
         let said = work.last_run.as_ref().map(|run| run.words.clone());
         self.said = said.unwrap_or_default();
-        self.main = match &work.hold {
+        self.merge.main = match &work.hold {
             Some(Hold::Needs(Need::LinesLost { main, .. })) => Some(main.clone()),
             _ => None,
         };
@@ -288,7 +318,12 @@ impl SettleForm {
             }
             Known::Loss(asked) => {
                 let writer = self.writer.as_deref().map_or("The agent".into(), clean);
-                of_loss(asked, self.folder.as_deref(), &writer, self.main.as_ref())
+                of_loss(
+                    asked,
+                    self.folder.as_deref(),
+                    &writer,
+                    self.merge.main.as_ref(),
+                )
             }
         }
     }
@@ -441,11 +476,7 @@ impl SettleForm {
             return self.problem;
         }
         if self.stage == Stage::SureFine {
-            return Some(match self.known() {
-                Known::Loss(asked) if !is_whole(&asked.now) => SURE_FINE_UNSEEN,
-                _ if self.seal.is_none() => SURE_GO,
-                _ => SURE_FINE,
-            });
+            return Some(self.sure_fine());
         }
         Some(match self.point() {
             Point::Loss(_) if self.points.len() > 1 => SURE_PUT_BACK_LATER,
@@ -455,6 +486,31 @@ impl SettleForm {
             Point::Dispute(_) => SURE_FIX,
             Point::Words(_) => SURE_CORRECTED,
         })
+    }
+
+    /// The question before the merge gets the file in front as it is.
+    fn sure_fine(&self) -> &'static str {
+        let now = match self.known() {
+            Known::Loss(asked) if self.seal.is_some() => &asked.now,
+            _ if self.merge.puts_back => return SURE_GO_NEXT,
+            _ => return SURE_GO,
+        };
+        let is_gone = matches!(now, LossNow::Lacks(change) if change.is_gone);
+        let is_last = self.points.len() == 1;
+        match (is_whole(now), is_gone) {
+            (true, false) if !is_last => SURE_LATER,
+            (true, true) if !is_last => SURE_WITHOUT_LATER,
+            (false, false) if !is_last => SURE_LATER_UNSEEN,
+            (false, true) if !is_last => SURE_WITHOUT_LATER_UNSEEN,
+            (true, false) if self.merge.puts_back => SURE_NEXT,
+            (true, true) if self.merge.puts_back => SURE_WITHOUT_NEXT,
+            (false, false) if self.merge.puts_back => SURE_NEXT_UNSEEN,
+            (false, true) if self.merge.puts_back => SURE_WITHOUT_NEXT_UNSEEN,
+            (true, false) => SURE_FINE,
+            (true, true) => SURE_WITHOUT,
+            (false, false) => SURE_FINE_UNSEEN,
+            (false, true) => SURE_WITHOUT_UNSEEN,
+        }
     }
 
     fn tell(&mut self, what: UserWish) -> FormStep {
@@ -557,8 +613,10 @@ impl SettleForm {
             Point::Check(_) => ("Accept", "Undo"),
             Point::Dispute(_) => ("Leave it", "Fix"),
             Point::Words(_) => ("Leave it", "Go on"),
-            Point::Loss(_) if self.seal.is_some() => ("It's fine", "Put back"),
-            Point::Loss(_) => ("Go on", "Put back"),
+            Point::Loss(_) if self.seal.is_none() && matches!(self.known(), Known::Loss(_)) => {
+                ("Go on", "Put back")
+            }
+            Point::Loss(_) => ("It's fine", "Put back"),
         };
         let hints = match self.stage {
             _ if self.is_over => vec![
@@ -789,6 +847,7 @@ impl Form for SettleForm {
             return false;
         }
         let work = works.iter().find(|work| work.id == self.work);
+        self.merge.puts_back = work.is_some_and(|work| work.puts_back);
         let is_same_time = work.is_some_and(|work| work.since == self.seen);
         let mut now = work.map(points).unwrap_or_default();
         now.retain(|point| !is_same_time || !self.answered.contains(point));

@@ -8,6 +8,7 @@ use cruisectl::domain::work::{
 use cruisectl::domain::{Sha, Snapshot};
 use cruisectl::protocol::ActionOutcome;
 
+use super::detail_support::show;
 use super::settling::{all_of, asking, look_again, page, settling, told};
 use super::support::*;
 use super::works_support::*;
@@ -34,6 +35,7 @@ fn change(name: &str) -> LostChange {
         }],
         more: 0,
         elsewhere: Vec::new(),
+        is_gone: false,
     }
 }
 
@@ -237,6 +239,8 @@ fn a_file_that_nobody_could_compare_is_not_called_fine() {
         ui.text()
     );
     assert!(!ui.shows("It's fine"), "{}", ui.text());
+    // Only with that can they end the merge by hand.
+    assert!(ui.shows("as of commit 0123456789ab."), "{}", ui.text());
 
     ui.keys("a");
     ui.buffer();
@@ -282,6 +286,199 @@ fn a_yes_to_what_is_not_shown_says_so() {
             "{}",
             ui.text()
         );
+    }
+}
+
+/// A file without text, a program, or one that looks like a key.
+#[test]
+fn a_change_without_a_line_says_that_it_can_not_be_shown() {
+    for what in [LostWhat::Besides, LostWhat::Lines] {
+        let empty = LostChange {
+            what,
+            places: Vec::new(),
+            ..change("a.rs")
+        };
+        let mut ui = loss_page(&[asked("a.rs", LossNow::Lacks(empty))]);
+        assert!(ui.shows("It can't be shown here."), "{}", ui.text());
+        assert!(ui.shows("Not all of it is shown here"), "{}", ui.text());
+        ui.keys("a");
+        assert!(ui.shows("Commit it as it is all the same?"));
+    }
+}
+
+fn gone(name: &str, what: LostWhat) -> AskedLoss {
+    let mut change = LostChange {
+        what,
+        is_gone: true,
+        ..change(name)
+    };
+    if what == LostWhat::Lines {
+        change.places[0].still_there.clear();
+    } else {
+        change.places.clear();
+    }
+    asked(name, LossNow::Lacks(change))
+}
+
+#[test]
+fn a_file_that_the_merge_does_not_have_is_not_committed_as_it_is() {
+    let mut ui = loss_page(&[gone("a.rs", LostWhat::Lines)]);
+    let text = "The main branch has this file, but the merge doesn't:";
+    assert!(ui.shows(text), "{}", ui.text());
+    assert!(!ui.shows("At line"), "it has none: {}", ui.text());
+    ui.keys("a");
+    assert!(ui.shows("Commit the merge without this file?"));
+
+    // Its lines can't be shown.
+    let mut ui = loss_page(&[gone("a.png", LostWhat::Content)]);
+    assert!(ui.shows(text), "{}", ui.text());
+    let words = ui.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    let place = "Look at the file in the main branch first.";
+    assert!(words.contains(place), "{}", ui.text());
+    ui.keys("a");
+    assert!(
+        ui.shows("Not all of it is shown here. Commit without the file all the same?"),
+        "{}",
+        ui.text()
+    );
+    let ui = loss_page(&[gone("a.rs", LostWhat::Besides)]);
+    assert!(
+        ui.shows("Git had this file in the merge, but it isn't there any more:"),
+        "{}",
+        ui.text()
+    );
+    let ui = loss_page(&[gone("a.rs", LostWhat::TooLong)]);
+    assert!(ui.shows("so it may lack nothing"), "{}", ui.text());
+}
+
+/// It also costs money if an agent starts.
+#[test]
+fn the_question_before_a_yes_says_what_happens_then() {
+    let unseen = |is_gone| {
+        let change = LostChange {
+            is_gone,
+            more: 3,
+            ..change("a.rs")
+        };
+        asked("a.rs", LossNow::Lacks(change))
+    };
+    for (first, last, later, next) in [
+        (
+            lacks("a.rs"),
+            "Commit the merge with this file as it is?",
+            "Leave this file as it is? Nothing starts before all files are decided.",
+            "Leave this file as it is? Then the agent starts and puts back the others.",
+        ),
+        (
+            gone("a.rs", LostWhat::Lines),
+            "Commit the merge without this file?",
+            "Leave this file out? Nothing starts before all files are decided.",
+            "Leave this file out? Then the agent starts and puts back the others.",
+        ),
+        (
+            unseen(false),
+            "Not all of it is shown here. Commit it as it is all the same?",
+            "Not all is shown. Leave it as it is? Nothing starts before all are decided.",
+            "Not all is shown. Leave it as it is? Then the agent puts back the others.",
+        ),
+        (
+            unseen(true),
+            "Not all of it is shown here. Commit without the file all the same?",
+            "Not all is shown. Leave the file out? Nothing starts before all are decided.",
+            "Not all is shown. Leave the file out? Then the agent puts back the others.",
+        ),
+        (
+            asked("a.rs", LossNow::Nothing),
+            "Run the tests and commit the merge? What is still missing is asked again.",
+            "Run the tests and commit the merge? What is still missing is asked again.",
+            "Go on? The agent starts and puts back the others. The rest is compared again.",
+        ),
+    ] {
+        let asks = |others: &[AskedLoss], puts_back: bool| {
+            let all = [std::slice::from_ref(&first), others].concat();
+            let names: Vec<&str> = all.iter().map(|one| one.file.name.as_str()).collect();
+            let mut held = held(&names);
+            works_in(&mut held)[0].puts_back = puts_back;
+            let mut ui = settling(held, shown(all));
+            ui.size = (80, 40);
+            ui.buffer();
+            ui.keys("a");
+            ui.text()
+        };
+        let [is_last, is_later, is_next] = [
+            asks(&[], false),
+            asks(&[lacks("b.rs")], false),
+            asks(&[], true),
+        ];
+        assert!(is_last.contains(last), "{last}\n{is_last}");
+        assert!(is_later.contains(later), "{later}\n{is_later}");
+        assert!(is_next.contains(next), "{next}\n{is_next}");
+    }
+}
+
+/// The other file was put back a moment ago, and the page is still the same.
+#[test]
+fn the_page_knows_what_was_put_back_since_it_was_opened() {
+    let mut ui = loss_page(&[lacks("a.rs"), lacks("b.rs")]);
+    ui.keys("x");
+    let (number, _) = asked_once(&ui.keys("y"));
+    let done = ActionOutcome::Done(String::new());
+    ui.app.on_message(outcome(number, done));
+    let mut later = held(&["b.rs"]);
+    works_in(&mut later)[0].puts_back = true;
+    show(&mut ui, later);
+
+    assert!(ui.shows("total += tax(2);"), "{}", ui.text());
+    ui.keys("a");
+
+    assert!(ui.shows("Then the agent starts"), "{}", ui.text());
+}
+
+#[test]
+fn a_file_that_the_user_has_agreed_to_before_only_needs_a_go() {
+    let mut ui = loss_page(&[asked("a.rs", LossNow::Agreed)]);
+    let text = "You have agreed to this file as it is now:";
+    assert!(ui.shows(text), "{}", ui.text());
+    ui.click("a Go on");
+    ui.buffer();
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(9, UserWish::Go));
+
+    // The user can change their mind.
+    let mut ui = loss_page(&[asked("a.rs", LossNow::Agreed)]);
+    ui.keys("x");
+    let (_, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(9, decided("a.rs", None)));
+}
+
+#[test]
+fn before_a_file_is_here_nobody_is_told_to_go_on() {
+    let ui = settling(
+        held(&["a.rs"]),
+        page(8, Unsettled::Lost(vec![lacks("a.rs")])),
+    );
+    assert!(ui.shows("a It's fine"), "{}", ui.text());
+    assert!(!ui.shows("Go on"), "{}", ui.text());
+}
+
+/// Otherwise the user finds the same line in the file and doesn't see why it is missing.
+#[test]
+fn spaces_that_nobody_sees_are_named() {
+    let tabs = "Each tab is shown as four spaces here.";
+    let ends = "Some of these lines have spaces or tabs at their end.";
+    for (line, has_tab, has_end) in [
+        ("\tpay()", true, false),
+        ("pay()  ", false, true),
+        ("pay()\t", true, true),
+        ("    pay()", false, false),
+    ] {
+        let mut change = change("a.rs");
+        change.places[0].still_there = vec![line.into()];
+        let mut ui = loss_page(&[asked("a.rs", LossNow::Lacks(change))]);
+        ui.size = (100, 40);
+        let text = ui.text();
+        assert_eq!(text.contains(tabs), has_tab, "{line:?}\n{text}");
+        assert_eq!(text.contains(ends), has_end, "{line:?}\n{text}");
     }
 }
 

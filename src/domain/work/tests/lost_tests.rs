@@ -1,5 +1,7 @@
 //! The solution of a conflict lacks something of the main branch.
 
+use jiff::Timestamp;
+
 use super::support::*;
 use crate::domain::work::rules::LOST_TRIES;
 use crate::domain::work::*;
@@ -609,4 +611,102 @@ fn after_a_login_in_between_what_is_missing_is_a_question_too() {
 
     let text = need(&next).to_string();
     assert!(text.contains("No reason is known."), "{text}");
+}
+
+/// Otherwise the agent could leave the line out once more, and the old yes would let it pass as
+/// soon as the file is again as it was then.
+#[test]
+fn putting_something_back_ends_every_older_yes_for_the_file() {
+    let next = wish(&asks(&["a.rs", "b.rs"]), agree("a.rs")).work;
+    let next = wish(&next, agree("b.rs")).work;
+    let commit = until(next, Step::Commit);
+    // A line above has moved the place since.
+    let moved = loss("a.rs", "moved");
+    let asked = lacks_these(&commit, std::slice::from_ref(&moved));
+
+    let order = Wish::DecideLoss {
+        file: moved,
+        agreed: None,
+    };
+    let next = wish(&asked, order).work;
+
+    let left = next.agreed_losses.iter().map(|yes| yes.file.name.as_str());
+    assert_eq!(left.collect::<Vec<_>>(), ["b.rs"]);
+}
+
+/// They haven't said yes to it again.
+#[test]
+fn words_to_the_agent_end_the_older_yes_for_the_files_in_question() {
+    let next = wish(&asks(&["a.rs", "b.rs"]), agree("a.rs")).work;
+    let next = wish(&next, agree("b.rs")).work;
+    let asked = lacks(&until(next, Step::Commit), &["a.rs"]);
+
+    let sent = wish(&asked, Wish::SendBack("Look at the tax".into())).work;
+
+    let left = sent.agreed_losses.iter().map(|yes| yes.file.name.as_str());
+    assert_eq!(left.collect::<Vec<_>>(), ["b.rs"]);
+}
+
+/// The user has repaired the other file by hand, so its page only offers to go on.
+#[test]
+fn what_the_user_wants_back_is_not_forgotten_when_they_go_on() {
+    let one = wish(&asks(&["a.rs", "b.rs"]), put_back("a.rs")).work;
+    assert!(one.puts_back());
+    assert!(!asks(&["a.rs"]).puts_back(), "nobody has decided yet");
+
+    let next = wish(&one, Wish::Go).work;
+
+    assert_eq!((next.phase, &next.hold), (Phase::Doing(Step::Fix), &None));
+    assert_eq!(next.counts.lost, 0, "an order gives new tries");
+    assert!(!next.puts_back(), "nothing is asked any more");
+    let fix = until(next, Step::Fix);
+    assert_eq!(before(&fix), [point("a.rs")]);
+}
+
+/// The page shows all files at once. With another time it would have to compare them anew after
+/// each answer, and a quick second answer would be refused.
+#[test]
+fn the_files_stay_the_same_question_until_the_last_one_is_answered() {
+    let asked = Work {
+        since: Timestamp::UNIX_EPOCH,
+        ..asks(&["a.rs", "b.rs", "c.rs"])
+    };
+
+    let next = wish(&asked, agree("a.rs")).work;
+    assert_eq!(next.since, asked.since);
+    let next = wish(&next, put_back("b.rs")).work;
+    assert_eq!(next.since, asked.since);
+    let next = wish(&next, agree("c.rs")).work;
+
+    assert_eq!(next.hold, None);
+    assert!(next.since > asked.since);
+}
+
+#[test]
+fn only_so_many_lines_are_shown_of_all_files() {
+    let place = |missing: usize, still_there: usize| LostPlace {
+        line: 1,
+        was_in_conflict: false,
+        missing: vec!["a".into(); missing],
+        still_there: vec!["b".into(); still_there],
+    };
+    let change = |places| LostChange {
+        file: lost("a.rs"),
+        seal: LostSeal("as shown".into()),
+        what: LostWhat::Lines,
+        places,
+        more: 5,
+        elsewhere: Vec::new(),
+        is_gone: false,
+    };
+    let mut all = [
+        change(vec![place(100, 60), place(30, 20)]),
+        change(vec![place(1, 1)]),
+    ];
+
+    cut_to_room(&mut all);
+
+    assert!(all[0].places == [place(100, 60), place(30, 10)]);
+    assert_eq!((all[0].more, all[1].more), (15, 7));
+    assert!(all[1].places.is_empty(), "it stays with its name");
 }

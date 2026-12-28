@@ -27,8 +27,7 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     if next.work.hold == work.hold {
         return next;
     }
-    let is_dispute = |work: &Work| matches!(work.hold, Some(Hold::Needs(Need::Disputed(_))));
-    if is_dispute(work) && is_dispute(&next.work) {
+    if is_rest_of(next.work.hold.as_ref(), work.hold.as_ref()) {
         // The user answers its points one after the other, and has seen all of them.
         return next;
     }
@@ -36,6 +35,23 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     let since = after_that(work.since, now).max(next.work.since);
     let work = Work { since, ..next.work };
     Next { work, ..next }
+}
+
+fn is_rest_of(new: Option<&Hold>, old: Option<&Hold>) -> bool {
+    let (Some(Hold::Needs(new)), Some(Hold::Needs(old))) = (new, old) else {
+        return false;
+    };
+    match (new, old) {
+        (Need::Disputed(_), Need::Disputed(_)) => true,
+        (
+            Need::LinesLost { files, main },
+            Need::LinesLost {
+                files: all,
+                main: old,
+            },
+        ) => main == old && files.iter().all(|left| all.contains(left)),
+        _ => false,
+    }
 }
 
 /// Now, but never before or at `since`, also if the clock of the computer went back meanwhile.

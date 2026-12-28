@@ -115,10 +115,13 @@ fn losses() -> Vec<AskedLoss> {
             }],
             more: 2,
             elsewhere: vec![("src/tax.rs".into(), 9)],
+            is_gone: what == LostWhat::Content,
         })
     });
     let unread = LossNow::Unread("the disk takes too long".into());
-    let all = lacks.into_iter().chain([LossNow::Nothing, unread]);
+    let all = lacks
+        .into_iter()
+        .chain([LossNow::Nothing, LossNow::Agreed, unread]);
     all.map(|now| AskedLoss {
         file: lost_file(),
         now,

@@ -240,6 +240,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         last_run: None,
         has_begun: phase != Phase::Queued,
         wrong_words: Vec::new(),
+        puts_back: false,
         left: None,
         conflict: Vec::new(),
     }

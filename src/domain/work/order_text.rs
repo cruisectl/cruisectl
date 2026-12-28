@@ -30,7 +30,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::{LostChange, LostInMerge, Open};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_code_line, clean_lines};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -332,6 +332,20 @@ impl Texts<'_> {
     fn whole(&self, text: &str) -> String {
         let parts = text.split('\t').map(clean_lines);
         (self.hide)(&parts.collect::<Vec<_>>().join("\t"))
+    }
+
+    /// A line that the agent looks for in a file, with a name for each sign that nobody sees. A
+    /// secret that such a sign splits is still one, so there they go.
+    fn code(&self, line: &str) -> String {
+        let (whole, hidden) = (
+            line.split('\t').map(clean).collect::<Vec<_>>(),
+            self.whole(line),
+        );
+        if hidden == whole.join("\t") {
+            clean_code_line(line)
+        } else {
+            hidden
+        }
     }
 
     fn line(&self, text: &str) -> String {

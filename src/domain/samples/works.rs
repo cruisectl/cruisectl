@@ -235,6 +235,7 @@ pub fn work_views() -> Vec<WorkView> {
         last_run: Some(run_notes()),
         has_begun: true,
         wrong_words: vec![points()[4].clone()],
+        puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
     };
@@ -284,6 +285,7 @@ pub fn work_views() -> Vec<WorkView> {
         trouble: None,
         last_run: None,
         wrong_words: Vec::new(),
+        puts_back: false,
         left: None,
         conflict: Vec::new(),
         ..first.clone()

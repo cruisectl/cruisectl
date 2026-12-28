@@ -108,7 +108,7 @@ pub use hold::{
 pub use judge::{Verdict, judge};
 pub use lost::{
     AgreedLoss, LOST_FILES, LeftOut, LeftWithout, LostChange, LostFile, LostId, LostInMerge,
-    LostPlace, LostSeal, LostWhat, loss_of,
+    LostPlace, LostSeal, LostWhat, cut_to_room, loss_of,
 };
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};

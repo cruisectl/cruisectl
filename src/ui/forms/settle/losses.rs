@@ -25,6 +25,12 @@ pub fn of_loss(
             Text::Gap,
             ours("If you go on, the tests run, and then the merge is committed."),
         ],
+        LossNow::Agreed => vec![
+            ours("You have agreed to this file as it is now:"),
+            name,
+            Text::Gap,
+            ours("If you go on, the tests run, and then the merge is committed."),
+        ],
         LossNow::Unread(why) => vec![
             ours(format!(
                 "cruisectl couldn't compare this file: {}.",
@@ -35,26 +41,30 @@ pub fn of_loss(
             ours("If you go on, it is compared once more."),
         ],
         LossNow::Lacks(change) => {
-            let start = [ours(what(change.what)), name];
+            let start = [ours(what(change)), name];
             start.into_iter().chain(of_change(change)).collect()
         }
     };
     if !is_whole(&asked.now) {
-        let place = folder.map_or(".".into(), |folder| format!(": {}", clean_code(folder)));
-        let text = format!(
-            "Not all of it is shown here, but a yes counts for all of it. Look at the file in the \
-             work folder first{place}"
-        );
+        let rest = "Not all of it is shown here, but a yes counts for all of it.";
+        let text = if matches!(&asked.now, LossNow::Lacks(change) if change.is_gone) {
+            format!("{rest} Look at the file in the main branch first.")
+        } else {
+            let place = folder.map_or(".".into(), |folder| format!(": {}", clean_code(folder)));
+            format!("{rest} Look at the file in the work folder first{place}")
+        };
         texts.extend([Text::Gap, ours(text)]);
-        if let Some(main) = main {
-            let main: String = clean(&main.0).chars().take(12).collect();
-            texts.push(ours(format!(
-                "The main branch is merged as of commit {main}."
-            )));
-        }
+    }
+    // Whoever compares the file themselves, or ends the merge by hand, needs it.
+    let needs_main = !is_whole(&asked.now) || matches!(asked.now, LossNow::Unread(_));
+    if let Some(main) = main.filter(|_| needs_main) {
+        let main: String = clean(&main.0).chars().take(12).collect();
+        texts.push(ours(format!(
+            "The main branch is merged as of commit {main}."
+        )));
     }
     match (&asked.reason, &asked.now) {
-        (_, LossNow::Nothing) | (None, LossNow::Unread(_)) => {}
+        (_, LossNow::Nothing | LossNow::Agreed) | (None, LossNow::Unread(_)) => {}
         (Some(reason), _) => {
             texts.extend([Text::Gap, ours(format!("{writer} says why it is so:"))]);
             texts.extend(quoted(reason));
@@ -74,18 +84,28 @@ pub fn of_loss(
 pub fn is_whole(now: &LossNow) -> bool {
     match now {
         LossNow::Lacks(change) => {
-            let is_shown = !matches!(change.what, LostWhat::Content | LostWhat::TooLong);
+            let is_shown = match change.what {
+                LostWhat::Content | LostWhat::TooLong => false,
+                LostWhat::Lines | LostWhat::Besides => !change.places.is_empty(),
+                LostWhat::Deletion | LostWhat::LineEnds | LostWhat::Kind => true,
+            };
             let lines = change.places.iter();
             let mut lines = lines.flat_map(|place| place.missing.iter().chain(&place.still_there));
             let is_cut = lines.any(|line| line.ends_with('…'));
             is_shown && !is_cut && change.more == 0 && change.elsewhere.len() <= MOST_ELSEWHERE
         }
-        LossNow::Nothing | LossNow::Unread(_) => true,
+        LossNow::Nothing | LossNow::Agreed | LossNow::Unread(_) => true,
     }
 }
 
-fn what(what: LostWhat) -> &'static str {
-    match what {
+fn what(change: &LostChange) -> &'static str {
+    match change.what {
+        LostWhat::Besides if change.is_gone => {
+            "Git had this file in the merge, but it isn't there any more:"
+        }
+        what if change.is_gone && what != LostWhat::TooLong => {
+            "The main branch has this file, but the merge doesn't:"
+        }
         LostWhat::Lines => {
             "The main branch has changed this file, and the merge may lack some of that:"
         }
@@ -114,8 +134,13 @@ fn what(what: LostWhat) -> &'static str {
 fn of_change(change: &LostChange) -> Vec<Text> {
     let mut texts = Vec::new();
     for place in &change.places {
-        texts.extend(of_place(place, change.what));
+        texts.extend(of_place(place, change));
     }
+    let has_lines = matches!(change.what, LostWhat::Lines | LostWhat::Besides);
+    if has_lines && change.places.is_empty() && change.more == 0 {
+        texts.extend([Text::Gap, ours("It can't be shown here.")]);
+    }
+    texts.extend(unseen_spaces(change));
     if change.more > 0 {
         let more = count(
             change.more,
@@ -138,14 +163,35 @@ fn of_change(change: &LostChange) -> Vec<Text> {
     texts
 }
 
-fn of_place(place: &LostPlace, what: LostWhat) -> Vec<Text> {
+/// Otherwise the user would find exactly such a line in the file, and not see why it is missing.
+fn unseen_spaces(change: &LostChange) -> Vec<Text> {
+    let lines = change.places.iter();
+    let lines = lines.flat_map(|place| place.missing.iter().chain(&place.still_there));
+    let has = |is_so: fn(&str) -> bool| lines.clone().any(|line| is_so(line));
+    let tabs = has(|line| line.contains('\t'));
+    let ends = has(|line| line.ends_with(char::is_whitespace));
+    let said = [
+        tabs.then_some("Each tab is shown as four spaces here."),
+        ends.then_some("Some of these lines have spaces or tabs at their end."),
+    ];
+    let said: Vec<&str> = said.into_iter().flatten().collect();
+    if said.is_empty() {
+        return Vec::new();
+    }
+    vec![Text::Gap, ours(said.join(" "))]
+}
+
+fn of_place(place: &LostPlace, change: &LostChange) -> Vec<Text> {
     let end = if place.was_in_conflict {
         ", where both sides had changed something:"
     } else {
         ":"
     };
-    let mut texts = vec![Text::Gap, ours(format!("At line {}{end}", place.line))];
-    let [missing, still_there] = if what == LostWhat::Besides {
+    let mut texts = vec![Text::Gap];
+    if !change.is_gone {
+        texts.push(ours(format!("At line {}{end}", place.line)));
+    }
+    let [missing, still_there] = if change.what == LostWhat::Besides {
         [
             "Git had this there, and now it is gone:",
             "Neither side had this:",

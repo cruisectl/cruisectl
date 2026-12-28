@@ -65,6 +65,7 @@ fn change(missing: &MissingChange) -> LostChange {
         elsewhere: elsewhere
             .map(|spot| (clean(&spot.path.to_string_lossy()), spot.line))
             .collect(),
+        is_gone: missing.id.is_none(),
     }
 }
 

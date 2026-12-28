@@ -16,11 +16,7 @@ pub fn left_out(files: &[LeftOut], named: impl Fn(&str) -> String) -> Option<Str
         }
     }
     let more = names.len().saturating_sub(MOST_NAMED);
-    let mut names: Vec<String> = names
-        .into_iter()
-        .take(MOST_NAMED)
-        .map(|name| named(name))
-        .collect();
+    let mut names: Vec<String> = names.into_iter().take(MOST_NAMED).map(named).collect();
     if more > 0 {
         names.push(format!("{more} more"));
     }

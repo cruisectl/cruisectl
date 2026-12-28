@@ -139,6 +139,12 @@ pub fn clean_code(text: &str) -> String {
     clean_lines(&text.replace('\r', "<U+000D>").replace('\t', "    "))
 }
 
+/// The same for a line that somebody compares with what is in the file: a tab stays one.
+pub fn clean_code_line(text: &str) -> String {
+    let parts = text.split('\t').map(clean_code);
+    parts.collect::<Vec<_>>().join("\t")
+}
+
 /// The same for a name or a command that has only one line of room. A line break has a name
 /// there too.
 pub fn in_one_line(text: &str) -> String {

@@ -2,12 +2,13 @@
 
 use super::findings::Findings;
 use super::outside::Failure;
-use crate::clean::{clean, clean_code, clean_lines};
+use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
-    LostFile, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId, loss_of,
+    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled, WeakId,
+    cut_to_room, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -17,7 +18,7 @@ use crate::store::{Loaded, Note, SavedWork};
 pub(super) fn to_settle(
     saved: &SavedWork,
     notes: &Loaded<Note>,
-    lost: &Result<Vec<LostChange>, Failure>,
+    lost: &Result<LostInMerge, Failure>,
 ) -> Option<ToSettle> {
     let work = &saved.work;
     if work.phase.is_over() {
@@ -44,18 +45,23 @@ pub(super) fn to_settle(
     })
 }
 
-fn asked_losses(all: &[LeftWithout], lost: &Result<Vec<LostChange>, Failure>) -> Vec<AskedLoss> {
+fn asked_losses(all: &[LeftWithout], lost: &Result<LostInMerge, Failure>) -> Vec<AskedLoss> {
     let mut taken: Vec<&LostFile> = all.iter().map(|left| &left.file).collect();
     let mut asked = Vec::new();
     for left in all {
         let now = match lost {
             Err(failure) => LossNow::Unread(clean(&failure.why)),
             Ok(now) => {
-                let its = loss_of(&left.file, now, |other| taken.contains(&other));
-                its.map_or(LossNow::Nothing, |change| {
-                    taken.push(&change.file);
-                    LossNow::Lacks(safe_loss(change))
-                })
+                let its = loss_of(&left.file, &now.changes, |other| taken.contains(&other));
+                let mut agreed = now.agreed.iter();
+                match its {
+                    Some(change) => {
+                        taken.push(&change.file);
+                        LossNow::Lacks(safe_loss(change))
+                    }
+                    None if agreed.any(|file| file.name == left.file.name) => LossNow::Agreed,
+                    None => LossNow::Nothing,
+                }
             }
         };
         asked.push(AskedLoss {
@@ -64,6 +70,11 @@ fn asked_losses(all: &[LeftWithout], lost: &Result<Vec<LostChange>, Failure>) ->
             reason: left.reason.as_deref().map(clean),
         });
     }
+    // Only now: what the user has decided already needs no room.
+    cut_to_room(asked.iter_mut().filter_map(|one| match &mut one.now {
+        LossNow::Lacks(change) => Some(change),
+        _ => None,
+    }));
     asked
 }
 
@@ -71,7 +82,7 @@ fn safe_loss(change: &LostChange) -> LostChange {
     let mut change = change.clone();
     for place in &mut change.places {
         for line in place.missing.iter_mut().chain(&mut place.still_there) {
-            *line = clean_code(line);
+            *line = clean_code_line(line);
         }
     }
     for (path, _) in &mut change.elsewhere {

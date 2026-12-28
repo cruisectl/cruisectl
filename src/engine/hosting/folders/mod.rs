@@ -19,7 +19,7 @@ mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -47,8 +47,8 @@ use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, MainMerged, MissingChange,
-    Refused, Taken, WorkFolder, WorkFolders,
+    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged,
+    MissingChange, Refused, Taken, WorkFolder, WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -59,6 +59,8 @@ pub(super) struct GitFolders {
     runner: Arc<Runner>,
     temps: Temps,
     home: Option<PathBuf>,
+    /// What a merge lacked at the last look. An open page asks for it again and again.
+    lost: Mutex<Option<LostLook>>,
 }
 
 impl GitFolders {
@@ -69,6 +71,7 @@ impl GitFolders {
             runner,
             temps: Temps::new(data_dir),
             home: std::env::home_dir(),
+            lost: Mutex::default(),
         }
     }
 
@@ -129,6 +132,10 @@ impl GitFolders {
             tree,
             run: Some(run),
         }))
+    }
+
+    fn lost_lock(&self) -> MutexGuard<'_, Option<LostLook>> {
+        self.lost.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The folder of a work that has one.
@@ -393,12 +400,17 @@ impl Folders for GitFolders {
 
     async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
         let (folders, folder) = self.open(work).await?;
-        let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let missing = folders.lost_in_merge(&folder).await.map_err(failed)?;
-        let (_, new) = lost::by_yes(missing, agreed);
+        let known = self.lost_lock().clone();
+        let look = folders.lost_in_merge(&folder, known).await;
+        let Some(look) = look.map_err(failed)? else {
+            return Ok(LostInMerge::default());
+        };
+        *self.lost_lock() = Some(look.clone());
+        let (agreed, new) = lost::by_yes(look.missing, agreed);
         Ok(LostInMerge {
-            main: half.map(|half| sha(&half.main)),
+            main: Some(sha(&look.half.main)),
             changes: lost::changes(&new),
+            agreed: lost::files(&agreed),
         })
     }
 

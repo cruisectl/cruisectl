@@ -49,6 +49,9 @@ pub struct WorkView {
     /// If it asks the user to correct the title or the description on GitHub, the findings
     /// about them. Each can also be left for a reason.
     pub wrong_words: Vec<Open>,
+    /// Whether the user has had something put back while they are still asked about other
+    /// files. An agent starts with that once all are decided.
+    pub puts_back: bool,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
     /// While the user has the work: the files in which we have left the marks of a conflict

@@ -23,6 +23,7 @@ pub fn change(name: &str, what: LostWhat) -> LostChange {
         }],
         more: 3,
         elsewhere: vec![("src/b.rs".into(), 9)],
+        is_gone: false,
     }
 }
 
@@ -32,6 +33,7 @@ fn case(told: &[&str], lost: Vec<LostChange>) -> Case {
         lost: LostInMerge {
             main: Some(Sha("e5f6".into())),
             changes: lost,
+            agreed: Vec::new(),
         },
         ..Case::new()
     }
@@ -221,4 +223,61 @@ fn lines_that_neither_side_has_are_not_called_deleted() {
         "{}",
         order.task
     );
+}
+
+/// The agent would find exactly this line in its solution.
+#[test]
+fn a_sign_that_nobody_sees_has_a_name_for_the_agent() {
+    let mut change = change("src/a.rs", LostWhat::Lines);
+    let split = TOKEN.replacen('_', "_\u{200b}", 1);
+    change.places[0].missing = vec!["\ttax\u{200b}(2)".into(), format!("\t{split}")];
+    let order = case(&["src/a.rs"], vec![change]).order();
+
+    let place = &order.data["lost_in_merge"]["files"][0]["places"][0];
+
+    // A secret stays one, whatever is in the middle of it.
+    assert_eq!(place["missing"], json!(["\ttax<U+200B>(2)", "\t***"]));
+}
+
+#[test]
+fn a_file_that_the_merge_does_not_have_is_called_so() {
+    for (what, said) in [
+        (
+            LostWhat::Content,
+            "the main branch has this file, but it isn't there",
+        ),
+        (
+            LostWhat::Lines,
+            "the main branch has this file, but it isn't there",
+        ),
+        (
+            LostWhat::Besides,
+            "Git had this file in the merge, but it isn't there any more",
+        ),
+        (
+            LostWhat::TooLong,
+            "it took too long to compare this file, so it may lack nothing",
+        ),
+    ] {
+        let gone = LostChange {
+            is_gone: true,
+            ..change("src/a.rs", what)
+        };
+        let order = case(&["src/a.rs"], vec![gone]).order();
+        assert_eq!(order.data["lost_in_merge"]["files"][0]["what"], said);
+    }
+}
+
+#[test]
+fn an_order_has_only_so_many_lines_of_all_files() {
+    let long = |name: &str| {
+        let mut change = change(name, LostWhat::Lines);
+        change.places[0].missing = vec!["a line".into(); 150];
+        change
+    };
+    let order = case(&["a.rs", "b.rs"], vec![long("a.rs"), long("b.rs")]).order();
+
+    let files = &order.data["lost_in_merge"]["files"];
+    let lines = files[1]["places"][0]["missing"].as_array().map(Vec::len);
+    assert_eq!((lines, &files[1]["more_lines"]), (Some(49), &json!(105)));
 }
