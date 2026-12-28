@@ -265,8 +265,14 @@ async fn open_code_2_only_gets_the_settings_of_the_chosen_provider() {
     let settings: Value = serde_json::from_str(&settings).expect("JSON");
     // Children and other programs of the user could see it in the environment.
     let key = "{file:../key-1}";
-    let options = json!({"apiKey": key, "headerTimeout": 1_800_000});
-    let provider = json!({"ollama": {"name": "Mine", "options": options}});
+    let address = "http://127.0.0.1:11434/v1";
+    let options = json!({"apiKey": key, "baseURL": address, "headerTimeout": 1_800_000});
+    let provider = json!({"ollama": {
+        "name": "Mine",
+        "npm": "@ai-sdk/openai-compatible",
+        "options": options,
+        "models": {"qwen3:8b": {}},
+    }});
     assert_eq!(settings["provider"], provider);
     assert_eq!(fake.get("keys-1"), "my-key");
     assert_eq!(fake.get("key-modes-1"), "600\n");
