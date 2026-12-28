@@ -691,6 +691,21 @@ fn nothing_is_made_after_a_failure() {
     assert!(!ui.shows(MAKING), "{}", ui.text());
 }
 
+/// Half of a version would be another one.
+#[test]
+fn why_pandoc_does_not_fit_has_room() {
+    for why in [
+        "PowerPoint needs Pandoc 2.17 or newer, not 2.16.99.99",
+        "PowerPoint needs Pandoc 2.17, and yours may be older",
+    ] {
+        let (mut ui, file) = making();
+        ui.size = (80, 24);
+        ui.app
+            .on_saved(file, Ok(SavedFile::NeedsPandoc(why.into())));
+        assert_shows(&ui, &[why, "1  Save demo.md instead (text)"]);
+    }
+}
+
 /// A text is there at once.
 #[test]
 fn only_a_presentation_is_made() {

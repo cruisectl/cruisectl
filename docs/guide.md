@@ -114,7 +114,9 @@ demo_template = "~/team/slides.pptx" # or a .potx file
 
 The slides use the layouts "Title and Content" and "Two Content" of the template. If it has none with exactly these names, for example because it was made in another language, cruisectl says so, and those slides get the look of Pandoc. Rename the layouts in PowerPoint to change that.
 
-With Pandoc before 3.8.3, the template needs at least one slide. It doesn't get into your presentation. Without one, nothing is saved, and cruisectl tells you.
+With Pandoc before 3.8.3, the template needs at least one slide. Without one, nothing is saved, and cruisectl tells you.
+
+The slides of the template don't get into your presentation. But the pictures on them stay in the file, where nobody sees them in PowerPoint and whoever unpacks it finds them. So use a template whose slides are empty.
 
 A story only gets a slide if it is surely finished, so if it is in the last column of your board. These stand under "Not counted as finished", with the reason at the top of the list:
 

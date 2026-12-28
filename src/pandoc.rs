@@ -107,9 +107,9 @@ pub struct PandocFile {
 pub enum PandocError {
     #[error("PowerPoint needs Pandoc, and it isn't installed")]
     NotInstalled,
-    #[error("PowerPoint needs Pandoc 2.17 or newer, and yours is {0}")]
+    #[error("PowerPoint needs Pandoc 2.17 or newer, not {0}")]
     TooOld(PandocVersion),
-    #[error("PowerPoint needs Pandoc 2.17 or newer, and yours doesn't tell its version")]
+    #[error("PowerPoint needs Pandoc 2.17, and yours may be older")]
     NoVersion,
     #[error("Your template {0} isn't there. {CORRECT}")]
     NoTemplate(String),
@@ -135,7 +135,8 @@ pub enum PandocError {
 }
 
 impl PandocError {
-    /// Whether another Pandoc helps, and nothing else.
+    /// Whether another Pandoc helps, and nothing else. These texts have to fit into the title
+    /// of a list.
     pub fn is_about_program(&self) -> bool {
         matches!(self, Self::NotInstalled | Self::TooOld(_) | Self::NoVersion)
     }

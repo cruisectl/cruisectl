@@ -389,7 +389,7 @@ fn a_pandoc_that_is_too_old_is_named_and_never_started_for_slides() {
     for version in ["1.19.2.4", "2.9.2.1", "2.16.2"] {
         let error = make(&format!("echo pandoc {version}")).expect_err("too old");
         assert!(error.is_about_program());
-        let expected = format!("PowerPoint needs Pandoc 2.17 or newer, and yours is {version}");
+        let expected = format!("PowerPoint needs Pandoc 2.17 or newer, not {version}");
         assert_eq!(error.to_string(), expected);
     }
     for version in [
@@ -412,7 +412,7 @@ fn a_pandoc_that_is_too_old_is_named_and_never_started_for_slides() {
     ] {
         let error = make(version).expect_err("no version");
         assert!(error.is_about_program());
-        let expected = "PowerPoint needs Pandoc 2.17 or newer, and yours doesn't tell its version";
+        let expected = "PowerPoint needs Pandoc 2.17, and yours may be older";
         assert_eq!(error.to_string(), expected, "{version}");
     }
 }

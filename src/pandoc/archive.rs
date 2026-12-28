@@ -155,11 +155,12 @@ pub(crate) mod tests {
                 &two(name.len()),
             ]
             .concat();
-            // What stands before the data can be longer than the list says.
-            let more = b"more";
+            // Behind each name can be more, and not the same at both places.
+            let (more, others, note) = (b"more", b"others", b"a note");
             bytes.extend([START, &head, &two(more.len()), name.as_bytes(), more, &data].concat());
-            list.extend([LIST_ENTRY, &two(20), &head, &two(0), &two(0)].concat());
-            list.extend([&two(0)[..], &two(0), &four(0), &four(at), name.as_bytes()].concat());
+            let lengths = [two(others.len()), two(note.len())].concat();
+            list.extend([LIST_ENTRY, &two(20), &head, &lengths, &two(0), &two(0)].concat());
+            list.extend([&four(0)[..], &four(at), name.as_bytes(), others, note].concat());
         }
         let count = two(parts.len());
         let (length, at) = (four(list.len()), four(bytes.len()));
