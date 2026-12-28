@@ -187,13 +187,15 @@ pub enum Wait {
     GitHubLogin,
     GitHubRepo,
     Folders,
+    /// Whoever leaves this wait is asked again which repos to add.
+    OtherFolder,
 }
 
 impl Wait {
     pub fn text(self) -> &'static str {
         match self {
             Self::Keyring => "Asking your keyring...",
-            Self::Folders => "Looking for repos...",
+            Self::Folders | Self::OtherFolder => "Looking for repos...",
             Self::JiraLogin | Self::JiraBoards => "Asking Jira...",
             Self::GitHubLogin | Self::GitHubRepo => "Asking GitHub...",
         }

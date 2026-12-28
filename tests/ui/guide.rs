@@ -975,7 +975,7 @@ fn a_reason_stays_until_the_next_try() {
     assert!(!frame.contains("That is no site."), "{frame}");
 
     // These waits try nothing that a reason belongs to.
-    for wait in [Wait::Keyring, Wait::Folders] {
+    for wait in [Wait::Keyring, Wait::Folders, Wait::OtherFolder] {
         let person = Person::new(SMALL, [key(ENTER), key(ENTER), key(ENTER)]);
         let mut guide = person.guide();
         guide.ask("Site", None).expect("answered");
@@ -1023,6 +1023,22 @@ fn waiting_can_be_left() {
         let frame = person.frame_with("Asking Jira...");
         assert!(frame.contains("● Jira"), "{frame}");
         assert!(!frame.contains("Go on"), "{frame}");
+    }
+}
+
+#[test]
+fn a_wait_says_where_leaving_it_leads() {
+    for (wait, way, hint) in [
+        (Wait::Folders, "Skip this step", "Esc Skip"),
+        (Wait::OtherFolder, "Back to the list", "Esc Back"),
+    ] {
+        let person = Person::new(SMALL, [key(ENTER), Act::Click(way)]);
+        let mut guide = person.guide();
+        guide.ask("Folder", None).expect("answered");
+        let left = wait_for(&mut guide, &runtime(), wait, std::future::pending::<()>());
+        assert!(matches!(left, Err(SetupError::Skipped)), "{left:?}");
+        let frame = person.frame_with("Looking for repos...");
+        assert!(frame.contains(hint), "{frame}");
     }
 }
 

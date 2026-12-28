@@ -8,9 +8,10 @@ use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 
 use super::progress::SetupProgress;
-use super::question::{GO_ON, GuideAnswer, GuideQuestion, OneOf, SKIP, Several};
+use super::question::{BACK, GO_ON, GuideAnswer, GuideQuestion, OneOf, SKIP, Several};
 use super::room::GuideRooms;
 use super::said::{GuideSayings, SaidRow};
+use crate::config::setup::Wait;
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::detail::shorten::fit_path;
@@ -38,7 +39,7 @@ pub(super) const STOP: KeyEvent = KeyEvent::new(KeyCode::Char('c'), KeyModifiers
 pub(super) enum GuideBelow<'a> {
     Question(&'a GuideQuestion),
     /// The user waits for this and can leave it.
-    Waiting(&'static str),
+    Waiting(Wait),
     /// Something that ends soon by itself.
     Busy,
 }
@@ -255,7 +256,7 @@ impl GuideView<'_> {
     fn question_lines(&self, limit: usize) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
         let (text, meaning) = match &self.below {
             GuideBelow::Question(question) => (&*question.text, &*question.meaning),
-            GuideBelow::Waiting(what) => (*what, ""),
+            GuideBelow::Waiting(wait) => (wait.text(), ""),
             GuideBelow::Busy => ("One moment...", ""),
         };
         let bold = self.theme.title();
@@ -433,24 +434,24 @@ impl GuideView<'_> {
 
     /// The last rows: how to go on, each with its key.
     fn ways(&self, columns: usize) -> Vec<GuideRow> {
-        let skip = |text: &str| (text.to_string(), "Esc", Target::key(KeyCode::Esc));
+        let leave = |text: &str| (text.to_string(), "Esc", Target::key(KeyCode::Esc));
         let (indent, ways) = match &self.below {
             GuideBelow::Busy => return Vec::new(),
-            GuideBelow::Waiting(_) => (EDGE, vec![skip(SKIP)]),
+            GuideBelow::Waiting(Wait::OtherFolder) => (EDGE, vec![leave(BACK)]),
+            GuideBelow::Waiting(_) => (EDGE, vec![leave(SKIP)]),
             GuideBelow::Question(question) => {
                 let go_on = Target::Choice(GO_ON.into());
                 match &question.answer {
                     GuideAnswer::Several(several) if several.is_typing => {
                         let add = ("Add it".to_string(), "Enter", Target::key(KeyCode::Enter));
-                        let back = ("Back to the list".into(), "Esc", Target::key(KeyCode::Esc));
-                        (EDGE + BOX, vec![add, back])
+                        (EDGE + BOX, vec![add, leave(BACK)])
                     }
                     GuideAnswer::Several(several) => {
                         // There it opens the field.
                         let key = if several.is_at_other() { "" } else { "Enter" };
                         (
                             EDGE + BOX,
-                            vec![(go_on_with(several), key, go_on), skip(question.skip)],
+                            vec![(go_on_with(several), key, go_on), leave(question.skip)],
                         )
                     }
                     answer => {
@@ -465,7 +466,7 @@ impl GuideView<'_> {
                         };
                         (
                             EDGE,
-                            vec![(text.into(), "Enter", go_on), skip(question.skip)],
+                            vec![(text.into(), "Enter", go_on), leave(question.skip)],
                         )
                     }
                 }
@@ -511,6 +512,7 @@ impl GuideView<'_> {
         );
         let mut hints = match &self.below {
             GuideBelow::Busy => return Vec::new(),
+            GuideBelow::Waiting(Wait::OtherFolder) => vec![key("Esc", "Back", KeyCode::Esc)],
             GuideBelow::Waiting(_) => vec![key("Esc", "Skip", KeyCode::Esc)],
             GuideBelow::Question(question) => match &question.answer {
                 GuideAnswer::Several(several) if several.is_typing => vec![

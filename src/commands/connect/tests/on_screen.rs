@@ -539,6 +539,8 @@ fn a_search_that_hangs_can_be_left() {
     let shown = on_screen(&world, &["~/slow", ENTER, LEAVE], set_up);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(shown.has("You can add [[repos]] to the file later."));
+    let waiting = shown.frame("Looking for repos...");
+    assert!(waiting.contains("Skip this step"), "{waiting}");
 
     // The list is still there.
     let world = new_user();
@@ -549,6 +551,8 @@ fn a_search_that_hangs_can_be_left() {
     ];
     let shown = on_screen(&world, &keys, set_up);
     assert_eq!(shown.outcome.result, Ok(()));
+    let waiting = shown.frame("Looking for repos...");
+    assert!(waiting.contains("Back to the list"), "{waiting}");
     assert_eq!(world.settings().matches("[[repos]]").count(), 2);
 }
 

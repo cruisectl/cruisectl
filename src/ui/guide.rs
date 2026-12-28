@@ -329,11 +329,11 @@ impl Talk for Guide<'_> {
         mut work: Pin<&mut dyn Future<Output = ()>>,
     ) -> Result<(), SetupError> {
         // These only prepare the next question.
-        if !matches!(wait, Wait::Keyring | Wait::Folders) {
+        if !matches!(wait, Wait::Keyring | Wait::Folders | Wait::OtherFolder) {
             self.said.on_try();
         }
         loop {
-            self.draw(GuideBelow::Waiting(wait.text()))?;
+            self.draw(GuideBelow::Waiting(wait))?;
             let step = async { timeout(LOOK, work.as_mut()).await };
             if runtime.block_on(step).is_ok() {
                 return Ok(());

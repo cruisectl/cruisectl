@@ -13,6 +13,8 @@ use crate::ui::text::clean;
 pub(super) const GO_ON: &str = "go on";
 /// What it means to leave most questions.
 pub(super) const SKIP: &str = "Skip this step";
+/// What it means to leave what belongs to a list.
+pub(super) const BACK: &str = "Back to the list";
 const YES: usize = 0;
 const NO: usize = 1;
 
