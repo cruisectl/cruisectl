@@ -7,8 +7,8 @@ use std::io;
 use jiff::Timestamp;
 
 use super::build::Build;
-use super::place::Place;
 use crate::ai::Version;
+use crate::crash::Place;
 
 /// Something that gives nothing away, however it looks. Never implement this for a
 /// type that can hold a text from outside.

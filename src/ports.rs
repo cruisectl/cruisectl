@@ -27,7 +27,7 @@ mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError, no_connection};
+pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
     GitHubItem, GitHubPart, PrTexts, RunId, Sent, other_login,

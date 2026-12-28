@@ -12,8 +12,8 @@ use super::dialogs::Dialog;
 use super::header::{self, MUTED};
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
+use crate::cli::report_command;
 use crate::domain::{BoardKind, ItemRef, work_list};
-use crate::problem::command;
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -628,7 +628,7 @@ impl App {
                 let key = self.restart_key();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
-                    format!("{short} To report it: {}", command(&self.flags))
+                    format!("{short} To report it: {}", report_command(&self.flags))
                 } else {
                     short.clone()
                 };
