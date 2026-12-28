@@ -30,12 +30,17 @@ fn two_windows(home: &Home) -> (Ui, Ui) {
     (old, other)
 }
 
-/// All changes on the disk.
+/// All changes on the disk. One that is being written has a second file until it gets
+/// the name of the old one.
 fn changes(home: &Home) -> Vec<String> {
     let folder = home.path().join(".local/share/cruisectl/demo/edits");
     let files = fs::read_dir(folder).expect("the folder");
     let text = |file: io::Result<fs::DirEntry>| {
-        match fs::read_to_string(file.expect("a file").path()) {
+        let path = file.expect("a file").path();
+        if path.extension().is_some_and(|end| end == "partial") {
+            return None;
+        }
+        match fs::read_to_string(path) {
             // The engine has removed it since the folder was read.
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             text => Some(text.expect("a change")),
