@@ -12,6 +12,7 @@ mod fake;
 mod fake_hands;
 mod github;
 mod hanging_disk;
+mod issues;
 mod kanban;
 mod kept;
 mod last;

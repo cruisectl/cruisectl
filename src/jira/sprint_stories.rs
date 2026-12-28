@@ -6,7 +6,6 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::activity::moment;
-use super::adf;
 use super::client::{Client, Question};
 use super::details::blocks;
 use super::outline::Outline;
@@ -15,6 +14,7 @@ use super::sprint_contents::{InSprint, unreadable};
 use super::stories::{epic_title, key, story};
 use super::wire::{issue_id, list, number, text, time, unexpected};
 use super::writer::Writer;
+use crate::adf;
 use crate::domain::{IssueId, SprintFinish, SprintStory, StatusId, StoryKey};
 use crate::ports::PortError;
 

@@ -1,3 +1,4 @@
+mod agree_tests;
 mod answer_tests;
 mod contents;
 mod copilot_tests;
