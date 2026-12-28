@@ -74,7 +74,7 @@ fn days_are_named_as_short_as_possible() {
         ..material()
     };
     for (days, name) in [
-        ("2026-01-05", "  5 January 2026 "),
+        ("2026-01-05", " 5 January 2026 "),
         ("2026-01-05 2026-01-09", " 5 January to 9 January 2026 "),
         (
             "2025-12-29 2026-01-09",
@@ -83,7 +83,7 @@ fn days_are_named_as_short_as_possible() {
     ] {
         let mut ui = open(&format!(":demo {days}"), real_snapshot());
         answer(&mut ui, Ok(unnamed()));
-        assert!(ui.shows(name), "{name}\n{}", ui.text());
+        assert!(ui.shows(&format!("\n{name}")), "{name}\n{}", ui.text());
     }
 }
 
@@ -104,6 +104,7 @@ fn a_text_that_was_in_the_editor_at_another_login_is_gone() {
     receive(&mut ui, other);
     // The days were those of the other one, too.
     assert_eq!(answer(&mut ui, Ok(material())), sprint(42));
+    assert_shows(&ui, &["OLD-1    Refund by mail"]);
     ui.app.on_edited_text(Edited {
         text: Some(text.replace("Refund by mail", "Money comes back")),
         ..Edited::default()
