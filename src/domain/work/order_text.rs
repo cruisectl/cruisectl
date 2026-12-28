@@ -13,9 +13,8 @@
 //!
 //! An answer settles little. [`Settled::Fixed`] and [`Settled::Rejected`] are
 //! claims until the next review, and a point without an answer stays open.
-//! Whether nothing is left, only
-//! [`ReviewAnswer::is_settled`](crate::domain::review::ReviewAnswer::is_settled)
-//! says.
+//! That no finding is open doesn't mean that nothing is left: see
+//! [`ReviewAnswer::open_for`].
 
 mod answers;
 mod checks;

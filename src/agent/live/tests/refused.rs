@@ -1,6 +1,7 @@
 //! What never starts, and what the user is told.
 
 use super::*;
+use crate::agent::check_model;
 
 #[test]
 fn a_model_that_agents_can_not_use_is_refused() {

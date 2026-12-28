@@ -1,0 +1,20 @@
+---
+source: tests/ui/unheard.rs
+expression: ui.text()
+---
+  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
+ My work  Board                                                  synced 20s ago
+
+────────────────────────────────────────────────────────────────────────────────
+ cursor=0 filter=<> last=Some(CardRight) stories=14
+
+
+
+
+
+
+          ┌ Please confirm ──────────────────────────────────────────┐
+          │ Question 2?                                              │
+          │ ! Press y, n or u.                                       │
+          │ y Yes   n No   u Skip                                    │
+          └──────────────────────────────────────────────────────────┘

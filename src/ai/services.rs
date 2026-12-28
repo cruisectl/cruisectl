@@ -25,34 +25,6 @@ impl fmt::Debug for Service {
     }
 }
 
-/// Each of these sends Claude Code to another service.
-const CLAUDE: [&str; 9] = [
-    "ANTHROPIC_BASE_URL",
-    "ANTHROPIC_UNIX_SOCKET",
-    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
-    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_FOUNDRY",
-    "CLAUDE_CODE_USE_GATEWAY",
-    "CLAUDE_CODE_USE_MANTLE",
-    "CLAUDE_CODE_USE_VERTEX",
-];
-/// These only count together with one of the switches above.
-const CLAUDE_ADDRESSES: [&str; 6] = [
-    "ANTHROPIC_AWS_BASE_URL",
-    "ANTHROPIC_BEDROCK_BASE_URL",
-    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
-    "ANTHROPIC_FOUNDRY_BASE_URL",
-    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL",
-    "ANTHROPIC_VERTEX_BASE_URL",
-];
-const COPILOT: [&str; 3] = [
-    "COPILOT_PROVIDER_BASE_URL",
-    // Another GitHub than the public one.
-    "COPILOT_GH_HOST",
-    "GH_HOST",
-];
-
 /// What debug output of `OpenCode` has in the place of a secret, or of an address
 /// with a login in it.
 const HIDDEN: &str = "***";
@@ -77,9 +49,9 @@ pub(super) fn in_environment(
     names.extend(more);
     let services = names.into_iter().filter_map(|setting| {
         let value = environment.get(&setting)?.to_string_lossy();
-        let is_public = program == Program::Copilot && value == "github.com";
+        let is_usual = program.about().usual_place == Some(value.as_ref());
         let address = match value.trim() {
-            _ if is_public => return None,
+            _ if is_usual => return None,
             value if !is_on(value) => return None,
             value if is_switch(value) => None,
             value => match shown(value) {
@@ -94,28 +66,11 @@ pub(super) fn in_environment(
 
 /// The variables that send this program somewhere else.
 fn known(environment: &Environment, choice: &Choice) -> Vec<String> {
-    let is_set = |name: &&str| {
+    let is_set = |name: &str| {
         let value = environment.get(name).unwrap_or_default();
         is_on(&value.to_string_lossy())
     };
-    let names = match choice.program {
-        Program::Claude => {
-            let mut found: Vec<_> = CLAUDE.into_iter().filter(is_set).collect();
-            if found.iter().any(|name| name.contains("_USE_")) {
-                found.extend(CLAUDE_ADDRESSES);
-            }
-            found
-        }
-        Program::Copilot => COPILOT.to_vec(),
-        Program::Codex => Vec::new(),
-        Program::OpenCode => {
-            let model = choice.model.as_deref().unwrap_or_default();
-            let provider = model.split('/').next().unwrap_or_default();
-            let name = provider.to_uppercase().replace(['-', '.'], "_");
-            return vec![format!("{name}_BASE_URL")];
-        }
-    };
-    names.into_iter().map(String::from).collect()
+    (choice.program.about().elsewhere)(&is_set, choice)
 }
 
 fn names_address(environment: &Environment, name: &str) -> bool {
@@ -123,13 +78,6 @@ fn names_address(environment: &Environment, name: &str) -> bool {
     let ends = ["_BASE", "_ENDPOINT", "_HOST", "_URI", "_URL"];
     let name = name.to_uppercase();
     value.contains("://") || ends.iter().any(|end| name.ends_with(end))
-}
-
-/// The names under which Claude Code's settings name another service. Nothing
-/// else of them is kept.
-pub(super) fn in_claude_settings(settings: &Value) -> Vec<&'static str> {
-    let is_set = |name: &&str| settings["env"].get(name).is_some();
-    CLAUDE.into_iter().filter(is_set).collect()
 }
 
 /// All addresses in these settings, which are at `place`. Fails if one of them
