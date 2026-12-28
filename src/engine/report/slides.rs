@@ -3,7 +3,7 @@
 //! Jira says which stories are finished, and what each of them promises. Their pull requests
 //! and the agents that worked on them come from the same places as a report.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -17,8 +17,8 @@ use crate::domain::report::{Done, MOST_DAYS, Missing, Period, ReportOf, StoryLin
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::work::Phase;
 use crate::domain::{
-    PrId, PrIssues, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory, Story,
-    StoryKey, is_done,
+    Link, PrId, PrIssues, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory,
+    Story, StoryKey, is_done,
 };
 use crate::engine::Engine;
 use crate::engine::details::LOGIN_CHANGED;
@@ -413,11 +413,8 @@ fn prs_of(
         found.map(|merged| &merged.url)
     };
     let known = KnownPrs::new(&did.prs[..count], &works.traces, &keys, links);
-    let unread = known.unread().into_iter().map(|unread| Unread {
-        place: unread.place,
-        ..gap(Missing::PullRequests, CLOSES_UNREAD.into())
-    });
-    let unread = unread.collect();
+    let of_merged = known.unread().into_iter().filter_map(|unread| unread.place);
+    let mut unlinked: BTreeSet<String> = of_merged.collect();
     let known = known.0.iter();
     let known = known.filter_map(|pr| Some((pr.story.clone()?, &pr.pr.id, page(&pr.pr.id))));
     let of_agents = works.traces.iter();
@@ -438,5 +435,18 @@ fn prs_of(
             });
         }
     }
+    // GitHub was asked again about the merged ones, and an agent knows its story anyway.
+    let is_known = |id: &PrId| {
+        let mut all = prs.values().flatten();
+        page(id).is_some() || all.any(|line| is_same_pr(&line.pr, id))
+    };
+    let of_board = shown.prs.iter().filter(|pr| pr.link == Link::Unread);
+    let of_board = of_board.filter(|pr| !is_closed(&pr.id) && !is_known(&pr.id));
+    unlinked.extend(of_board.map(|pr| pr.id.repo.clone()));
+    let unread = unlinked.into_iter().map(|repo| Unread {
+        place: Some(repo),
+        ..gap(Missing::PullRequests, CLOSES_UNREAD.into())
+    });
+    let unread = unread.collect();
     (prs, unread)
 }
