@@ -145,7 +145,10 @@ impl Named {
                 TokenTree::Group(group) => self.read_attribute(group.stream(), module),
                 TokenTree::Literal(text) => {
                     let code = text.to_string().trim_matches('"').parse();
-                    self.read(code.unwrap_or_default(), module);
+                    let mut named = Self::default();
+                    named.read(code.unwrap_or_default(), module);
+                    // A text may have the word `mod` in it, but it can't have a module.
+                    self.parts.extend(named.parts);
                 }
                 _ => {}
             }
@@ -242,6 +245,10 @@ fn needs_test(condition: TokenStream) -> bool {
 /// isn't clear, that is rather too early: then something for tests counts as code, and
 /// nothing is left out without a word.
 fn behind_item(code: &[TokenTree]) -> &[TokenTree] {
+    let next = code.split_first();
+    if let Some((_, behind)) = next.and_then(|(first, behind)| attribute(first, behind)) {
+        return behind_item(behind);
+    }
     let is_visibility = |token: &&TokenTree| match token {
         TokenTree::Ident(word) => word == "pub",
         TokenTree::Group(group) => group.delimiter() == Delimiter::Parenthesis,
@@ -362,7 +369,7 @@ fn parts_in(code: &str) -> Vec<String> {
 
 #[test]
 fn a_part_is_found_wherever_it_is_named() {
-    let cases: [(&str, &[&str]); 17] = [
+    let cases: [(&str, &[&str]); 18] = [
         ("use crate::ports::Jira;", &["ports"]),
         ("pub(crate) use crate::clean;", &["clean"]),
         (
@@ -385,6 +392,10 @@ fn a_part_is_found_wherever_it_is_named() {
         ("quote!(#(crate::jira::a),*)", &["jira"]),
         ("pub(in crate::github) fn a() {}", &["github"]),
         ("#[serde(with = \"crate::jira::x\")] struct A;", &["jira"]),
+        (
+            "#[expect(dead_code, reason = \"each mod reads its own\")] fn a() {}",
+            &[],
+        ),
         ("use crate::*;", &["*"]),
         ("use super::super::engine::core;", &["engine"]),
         ("use self::super::super::engine;", &["engine"]),
@@ -400,7 +411,9 @@ fn a_part_is_found_wherever_it_is_named() {
         ),
     ];
     for (code, expected) in cases {
-        assert_eq!(parts_in(code), expected, "{code}");
+        let named = read(code, &["github", "login"]);
+        assert!(named.parts.iter().eq(expected), "{code}: {:?}", named.parts);
+        assert!(named.modules.is_empty(), "{code}: {:?}", named.modules);
     }
 }
 
@@ -418,6 +431,8 @@ fn what_is_only_for_tests_does_not_count() {
         "pub const fn a<B, C>() { crate::ui::b() }",
         "impl<A, B> C<A, B> for D { fn a() { crate::ui::b() } }",
         "struct A<B, C>(crate::ui::D);",
+        "/// For tests.\nfn a<B, C>() { crate::ui::b() }",
+        "#[must_use]\n#[inline]\nfn a() -> B<C, D> { crate::ui::b() }",
     ] {
         for condition in ["test", "all(test, unix)", "all(\nunix,\ntest\n)"] {
             let code = format!("#[cfg({condition})]\n{only_for_tests}\nuse crate::git;");
