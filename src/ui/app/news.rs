@@ -30,12 +30,12 @@ pub(super) struct News {
     waits: VecDeque<One>,
     /// When the first one was drawn.
     shown_at: Cell<Option<Timestamp>>,
-    /// What the last message was about that the user could see when they pressed a key.
+    /// What the last message was about that the user could see.
     last: Option<About>,
-    /// Where the user went last.
-    opened: Option<About>,
-    /// The user has left a program, which the message asks for before its keys.
-    has_begun: bool,
+    /// What was on the screen when the user pressed the first key of a sequence.
+    meant: Option<About>,
+    /// When the user left a program, which the message asks for before its keys.
+    left_at: Option<Timestamp>,
 }
 
 /// `None` stands for more than one, which are in the first list.
@@ -77,51 +77,53 @@ impl News {
         self.shown_at.set(None);
     }
 
-    /// The user is on their way to what the message is about.
-    pub fn begin(&mut self) {
-        self.has_begun = true;
+    /// What the message on the screen is about.
+    fn on_screen(&self) -> Option<&About> {
+        let first = self.waits.front().filter(|_| self.shown_at.get().is_some());
+        first.map(|one| &one.about)
+    }
+
+    /// The user has left a program, maybe on their way to what the message is about.
+    pub fn leave_program(&mut self, now: Timestamp) {
+        self.left_at = Some(now);
     }
 
     /// The user pressed or clicked something. `goes_on` is for the later keys of a sequence or
     /// of a search in the menu. By then the next message can be there, but they mean the one
     /// that they saw when they began.
     pub fn on_input(&mut self, goes_on: bool, now: Timestamp) {
-        let goes_on = std::mem::take(&mut self.has_begun) || goes_on;
-        let Some(at) = self.shown_at.get().filter(|_| !goes_on) else {
+        let has_just_left = self.left_at.take().is_some_and(|at| is_soon(at, now));
+        if goes_on || has_just_left {
+            return;
+        }
+        self.meant = self.on_screen().cloned();
+        let Some(at) = self.shown_at.get() else {
             return;
         };
-        self.last = self.waits.front().map(|one| one.about.clone());
-        // The clock may have gone back.
-        if !(SignedDuration::ZERO..STAYS).contains(&now.duration_since(at)) {
+        self.last.clone_from(&self.meant);
+        if !is_soon(at, now) {
             self.waits.pop_front();
             self.shown_at.set(None);
         }
     }
 
-    /// What the last message was about, also if it is gone. If the user was there already, it
-    /// is the first one that waits, or else the same again.
+    /// What the last message was about, also if it is gone.
     fn to_open(&self) -> Option<About> {
-        let first = || self.waits.front().map(|one| one.about.clone());
-        let last = self.last.clone().or_else(first);
-        last.or_else(|| self.opened.clone())
+        let first = self.waits.front().map(|one| &one.about);
+        let seen = self.meant.as_ref().or(self.on_screen());
+        seen.or(self.last.as_ref()).or(first).cloned()
     }
 
     /// The user goes there, or is there already. So it is no news any more.
     fn drop_about(&mut self, about: &About) {
-        self.last.take_if(|last| last == about);
-        self.opened = Some(about.clone());
         self.keep(|other| other != about);
     }
 
-    /// Drops those that aren't true any more. `goes_on` as in [`Self::on_input`].
-    fn keep_true(&mut self, goes_on: bool, is_true: impl Fn(&About) -> bool) {
-        let first = self.waits.front().map(|one| &one.about);
+    /// Drops those that aren't true any more.
+    fn keep_true(&mut self, is_true: impl Fn(&About) -> bool) {
         // The user has read it, and may press its keys in this moment.
-        if let Some(first) = first.filter(|first| !is_true(first))
-            && self.shown_at.get().is_some()
-            && !(goes_on || self.has_begun)
-        {
-            self.last = Some(first.clone());
+        if let Some(gone) = self.on_screen().filter(|about| !is_true(about)) {
+            self.last = Some(gone.clone());
         }
         self.keep(is_true);
     }
@@ -132,6 +134,12 @@ impl News {
         }
         self.waits.retain(|one| is_wanted(&one.about));
     }
+}
+
+/// Whether so little time has passed that the user can still be reading. The clock may have
+/// gone back.
+fn is_soon(since: Timestamp, now: Timestamp) -> bool {
+    (SignedDuration::ZERO..STAYS).contains(&now.duration_since(since))
 }
 
 /// Where a pull request shows what it calls for.
@@ -176,11 +184,10 @@ impl App {
     /// After a snapshot: what the user or somebody else has settled is no news any more, and
     /// whoever mutes wants to hear of nothing.
     pub(super) fn follow_news(&mut self) {
-        let goes_on = self.is_on_way_to_news();
         let news = &mut self.messages.engine;
         if let Some(snapshot) = self.snapshot.as_ref().filter(|_| !news.waits.is_empty()) {
             let still = still_calls(snapshot);
-            news.keep_true(goes_on, |about| !snapshot.is_muted && still(about.as_ref()));
+            news.keep_true(|about| !snapshot.is_muted && still(about.as_ref()));
         }
     }
 

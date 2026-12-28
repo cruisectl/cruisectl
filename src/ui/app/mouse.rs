@@ -199,7 +199,8 @@ impl App {
         self.note = None;
         self.forget_keys();
         self.messages.drop_seen();
-        self.messages.engine.on_input(false, now);
+        let goes_on = self.is_on_way_to_news();
+        self.messages.engine.on_input(goes_on, now);
         Some(hit)
     }
 

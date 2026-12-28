@@ -56,7 +56,7 @@ impl App {
         if self.is_typing() {
             let effects = self.type_key(event, now);
             if !self.is_typing() {
-                self.messages.engine.begin();
+                self.messages.engine.leave_program(now);
             }
             return effects;
         }

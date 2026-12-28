@@ -2,14 +2,16 @@
 //! late.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use cruisectl::domain::work::Phase;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 
-use super::detail_support::{pr_in, session_in, with};
+use super::detail_support::{detail, open_tab, pr, pr_in, session_in, two_prs, with};
 use super::news::*;
 use super::split_support::Split;
 use super::support::*;
 use super::terminal_support::Running;
+use super::works_support::{asks_about_tests, id};
 use super::{new_story_support, posts_support};
 
 /// Draws it this many seconds after the first look.
@@ -45,14 +47,134 @@ fn while_the_user_types_in_a_program_the_news_say_how_to_get_out_first() {
     assert_eq!(ui.bottom(), expected);
 
     // These keys lead there, also if the next message is there by then.
-    let way_out = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL);
-    ui.app.on_key(way_out, after(LATER));
+    ui.app.on_key(way_out(), after(LATER));
     says(ui, COMMENT);
     key_later(ui, KeyCode::Char('g'));
     key_later(ui, KeyCode::Char('m'));
     let told = format!("{:?}", ui.app.on_tick(now()));
     assert!(told.contains(&session().to_string()), "{told}");
     says(ui, COMMENT);
+}
+
+fn way_out() -> KeyEvent {
+    KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL)
+}
+
+/// The next message says how to open it, and that is what its keys do.
+#[track_caller]
+fn the_pipelines_open_with(ui: &mut Ui, seconds: u64, keys: &str) {
+    tell(ui, RED);
+    ui.buffer_at(after(seconds));
+    says(ui, RED);
+    for letter in keys.chars() {
+        key_at(ui, seconds, letter);
+    }
+    assert!(!ui.shows("Reviewers"), "{}", ui.text());
+    is_silent(ui);
+    tell(ui, RED);
+    is_silent(ui);
+}
+
+#[test]
+fn news_that_came_after_the_user_left_a_program_open_and_not_older_ones() {
+    // It went while they typed.
+    let mut open = Running::typing("$ ", (100, 24));
+    let ui = &mut open.ui;
+    tell(ui, COMMENT);
+    key_later(ui, KeyCode::Char('x'));
+    is_silent(ui);
+    ui.app.on_key(way_out(), after(LATER + 1));
+    the_pipelines_open_with(ui, 60, "gm");
+
+    // And also at once.
+    let mut open = Running::typing("$ ", (100, 24));
+    let ui = &mut open.ui;
+    tell(ui, COMMENT);
+    key_later(ui, KeyCode::Char('x'));
+    ui.app.on_key(way_out(), after(LATER + 1));
+    the_pipelines_open_with(ui, LATER + 2, "gm");
+
+    // It went with the way out, but that is long ago.
+    let mut open = Running::typing("$ ", (100, 24));
+    let ui = &mut open.ui;
+    tell(ui, COMMENT);
+    ui.buffer();
+    ui.app.on_key(way_out(), after(LATER));
+    is_silent(ui);
+    the_pipelines_open_with(ui, 600, "gm");
+}
+
+#[test]
+fn news_that_came_after_the_menu_opened_open_and_not_older_ones() {
+    let mut ui = Ui::real();
+    tell(&mut ui, COMMENT);
+    key_later(&mut ui, KeyCode::Char('j'));
+    key_at(&mut ui, 60, ' ');
+    is_silent(&ui);
+    for letter in "open the last news".chars() {
+        key_at(&mut ui, 61, letter);
+    }
+    tell(&mut ui, RED);
+    says(&ui, RED);
+    ui.app.on_key(KeyEvent::from(ENTER), after(62));
+    assert!(!ui.shows("Reviewers"), "{}", ui.text());
+    is_silent(&ui);
+    tell(&mut ui, RED);
+    is_silent(&ui);
+}
+
+#[test]
+fn a_click_in_the_menu_opens_the_news_that_was_there_before_it() {
+    let mut ui = Ui::real();
+    tell(&mut ui, COMMENT);
+    tell(&mut ui, RED);
+    key_later(&mut ui, KeyCode::Char(' '));
+    ui.keys("open the last news");
+    says(&ui, RED);
+    let place = ui.place_of("Open the last news");
+    ui.blind_mouse(LEFT, place, LATER * 1000);
+    assert!(ui.shows("Reviewers"), "{}", ui.text());
+    says(&ui, RED);
+}
+
+#[test]
+fn what_is_settled_on_the_way_out_of_a_program_does_not_change_what_the_keys_open() {
+    let mut open = Running::typing("$ ", (100, 24));
+    let ui = &mut open.ui;
+    tell(ui, COMMENT);
+    tell(ui, AGENT);
+    ui.buffer();
+    ui.app.on_key(way_out(), after(LATER));
+    says(ui, AGENT);
+    receive(
+        ui,
+        with(|s| session_in(s, 142).state = SessionState::Working),
+    );
+    is_silent(ui);
+    key_later(ui, KeyCode::Char('g'));
+    key_later(ui, KeyCode::Char('m'));
+    assert!(ui.shows("Reviewers"), "{}", ui.text());
+}
+
+#[test]
+fn the_open_agent_of_a_story_is_no_news_whichever_pull_request_was_read_before() {
+    let asks = [("PAY-142", Phase::Checking, Some(asks_about_tests()))];
+    let mut ui = detail(showing_works(two_prs(), &asks), pr(77));
+    let about = Cause {
+        from: Caller::Work(id(1)),
+        why: Reason::Asks,
+    };
+    let text = "PAY-142: claude asks you";
+    let tell_of_work = |ui: &mut Ui| tell_of(ui, text, snapshot().account, Some(about.clone()));
+    ui.keys("5");
+    tell_of_work(&mut ui);
+    says(&ui, text);
+    ui.keys("3");
+    assert_eq!(open_tab(&ui), "3 Agent");
+    ui.app.on_tick(now());
+    tell_of_work(&mut ui);
+    let bottom = ui.bottom();
+    assert!(!bottom.contains(text), "{bottom}");
 }
 
 #[test]
