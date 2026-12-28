@@ -436,6 +436,7 @@ mod tests {
             "Ran 3 tests.",
             "...\nRan 3 tests.",
             "Ran 3 tests in 0.003s\n...",
+            "test_a (a.B.test_a) ... ok\n\n-----\nRan 1 test in 0.003s",
             // With `-v`, but each test has written something itself.
             "test_a (a.B.test_a) ... paid\nok\n-----\nRan 1 test in 0.003s",
             "",

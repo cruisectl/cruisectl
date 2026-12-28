@@ -66,8 +66,7 @@ impl Names {
                 self.keep(test, left_out);
             }
         }
-        let has_end = told.ends.iter().any(|(_, end)| *end != TestEnd::Passed);
-        if is_cut(line, is_long) && !has_end && self.unittest.lose() {
+        if is_cut(line, is_long) && self.unittest.lose() {
             self.ran.is_cut = true;
         }
         if told.is_ours {

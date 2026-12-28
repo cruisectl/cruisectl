@@ -5,6 +5,7 @@ use super::super::test_run;
 use super::*;
 use crate::agent::TestStop;
 use crate::domain::fixtures::{at, key, pr};
+use crate::domain::proof::{HeadTest, Nested, Unread};
 use crate::domain::review::{About, Said, Weight};
 use crate::domain::work::FindingId;
 use crate::domain::{Cleanliness, Gap, Need};
@@ -279,6 +280,54 @@ fn a_run_of_unittest_without_names_says_what_to_change() {
     );
     assert_eq!(why("tests/test_pay.py", false), NOT_NAMED);
     assert_eq!(why("src/pay.rs", true), NOT_NAMED);
+}
+
+/// Agents name a test with its class, and the file only has its own name.
+#[test]
+fn a_test_with_its_class_is_the_same_test() {
+    const PATH: &str = "tests/test_pay.py";
+    const NAMED: &str = "TestPay.test_visa";
+    let proof = Proof {
+        criterion: CriterionId::of("Visa works"),
+        state: ProofState::Missing(Why::NotSeen),
+        target: Some(Target::Test {
+            path: PATH.into(),
+            name: NAMED.into(),
+        }),
+        disputes: Vec::new(),
+    };
+    let mut tests = HeadTests {
+        commit: sha("one"),
+        found: vec![HeadTest {
+            path: PATH.into(),
+            name: "test_visa".into(),
+            line: 6,
+            is_skipped: false,
+        }],
+        unread: Vec::new(),
+        confused: Vec::new(),
+        nested: vec![Nested {
+            path: PATH.into(),
+            named: NAMED.into(),
+            name: "test_visa".into(),
+            line: 6,
+        }],
+    };
+    let facts = |tests: &HeadTests| ProofFacts {
+        tests: Some(tests.clone()),
+        ..no_facts()
+    };
+    assert!(lacks_run(&proof, &facts(&tests)));
+
+    tests.unread.push(Unread {
+        path: PATH.into(),
+        name: "test_visa".into(),
+        why: "it is made at run time",
+    });
+    assert_eq!(
+        doubt(&proof, &facts(&tests), &Problems::default()).as_deref(),
+        Some("In tests/test_pay.py: it is made at run time.")
+    );
 }
 
 #[test]

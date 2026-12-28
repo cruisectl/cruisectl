@@ -149,6 +149,18 @@ fn an_end_belongs_to_no_other_test() {
     ] {
         ends(&output, &[]);
     }
+    // The setup of the next class can have failed, and this line doesn't say which it was.
+    let other = "test_yen (test_pay.TestPay.test_yen)";
+    let log = format!("{name} ... ok\nERROR\n{other} ... FAIL");
+    ends(&log, &[(other, FAILED)]);
+}
+
+/// A test can write its own name.
+#[test]
+fn a_name_without_an_end_says_nothing() {
+    let name = "test_visa (test_pay.TestPay.test_visa)";
+    let log = format!("{name} ... ok\n{name} is slow\nRan 1 test in 0.003s");
+    ends(&log, &[(name, PASSED)]);
 }
 
 #[test]
