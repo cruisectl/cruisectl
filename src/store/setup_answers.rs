@@ -52,7 +52,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::Copies;
     use crate::store::tests::temp_store;
 
     fn known(store: &Store) -> Vec<SavedSetupAnswer> {
@@ -70,18 +69,5 @@ mod tests {
             assert_eq!(known(&store), [other.clone(), answer.clone()]);
             assert!(answer.is_about("shop/pay") && answer.is_about("SHOP/pay"));
         }
-    }
-
-    #[test]
-    fn a_logout_from_github_takes_the_answers_along() {
-        let (_dir, mut store) = temp_store();
-        let answer = SavedSetupAnswer::new("shop/pay", Some("npm ci".into()));
-        store.save_setup_answer(&answer).expect("save");
-        store.forget_board(Copies::KeepLog).expect("forget");
-        assert_eq!(known(&store), [answer]);
-
-        store.forget_github().expect("forget");
-
-        assert_eq!(known(&store), []);
     }
 }

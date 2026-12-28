@@ -699,3 +699,27 @@ fn hints_about_pull_requests_go_with_either_logout() {
         assert!(!files_hold(dir.path(), TITLE));
     }
 }
+
+/// They have words of GitHub, and copies from before an upgrade have them too.
+#[test]
+fn answers_about_a_suggested_setup_go_with_the_logout_from_github() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let answer = SavedSetupAnswer::new("shop/pay", Some(TITLE.into()));
+    let mut store = Store::open(&path).expect("open");
+    store.save_setup_answer(&answer).expect("save");
+    drop(store);
+    let mut store = open_next(&path);
+    store.save_setup_answer(&answer).expect("save");
+    store.forget_board(Copies::KeepLog).expect("log out");
+    assert_eq!(
+        store.load::<SavedSetupAnswer>().expect("load").items,
+        [answer]
+    );
+
+    store.forget_github().expect("log out");
+
+    assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
+    drop(store);
+    assert!(!files_hold(dir.path(), TITLE));
+}
