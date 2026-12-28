@@ -373,6 +373,13 @@ fn each_part_of_the_form_is_needed_and_explained() {
 }
 
 /// What the AI is told, and what counts later.
+/// Some programs would read the file that is named after such a sign.
+#[test]
+fn the_instructions_name_no_file() {
+    let job = question(&comments("x"), &[], &[]).job;
+    assert!(!job.instructions.contains('@'));
+}
+
 #[test]
 fn the_limits_are_told_as_they_are() {
     let job = question(&comments("x"), &[], &[]).job;
