@@ -9,10 +9,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Clear;
 
 use super::super::View;
-use super::super::detail::doc::{Doc, GAP};
+use super::super::detail::doc::{Doc, GAP, Join};
 use super::super::detail::frame::with_margin;
 use super::super::detail::pager::Pager;
-use super::super::detail::shorten::Long;
 use super::super::failure::page::Page;
 use super::super::failure::text::Text;
 use super::rows::{GOING_BY, about, name, name_style, nobody_looked};
@@ -21,13 +20,21 @@ use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, Only
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::hits::Target;
-use crate::ui::text::clean;
+use crate::ui::text::{chop, clean, width};
 use crate::ui::theme::Theme;
 
 const INDENT: &str = "  ";
-const COPY: &str = "To get something back, copy it out of this folder.";
+/// Before the rest of a long name, so that it doesn't look like another one.
+const REST: &str = "    ";
+const COPY: &str = "To get a file back, copy it out of this folder.";
+const NEEDS_GIT: &str = "To get one back, use Git in this folder, for example `git show` with \
+    its number.";
 const NO_GIT: &str = "Run no Git command inside of this folder: the agent could write its \
-    settings, and Git starts programs that they name.";
+    settings, and Git starts programs that they name. Another clone of the repo can fetch from \
+    it.";
+const NO_GIT_OF_AGENT: &str = "The agent has a Git folder of its own in this one. Run no Git \
+    command inside of that: the agent could write its settings, and Git starts programs that \
+    they name. Another clone of the repo can fetch from it.";
 
 pub fn open(entry: AsideEntry) -> Box<dyn Form> {
     Box::new(AsidePage {
@@ -45,6 +52,8 @@ struct Basis {
     read: Option<Timestamp>,
     /// It has ages in it.
     about: Vec<(String, Style)>,
+    /// Why the last look brought nothing.
+    problem: Option<(String, Style)>,
 }
 
 /// What is in it comes from the looks of the view.
@@ -57,6 +66,12 @@ struct AsidePage {
 }
 
 impl AsidePage {
+    fn problem(&self, view: &View) -> Option<(String, Style)> {
+        let has_failed = view.looks.has_failed(std::slice::from_ref(&self.at));
+        let why = has_failed.then(|| view.looks.state(&self.at, view.now, view.theme));
+        why.flatten()
+    }
+
     fn hints(&self) -> Vec<Hint> {
         let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
         if self.page.is_typing() {
@@ -94,12 +109,19 @@ impl Form for AsidePage {
             theme: view.theme,
             read: view.looks.read_at(&self.at),
             about: about.clone(),
+            problem: self.problem(view),
         };
         let make = || {
             let mut doc = Doc::new(width, view.theme);
-            begin(&mut doc, &about, self.entry.id.kind);
+            let kind = self.entry.id.kind;
+            begin(&mut doc, &about, kind);
+            if let Some((why, style)) = self.problem(view) {
+                doc.gap();
+                doc.part("problem");
+                doc.wrapped(Span::raw(""), &why, style);
+            }
             if let Some(only) = view.looks.only_aside(&self.entry.id) {
-                go_on(&mut doc, only, view);
+                go_on(&mut doc, only, kind, view);
             }
             Text::of(doc)
         };
@@ -135,6 +157,10 @@ impl Form for AsidePage {
     fn first_look(&self) -> Option<Subject> {
         Some(self.at.clone())
     }
+
+    fn says_problem(&self) -> bool {
+        true
+    }
 }
 
 /// Which one it is, what it is, where it is, and what the user can do with it.
@@ -151,7 +177,7 @@ fn begin(doc: &mut Doc, about: &[(String, Style)], kind: AsideKind) {
 }
 
 /// What is in it.
-fn go_on(doc: &mut Doc, only: &OnlyAside, view: &View) {
+fn go_on(doc: &mut Doc, only: &OnlyAside, kind: AsideKind, view: &View) {
     doc.gap();
     for text in nobody_looked(only) {
         doc.wrapped(Span::raw(""), &text, view.theme.warning());
@@ -164,8 +190,12 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, view: &View) {
     names(doc, "Other repos", &only.repos);
     names(doc, "Very deep folders", &only.too_deep);
     let unknown = doc.rows.len();
-    commits(doc, "Commits", &only.own, view);
-    commits(doc, "Commits of the agent", &only.agent, view);
+    // The others have all in one Git folder, and the start of the page is about that.
+    let is_work_folder = kind == AsideKind::WorkFolder;
+    let how = |text| if is_work_folder { text } else { "" };
+    commits(doc, ("Commits", how(NEEDS_GIT)), &only.own, view);
+    let of_agent = ("Commits of the agent", how(NO_GIT_OF_AGENT));
+    commits(doc, of_agent, &only.agent, view);
     names(doc, "Staged files", &only.staged);
     if let Some(files) = &only.files {
         names(doc, "Changed files", &files.changed);
@@ -181,13 +211,17 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, view: &View) {
 }
 
 fn names(doc: &mut Doc, heading: &'static str, names: &FirstOf<String>) {
-    list(doc, heading, names, |doc, name| {
-        let name = Long::path(Span::raw(clean(name)));
-        doc.line_with(vec![Span::raw(INDENT)], name, Vec::new());
+    list(doc, (heading, ""), names, |doc, name| {
+        whole(doc, &clean(name));
     });
 }
 
-fn commits(doc: &mut Doc, heading: &'static str, commits: &FirstOf<AsideCommit>, view: &View) {
+fn commits(
+    doc: &mut Doc,
+    heading: (&'static str, &str),
+    commits: &FirstOf<AsideCommit>,
+    view: &View,
+) {
     list(doc, heading, commits, |doc, commit| {
         let day = |at: Timestamp| {
             let day = view.time_zone.to_datetime(at).date();
@@ -195,25 +229,70 @@ fn commits(doc: &mut Doc, heading: &'static str, commits: &FirstOf<AsideCommit>,
         };
         let old = commit.is_amended.then(|| "an earlier version".to_owned());
         let after = [old, commit.date.map(day)].into_iter().flatten();
-        let after = after.map(|text| doc.dim(format!("{GAP}{text}"))).collect();
+        let after: Vec<String> = after.collect();
         let id = doc.dim(format!("{INDENT}{}  ", clean(&commit.id.short())));
-        let title = Long::text(Span::raw(clean(&commit.title)));
-        doc.line_with(vec![id], title, after);
+        let title = clean(&commit.title);
+        let after_title = after.iter().map(|text| GAP.len() + width(text));
+        let columns = id.width() + width(&title) + after_title.sum::<usize>();
+        if columns <= doc.width || title.trim().is_empty() {
+            let after = after.iter().map(|text| doc.dim(format!("{GAP}{text}")));
+            let spans = [id, Span::raw(title)].into_iter().chain(after);
+            doc.line(spans.collect());
+            return;
+        }
+        let indent = " ".repeat(id.width());
+        doc.wrapped(id, &title, Style::new());
+        if !after.is_empty() {
+            let after = doc.dim(format!("{indent}{}", after.join(GAP)));
+            doc.line(vec![after]);
+        }
     });
 }
 
-fn list<T>(doc: &mut Doc, heading: &'static str, all: &FirstOf<T>, row: impl Fn(&mut Doc, &T)) {
+/// All of a name, on as many rows as it needs. It can be broken anywhere, since each of its
+/// spaces counts.
+fn whole(doc: &mut Doc, name: &str) {
+    if INDENT.len() + width(name) <= doc.width {
+        doc.line(vec![Span::raw(INDENT), Span::raw(name.to_owned())]);
+        return;
+    }
+    let limit = doc.width.saturating_sub(REST.len()).max(1);
+    for (at, piece) in chop(name, limit).into_iter().enumerate() {
+        let (lead, join) = match at {
+            0 => (INDENT, Join::None),
+            _ => (REST, Join::Direct),
+        };
+        let line = vec![Span::raw(lead), Span::raw(piece)];
+        doc.push(Line::from(line), lead.len(), join);
+    }
+}
+
+/// `how` says how to get these back, if the start of the page doesn't.
+fn list<T>(
+    doc: &mut Doc,
+    (heading, how): (&'static str, &str),
+    all: &FirstOf<T>,
+    row: impl Fn(&mut Doc, &T),
+) {
     if all.is_empty() {
         return;
     }
     doc.gap();
     doc.part(heading);
     doc.heading(heading, &all.total.to_string());
+    if !how.is_empty() {
+        let lead = Span::raw(INDENT);
+        let style = doc.theme.dim();
+        doc.wrapped(lead, how, style);
+    }
     for one in &all.first {
         row(doc, one);
     }
     let more = all.total.saturating_sub(all.first.len());
     if more > 0 {
-        doc.note(&format!("{INDENT}and {more} more"));
+        doc.note(&format!(
+            "{INDENT}and {more} more, which the search doesn't find"
+        ));
+        doc.is_partial = true;
     }
 }

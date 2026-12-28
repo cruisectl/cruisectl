@@ -321,8 +321,170 @@ fn how_to_get_it_back_depends_on_what_it_is() {
         ui.key(KeyCode::Enter);
         ui
     };
-    assert_says(&page(AsideKind::WorkFolder), "copy it out of this folder");
+    assert_says(
+        &page(AsideKind::WorkFolder),
+        "To get a file back, copy it out of this folder.",
+    );
     for kind in [AsideKind::AgentGit, AsideKind::LeftByAgent] {
         assert_says(&page(kind), "Run no Git command inside of this folder");
     }
+}
+
+/// A commit can't be copied, and one kind of them is in a Git folder that isn't safe.
+#[test]
+fn commits_have_their_own_advice() {
+    const OWN: &str = "use Git in this folder";
+    const AGENT: &str = "Run no Git command inside of that";
+    let ui = opened(Ok(OnlyAside {
+        own: commits(1),
+        ..nothing()
+    }));
+    assert_says(&ui, OWN);
+    assert!(!below(&ui).contains(AGENT), "{}", ui.text());
+
+    let ui = opened(Ok(OnlyAside {
+        agent: commits(1),
+        ..nothing()
+    }));
+    assert_says(&ui, AGENT);
+    assert!(!below(&ui).contains(OWN), "{}", ui.text());
+}
+
+/// There, all is in the Git folder of the agent.
+#[test]
+fn nobody_is_sent_into_the_git_folder_of_an_agent() {
+    for kind in [AsideKind::AgentGit, AsideKind::LeftByAgent] {
+        let list = AsideList {
+            entries: vec![entry(kind, "a", 3)],
+            unread: Vec::new(),
+        };
+        let at = Subject::OnlyAside(list.entries[0].id.clone());
+        let mut ui = showing(list);
+        ui.size = (80, 60);
+        ui.key(KeyCode::Enter);
+        let only = OnlyAside {
+            own: commits(1),
+            agent: commits(1),
+            ..nothing()
+        };
+        answer(&mut ui, &at, Ok(Content::OnlyAside(Box::new(only))));
+
+        assert_shows(&ui, &["Commits of the agent"]);
+        assert!(!below(&ui).contains("use Git in"), "{}", ui.text());
+        let warnings = below(&ui).matches("Run no Git command").count();
+        assert_eq!(warnings, 1, "{}", ui.text());
+    }
+}
+
+/// Else somebody deletes a folder with the only copy of a file.
+#[test]
+fn the_search_does_not_deny_what_it_does_not_know() {
+    let mut ui = opened(Ok(OnlyAside {
+        staged: first_of(33),
+        ..nothing()
+    }));
+    assert_says(&ui, "and 32 more, which the search doesn't find");
+    ui.keys("/many_230");
+    assert_says(&ui, "no match in what is listed");
+
+    let mut ui = opened(Ok(OnlyAside {
+        staged: first_of(1),
+        ..nothing()
+    }));
+    ui.keys("/many_230");
+    assert_says(&ui, "no match");
+    assert!(!below(&ui).contains("in what is listed"), "{}", ui.text());
+}
+
+const LONG_REASON: &str = "Your settings have no repo shop/pay any more, so cruisectl doesn't \
+    know whether its work is on GitHub. Add the repo again with cruisectl setup.";
+
+#[test]
+fn a_long_reason_is_whole() {
+    let mut ui = showing(three());
+    let at = Subject::OnlyAside(three().entries[0].id.clone());
+    ui.key(KeyCode::Enter);
+    answer(&mut ui, &at, Err(LONG_REASON));
+    assert_says(&ui, LONG_REASON);
+    assert_eq!(below(&ui).matches("Your settings have").count(), 1);
+    assert_shows(&ui, &["Ctrl+r Try again", "Esc Close"]);
+
+    let mut ui = opened(Ok(full()));
+    let (ask, at) = ui.looks_for(ago(-1)).expect("a question");
+    let answer = Err(LONG_REASON.into());
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert_says(&ui, "This is from");
+    assert_says(&ui, LONG_REASON);
+    assert_order(&ui, &["This is from", "Add the card form"]);
+}
+
+fn deep(name: &str) -> String {
+    let folders = "deep-folder/".repeat(8);
+    format!("services/{name}/{folders}src/main/java/com/example/shop/PaymentController.java")
+}
+
+/// The text without any space, so that a break anywhere doesn't matter.
+fn dense(ui: &Ui) -> String {
+    ui.text().split_whitespace().collect()
+}
+
+#[test]
+fn long_names_are_whole() {
+    let paths = [deep("one"), deep("two")];
+    let title = "Take the date of the card from the bank and not from the form ".repeat(3);
+    let old = AsideCommit {
+        is_amended: true,
+        ..commit("1f0c2ab", title.trim_end())
+    };
+    let mut ui = opened(Ok(OnlyAside {
+        own: of(vec![old]),
+        staged: names(&[&paths[0], &paths[1]]),
+        ..nothing()
+    }));
+    for path in &paths {
+        assert!(dense(&ui).contains(path.as_str()), "{}", ui.text());
+    }
+    assert_says(&ui, title.trim_end());
+    assert_says(&ui, "an earlier version 6 Mar 2026");
+    insta::assert_snapshot!("put_aside_page_long_80x60", ui.text());
+
+    // Also over the end of a row.
+    ui.keys("/two/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/src");
+    assert_says(&ui, "1 of 1");
+}
+
+#[test]
+fn a_click_goes_to_its_row() {
+    let mut ui = opened(Ok(full()));
+    ui.click("src/form.rs");
+    assert!(cursor_row(&ui).contains("src/form.rs"), "{}", ui.text());
+}
+
+#[test]
+fn the_search_takes_clicks_and_pasted_text() {
+    let mut ui = opened(Ok(full()));
+    ui.keys("/");
+    ui.app.on_paste("rc/card");
+    assert_says(&ui, "/rc/card");
+    let (x, y) = ui.place_of("/rc/card");
+    ui.mouse(LEFT, (x + 1, y));
+    ui.keys("s");
+    assert_says(&ui, "/src/card 1 of 1");
+}
+
+/// The user reads them to find the right one.
+#[test]
+fn its_age_goes_on_while_it_is_open() {
+    let ui = opened(Ok(full()));
+    let text = |at| lines(&ui.buffer_at(at)).join("\n");
+    assert!(text(now()).contains("put aside 3d ago"));
+    assert!(text(ago(-24 * 60)).contains("put aside 4d ago"));
+}
+
+#[test]
+fn the_cursor_of_the_list_is_gone() {
+    let mut ui = showing(three());
+    go_to(&mut ui, "docs/fees");
+    ui.key(KeyCode::Enter);
+    assert_eq!(ui.text().matches('❯').count(), 1, "{}", ui.text());
 }
