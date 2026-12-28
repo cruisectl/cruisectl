@@ -619,6 +619,29 @@ mod page {
         assert_eq!(page.problems, ["One is damaged."]);
     }
 
+    /// Two sites can have a repo in common, but not a story.
+    #[test]
+    fn those_of_two_sites_are_never_in_one_group() {
+        let at_site = |site: &str, mut it: Noticed| {
+            it.from.site = Some(site.into());
+            it
+        };
+        let of_file = |step, what| {
+            let claims = read(&json!([one(json!("src/pay.rs"), Value::Null, what)]));
+            claims.keep(&origin(step, 1), there).remove(0)
+        };
+        let all = [
+            at_site("one.atlassian.net", noticed(1, WHAT)),
+            at_site("two.atlassian.net", noticed(2, WHAT)),
+            at_site("one.atlassian.net", of_file(3, "The export has no test")),
+            at_site("two.atlassian.net", of_file(4, "Invoices round twice")),
+        ];
+
+        let page = NoticedPage::new(all.to_vec(), &[], Vec::new());
+
+        assert!(page.groups.iter().all(|group| group.len() == 1), "{page:?}");
+    }
+
     /// Or the user would take what is there for all of it.
     #[test]
     fn of_too_many_the_newest_are_there_and_the_others_are_counted() {
