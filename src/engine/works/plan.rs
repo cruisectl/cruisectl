@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
+use super::noticed;
 use super::outside::Reading;
 use super::words::{CANNOT, cannot, no_answer};
 use crate::domain::agreed::checks_shape;
@@ -56,7 +57,7 @@ fn task(checks: Checks) -> String {
             format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
         }
     };
-    format!("{TASK}{checks}\n- {CANNOT}")
+    format!("{TASK}{checks}\n- {}\n- {CANNOT}", noticed::task())
 }
 
 pub(super) fn shape(checks: Checks) -> Value {
@@ -80,7 +81,7 @@ pub(super) fn shape(checks: Checks) -> Value {
         }
         Checks::Any => shape["properties"]["checks"] = json!({}),
     }
-    shape
+    noticed::with_part(shape)
 }
 
 /// Without the checks, which are read with the list that the agent got.

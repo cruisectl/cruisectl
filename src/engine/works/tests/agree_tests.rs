@@ -126,6 +126,32 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     assert!(build.instructions.contains("- `agreed`: "));
 }
 
+/// Both only settle the checks, and the agents before and after them are asked about the rest.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_missing_if_these_two_tell_nothing_of_the_rest_of_the_repo() {
+    let answers = replies(&json!([changes(2, "The receipt")]));
+    let turns = [plans(), answers, Turn::builds("+form")];
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+    for job in [&team.judge_jobs()[0], &team.jobs()[1]] {
+        assert!(!job.instructions.contains("`noticed`"));
+    }
+    let lines = stage.steps(id).into_iter();
+    let settling: Vec<Uuid> = lines
+        .filter_map(|line| match line.part {
+            StepPart::Began(record) if matches!(record.step, Step::Agree | Step::Reply) => {
+                Some(record.id)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settling.len(), 2);
+    let (_, gaps) = stage.noticed();
+    let gaps: Vec<Uuid> = gaps.iter().map(|gap| gap.from.step).collect();
+    assert!(settling.iter().all(|step| !gaps.contains(step)), "{gaps:?}");
+}
+
 /// The text of a story comes from others, and so do the words of agents.
 #[tokio::test(start_paused = true)]
 async fn nothing_from_outside_is_an_instruction() {
