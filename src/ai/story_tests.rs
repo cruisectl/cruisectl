@@ -212,3 +212,36 @@ fn the_note_above_an_answer_without_a_form_stays_as_it_is() {
     }
     assert!(below.contains("anna!\n\n"), "it is in one line: {below}");
 }
+
+/// Markdown shows nothing of a definition. Jira gets all of it as text.
+#[test]
+fn a_definition_hides_nothing() {
+    for text in [
+        "[a]: b '[it](https://a.example)'",
+        "[a]: b '![it](https://a.example/p.png)'",
+        "[a]: https://a.example 'by @anna'",
+        "[a]:@anna",
+        // With the next line, it is a link.
+        "[a]: b '[it'\n](https://a.example)",
+        "- Pay\n\n  [a]: b '@anna'\n[b]: c '@anna'",
+    ] {
+        let story = read_story(&with("text", json!(format!("{text}\n\nPay")))).expect("a story");
+        assert_has_nothing_live(&story.text);
+        assert!(story.text.ends_with("\n\nPay"), "{}", story.text);
+        let raw = read_raw("Pay", text);
+        assert_has_nothing_live(&raw);
+    }
+}
+
+#[test]
+fn a_harmless_definition_stays() {
+    let text = "[a]: https://a.example 'Pay'\n\nPay\n\n[b]: https://b.example";
+    let story = read_story(&with("text", json!(text))).expect("a story");
+    assert_eq!(story.text, text);
+}
+
+#[test]
+fn an_answer_below_an_empty_note_is_tidied() {
+    let raw = read_raw("\r", "    @anna");
+    assert_eq!(clean_draft(&raw).trim_start_matches([' ', '\n']), "anna\n");
+}

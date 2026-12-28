@@ -186,7 +186,9 @@ pub fn read_raw(note: &str, said: &str) -> String {
     // The note counts too: below a list, for example, code can be a sentence.
     let seen = clean_draft(note);
     let all = tidy_text(&format!("{seen}\n\n{said}"), &Kept::of(&seen));
-    if let Some(below) = all.strip_prefix(&seen) {
+    // Nothing stays of an empty note, and then it would take something else away.
+    let below = all.strip_prefix(&seen);
+    if let Some(below) = below.filter(|_| !seen.trim().is_empty()) {
         return format!("{note}\n\n{}\n", without_empty_lines(below));
     }
     // The answer would change what the note means, such as with an address for its words.

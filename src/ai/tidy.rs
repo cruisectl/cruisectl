@@ -8,6 +8,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use unicode_width::UnicodeWidthChar;
 
 use super::kept::{Kept, MARKS};
+use crate::adf::without_definitions;
 use crate::clean::{clean, clean_draft};
 
 /// Without a picture, something else can turn into a link.
@@ -159,6 +160,33 @@ fn is_placeholder(inside: &str) -> bool {
 }
 
 pub(super) fn changes(text: &str) -> Vec<Change> {
+    let mut changes = changes_as_read(text);
+    // Markdown shows nothing of a definition of a link, but Jira gets all of it as text.
+    let plain = without_definitions(text);
+    if plain != text {
+        let added = added_signs(text, &plain);
+        let place = |at: usize| at - added.partition_point(|sign| *sign < at);
+        changes.extend(changes_as_read(&plain).into_iter().map(|change| Change {
+            range: place(change.range.start)..place(change.range.end),
+            ..change
+        }));
+    }
+    changes
+}
+
+/// Where a backslash stands that was put before a `[`.
+fn added_signs(text: &str, plain: &str) -> Vec<usize> {
+    let mut added = Vec::new();
+    let mut before = text.bytes().peekable();
+    for (at, sign) in plain.bytes().enumerate() {
+        if before.next_if_eq(&sign).is_none() {
+            added.push(at);
+        }
+    }
+    added
+}
+
+fn changes_as_read(text: &str) -> Vec<Change> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut changes = Vec::new();

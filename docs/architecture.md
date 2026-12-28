@@ -58,7 +58,7 @@ From the top to the bottom:
 | Engine | `src/engine` | `src/protocol.rs`, `src/terminal` and all layers below |
 | Demo | `src/demo` | All layers below. It stands in for Jira, GitHub and the agents, and the engine puts it in when it starts |
 | Agents | `src/agent`, `src/ready`, `src/replies` | `src/ai`, `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
-| Questions to an AI | `src/ai` | `src/git`, `src/pty`, `src/story_draft`, `src/http` and rules |
+| Questions to an AI | `src/ai` | `src/git`, `src/pty`, `src/story_draft`, `src/http`, `src/adf` and rules |
 | Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | `src/http`, `src/adf`, ports and rules |
 | Web | `src/http` | Ports |
 | Ports | `src/ports` | `src/pty` and rules |
