@@ -35,6 +35,9 @@ pub(super) const TIME_BETWEEN_LOOKS: SignedDuration = SignedDuration::from_mins(
 /// The same where the answer usually is there in a moment. Time passes in steps of a minute, and
 /// the look itself takes a part of that, so a whole minute would mean every second step.
 pub(super) const TIME_BETWEEN_QUICK_LOOKS: SignedDuration = SignedDuration::from_secs(30);
+/// Each look takes several requests. What lasts longer than this isn't over in a moment, and a
+/// check that starts even later is rare.
+pub(super) const LONGEST_QUICK_LOOKS: SignedDuration = SignedDuration::from_mins(10);
 /// A longer time without a look doesn't count as waiting: the computer slept or
 /// cruisectl didn't run.
 pub(super) const LONGEST_GAP: SignedDuration = SignedDuration::from_mins(3 * 10);
@@ -110,10 +113,12 @@ impl WaitKind {
 }
 
 impl Why {
-    /// How long after a look the next one is due.
-    pub(super) fn time_between_looks(self) -> SignedDuration {
+    /// How long after a look the next one is due, if it has `lasted` so long.
+    pub(super) fn time_between_looks(self, lasted: SignedDuration) -> SignedDuration {
         match self {
-            Self::ChecksStarting | Self::Conflicts => TIME_BETWEEN_QUICK_LOOKS,
+            Self::ChecksStarting | Self::Conflicts if lasted < LONGEST_QUICK_LOOKS => {
+                TIME_BETWEEN_QUICK_LOOKS
+            }
             _ => TIME_BETWEEN_LOOKS,
         }
     }

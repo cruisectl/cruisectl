@@ -414,6 +414,15 @@ fn what_github_does_not_know_yet_is_no_outage() {
 }
 
 #[test]
+fn an_outage_is_told_although_more_checks_can_still_start() {
+    let work = checking(queued());
+    let mut facts = facts(&work);
+    let outage = Gap::SourceFailed("the rules of main".into());
+    facts.evidence.gaps = vec![Gap::NotReadYet, outage];
+    assert_eq!(judge(&work, &facts), Verdict::Wait(Why::Unreachable));
+}
+
+#[test]
 fn a_real_failure_does_not_wait_for_ci_that_does_not_start() {
     let work = checking(queued());
     let checks = vec![

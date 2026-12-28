@@ -1,7 +1,8 @@
 //! Waits, and a clock that jumps.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
+use super::judge_tests::until_clean;
 use super::support::*;
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::at;
@@ -254,6 +255,45 @@ fn what_is_over_in_a_moment_is_looked_at_again_every_minute() {
     }
     for event in [unread, down, running] {
         assert_eq!(time_after(event, 240), None);
+    }
+}
+
+/// Each look takes several requests, and what lasts so long isn't over in a moment.
+#[test]
+fn the_quick_looks_end_after_ten_minutes() {
+    for event in [early, without_conflicts] {
+        let work = looks_on(checking(queued()), event, 0, 9);
+        let soon = send_at(&work, &Event::Time, at(NOW + 9 * 60 + 45));
+        assert_eq!(soon.order, Some(Order::ReadFacts));
+
+        let work = looks_on(work, event, 10, 10);
+        assert_eq!(send_at(&work, &Event::Time, minutes(14)).order, None);
+        let due = send_at(&work, &Event::Time, minutes(15));
+        assert_eq!(due.order, Some(Order::ReadFacts));
+    }
+}
+
+/// Some services report only after all others have ended.
+#[test]
+fn a_draft_that_just_got_ready_is_looked_at_again_every_minute() {
+    let clean = until_clean(&checking(queued()));
+    let since = clean.since;
+    let after = |work: &Work, minutes| {
+        let now = since + SignedDuration::from_mins(minutes);
+        work.time_between_facts(now)
+    };
+    assert!(after(&clean, 1) < SignedDuration::from_mins(1));
+    assert!(after(&clean, 9) < SignedDuration::from_mins(1));
+    assert_eq!(after(&clean, 10), FACTS_EVERY);
+    // Nobody knows how long it was so if the clock was set back.
+    assert_eq!(after(&clean, -1), FACTS_EVERY);
+    // Others have their own time, or wait for people.
+    for phase in [Phase::Checking, Phase::WithTeam] {
+        let other = Work {
+            phase,
+            ..clean.clone()
+        };
+        assert_eq!(after(&other, 1), FACTS_EVERY);
     }
 }
 

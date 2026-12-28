@@ -269,7 +269,7 @@ async fn the_log_keeps_whose_work_it_was() {
     assert_eq!(line.actor, Actor::Engine);
     assert_eq!(
         line.target.as_deref(),
-        Some("PAY-1: feat/pay-1 in shop/pay, shop/pay#1, ended 1970-01-12 14:06 UTC")
+        Some("PAY-1: feat/pay-1 in shop/pay, shop/pay#1, ended 1970-01-12 13:56 UTC")
     );
     let farewell = Farewell::read(&line).expect("a farewell");
     assert_eq!(farewell.work, id);

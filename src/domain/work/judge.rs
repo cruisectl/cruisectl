@@ -69,7 +69,11 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     };
     let is_missed = |gap: &Gap| !work.copilot.ignores(gap, work.pushed.as_ref());
     let gaps: Vec<Gap> = gaps.into_iter().filter(is_missed).collect();
-    if let Some(why) = gaps.iter().find_map(|gap| passes(gap, facts)) {
+    // That more checks can start says the least: an outage beside it would stay hidden.
+    let (early, others): (Vec<&Gap>, Vec<&Gap>) =
+        gaps.iter().partition(|gap| **gap == Gap::NotReadYet);
+    let mut waits = others.into_iter().chain(early);
+    if let Some(why) = waits.find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
     }
     if let Some(why) = facts.title_waits {
