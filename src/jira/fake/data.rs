@@ -407,7 +407,7 @@ impl Data {
         let issues = self
             .issues
             .iter()
-            .filter(|x| ids.contains(&json!(x.id.to_string())));
+            .filter(|x| ids.contains(&json!(x.id.to_string())) || ids.contains(&json!(x.key)));
         let issues: Vec<Value> = issues.map(|x| shown(x, &fields.join(","))).collect();
         Reply::json(200, &json!({"issues": issues, "issueErrors": []}))
     }
