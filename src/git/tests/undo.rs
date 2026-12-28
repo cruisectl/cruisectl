@@ -342,6 +342,33 @@ async fn a_newer_main_that_the_user_has_merged_does_not_stop_an_undo() {
     }
 }
 
+/// Nobody but us has its commits, unless it was pushed itself. That says nothing about ours.
+#[tokio::test]
+async fn commits_of_another_branch_that_was_merged_in_count_if_only_we_have_them() {
+    for (is_pushed, commits) in [(false, 3), (true, 1)] {
+        let (story, ours) = half().await;
+        story.git(&["stash", "--quiet", "--include-untracked"]);
+        story.git(&["checkout", "--quiet", "-b", "side"]);
+        for name in ["one.rs", "two.rs"] {
+            story.write(name, "side work\n");
+            story.git(&["add", name]);
+            story.git(&["commit", "--quiet", "-m", name]);
+        }
+        if is_pushed {
+            story.git(&["push", "--quiet", "origin", "side"]);
+        }
+        story.git(&["checkout", "--quiet", BRANCH]);
+        story.git(&["merge", "--quiet", "--no-ff", "-m", "side", "side"]);
+
+        let looked = story.world.folders.look_at_merge(&story.folder).await;
+        let undone = story.undo().await.expect("undone");
+
+        let looked = looked.expect("a look").expect("it waits");
+        assert_eq!(looked.commits, commits, "pushed: {is_pushed}");
+        assert_eq!((undone.commits, undone.to), (commits, ours));
+    }
+}
+
 #[tokio::test]
 async fn an_undo_says_how_many_commits_the_branch_loses() {
     let (story, ours) = half().await;
