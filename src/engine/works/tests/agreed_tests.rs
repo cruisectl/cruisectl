@@ -238,6 +238,65 @@ async fn a_plan_without_a_good_check_is_asked_for_once_more() {
     );
 }
 
+/// The user would have to decide about all the others.
+#[tokio::test(start_paused = true)]
+async fn a_plan_that_lacks_most_checks_is_asked_for_once_more() {
+    let one = || Turn::plans_with(json!([look(1, "The form")]));
+    let (stage, team, id) = office(&[VISA, AMEX, YEN], [one(), one()]).await;
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(team.jobs().len(), 2);
+    assert_eq!(hold.unsaid().len(), 2, "{hold:?}");
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), settled("The form")),
+            (AMEX.into(), State::NotProposed),
+            (YEN.into(), State::NotProposed),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_that_leaves_out_what_the_user_has_said_is_asked_for_once_more() {
+    let as_told = |what: &str| State::AsTold(Way::look(what).expect("a check"));
+    let whole = json!([look(2, "The list"), look(3, "The yen")]);
+    for (second, states) in [
+        (whole, [as_told("The list"), as_told("The yen")]),
+        (
+            json!([look(2, "The list")]),
+            [State::NotProposed, State::NotProposed],
+        ),
+    ] {
+        let turns = [
+            Turn::plans_with(json!([look(1, "The form")])),
+            Turn::plans_with(json!([look(1, "The form")])),
+            Turn::plans_with(json!([look(2, "The list")])),
+            Turn::plans_with(second),
+            Turn::builds("+form"),
+        ];
+        let (stage, team, id) = office(&[VISA, AMEX, YEN], turns).await;
+        stage.until_held(id).await;
+        let words = "Amex: look at the list. Yen: look at the yen";
+        stage.wish(id, Wish::SendBack(words.into())).await;
+        if states.contains(&State::NotProposed) {
+            stage.until_held(id).await;
+            assert_eq!(team.jobs().len(), 4);
+        } else {
+            until_built(&stage, id).await;
+            assert_eq!(team.jobs().len(), 5);
+        }
+
+        let [amex, yen] = states;
+        let expected = [
+            (VISA.into(), settled("The form")),
+            (AMEX.into(), amex),
+            (YEN.into(), yen),
+        ];
+        assert_eq!(list(&stage, id), expected);
+    }
+}
+
 /// An agent leaves it out otherwise, since it has nothing of its own to test.
 #[tokio::test(start_paused = true)]
 async fn both_agents_know_what_to_do_about_a_criterion_about_tests() {

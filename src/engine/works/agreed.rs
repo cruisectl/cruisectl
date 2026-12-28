@@ -355,10 +355,11 @@ pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> 
     };
     let answers = match read_checks(&answer["checks"], asked) {
         Ok(answers) => answers,
-        Err(checks) if checks.said.is_empty() && attempt < TRIES => {
+        Err(checks) if attempt < TRIES && !checks.said.is_half(asked, Left::Check) => {
             return no_answer(&checks.to_string());
         }
-        // Another plan would cost as much as this one, and a missing check is one question.
+        // Another plan would cost as much as this one, and it often lacks the same check. If most
+        // are missing, the answer is bad and not the criteria, so it's worth that.
         Err(checks) => checks.said.with_rest(asked, Left::Check),
     };
     Reading::Plan {

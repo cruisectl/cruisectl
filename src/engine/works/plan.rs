@@ -40,7 +40,8 @@ const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user d
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
     NotAsked,
-    /// An answer that has none of them is none.
+    /// An answer that lacks most of them is none. If the user has said how to check one, an
+    /// answer that lacks any is none.
     Whole,
     /// They are asked for, but an answer counts whatever it has there. The programs of the
     /// agents refuse one as a whole if a part has another form, and the plan would be lost.

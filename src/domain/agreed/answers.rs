@@ -23,8 +23,10 @@ use crate::domain::review::{Said, object};
 pub struct Answers(pub(super) Vec<Answer>);
 
 impl Answers {
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    /// Whether they are about at least as many points as they leave out. `list` is the one that
+    /// the agent got.
+    pub fn is_half(&self, list: &Agreed, left: Left) -> bool {
+        self.0.len() * 2 >= list.waiting_for(left).len()
     }
 
     /// Leaves the rest of what the agent was asked to the user, see [`unanswered`]. `list` is
@@ -52,7 +54,9 @@ pub(super) struct Answer {
 pub struct NotWhole {
     /// The first thing that is wrong.
     pub why: NoAnswer,
-    /// The part that is good. Empty if nobody can tell which points the agent means.
+    /// The part that is good. Empty if nobody can tell which points the agent means, and if it
+    /// was to make checks of the words of the user: nobody reads these again, so a check at the
+    /// wrong criterion would stay there.
     pub said: Answers,
 }
 
@@ -313,6 +317,8 @@ fn read<T: Numbered>(
         NotWhole { why, said }
     };
     let asked: BTreeMap<u64, &Point> = list.waiting_for(left).into_iter().collect();
+    let mut points = asked.values();
+    let has_words = points.any(|point| matches!(point.state, State::Told { .. }));
     let entries = answer.as_array().ok_or_else(|| nothing(NoAnswer::Form))?;
     let mut named: BTreeMap<u64, usize> = BTreeMap::new();
     for number in entries.iter().filter_map(|entry| entry["number"].as_u64()) {
@@ -351,6 +357,7 @@ fn read<T: Numbered>(
     let said = Answers(answers.into_values().collect());
     match wrong {
         None => Ok(said),
+        Some(why) if has_words => Err(nothing(why)),
         Some(why) => Err(NotWhole { why, said }),
     }
 }

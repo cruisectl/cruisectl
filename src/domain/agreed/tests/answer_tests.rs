@@ -108,6 +108,32 @@ fn nothing_counts_from_an_answer_with_a_number_that_nobody_gave() {
     assert_eq!(kept, states(&given_up(proposed(), Left::Reading)));
 }
 
+/// Nobody reads these checks again. If an agent leaves one out and counts on, each of the next
+/// ones would stay at the wrong criterion.
+#[test]
+fn an_answer_to_the_words_of_the_user_only_counts_as_a_whole() {
+    let list = given_up(list(), Left::Check);
+    let list = list.clone().with(&told(&list));
+    let counted_on = json!([
+        checks()[0],
+        { "number": 2, "check": checks()[2]["check"] },
+    ]);
+    for answer in [counted_on, without_the_last(&checks())] {
+        let not_whole = read_checks(&answer, &list).expect_err("no answer");
+        assert_eq!(not_whole.why, NoAnswer::LeftOut);
+        assert_eq!(not_whole.said, Answers::default());
+    }
+
+    // The same if only one of them comes from the user.
+    let one = Agreed::of(&criteria(&[LOG]));
+    let one = given_up(one, Left::Check);
+    let one = one.clone().with(&told(&one));
+    let mixed = one.for_story(&criteria(&[VISA, LOG, LOOKS]));
+    let read = read_checks(&without_the_last(&checks()), &mixed);
+    assert_eq!(read.expect_err("no answer").said, Answers::default());
+    assert!(read_checks(&checks(), &mixed).is_ok());
+}
+
 /// What the others say about the rest counts too.
 #[test]
 fn the_good_objections_and_replies_stay_as_well() {
