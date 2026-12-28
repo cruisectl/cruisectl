@@ -841,9 +841,10 @@ mod as_a_story {
         };
         let story = story(&read(&json!([note])).keep(&from, |_| there("")));
 
+        // A failure doesn't print the text, because the name would be in it.
         for text in [&story.title, &story.text] {
-            assert!(!text.contains("alex"), "{text}");
-            assert!(text.contains('~'), "{text}");
+            assert!(!text.contains("alex"));
+            assert!(text.contains('~'));
         }
     }
 
