@@ -647,8 +647,8 @@ fn name_repos_without_projects(context: &mut Context) -> Result<(), String> {
         context,
         &format!(
             "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
-             which stories belong there. To change that, write them into jira_projects below \
-             its path, like this: jira_projects = [\"PAY\"]"
+             which stories belong there. To change that, name the projects in \
+             jira_projects below its path, like this: jira_projects = [\"PAY\"]"
         ),
     )
 }

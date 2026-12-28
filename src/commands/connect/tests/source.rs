@@ -431,8 +431,8 @@ fn whoever_goes_back_to_jira_hears_of_repos_without_projects() {
     let missing = |folders: &str| {
         format!(
             "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
-             which stories belong there. To change that, write them into jira_projects below \
-             its path, like this: jira_projects = [\"PAY\"]"
+             which stories belong there. To change that, name the projects in \
+             jira_projects below its path, like this: jira_projects = [\"PAY\"]"
         )
     };
     let repo =
@@ -479,7 +479,6 @@ fn whoever_goes_back_to_jira_hears_of_repos_without_projects() {
     assert!(outcome.output.contains(&said), "{}", outcome.output);
 }
 
-/// Otherwise it would count as fine.
 /// The setup has written the line already, and a second one would break the settings.
 #[test]
 fn what_the_setup_says_about_projects_can_be_done() {
@@ -491,7 +490,7 @@ fn what_the_setup_says_about_projects_can_be_done() {
     let input = "1\nexample.atlassian.net\nalex@example.com\npay\n\n";
     let second = world.run(&["setup"], input);
     assert!(
-        second.output.contains("write them into jira_projects"),
+        second.output.contains("name the projects in jira_projects"),
         "{}",
         second.output
     );
@@ -529,6 +528,7 @@ fn an_empty_answer_skips_the_repos_with_issues() {
     assert_eq!(issues_in(&world), "");
 }
 
+/// Otherwise it would count as fine.
 #[test]
 fn a_repo_that_nobody_waited_for_is_checked_once_it_is_named() {
     let world = new_on_github();
