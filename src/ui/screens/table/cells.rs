@@ -39,6 +39,8 @@ const REASON: usize = 20;
 /// The number and the key of a pull request fit into it.
 const OTHER: usize = 12;
 const NAME: usize = 16;
+/// Fewer letters say nothing.
+const LEAST_EXTRA: usize = 4;
 /// Room for the key of a story.
 const KEY: usize = 8;
 
@@ -107,6 +109,9 @@ pub fn widths(
                 .max_by_key(|index| widths[*index])
         };
         match STEPS.iter().find_map(widest) {
+            Some(index) if columns[index] == Column::Extra && widths[index] <= LEAST_EXTRA => {
+                widths[index] = 0;
+            }
             Some(index) => widths[index] -= 1,
             None => break,
         }

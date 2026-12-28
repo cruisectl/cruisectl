@@ -33,7 +33,7 @@ const LIST_AT_MOST: u16 = 64;
 const COLUMNS: [Column; 6] = [
     Column::Sign,
     Column::Name,
-    Column::Extra,
+    Column::Left,
     Column::Left,
     Column::Reason,
     Column::Right,

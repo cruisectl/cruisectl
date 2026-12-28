@@ -1368,7 +1368,7 @@ fn a_long_row_is_whole_above_it() {
 /// With all of its rows, also those about its pull request and its agents.
 #[test]
 fn a_long_card_is_whole_above_it() {
-    for (size, rows) in [((160, 45), 6), ((100, 45), 6)] {
+    for (size, rows) in [((160, 45), 5), ((100, 45), 6)] {
         check_long_card(size, rows);
     }
 }

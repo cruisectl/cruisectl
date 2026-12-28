@@ -3,10 +3,10 @@ source: tests/ui/rows.rs
 expression: "lines(&shown).join(\"\\n\")"
 ---
 Needs you  1
-❯ = PAY-158  Updat…  shop…  paus…  now
+❯ = PAY-158  Update …  paused   now
 
 At work  2
-  ● PAY-151  Add r…  shop…  work…  now
+  ● PAY-151  Add rat…  working  now
                                 1 of 3
 
 Paused. Go on when you like.
