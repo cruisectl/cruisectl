@@ -2,8 +2,10 @@
 //! its answer.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::carry_out::Task;
 use super::words::Words;
@@ -15,6 +17,9 @@ use crate::domain::noticed::{
 use crate::domain::weakened::Text;
 
 const PART: &str = "noticed";
+/// For all files of an answer. The answer isn't saved before that, and it is worth more than they
+/// are.
+const LONGEST_LOOK: Duration = Duration::from_secs(10);
 
 /// The part of an answer about it.
 pub(super) fn task() -> String {
@@ -52,7 +57,7 @@ pub(super) fn without_part(answer: &Value) -> Value {
 impl Words {
     /// See [`Script::noticed`](super::outside::Script::noticed). A path that begins with the
     /// folder of the agent is one of the repo, and no secret stays in what is saved.
-    pub(super) fn noticed_in(&self, folder: &Path, answer: &Value) -> Value {
+    pub(super) fn noticed_in(&self, folder: &Path, answer: &Value) -> Claims {
         let mut noticed = answer[PART].clone();
         for one in noticed.as_array_mut().into_iter().flatten() {
             if let Some(Value::String(file)) = one.get_mut("file") {
@@ -61,14 +66,8 @@ impl Words {
                     *file = path.into();
                 }
             }
-            for name in ["file", "what", "why"] {
-                if let Some(Value::String(text)) = one.get_mut(name) {
-                    // Whoever reads it cuts it, and could leave a half of a secret.
-                    *text = self.hidden.redact(text);
-                }
-            }
         }
-        noticed
+        Claims::read(&noticed, |text| self.hidden.redact(text))
     }
 }
 
@@ -76,7 +75,7 @@ impl Task {
     /// What the agent has noticed, whatever becomes of the rest of its answer.
     pub(super) async fn noticed(&self, folder: &Path, end: &AgentEnd) -> StepNoticed {
         let outside = &self.hub.outside;
-        let Some(list) = outside.script.noticed(folder, end) else {
+        let Some(claims) = outside.script.noticed(folder, end) else {
             return StepNoticed::default();
         };
         let account = self.saved.beside.account.as_ref();
@@ -87,20 +86,7 @@ impl Task {
             step: self.record.id,
             at: outside.clock.now(),
         };
-        let gap = |left_out| NoticedGap {
-            from: from.clone(),
-            left_out,
-        };
-        let Some(claims) = Claims::read(&list) else {
-            return StepNoticed {
-                noticed: Vec::new(),
-                gap: Some(gap(None)),
-            };
-        };
-        let mut files = Vec::new();
-        for path in claims.paths() {
-            files.push((path.to_owned(), self.look_up(path).await));
-        }
+        let files = self.look_up_all(&claims).await;
         let left_out = claims.left_out;
         let noticed = claims.keep(&from, |path| {
             let file = files.iter().find(|(known, _)| known == path);
@@ -108,8 +94,24 @@ impl Task {
         });
         StepNoticed {
             noticed,
-            gap: (left_out > 0).then(|| gap(Some(left_out))),
+            gap: (left_out != Some(0)).then_some(NoticedGap { from, left_out }),
         }
+    }
+
+    /// Those that it finds in time, and before somebody stops the work.
+    async fn look_up_all(&self, claims: &Claims) -> Vec<(String, InCommit)> {
+        let mut files = Vec::new();
+        let look = async {
+            for path in claims.paths() {
+                files.push((path.to_owned(), self.look_up(path).await));
+            }
+        };
+        tokio::select! {
+            biased;
+            () = self.stop.cancelled() => {}
+            _ = timeout(LONGEST_LOOK, look) => {}
+        }
+        files
     }
 
     /// In the commit that the agent began with, since its own changes aren't committed yet.

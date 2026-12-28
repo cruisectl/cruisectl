@@ -7,14 +7,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
-use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
-use crate::domain::noticed::StepNoticed;
+use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
@@ -439,10 +438,9 @@ pub trait Script: Judge {
         Vec::new()
     }
 
-    /// The list of what an agent has noticed outside of its story, before anybody has read it or
-    /// looked for the files. The agent has worked in `folder`. `None` without an answer, and
-    /// `null` for an answer without a list.
-    fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Value> {
+    /// What an agent has noticed outside of its story, before anybody has looked for the files.
+    /// The agent has worked in `folder`. `None` without an answer.
+    fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
         None
     }
 

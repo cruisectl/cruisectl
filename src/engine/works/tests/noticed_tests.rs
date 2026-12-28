@@ -63,6 +63,20 @@ fn steps(stage: &Stage, id: WorkId) -> Vec<(Step, Uuid)> {
     steps.collect()
 }
 
+/// When a step began and when it ended.
+fn times(stage: &Stage, id: WorkId, step: Uuid) -> (Timestamp, Timestamp) {
+    let mut lines = stage.steps(id).into_iter().filter(|line| line.step == step);
+    let began = lines.find_map(|line| match line.part {
+        StepPart::Began(record) => Some(record.began),
+        StepPart::Ended { .. } => None,
+    });
+    let ended = lines.find_map(|line| match line.part {
+        StepPart::Ended { at, .. } => Some(at),
+        StepPart::Began(_) => None,
+    });
+    (began.expect("a start"), ended.expect("an end"))
+}
+
 fn whats(noticed: &[Noticed]) -> Vec<&str> {
     noticed.iter().map(|one| one.what.as_str()).collect()
 }
@@ -146,17 +160,8 @@ async fn what_each_agent_noticed_is_saved_with_where_it_comes_from() {
     let work = stage.work(id);
     assert_eq!((repo, story), (&work.repo, &work.story));
     // Its files are looked up before the step ends.
-    let step = noticed[0].from.step;
-    let mut lines = stage.steps(id).into_iter().filter(|line| line.step == step);
-    let began = lines.find_map(|line| match line.part {
-        StepPart::Began(record) => Some(record.began),
-        StepPart::Ended { .. } => None,
-    });
-    let ended = lines.find_map(|line| match line.part {
-        StepPart::Ended { at, .. } => Some(at),
-        StepPart::Began(_) => None,
-    });
-    assert!(began.expect("a start") < *at && *at <= ended.expect("an end"));
+    let (began, ended) = times(&stage, id, noticed[0].from.step);
+    assert!(began < *at && *at <= ended);
 }
 
 /// The files that a build adds are in no commit yet, and they are its own.
@@ -251,6 +256,108 @@ async fn no_login_gets_into_what_is_saved() {
     assert_eq!(place.path, "src/***.rs");
 }
 
+/// What is saved is cleaned, and the path is put in order. Both can put a login together.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_only_cleaning_puts_together_is_not_saved() {
+    let signs = [
+        "\u{200b}", "\u{7}", "\u{ad}", "\u{202e}", "\u{200d}", "\u{feff}",
+    ];
+    let split = signs.map(|sign| (TOKEN, format!("hunter22{sign}hunter22")));
+    let slashes = ["abcd//efghijkl", "abcd/./efghijkl"].map(|path| ("abcd/efghijkl", path.into()));
+    // The number at the end of a path is taken off.
+    let number = ("hunter:22", "hunter:22".to_owned());
+    for (login, given) in split.into_iter().chain(slashes).chain([number]) {
+        let mut all = one(&format!("src/{given}"), &format!("It logs {given}"));
+        all["why"] = format!("Everybody can read {given}").into();
+        let team = Team::new([Turn::plans().noticing(json!([all])), builds()]);
+        team.hidden.add(vec![Secret::new(login)]);
+        let plan = Plan {
+            has_no_commits: true,
+            ..plan()
+        };
+        let (stage, id) = begin(plan, team).await;
+        stage.until_step(id, Step::Build).await;
+
+        let (noticed, _) = stage.noticed();
+
+        let place = noticed[0].file.place().expect("a place");
+        assert_eq!(place.path, "src/***", "{given:?}");
+        // Slashes stay in a text, so it isn't the login there.
+        if !given.contains('/') {
+            assert_eq!(noticed[0].what.as_str(), "It logs ***", "{given:?}");
+            let why = noticed[0].why.as_ref().expect("a reason");
+            assert_eq!(why.as_str(), "Everybody can read ***", "{given:?}");
+        }
+    }
+}
+
+/// The first one is found, and Git hangs at the others.
+fn hanging() -> (Plan, Turn) {
+    let slow_files: Vec<String> = (1..5).map(|nth| format!("src/slow_{nth}.rs")).collect();
+    let mut all = vec![one(PAY, "At once")];
+    all.extend(slow_files.iter().map(|file| one(file, WHAT)));
+    let plan = Plan {
+        slow_files,
+        ..plan()
+    };
+    (plan, Turn::plans().noticing(json!(all)))
+}
+
+fn assert_only_the_first_is_found(stage: &Stage) {
+    let (noticed, gaps) = stage.noticed();
+    assert_eq!((noticed.len(), gaps), (5, Vec::new()));
+    assert_eq!(noticed[0].file, there(Some(1)));
+    for one in &noticed[1..] {
+        assert!(matches!(one.file, NoticedFile::Unread(_)), "{one:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_git_that_hangs_delays_an_answer_only_a_little() {
+    let (plan, turn) = hanging();
+    let (stage, id) = begin(plan, Team::new([turn, builds()])).await;
+    stage.until_step(id, Step::Build).await;
+
+    assert_only_the_first_is_found(&stage);
+    let step = stage.noticed().0[0].from.step;
+    let (began, ended) = times(&stage, id, step);
+    let took = ended.duration_since(began).unsigned_abs();
+    assert!(took < LONG + Duration::from_secs(20), "{took:?}");
+}
+
+/// Else the end of the engine could come first, and the next start would pay for the same answer
+/// once more.
+#[tokio::test(start_paused = true)]
+async fn a_pause_and_the_end_of_the_engine_do_not_wait_for_the_files() {
+    for is_end in [false, true] {
+        let (plan, turn) = hanging();
+        let (mut stage, id) = begin(plan, Team::new([turn, builds()])).await;
+        stage.until_step(id, Step::Plan).await;
+        sleep(LONG + SHORT * 5).await;
+        assert_eq!(stage.noticed().0, [], "it still looks");
+        let began = Instant::now();
+
+        if is_end {
+            stage.works.close().await;
+        } else {
+            stage.wish(id, Wish::Pause).await;
+            stage.until(id, "quiet", |state| !state.is_busy).await;
+        }
+
+        let took = began.elapsed();
+        assert!(took < SHORT, "{took:?}, {is_end}");
+        assert_only_the_first_is_found(&stage);
+        if is_end {
+            stage.restart().await;
+        } else {
+            stage.wish(id, Wish::Go).await;
+        }
+        stage.until_step(id, Step::Build).await;
+        let plans = steps(&stage, id).into_iter();
+        assert_eq!(plans.filter(|(step, _)| *step == Step::Plan).count(), 1);
+    }
+}
+
 /// A build is not repeated only because of what is beside it.
 #[tokio::test(start_paused = true)]
 async fn a_list_in_a_wrong_form_costs_no_step() {
@@ -291,15 +398,18 @@ async fn a_list_in_a_wrong_form_costs_no_step() {
 
 #[tokio::test(start_paused = true)]
 async fn more_than_five_are_counted() {
-    let many: Vec<Value> = (0..8)
-        .map(|nth| one(PAY, &format!("Fault {nth}")))
-        .collect();
-    let (stage, id) = office([Turn::plans().noticing(json!(many)), builds()]).await;
-    stage.until_step(id, Step::Build).await;
+    for (count, left_out) in [(5, None), (6, Some(1)), (8, Some(3))] {
+        let many: Vec<Value> = (0..count)
+            .map(|nth| one(PAY, &format!("Fault {nth}")))
+            .collect();
+        let (stage, id) = office([Turn::plans().noticing(json!(many)), builds()]).await;
+        stage.until_step(id, Step::Build).await;
 
-    let (noticed, gaps) = stage.noticed();
-    assert_eq!(noticed.len(), 5);
-    assert_eq!(gaps[0].left_out, Some(3));
+        let (noticed, gaps) = stage.noticed();
+        assert_eq!(noticed.len(), 5, "{count}");
+        let gaps: Vec<_> = gaps.iter().map(|gap| gap.left_out).collect();
+        assert_eq!(gaps, Vec::from_iter(left_out.map(Some)), "{count}");
+    }
 }
 
 /// Both are the only word about it that anybody gets.
