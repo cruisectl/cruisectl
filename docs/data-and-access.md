@@ -153,12 +153,12 @@ Before an AI program looks at a pull request, or prepares answers to its comment
 
 ```toml
 [ai]
-programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve, :ready and pull requests
+programs = ["opencode: ollama/qwen3.5:9b"] # for :ai, :improve, :ready and pull requests
 
 [[repos]]
 path = "~/work/web"
 jira_projects = ["PAY"] # the Jira projects of this repo
-agents = ["opencode: ollama/qwen3:8b"] # who may see the code
+agents = ["opencode: ollama/qwen3.5:9b"] # who may see the code
 ```
 
 - **Agents:** before each start, cruisectl asks Ollama where the model runs, and refuses one that runs on the internet. For an agent that works by itself, it does so before each step. Before the start, the form says: "As far as Ollama says, cruisectl sends your code to no AI service." If this sentence is missing, Ollama hasn't confirmed it, or the agent uses a service. The servers under `package_servers` can still receive data, so leave that empty. If you change these settings, agents that are already running in a terminal go on with the AI they started with.
@@ -198,6 +198,6 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
 - `:ai`, `:improve`, `:ready`, looks at pull requests and answers to comments have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - cruisectl looks for the logins of the agents before it pushes, but it only finds one that is written out as it is. An agent could have changed its form. Look at the pull request before you send it to your team.
-- Some changes on GitHub and in Jira have only been tested against mock servers so far. Of the agents, only Claude Code has been tried with a real login: in a terminal, and by itself on two small issues in a test repo. Models on your own computer have only been tried with Ollama, small ones and with small changes.
+- Some changes on GitHub and in Jira have only been tested against mock servers so far. Agents that work by themselves have only been tried on a [few small issues](reference.md#agents-that-work-by-themselves). In a terminal, only Claude Code has been tried with a real login, and OpenCode with small models of Ollama.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).
