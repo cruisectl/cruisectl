@@ -24,6 +24,7 @@ use crate::domain::{
 };
 use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
+use crate::engine::sync::Feed;
 use crate::protocol::{
     DraftRequest, FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame,
 };
@@ -237,14 +238,10 @@ impl Server {
                 }
                 Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
-                    for feed in self.engine.login_changed(service) {
-                        self.logged_in(*feed);
-                    }
+                    self.logged_in_to(self.engine.login_changed(service));
                 }
                 Some(ToEngine::LoggedOut(service)) => {
-                    for feed in self.engine.logged_out(service) {
-                        self.logged_in(*feed);
-                    }
+                    self.logged_in_to(self.engine.logged_out(service));
                 }
                 Some(ToEngine::Shutdown) => self.stop.cancel(),
                 Some(message) => looking.take(message, &outcomes, &self.actions).await?,
@@ -253,6 +250,12 @@ impl Server {
         }
         drop((outcomes, asking));
         pending().await
+    }
+
+    fn logged_in_to(&self, feeds: &[Feed]) {
+        for feed in feeds {
+            self.logged_in(*feed);
+        }
     }
 
     async fn settle(&self, id: DeedId, at: Timestamp, is_there: bool) {

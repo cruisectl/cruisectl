@@ -293,7 +293,7 @@ pub fn put_back() -> [PutBack; 3] {
 /// One of each kind.
 pub fn aside_deletions() -> [AsideDeletion; 2] {
     let asks = AsideDeletion::Asks {
-        only: only_aside(true),
+        only: Box::new(only_aside(true)),
         mark: aside_mark(),
     };
     [AsideDeletion::Deleted, asks]

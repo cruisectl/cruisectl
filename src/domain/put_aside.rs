@@ -114,7 +114,7 @@ pub enum AsideDeletion {
     Deleted,
     /// Nothing was touched. The user hasn't agreed to this yet, or it has changed since.
     Asks {
-        only: OnlyAside,
+        only: Box<OnlyAside>,
         mark: AsideMark,
     },
 }

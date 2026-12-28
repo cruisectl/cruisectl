@@ -134,7 +134,7 @@ impl AsideFolders for GitFolders {
         let loss = loss.map_err(|error| not_deleted(error, &found))?;
         Ok(
             loss.map_or(AsideDeletion::Deleted, |loss| AsideDeletion::Asks {
-                only: only_aside(&loss.only),
+                only: Box::new(only_aside(&loss.only)),
                 mark: AsideMark(loss.mark),
             }),
         )

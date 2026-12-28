@@ -551,7 +551,7 @@ impl Site {
         let Ok(AsideDeletion::Asks { only, mark }) = answer else {
             panic!("should ask: {answer:?}");
         };
-        (only, mark)
+        (*only, mark)
     }
 }
 
