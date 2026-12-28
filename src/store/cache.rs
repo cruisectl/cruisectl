@@ -231,11 +231,7 @@ impl Store {
 
     /// Whose data this is. Known even if an upgrade has just emptied the rest.
     pub fn load_account(&self) -> Result<Option<JiraAccount>, StoreError> {
-        let sql = "SELECT json FROM cache WHERE kind = ?1";
-        let account = self
-            .conn
-            .query_row(sql, [ACCOUNT_KIND], |row| Ok(parse(row.get_ref(0)?)))
-            .optional()?;
+        let account = account_in(&self.conn)?;
         // One that cannot be read is nobody's, so the board goes.
         Ok(account.flatten())
     }
@@ -252,6 +248,13 @@ impl Store {
         meta.map(|meta| meta.ok_or(StoreError::DamagedMeta))
             .transpose()
     }
+}
+
+/// Whose board it is, if that is noted. The inner `None` is one that can't be read.
+pub(super) fn account_in(conn: &Connection) -> rusqlite::Result<Option<Option<JiraAccount>>> {
+    let sql = "SELECT json FROM cache WHERE kind = ?1";
+    let account = conn.query_row(sql, [ACCOUNT_KIND], |row| Ok(parse(row.get_ref(0)?)));
+    account.optional()
 }
 
 #[cfg(test)]

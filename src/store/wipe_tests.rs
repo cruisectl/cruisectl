@@ -423,6 +423,43 @@ fn of_a_copy_only_what_github_told_can_go() {
     assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
 }
 
+/// An upgrade empties the database, and then only the copy knows that they were issues.
+#[test]
+fn with_what_github_told_the_issues_in_a_copy_go() {
+    for (account, goes) in [
+        (Some(samples::account_on_github()), true),
+        (Some(samples::account()), false),
+        (None, false),
+    ] {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("data.db");
+        let board = Meta { account, ..meta() };
+        let one = Story {
+            title: TITLE.into(),
+            ..story("PAY-1")
+        };
+        let mut old = Store::open(&path).expect("open");
+        old.save_board(&board, &[], &[one]).expect("save");
+        old.append_log(&entry("moved")).expect("log");
+        drop(old);
+        let mut store = open_next(&path);
+        store.conn.execute("DELETE FROM cache", []).expect("empty");
+        store.empty_wal().expect("empty");
+
+        store.forget_github().expect("forget");
+
+        assert_eq!(files_hold(dir.path(), TITLE), !goes, "{:?}", board.account);
+        let copy = Store::open(&copy_of(&path)).expect("open the copy");
+        let stories = copy.load::<Story>().expect("load").items;
+        assert_eq!(stories.is_empty(), goes);
+        assert_eq!(
+            copy.load_account().expect("load").is_none(),
+            goes || board.account.is_none()
+        );
+        assert_eq!(copy.recent_log(9).expect("log").items, [entry("moved")]);
+    }
+}
+
 fn person(id: &str) -> Person {
     Person {
         id: id.into(),

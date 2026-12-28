@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
-use super::cache::{ACCOUNT_KIND, META_KIND};
+use super::cache::{ACCOUNT_KIND, META_KIND, account_in};
 use super::go_back::names_of_copies;
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{Person, Pr, Repo, Run, Sprint, Story};
@@ -113,7 +113,8 @@ impl Store {
     }
 
     /// Deletes all that GitHub told, such as after a logout. Of the copies that
-    /// upgrades left, the rest stays: the board in them is still the user's.
+    /// upgrades left, the rest stays: a board of Jira in them is still the user's. Only the
+    /// copy can know that a board was one of issues, since an upgrade empties the database.
     pub fn forget_github(&mut self) -> Result<(), StoreError> {
         self.old_github = Some(OldGitHub::All);
         if let Err(error) = mark_github(&self.path) {
@@ -278,6 +279,13 @@ fn is_copy_of_others(copy: &Path, me: &Person) -> bool {
     keeping_its_date(copy, look).unwrap_or(true)
 }
 
+/// Whether GitHub told the board too. One of an account that can't be read is from a newer
+/// version, so nobody knows.
+fn has_issues(conn: &Connection) -> rusqlite::Result<bool> {
+    let account = account_in(conn)?;
+    Ok(account.is_some_and(|account| account.is_none_or(|account| account.is_on_github())))
+}
+
 /// Deletes these kinds from a copy. What is no database holds nothing that anyone
 /// can still read, so it goes. All others stay: they can have rows of the user
 /// that are nowhere else.
@@ -324,6 +332,9 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     let conn = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(BUSY_LIMIT)?;
     conn.execute_batch("PRAGMA secure_delete = ON")?;
+    if kinds == GITHUB && has_issues(&conn)? {
+        conn.execute(DELETE, BOARD)?;
+    }
     conn.execute(DELETE, kinds)?;
     empty_wal(&conn)
 }

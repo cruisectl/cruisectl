@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{GitHubAccount, Link, Login};
+use super::{GitHubAccount, Link, Login, Settings};
 use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
@@ -19,6 +19,7 @@ use crate::domain::{
     OpenStory, PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm,
     StoryKey,
 };
+use crate::engine::settings_file::Look;
 use crate::github::Issues;
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
@@ -52,6 +53,20 @@ impl Link {
 impl GitHubAccount {
     pub(in crate::engine) fn can_have_stories(&self) -> bool {
         self.access.with_issues
+    }
+
+    /// Takes the settings of now if they say something else about where the stories are from.
+    /// A login that both have in common stays.
+    pub(in crate::engine) fn look_for_stories(&self) {
+        if !self.can_have_stories() {
+            return;
+        }
+        let settings = self.access.settings(Look::Changed);
+        let has_issues = |of: &Settings| of.as_ref().is_ok_and(|x| x.issues.is_some());
+        let mut login = self.login();
+        if has_issues(&settings) != has_issues(&login.settings()) {
+            *login = Login::new(&self.access, settings);
+        }
     }
 
     /// `None` if the stories are from somewhere else.
@@ -287,15 +302,22 @@ impl Jira for GitHubStories {
                 board,
             },
         };
+        // On the board of a Project, there can be issues of any repo.
+        let repos = (self.config.project.is_none()).then(|| self.config.repos.clone());
         Current {
             account,
             jira: None,
+            repos,
         }
     }
 
     async fn prepare(&self) {
+        let login = self.login.clone();
+        // Whoever waits here can give up before it is connected. The pull requests wait for
+        // the same connection, so it goes on without them.
+        let connecting = tokio::spawn(async move { login.connected().await.is_ok() });
         // What went wrong stays there for the fetch.
-        let _ = self.login.connected().await;
+        let _ = connecting.await;
     }
 
     /// The [`GitHubAccount`] takes another one.

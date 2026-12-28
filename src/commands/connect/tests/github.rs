@@ -319,6 +319,25 @@ fn a_logout_says_if_files_for_the_editor_are_left() {
     let error = failure(world.run(&["logout", "github"], ""));
     let both = "the saved pull requests and files for the editor are still on the disk: ";
     assert!(error.contains(both), "{error}");
+
+    world.write("[issues]\nrepos = [\"shop/pay\"]\n");
+    let error = failure(world.run(&["logout", "github"], ""));
+    let all = "the saved pull requests, issues and files for the editor are still on the disk: ";
+    assert!(error.contains(all), "{error}");
+}
+
+#[test]
+fn a_logout_names_the_issues_that_are_left() {
+    let world = with_repos("", &["shop/pay"]);
+    world.write("[issues]\nrepos = [\"shop/pay\"]\n");
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    std::fs::write(&paths.database, "no database").expect("write");
+
+    let error = failure(world.run(&["logout", "github"], ""));
+
+    let left = "the saved pull requests and issues are still on the disk: ";
+    assert!(error.contains(left), "{error}");
 }
 
 /// The setup adds an account to settings that have repos already.

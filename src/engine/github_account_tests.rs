@@ -32,6 +32,8 @@ pub(in crate::engine) struct World {
     hidden: Hidden,
     /// How long the engine waits for the settings.
     soon: Duration,
+    /// How long it takes to connect, besides the answers.
+    pub(in crate::engine) connecting: Duration,
     logins: Arc<StdMutex<Vec<Asked>>>,
     gh: Gh,
     pub(in crate::engine) with_issues: bool,
@@ -55,6 +57,7 @@ impl World {
             store: Arc::default(),
             hidden: Hidden::default(),
             soon: Duration::from_secs(2),
+            connecting: Duration::ZERO,
             logins: Arc::default(),
             gh: no_gh(),
             with_issues: false,
@@ -137,6 +140,7 @@ impl World {
     fn account_with(&self, store: Arc<dyn SecretStore>) -> GitHubAccount {
         let gh = self.gh.clone();
         let (fake, logins) = (self.fake.clone(), self.logins.clone());
+        let connecting = self.connecting;
         GitHubAccount::new(GitHubAccess {
             settings: SettingsFile::new(self.settings(), " --profile work").waiting(self.soon),
             flags: " --profile work".into(),
@@ -146,7 +150,10 @@ impl World {
                 let login = (wanted.from, wanted.user.clone());
                 logins.lock().expect("lock").push(login);
                 let (fake, gh) = (fake.clone(), gh.clone());
-                Box::pin(async move { connect_as(web(&fake), &gh, wanted).await })
+                Box::pin(async move {
+                    tokio::time::sleep(connecting).await;
+                    connect_as(web(&fake), &gh, wanted).await
+                })
             }),
             hidden: self.hidden.clone(),
             with_issues: self.with_issues,

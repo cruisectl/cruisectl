@@ -230,16 +230,18 @@ impl Engine {
             return Round::Failed;
         }
         // If nobody knows yet whose board it is, the fetch says why.
-        let jira = self.ports().jira.clone();
+        let (jira, login) = (self.ports().jira.clone(), *self.logins().borrow());
         tokio::select! {
             () = self.wait_for_stop() => return Round::Failed,
+            () = self.until_other_login(login) => return Round::Failed,
             _ = timeout(CALL_LIMIT, jira.prepare()) => {}
         }
-        let (jira, login, ask) = {
+        let (jira, login, repos, ask) = {
             let mut state = self.lock();
             let jira = self.jira_now(&mut state);
             state.begin_fetch();
-            (jira, *self.logins().borrow(), state.next_ask())
+            let repos = state.whose.repos.clone();
+            (jira, *self.logins().borrow(), repos, state.next_ask())
         };
         let call = fetch(FETCH_LIMIT, "Jira", async move { jira.fetch(&ask).await });
         let answer = tokio::select! {
@@ -249,6 +251,10 @@ impl Engine {
             () = self.until_other_login(login) => return Round::Failed,
             answer = self.sources().jira.follow(call) => answer,
         };
+        if self.lock().whose.repos != repos {
+            // It has the stories of a repo that is no longer on the board, or lacks some.
+            return Round::Failed;
+        }
         let round = Round::of(&answer);
         if self.take_jira(login, answer) {
             if round == Round::Worked {

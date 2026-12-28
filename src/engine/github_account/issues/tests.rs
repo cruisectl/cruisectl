@@ -1,6 +1,8 @@
 use std::fs;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::*;
 use crate::cli::Service;
@@ -59,7 +61,7 @@ impl Both {
         let jira = self.jira.clone();
         let settings = SettingsFile::new(self.world.settings(), " --profile work");
         let access = Access {
-            settings: settings.waiting(std::time::Duration::from_secs(2)),
+            settings: settings.waiting(Duration::from_secs(2)),
             flags: " --profile work".into(),
             store: self.world.store.clone(),
             env: Box::new(|_| None),
@@ -87,7 +89,7 @@ impl Both {
 }
 
 /// Each repo has one open issue.
-fn list(asked: &Value) -> Reply {
+pub(in crate::engine) fn list(asked: &Value) -> Reply {
     let part = |key: &str| asked[key].as_str().expect("a name");
     let is_open = asked["states"][0] == "OPEN";
     let issue = json!({
@@ -430,4 +432,28 @@ async fn settings_with_a_mistake_are_no_other_account() {
     fs::write(both.world.settings(), "[issues]\nrepos = 7\n").expect("write");
 
     assert_eq!(account.current().account, AccountNow::Unknown);
+}
+
+/// Another repo of a Project belongs on the board.
+#[tokio::test]
+async fn only_without_a_project_the_repos_say_what_is_on_the_board() {
+    let repos = |settings: &str| Both::new(settings).accounts().1.current().repos;
+    assert_eq!(repos(ISSUES), Some(vec!["shop/pay".to_string()]));
+    assert_eq!(repos(&format!("{ISSUES}\nproject = \"shop/7\"")), None);
+    assert_eq!(repos(JIRA), None);
+}
+
+/// The pull requests wait for the same connection.
+#[tokio::test]
+async fn whoever_stops_waiting_for_the_connection_does_not_end_it() {
+    let mut both = Both::new(ISSUES);
+    both.world.connecting = Duration::from_millis(200);
+    let (_, account) = both.accounts();
+
+    let waiting = timeout(Duration::from_millis(50), account.prepare()).await;
+
+    assert!(waiting.is_err());
+    account.prepare().await;
+    assert_eq!(account.current().account, of("alex"));
+    assert_eq!(both.world.logins(), 1);
 }

@@ -19,7 +19,7 @@ use super::sync::Feed;
 use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE};
 use super::wish::Unsent;
 use crate::cli::Service;
-use crate::domain::{JiraAccount, LogEntry};
+use crate::domain::{JiraAccount, LogEntry, Story};
 use crate::ports::{AccountNow, Fetched, Jira, PortError};
 use crate::protocol::ActionOutcome;
 use crate::store::Copies;
@@ -32,6 +32,8 @@ pub struct Whose {
     /// Whether the user has logged out or changed the account, so not even the
     /// copies from before an upgrade may stay.
     pub left_for_good: bool,
+    /// The repos of [`crate::ports::Current`] at the last look.
+    pub repos: Option<Vec<String>>,
     /// How the changes ended that ran when the account changed, until their
     /// callers ask.
     ended: HashMap<u64, ActionOutcome>,
@@ -60,6 +62,34 @@ impl State {
     /// only the settings can have said that it's another one.
     pub fn has_left_for(&self, now: &AccountNow) -> bool {
         self.whose.account.is_some() && matches!(now, AccountNow::Unnamed { .. })
+    }
+
+    /// Takes the stories of all other repos from the board, if the settings name others than
+    /// before. GitHub may have no answer for a long time, and what the user took out must not
+    /// stay until then. Returns whether one was there.
+    ///
+    /// While the settings stay, the board is as GitHub told it: it finds a repo by an old
+    /// name too, and its issues have the new one.
+    pub fn keep_repos(&mut self, repos: Option<Vec<String>>) -> bool {
+        if self.whose.repos == repos {
+            return false;
+        }
+        self.whose.repos.clone_from(&repos);
+        self.forget_answer();
+        let Some(repos) = repos else {
+            return false;
+        };
+        let is_in_one = |story: &Story| {
+            let home = story.key.project();
+            home.is_some_and(|home| repos.iter().any(|repo| repo.eq_ignore_ascii_case(home)))
+        };
+        let count = self.board.stories.len();
+        self.board.stories.retain(is_in_one);
+        if self.board.stories.len() == count {
+            return false;
+        }
+        self.save_board();
+        true
     }
 
     /// Whether another person logged in with the same settings.
@@ -138,6 +168,9 @@ impl Engine {
         if state.is_foreign(&now.account) && !state.stop.is_on {
             let for_good = state.has_left_for(&now.account);
             self.start_over(state, now.account.known(), for_good);
+        }
+        if !state.stop.is_on && state.keep_repos(now.repos) {
+            self.publish(state);
         }
         now.jira.unwrap_or_else(|| jira.clone())
     }

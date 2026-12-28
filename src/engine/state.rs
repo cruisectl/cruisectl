@@ -221,9 +221,8 @@ impl State {
     /// wrong there.
     pub fn empty_board(&mut self) {
         self.board = NO_BOARD;
-        self.fetched = None;
+        self.forget_answer();
         self.unread = Unread::default();
-        self.lacks_answer = true;
         self.synced_at = None;
         self.offline = false;
         for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
@@ -328,6 +327,12 @@ impl State {
             .chain(shells)
             .filter(|state| !state.is_over())
             .count()
+    }
+
+    /// "Nothing changed" can't be about what the next fetch asks for.
+    pub fn forget_answer(&mut self) {
+        self.fetched = None;
+        self.lacks_answer = true;
     }
 
     /// What the next fetch has to ask for. Until its answer is taken, it

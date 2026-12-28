@@ -239,6 +239,9 @@ pub struct Current {
     pub account: AccountNow,
     /// `None` if the port has only one.
     pub jira: Option<Arc<dyn Jira>>,
+    /// The repos that the settings name for the stories. `None` if they don't say which
+    /// stories are on the board.
+    pub repos: Option<Vec<String>>,
 }
 
 /// A default here is for a service that can't do this. Whatever hands the calls on to
@@ -427,6 +430,7 @@ pub trait Jira: Send + Sync {
         Current {
             account: AccountNow::Unknown,
             jira: None,
+            repos: None,
         }
     }
 
