@@ -95,6 +95,7 @@ fn gap(unread: &Unread) -> String {
     let what = match unread.what {
         Missing::WhoDidIt => "What was done by agents and what by you",
         Missing::RunningTime => "How long agents ran",
+        Missing::Finished => "Whether stories are finished",
         what => for_client(what).unwrap_or_default(),
     };
     let place = unread.place.as_deref().map(one_line);
@@ -126,7 +127,7 @@ fn for_client(what: Missing) -> Option<&'static str> {
         Missing::Hours => "Logged time",
         Missing::Criteria => "Acceptance criteria",
         Missing::Something => "Some of the work",
-        Missing::WhoDidIt | Missing::RunningTime => return None,
+        Missing::WhoDidIt | Missing::RunningTime | Missing::Finished => return None,
     })
 }
 

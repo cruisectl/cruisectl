@@ -127,6 +127,7 @@ fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
         Missing::Stories
         | Missing::Criteria
         | Missing::PullRequests
+        | Missing::Finished
         | Missing::Something
         | Missing::WhoDidIt => true,
         Missing::Moves

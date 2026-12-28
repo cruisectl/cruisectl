@@ -1,7 +1,7 @@
 //! Sprints that are read in full, created, started and closed.
 
 use super::*;
-use crate::domain::{SprintFacts, SprintItem, SprintItemFacts, SprintState};
+use crate::domain::{SprintFacts, SprintItem, SprintState};
 use crate::ports::{NewSprint, SprintStart};
 
 const STORIES: &str = "/rest/api/3/issue/bulkfetch";
@@ -110,36 +110,6 @@ async fn a_search_that_lags_behind_hides_nothing_and_shows_nothing_old() {
 
     assert!(!found.contains(&"PAY-2 open".into()), "{found:?}");
     assert!(found.contains(&"OPS-8 open elsewhere".into()), "{found:?}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_sprint_tells_type_points_and_epic_of_its_stories() {
-    let mut data = mixed();
-    data.set(1, "customfield_10016", json!(2.5));
-    data.set(1, "issuetype", json!({"name": "Bug", "hierarchyLevel": 0}));
-    let epic = |summary: Value| {
-        let kind = json!({"name": "Epic", "hierarchyLevel": 1});
-        json!({"key": "PAY-90", "fields": {"summary": summary, "issuetype": kind}})
-    };
-    data.set(1, "parent", epic(json!("Refunds")));
-    data.set(8, "parent", epic(Value::Null));
-    let story = json!({"summary": "Its story", "issuetype": {"hierarchyLevel": 0}});
-    data.set(5, "parent", json!({"key": "PAY-1", "fields": story}));
-    let reader = Reader::new(data);
-
-    let facts = reader.jira.sprint_contents(1).await.expect("contents");
-    let of = |key: &str| facts.facts[&StoryKey(key.into())].clone();
-
-    let known = SprintItemFacts {
-        kind: "Bug".into(),
-        points: Some(2.5),
-        epic: Some("Refunds".into()),
-    };
-    assert_eq!(of("PAY-1"), known);
-    assert_eq!((of("PAY-2").points, of("PAY-2").epic), (None, None));
-    assert_eq!(of("OPS-8").epic, None);
-    // The story of a sub-task is no epic.
-    assert_eq!(of("PAY-5").epic, None);
 }
 
 /// Otherwise the story would be lost from sight together with the sprint.

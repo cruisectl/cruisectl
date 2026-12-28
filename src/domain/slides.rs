@@ -63,7 +63,8 @@ pub struct DemoStory {
 pub enum StoryState {
     Done,
     Open,
-    /// Nobody could read it. Such a story is never shown as done.
+    /// Nobody can say whether it was finished then, and [`DemoMaterial::unread`] says why. Such
+    /// a story is never shown as done.
     Unknown,
 }
 

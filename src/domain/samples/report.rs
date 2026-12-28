@@ -50,6 +50,7 @@ const _: fn(Who, Done, To, Place, Source, Day, HoursSource, Missing) =
             | Missing::Deployments
             | Missing::Hours
             | Missing::Criteria
+            | Missing::Finished
             | Missing::Something
             | Missing::WhoDidIt
             | Missing::RunningTime => {}

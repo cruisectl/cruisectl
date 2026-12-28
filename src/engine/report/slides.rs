@@ -5,36 +5,39 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
 
-use futures_util::{StreamExt as _, stream};
-use tokio::time::{Instant, timeout_at};
+use jiff::Timestamp;
 
 use super::board::Board;
 use super::from_works::Works;
 use super::past::Past;
-use super::{KnownPrs, from_log, from_works, is_same_pr, pr_of};
-use crate::domain::report::{MOST_DAYS, Missing, Period, ReportOf, StoryLine, Unread};
+use super::same_repo::Names;
+use super::{KnownPrs, from_log, from_works, here, is_same_pr};
+use crate::domain::report::{Done, MOST_DAYS, Missing, Period, ReportOf, StoryLine, Unread};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
-use crate::domain::{PrId, Snapshot, SprintContents, StoryKey, is_done};
+use crate::domain::{
+    PrId, PrState, Snapshot, SprintFacts, SprintFinish, SprintState, SprintStory, Story, StoryKey,
+    is_done,
+};
 use crate::engine::Engine;
 use crate::engine::details::LOGIN_CHANGED;
 use crate::engine::linking::Links;
-use crate::ports::{GitHubActivity, Jira, LOOK_LIMIT};
+use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, MergedPrs};
 
-/// Of finished stories. Each is a question to Jira.
-const MOST_READ: usize = 30;
-const AT_ONCE: usize = 3;
-/// For the criteria of all stories together.
-const READ_LIMIT: Duration = Duration::from_secs(20);
 /// How many keys a gap names.
 const MOST_NAMED: usize = 5;
 
 const NO_BOARD: &str = "The board isn't here yet. Sync, and try again.";
-const TOO_MANY: &str = "cruisectl reads only the first 30 finished stories in full.";
-const NO_ANSWER: &str = "Jira didn't answer in time.";
+const NOT_SHOWN: &str = "Jira doesn't show these stories right now.";
 const NO_DAY: &str = "This is not the list of a sprint. These are the finished stories on the \
-    board that changed since the first of these days. Some can be older, and Jira can hide some.";
+    board that changed since the first of these days. Some can be older, and some can be \
+    missing, such as those that Jira hides.";
+
+/// Why nobody can say that a story is finished. The keys follow.
+const NO_COLUMN: &str = "The board has no column for the status of";
+const LATER: &str = "Only after the end of the sprint, somebody finished";
+const UNCLEAR: &str = "Jira doesn't say whether these were finished when the sprint ended:";
+const PENDING: &str = "Jira hasn't taken the last change yet of";
 
 impl Engine {
     /// Nothing of it is kept. The error is for the user.
@@ -48,51 +51,73 @@ impl Engine {
             let is_same = *self.logins().borrow() == login;
             is_same && *self.github_logins().borrow() == github_login
         };
-        let (period, is_cut) = self.period_of(of.clone(), &jira, login).await?;
+        let (sprint, (period, is_cut)) = match of {
+            ReportOf::Days(period) => (None, (period, false)),
+            ReportOf::Sprint(id, zone) => {
+                let (sprint, period) = self.sprint_of(id, &here(&zone), &jira, login).await?;
+                (Some(sprint), period)
+            }
+        };
         let time = period.to_read();
         let ask_github = {
             let (github, time) = (self.ports().github.clone(), time.clone());
-            async move { github.activity(time).await }
+            async move { github.merged_prs(time).await }
         };
-        let beside = async {
-            let on_github = self.ask_github_for_user(github_login, ask_github);
-            Ok(tokio::join!(on_github, self.past(time.start)))
+        // Whatever their time: a story can be finished long after an agent worked on it.
+        let past = async {
+            match self.past(Timestamp::MIN).await {
+                Ok(past) => (past, None),
+                Err(why) => (Past::default(), Some(why)),
+            }
         };
-        let stories = self.stories_of(&of, &period, &jira, login);
+        let stories = async {
+            match sprint {
+                Some(sprint) => {
+                    let stories = self.stories_of_sprint(sprint, &jira, login);
+                    tokio::try_join!(stories, async { Ok(past.await) })
+                }
+                None => {
+                    let past = past.await;
+                    let stories = self.stories_of_days(&period, &past.0, &jira, login);
+                    Ok((stories.await?, past))
+                }
+            }
+        };
+        let on_github = self.ask_github_for_user(github_login, ask_github);
         // Without stories, nobody waits for the rest.
-        let (mut material, (on_github, past)) = tokio::try_join!(stories, beside)?;
+        let ((mut material, (past, problem)), on_github) =
+            tokio::try_join!(stories, async { Ok(on_github.await) })?;
         if !is_same_login() {
             return Err(LOGIN_CHANGED.into());
         }
-        let (past, problem) = match past {
-            Ok(past) => (past, None),
-            Err(why) => (Past::default(), Some(why)),
-        };
         let shown = self.subscribe().borrow().clone();
         let state = self.lock();
         let board = Board::of(&state);
-        let works = from_works::read(&past, &board, &time);
+        let mut works = from_works::read(&past, &board, &time);
         let logged = from_log::read(&past.log, &board, &time);
-        let agents = works.traces.iter().filter_map(|trace| trace.story.as_ref());
-        let agents: HashSet<&StoryKey> = agents
-            .chain(logged.live.iter().map(|live| &live.story))
-            .collect();
         let mut unread = Vec::new();
         if is_cut {
             let why = format!("Only those of the last {MOST_DAYS} days of the sprint were read.");
             unread.push(gap(Missing::PullRequests, why));
         }
-        let on_github = on_github.unwrap_or_else(|why| {
+        let merged = on_github.unwrap_or_else(|why| {
             unread.push(gap(Missing::PullRequests, why));
-            GitHubActivity::default()
+            MergedPrs::default()
         });
-        let mut prs = prs_of(&material, &shown, &on_github, &works, &state.links);
+        // A story that has moved to another project has another key there. Only Jira could tell
+        // that, and it would have to be asked for every story that an agent ever worked on. So
+        // such a story looks as if none had.
+        let agents = works.traces.iter().filter_map(|trace| trace.story.as_ref());
+        let agents: HashSet<StoryKey> = agents
+            .chain(logged.live.iter().map(|live| &live.story))
+            .cloned()
+            .collect();
+        let mut prs = prs_of(&material, &shown, &merged, &mut works, &state.links);
         for story in &mut material.stories {
             story.by_agent = agents.contains(&story.story.key);
             story.prs = prs.remove(&story.story.key).unwrap_or_default();
         }
-        let of_github = on_github.facts.unread.into_iter();
-        unread.extend(of_github.filter(|unread| unread.what == Missing::PullRequests));
+        unread.extend(merged.unread);
         let of_past = past.log_problems.into_iter().chain(past.work_problems);
         unread.extend(
             of_past
@@ -110,86 +135,78 @@ impl Engine {
     }
 
     /// Without what only GitHub and this computer know.
-    async fn stories_of(
+    async fn stories_of_sprint(
         &self,
-        of: &ReportOf,
-        period: &Period,
+        sprint: SprintFacts,
         jira: &Arc<dyn Jira>,
         login: u64,
     ) -> Result<DemoMaterial, String> {
-        let mut material = match of {
-            ReportOf::Sprint(id, _) => {
-                let (jira, id) = (jira.clone(), *id);
-                let ask = async move { jira.sprint_contents(id).await };
-                let contents = self.read_jira_within(LOOK_LIMIT, login, ask).await;
-                let site = Board::of(&self.lock()).site;
-                in_sprint(contents.map_err(|why| why.to_string())?, site.as_deref())
-            }
-            ReportOf::Days(_) => {
-                let site = Board::of(&self.lock()).site;
-                let shown = self.subscribe().borrow().clone();
-                on_board(&shown, period, site.as_deref())?
-            }
-        };
-        self.read_criteria(&mut material, jira, login).await;
-        Ok(material)
+        let is_closed = sprint.state == SprintState::Closed;
+        let closed = sprint.closed.or(sprint.ends).filter(|_| is_closed);
+        let (jira, id) = (jira.clone(), sprint.id);
+        let ask = async move { jira.sprint_stories(id, closed).await };
+        let stories = self.read_jira_within(LOOK_LIMIT, login, ask).await;
+        let stories = stories.map_err(|why| why.to_string())?;
+        let site = Board::of(&self.lock()).site;
+        Ok(in_sprint(sprint, stories, site.as_deref()))
     }
 
-    /// Those of the finished stories. The others get no slide.
-    async fn read_criteria(&self, material: &mut DemoMaterial, jira: &Arc<dyn Jira>, login: u64) {
+    /// For boards without sprints. Nobody has a list of what was finished on some days.
+    async fn stories_of_days(
+        &self,
+        period: &Period,
+        past: &Past,
+        jira: &Arc<dyn Jira>,
+        login: u64,
+    ) -> Result<DemoMaterial, String> {
+        let shown = self.subscribe().borrow().clone();
+        let (board, failed) = {
+            let state = self.lock();
+            let failed = state.has_failed_sync().then(|| state.synced_at());
+            (Board::of(&state), failed)
+        };
+        let logged = from_log::read(&past.log, &board, &period.to_read());
+        let moved = logged.items.into_iter();
+        let moved = moved.filter(|item| matches!(item.done, Done::Moved(_)));
+        let moved: HashSet<StoryKey> = moved.filter_map(|item| item.story).collect();
+        let mut material = on_board(&shown, period, &moved, board.site.as_deref())?;
+        if let Some(at) = failed {
+            material.unread.push(gap(Missing::Stories, old_board(at)));
+        }
+
         let stories = material.stories.iter();
         let finished = stories.filter(|candidate| candidate.state == StoryState::Done);
-        let mut keys: Vec<StoryKey> = finished.map(|x| x.story.key.clone()).collect();
-        let too_many = keys.split_off(keys.len().min(MOST_READ));
-        let ask = |key: StoryKey| {
-            let (jira, asked) = (jira.clone(), key.clone());
-            let ask = async move { jira.details(&asked, None).await };
-            async move { (key, self.read_jira_within(READ_LIMIT, login, ask).await) }
+        // The others get no slide.
+        let keys: Vec<StoryKey> = finished.map(|x| x.story.key.clone()).collect();
+        if keys.is_empty() {
+            return Ok(material);
+        }
+        let ask = {
+            let (jira, keys) = (jira.clone(), keys.clone());
+            async move { jira.criteria(&keys).await }
         };
-        let mut answers = stream::iter(keys.clone())
-            .map(ask)
-            .buffer_unordered(AT_ONCE);
-        let until = Instant::now() + READ_LIMIT;
-        let mut found = HashMap::new();
-        while let Ok(Some((key, story))) = timeout_at(until, answers.next()).await {
-            let criteria = story.map(|story| story.criteria);
-            found.insert(key, criteria.map_err(|why| why.to_string()));
-        }
-        drop(answers);
-
-        let mut failed: Vec<(StoryKey, String)> = Vec::new();
-        for key in keys {
-            match found.remove(&key) {
-                Some(Ok(criteria)) => {
-                    let mut stories = material.stories.iter_mut();
-                    if let Some(candidate) = stories.find(|x| x.story.key == key) {
-                        candidate.criteria = criteria;
-                    }
-                }
-                Some(Err(why)) => failed.push((key, why)),
-                None => failed.push((key, NO_ANSWER.into())),
-            }
-        }
-        if let Some((_, first)) = failed.first() {
-            let is_same = failed.iter().all(|(_, why)| why == first);
-            let why = if is_same {
-                first.clone()
-            } else {
-                format!("The first of them: {first}")
-            };
-            let keys = failed.iter().map(|(key, _)| key);
+        let (mut found, why) = match self.read_jira_within(LOOK_LIMIT, login, ask).await {
+            Ok(found) => (found, NOT_SHOWN.into()),
+            Err(why) => (HashMap::new(), why.to_string()),
+        };
+        let unread: Vec<&StoryKey> = keys.iter().filter(|key| !found.contains_key(key)).collect();
+        if !unread.is_empty() {
             material.unread.push(Unread {
-                place: Some(named(keys)),
+                place: Some(named(&unread)),
                 ..gap(Missing::Criteria, why)
             });
         }
-        if !too_many.is_empty() {
-            material.unread.push(Unread {
-                place: Some(named(too_many.iter())),
-                ..gap(Missing::Criteria, TOO_MANY.into())
-            });
+        for candidate in &mut material.stories {
+            candidate.criteria = found.remove(&candidate.story.key).unwrap_or_default();
         }
+        Ok(material)
     }
+}
+
+fn old_board(synced_at: Option<Timestamp>) -> String {
+    let at = synced_at.map(|at| at.strftime("%Y-%m-%d %H:%M"));
+    let at = at.map_or(String::new(), |at| format!(" It is from {at} UTC."));
+    format!("The last sync with Jira failed, so the board can be old.{at}")
 }
 
 fn gap(what: Missing, why: String) -> Unread {
@@ -201,9 +218,10 @@ fn gap(what: Missing, why: String) -> Unread {
 }
 
 /// Such as `PAY-1, PAY-2 and 3 more`.
-fn named<'a>(keys: impl ExactSizeIterator<Item = &'a StoryKey>) -> String {
+pub(in crate::engine) fn named(keys: &[&StoryKey]) -> String {
     let more = keys.len().saturating_sub(MOST_NAMED);
-    let keys: Vec<&str> = keys.take(MOST_NAMED).map(|key| key.0.as_str()).collect();
+    let keys = keys.iter().take(MOST_NAMED);
+    let keys: Vec<&str> = keys.map(|key| key.0.as_str()).collect();
     let keys = keys.join(", ");
     match more {
         0 => keys,
@@ -219,44 +237,62 @@ fn line(key: &StoryKey, title: &str, site: Option<&str>) -> StoryLine {
     }
 }
 
-fn state(is_done: bool) -> StoryState {
-    if is_done {
-        StoryState::Done
-    } else {
-        StoryState::Open
+/// Stories that may be finished or not, by the reason for that.
+#[derive(Default)]
+struct Doubts(Vec<(&'static str, Vec<StoryKey>)>);
+
+impl Doubts {
+    fn add(&mut self, why: &'static str, key: &StoryKey) -> StoryState {
+        match self.0.iter_mut().find(|(known, _)| *known == why) {
+            Some((_, keys)) => keys.push(key.clone()),
+            None => self.0.push((why, vec![key.clone()])),
+        }
+        StoryState::Unknown
+    }
+
+    fn told(self) -> impl Iterator<Item = Unread> {
+        self.0.into_iter().map(|(why, keys)| {
+            let keys: Vec<&StoryKey> = keys.iter().collect();
+            gap(Missing::Finished, format!("{why} {}.", named(&keys)))
+        })
     }
 }
 
-fn in_sprint(contents: SprintContents, site: Option<&str>) -> DemoMaterial {
-    let SprintContents {
-        sprint,
-        items,
-        mut facts,
-    } = contents;
-    let stories = items.into_iter().filter(|item| item.sub_task_of.is_none());
-    let stories = stories.map(|item| {
-        let facts = facts.remove(&item.key).unwrap_or_default();
-        DemoStory {
-            story: line(&item.key, &item.title, site),
-            kind: facts.kind,
-            points: facts.points,
-            criteria: Vec::new(),
-            epic: facts.epic,
-            prs: Vec::new(),
-            by_agent: false,
-            state: state(item.is_done),
-        }
+fn in_sprint(sprint: SprintFacts, stories: Vec<SprintStory>, site: Option<&str>) -> DemoMaterial {
+    let mut doubts = Doubts::default();
+    let stories = stories.into_iter().map(|story| DemoStory {
+        story: line(&story.key, &story.title, site),
+        kind: story.kind,
+        points: story.points,
+        criteria: story.criteria,
+        epic: story.epic,
+        prs: Vec::new(),
+        by_agent: false,
+        state: match story.finish {
+            SprintFinish::Done => StoryState::Done,
+            SprintFinish::Open => StoryState::Open,
+            SprintFinish::Later => doubts.add(LATER, &story.key),
+            SprintFinish::NoColumn => doubts.add(NO_COLUMN, &story.key),
+            SprintFinish::Unclear => doubts.add(UNCLEAR, &story.key),
+        },
     });
+    let stories = stories.collect();
     DemoMaterial {
         title: sprint.name,
         goal: Some(sprint.goal).filter(|goal| !goal.trim().is_empty()),
-        stories: stories.collect(),
-        unread: Vec::new(),
+        stories,
+        unread: doubts.told().collect(),
     }
 }
 
-/// For boards without sprints. Nobody has a list of what was finished on some days.
-fn on_board(shown: &Snapshot, period: &Period, site: Option<&str>) -> Result<DemoMaterial, String> {
+/// `moved` are the stories that somebody moved here in this time. The board can still have the
+/// time of an earlier change for them.
+fn on_board(
+    shown: &Snapshot,
+    period: &Period,
+    moved: &HashSet<StoryKey>,
+    site: Option<&str>,
+) -> Result<DemoMaterial, String> {
     if shown.columns.is_empty() {
         return Err(NO_BOARD.into());
     }
@@ -265,6 +301,8 @@ fn on_board(shown: &Snapshot, period: &Period, site: Option<&str>) -> Result<Dem
     let is_now = |sprint: Option<u64>| {
         !shown.board.has_sprints() || sprint.is_some_and(|sprint| active.contains(&sprint))
     };
+    let is_pending = |story: &Story| shown.pending.contains(&story.key);
+    let has_column = |story: &Story| shown.column_of(story).is_some();
     let mut stories: Vec<_> = shown
         .stories
         .iter()
@@ -272,10 +310,13 @@ fn on_board(shown: &Snapshot, period: &Period, site: Option<&str>) -> Result<Dem
         .filter(|story| is_now(story.sprint))
         .filter(|story| {
             let is_old = story.updated.is_some_and(|at| at < period.starts());
-            !(is_old && is_done(shown, story))
+            let is_settled = !is_pending(story) && !moved.contains(&story.key);
+            let is_open = has_column(story) && !is_done(shown, story);
+            is_open || !(is_old && is_settled)
         })
         .collect();
     stories.sort_by_key(|story| story.rank);
+    let mut doubts = Doubts::default();
     let stories = stories.into_iter().map(|story| DemoStory {
         story: line(&story.key, &story.title, site),
         kind: story.kind.clone(),
@@ -284,45 +325,77 @@ fn on_board(shown: &Snapshot, period: &Period, site: Option<&str>) -> Result<Dem
         epic: None,
         prs: Vec::new(),
         by_agent: false,
-        state: state(is_done(shown, story)),
+        state: if is_pending(story) {
+            doubts.add(PENDING, &story.key)
+        } else if !has_column(story) {
+            doubts.add(NO_COLUMN, &story.key)
+        } else if is_done(shown, story) {
+            StoryState::Done
+        } else {
+            StoryState::Open
+        },
     });
+    let stories = stories.collect();
+    let mut unread = vec![gap(Missing::Something, NO_DAY.into())];
+    unread.extend(doubts.told());
     Ok(DemoMaterial {
         title: String::new(),
         goal: None,
-        stories: stories.collect(),
-        unread: vec![gap(Missing::Something, NO_DAY.into())],
+        stories,
+        unread,
     })
 }
 
-/// Those that anybody here knows of: on the board, of the user, and of agents.
+/// Those that anybody here knows of: on the board, merged in this time, and of agents. One
+/// that was closed without a merge has nothing to show.
 fn prs_of(
     material: &DemoMaterial,
     shown: &Snapshot,
-    on_github: &GitHubActivity,
-    works: &Works,
+    merged: &MergedPrs,
+    works: &mut Works,
     links: &Links,
 ) -> HashMap<StoryKey, Vec<PrLine>> {
     let stories = material.stories.iter();
     let keys: HashSet<StoryKey> = stories.map(|x| x.story.key.clone()).collect();
+    let on_board = shown.prs.iter().map(|pr| ActivePr {
+        id: pr.id.clone(),
+        title: pr.title.clone(),
+        branch: pr.branch.clone(),
+        names: Vec::new(),
+        commits: Vec::new(),
+    });
+    let mut did = GitHubActivity {
+        prs: merged.prs.iter().map(|merged| merged.pr.clone()).collect(),
+        ..GitHubActivity::default()
+    };
+    let count = did.prs.len();
+    did.prs.extend(on_board);
+    // An agent can have opened one when its repo still had another name.
+    let names = Names::find(&did, &[], &works.traces);
+    works.traces.iter_mut().for_each(|x| names.renew_trace(x));
+
+    let is_closed = |id: &PrId| {
+        let mut prs = shown.prs.iter();
+        prs.any(|pr| matches!(pr.state, PrState::Closed(_)) && is_same_pr(&pr.id, id))
+    };
     let on_board = shown.prs.iter();
     let on_board = on_board.filter_map(|pr| Some((pr.story.clone()?, &pr.id, Some(&pr.url))));
     let page = |id: &PrId| {
-        let mut items = on_github.facts.items.iter();
-        let item = items.find(|item| {
-            item.link.is_some() && pr_of(&item.done).is_some_and(|pr| is_same_pr(pr, id))
-        });
-        item.and_then(|item| item.link.as_ref())
+        let mut prs = merged.prs.iter();
+        let found = prs.find(|merged| is_same_pr(&merged.pr.id, id));
+        found.map(|merged| &merged.url)
     };
-    let known = KnownPrs::new(&on_github.prs, &works.traces, &keys, links);
-    let mine = known.0.iter();
-    let mine = mine.filter_map(|pr| Some((pr.story.clone()?, &pr.pr.id, page(&pr.pr.id))));
+    let known = KnownPrs::new(&did.prs[..count], &works.traces, &keys, links);
+    let known = known.0.iter();
+    let known = known.filter_map(|pr| Some((pr.story.clone()?, &pr.pr.id, page(&pr.pr.id))));
     let of_agents = works.traces.iter();
     let of_agents = of_agents.filter_map(|trace| {
         let pr = trace.pr.as_ref()?;
         Some((trace.story.clone()?, pr, page(pr)))
     });
     let mut prs: HashMap<StoryKey, Vec<PrLine>> = HashMap::new();
-    for (story, pr, link) in on_board.chain(mine).chain(of_agents) {
+    let all = on_board.chain(known).chain(of_agents);
+    for (story, pr, link) in all.filter(|(_, pr, _)| !is_closed(pr)) {
         let prs = prs.entry(story).or_default();
         if !prs.iter().any(|known| is_same_pr(&known.pr, pr)) {
             prs.push(PrLine {
