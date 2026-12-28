@@ -6,6 +6,7 @@ use crate::engine::hosting::folders::Beside;
 use crate::engine::hosting::folders::live::{
     Found, LiveFolders, LiveStart, MERGE, NotOpen, Opening,
 };
+use crate::engine::hosting::folders::since_main::SinceMain;
 use crate::git::{AgentGit, LostCommit};
 
 fn anew() -> LiveStart {
@@ -53,6 +54,24 @@ impl Site {
             self.world
                 .git_in(folder, &["status", "--porcelain", "--ignored"]),
         ]
+    }
+
+    /// What is in the trash of the repo.
+    fn in_trash(&self) -> Vec<PathBuf> {
+        let entries = fs::read_dir(self.world.path("works/trash/shop/pay"));
+        let entries = entries.into_iter().flatten().flatten();
+        entries
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect()
+    }
+
+    /// A question to the remote gets no answer from now on, not even a no.
+    fn github_hangs(&self) {
+        let head = self.world.path("remote/HEAD");
+        fs::remove_file(&head).expect("remove");
+        let made = Command::new("mkfifo").arg(&head).status();
+        assert!(made.expect("mkfifo").success());
     }
 
     async fn remarks(&self) -> Vec<String> {
@@ -559,7 +578,29 @@ fn the_question_names_what_the_branch_lacks() {
     assert!(instead.contains(MERGE), "{instead}");
 }
 
-/// Also files that nobody has committed: the user sees them there and goes on with them.
+/// The end of a test that would wait for a remote without an answer.
+async fn soon<T>(wait: impl Future<Output = T>) -> T {
+    let done = tokio::time::timeout(Duration::from_secs(20), wait).await;
+    done.expect("it waits for GitHub")
+}
+
+fn short_waits() -> RemoteWaits {
+    let short = Duration::from_millis(300);
+    RemoteWaits {
+        start: short,
+        form: short,
+        stop: short,
+    }
+}
+
+fn lacks(commits: &str, folder: &Path) -> String {
+    format!(
+        "The branch {BRANCH} lacks {commits} of main. To get them, stop the agent. Then run \"git \
+         fetch\" and \"git merge origin/main\" in {}.",
+        folder.display()
+    )
+}
+
 /// The first agent never ran, for example because it had no login.
 #[tokio::test]
 async fn a_branch_without_any_work_begins_again_with_the_newest_main() {
@@ -572,12 +613,14 @@ async fn a_branch_without_any_work_begins_again_with_the_newest_main() {
     let main = site.main_moves("other.rs", "other\n");
     let told = site.since_main().await.expect("a word");
     assert!(told.contains("begins again with the newest main"), "{told}");
+    let folder = first.place.folder.display().to_string();
+    assert!(told.contains(&folder), "{told}");
 
     let second = site.open().await;
 
     assert_ne!(first.commit, main);
     assert_eq!(second.commit, main);
-    assert_eq!(second.notes, Vec::<String>::new());
+    assert_eq!(second.notes.len(), 1, "{:?}", second.notes);
     assert_eq!(site.read("other.rs").await, "other\n");
     assert_eq!(site.since_main().await, None);
 }
@@ -590,15 +633,58 @@ async fn a_folder_without_an_agent_begins_again_too() {
         return;
     }
     let first = site.make().await;
-    assert_eq!(site.open().await.commit, first, "it has all of main");
-    let site = Site::new().await;
-    let first = site.make().await;
     let main = site.main_moves("other.rs", "other\n");
 
     let opening = site.open().await;
 
     assert_ne!(first, main);
-    assert_eq!((opening.commit, opening.notes), (main, Vec::new()));
+    assert_eq!(opening.commit, main);
+    let trash = site.in_trash();
+    let [old] = &trash[..] else {
+        panic!("{trash:?}");
+    };
+    let told = format!(
+        "The branch {BRANCH} had nothing of its own, so it began again. Its old work folder is in \
+         {} for two weeks.",
+        old.display()
+    );
+    assert_eq!(opening.notes, [told]);
+}
+
+#[tokio::test]
+async fn a_folder_that_has_all_of_main_is_not_made_anew() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let first = site.make().await;
+
+    let opening = site.open().await;
+
+    assert_eq!((opening.commit, opening.notes), (first, Vec::new()));
+    assert_eq!(site.in_trash(), Vec::<PathBuf>::new());
+}
+
+/// The next start finds nothing any more that it could tell.
+#[tokio::test]
+async fn a_start_that_fails_after_the_old_folder_went_away_says_where_it_is() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    site.main_moves("other.rs", "other\n");
+    // The temporary folder for the agent is the last thing that it gets.
+    fs::write(site.world.path("works/agent-temp"), "").expect("write");
+
+    let failure = failure(&site).await;
+
+    let trash = site.in_trash();
+    let [old] = &trash[..] else {
+        panic!("{trash:?}");
+    };
+    let told = format!("Its old work folder is in {} for two weeks", old.display());
+    assert!(failure.why.ends_with(&told), "{failure:?}");
 }
 
 fn write(folder: &Path, name: &str) {
@@ -614,23 +700,32 @@ fn commit_in(world: &World, folder: &Path) {
 #[tokio::test]
 async fn a_folder_with_anything_of_its_own_stays_and_the_user_hears_that_main_has_moved_on() {
     type Work = fn(&World, &Path);
-    let works: [(&str, Work); 6] = [
-        ("a new file", |_, folder| write(folder, "half.rs")),
-        ("a changed file", |_, folder| write(folder, "total.rs")),
-        ("a file that Git ignores", |_, folder| {
+    // With the reason, if the form can't see it before.
+    let works: [(&str, &str, Work); 6] = [
+        ("a new file", "", |_, folder| write(folder, "half.rs")),
+        ("a changed file", "", |_, folder| write(folder, "total.rs")),
+        ("an ignored file", "files that Git ignores", |_, folder| {
             write(folder, "keys.local");
         }),
-        ("a commit", commit_in),
-        ("a commit that was taken out", |world, folder| {
-            commit_in(world, folder);
-            world.git_in(folder, &["reset", "--quiet", "--hard", "HEAD~"]);
-        }),
-        ("a stash", |world, folder| {
-            write(folder, "total.rs");
-            world.git_in(folder, &["stash", "--quiet"]);
-        }),
+        ("a commit", "", commit_in),
+        (
+            "a lost commit",
+            "commits that no branch has",
+            |world, folder| {
+                commit_in(world, folder);
+                world.git_in(folder, &["reset", "--quiet", "--hard", "HEAD~"]);
+            },
+        ),
+        (
+            "a stash",
+            "commits that are not at the remote",
+            |world, folder| {
+                write(folder, "total.rs");
+                world.git_in(folder, &["stash", "--quiet"]);
+            },
+        ),
     ];
-    for (what, work) in works {
+    for (what, why, work) in works {
         let site = Site::new().await;
         if !has_sandbox(&site.world.git) {
             return;
@@ -645,8 +740,14 @@ async fn a_folder_with_anything_of_its_own_stays_and_the_user_hears_that_main_ha
 
         let opening = site.open().await;
 
-        let told = format!("The branch {BRANCH} lacks 2 newer commits of main.");
-        assert_eq!(opening.notes, [&*told], "{what}");
+        let [told] = &opening.notes[..] else {
+            panic!("{what}: {:?}", opening.notes);
+        };
+        let stays = told.strip_prefix(&lacks("2 newer commits", &folder));
+        let stays = stays.unwrap_or_else(|| panic!("{what}: {told}"));
+        assert_eq!(stays.is_empty(), why.is_empty(), "{what}: {told}");
+        assert!(stays.contains(why), "{what}: {told}");
+        assert_eq!(site.in_trash(), Vec::<PathBuf>::new(), "{what}");
         assert_eq!(opening.place.folder, folder, "{what}");
         assert_eq!(site.all_in(&folder), before, "{what}");
         assert!(!folder.join("other.rs").exists(), "{what}");
@@ -668,7 +769,11 @@ async fn a_folder_that_is_in_use_stays() {
 
     let opening = site.open().await;
 
-    let told = format!("The branch {BRANCH} lacks 1 newer commit of main.");
+    let told = format!(
+        "{} It didn't begin again with the newest commit: A terminal or another program is open in \
+         the work folder.",
+        lacks("1 newer commit", &opening.place.folder)
+    );
     assert_eq!((opening.commit, opening.notes), (first, vec![told]));
 }
 
@@ -733,6 +838,106 @@ async fn without_an_answer_of_github_the_agent_starts_and_the_user_hears_what_no
     assert_eq!((opening.commit, opening.notes), (first, vec![unknown]));
 }
 
+/// What was heard earlier still counts, but nothing goes away for it.
+#[tokio::test]
+async fn without_an_answer_of_github_the_folder_stays_and_the_user_hears_what_it_lacks_at_least() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let first = site.make().await;
+    site.main_moves("other.rs", "other\n");
+    let told = site.since_main().await.expect("a word");
+    assert!(told.contains("begins again"), "{told}");
+    fs::rename(site.world.path("remote"), site.world.path("away")).expect("rename");
+
+    let told = site.since_main().await.expect("a word");
+    let opening = site.open().await;
+
+    let least = format!("The branch {BRANCH} lacks at least 1 newer commit of main.");
+    assert!(told.starts_with(&least), "{told}");
+    let least = lacks("at least 1 newer commit", &opening.place.folder);
+    assert_eq!((opening.commit, opening.notes), (first, vec![least]));
+    assert_eq!(site.in_trash(), Vec::<PathBuf>::new());
+}
+
+#[tokio::test]
+async fn a_github_that_never_answers_holds_up_neither_the_form_nor_the_start() {
+    let mut site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let first = site.make().await;
+    site.main_moves("other.rs", "other\n");
+    site.since_main().await.expect("a word");
+    site.folders.waits = short_waits();
+    site.github_hangs();
+
+    let told = soon(site.since_main()).await.expect("a word");
+    assert!(told.contains("lacks at least 1 newer commit"), "{told}");
+
+    // A new engine doesn't even know the name of the main branch yet.
+    let mut anew = folders(&site.world, &site.settings);
+    anew.waits = short_waits();
+    let told = soon(anew.since_main("shop/pay", BRANCH)).await;
+    let told = told.expect("a look").expect("a word");
+    assert!(told.starts_with("Nobody could find out"), "{told}");
+
+    assert_eq!(soon(site.open()).await.commit, first);
+}
+
+#[tokio::test]
+async fn a_github_that_never_answers_does_not_hold_up_a_stop() {
+    let mut site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let opening = site.open().await;
+    write(&opening.place.folder, "half.rs");
+    site.folders.waits = short_waits();
+    site.github_hangs();
+
+    let open = soon(LiveFolders::open_work(&site.folders, &place())).await;
+
+    assert_eq!(open.expect("a look").files, 1);
+}
+
+/// Merged with a commit of its own, and deleted on GitHub.
+#[tokio::test]
+async fn nobody_says_that_a_merged_branch_never_had_any_work() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("new.rs", "new\n").await;
+    let commit = site.commit(&base).await;
+    let pushed = site.folders.push(&place(), &commit).await;
+    pushed.expect("push");
+    let git = |words: &[&str]| site.world.git_in("repo", words);
+    git(&["fetch", "--quiet", "origin", BRANCH]);
+    git(&["merge", "--quiet", "--no-ff", "-m", "merge", "FETCH_HEAD"]);
+    git(&["push", "--quiet", "origin", "main"]);
+    site.world.git_in("remote", &["branch", "-D", BRANCH]);
+
+    let told = site.since_main().await.expect("a word");
+
+    let has_all = "This branch has nothing that main lacks, but main has moved on.";
+    assert!(told.starts_with(has_all), "{told}");
+}
+
+#[test]
+fn names_of_branches_are_safe_in_what_the_user_hears() {
+    for lacks in [None, Some(2)] {
+        let since = SinceMain {
+            lacks,
+            is_asked: true,
+        };
+        let told = since.in_words(["a\u{202e}b", "c\u{202e}d"], "Run", Path::new("/work"));
+        let told = told.expect("a word");
+        assert!(told.contains("ab") && told.contains("cd"), "{told}");
+        assert!(!told.contains('\u{202e}'), "{told:?}");
+    }
+}
+
+/// Also files that nobody has committed: the user sees them there and goes on with them.
 #[tokio::test]
 async fn an_agent_goes_on_in_the_folder_that_is_there() {
     let site = Site::new().await;
@@ -883,7 +1088,6 @@ async fn the_commits_of_an_agent_get_onto_the_branch_after_its_end() {
     );
 }
 
-/// Git of the user pushes them, and that asks nobody.
 /// The Git data of cruisectl doesn't hear of that by itself.
 #[tokio::test]
 async fn commits_that_the_user_pushed_from_the_folder_are_not_open_work() {
@@ -910,6 +1114,30 @@ async fn commits_that_the_user_pushed_from_the_folder_are_not_open_work() {
     assert_eq!(open().await, 1);
 }
 
+/// GitHub may have deleted it after a merge that left something out.
+#[tokio::test]
+async fn commits_of_a_branch_that_is_gone_on_github_are_open_work_again() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let place = site.open().await.place;
+    site.world.agent_work(&git_of(&place), "one.rs");
+    let took_over = site.folders.take_over(&self::place()).await;
+    took_over.expect("takes over");
+    site.user_git(&place, &["push", "--quiet", "origin", BRANCH]);
+    let open = async || {
+        let open = LiveFolders::open_work(&site.folders, &self::place()).await;
+        open.expect("a look").commits
+    };
+    assert_eq!(open().await, 0);
+
+    site.world.git_in("remote", &["branch", "-D", BRANCH]);
+
+    assert_eq!(open().await, 1);
+}
+
+/// Git of the user pushes them, and that asks nobody.
 #[tokio::test]
 async fn copied_files_in_the_commits_of_an_agent_are_named() {
     let site = Site::with("copy_files = [\"values.log\"]").await;

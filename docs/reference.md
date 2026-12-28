@@ -394,7 +394,7 @@ So it has to work a second time too. The first line that fails ends it. In the w
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
-If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for two weeks. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for two weeks. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder. The same holds for an agent in a terminal whose branch begins again because the main branch has moved on. cruisectl doesn't ask there: if there are changes or files that Git ignores, the folder just stays.
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 

@@ -1,9 +1,10 @@
 //! What becomes of the work folder of a branch from earlier if the main branch has moved on
 //! since.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout_at};
 
 use super::{GitFolders, failed, main_of, untouched};
 use crate::clean::clean;
@@ -11,24 +12,42 @@ use crate::domain::work::WorkPlace;
 use crate::engine::works::Failure;
 use crate::git::{WorkFolder, WorkFolders};
 
-/// How long the remote gets to say what is new, before the last fetch counts.
-const BEFORE_A_START: Duration = Duration::from_secs(30);
-/// The user waits for the form.
-const BEFORE_THE_FORM: Duration = Duration::from_secs(5);
+/// How long the remote gets to say what is new. Then the last fetch counts.
+pub(super) struct RemoteWaits {
+    pub start: Duration,
+    /// The user waits for the form.
+    pub form: Duration,
+    /// The user waits before they stop an agent.
+    pub stop: Duration,
+}
+
+impl Default for RemoteWaits {
+    fn default() -> Self {
+        Self {
+            start: Duration::from_secs(30),
+            form: Duration::from_secs(5),
+            stop: Duration::from_secs(4),
+        }
+    }
+}
 
 /// How a branch stands to the main branch.
-struct SinceMain {
+pub(super) struct SinceMain {
     /// The commits of the main branch that it lacks. `None` if nobody can tell.
-    lacks: Option<usize>,
+    pub lacks: Option<usize>,
     /// Whether the remote was just asked. If not, there can be more.
-    is_asked: bool,
+    pub is_asked: bool,
 }
 
 impl SinceMain {
-    async fn look(folders: &WorkFolders, folder: &WorkFolder, patience: Duration) -> Self {
-        let fetched = timeout(patience, folders.store().fetch()).await;
-        if let Ok(Err(error)) = &fetched {
-            tracing::warn!("could not ask whether the main branch has moved on: {error}");
+    async fn look(folders: &WorkFolders, folder: &WorkFolder, until: Instant) -> Self {
+        let fetched = timeout_at(until, folders.store().fetch()).await;
+        match &fetched {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!("could not ask whether the main branch has moved on: {error}");
+            }
+            Err(_) => tracing::warn!("nobody said in time whether the main branch has moved on"),
         }
         let lacks = async {
             let main = main_of(folders).await?;
@@ -45,49 +64,70 @@ impl SinceMain {
         }
     }
 
-    fn has_moved(&self) -> bool {
+    fn lacks_some(&self) -> bool {
         self.lacks.is_some_and(|commits| commits > 0)
     }
 
+    /// Whether the branch can begin again. Without the remote, nothing makes room for that.
+    async fn may_begin_again(&self, folders: &WorkFolders, folder: &WorkFolder) -> bool {
+        self.is_asked && self.lacks_some() && is_new(folders, folder).await
+    }
+
+    /// What the user should know, and `how` to get the commits begins the next sentence.
     /// `None` if the branch has all of the main branch.
-    fn in_words(&self, folders: &WorkFolders, branch: &str) -> Option<String> {
-        let (branch, main) = (clean(branch), main_name(folders));
-        let commits = match self.lacks {
+    pub fn in_words(&self, [branch, main]: [&str; 2], how: &str, folder: &Path) -> Option<String> {
+        let (branch, main) = (clean(branch), clean(main));
+        let count = match self.lacks {
             Some(0) if self.is_asked => return None,
-            Some(0) | None => {
-                return Some(format!(
-                    "Nobody could find out whether {main} has moved on since the branch {branch} \
-                     began."
-                ));
-            }
+            Some(0) | None => return Some(nobody_knows(&branch, &main)),
             Some(1) => "1 newer commit".into(),
             Some(commits) => format!("{commits} newer commits"),
         };
-        Some(format!("The branch {branch} lacks {commits} of {main}."))
+        let least = if self.is_asked { "" } else { "at least " };
+        Some(format!(
+            "The branch {branch} lacks {least}{count} of {main}. {how} \"git fetch\" and \
+             \"git merge origin/{main}\" in {}.",
+            folder.display()
+        ))
     }
+}
+
+/// Both are safe for the terminal.
+fn nobody_knows(branch: &str, main: &str) -> String {
+    format!("Nobody could find out whether {main} has moved on since the branch {branch} began.")
 }
 
 impl GitFolders {
     /// The folder from earlier in which a new agent begins, with what the user should know
     /// about it. `None` if it had nothing of its own while the main branch has moved on: then it
-    /// is in the trash, and a new one can begin with the newest main.
+    /// is in the trash, at the place in `trashed`, and a new one can begin with the newest main.
     pub(super) async fn for_new_agent(
         &self,
         folders: &WorkFolders,
         folder: WorkFolder,
         work: &WorkPlace,
+        trashed: &mut Option<PathBuf>,
     ) -> Result<Option<(WorkFolder, Option<String>)>, Failure> {
-        let since = SinceMain::look(folders, &folder, BEFORE_A_START).await;
-        if since.has_moved() && is_new(folders, &folder).await {
-            // Whatever it says, the agent can go on in the folder as it is.
-            if let Err(failure) = self.make_room(folders, &folder, work).await {
-                tracing::info!("a work folder stays on an older main: {}", failure.why);
-            }
-            if folders.find(&work.branch).await.map_err(failed)?.is_none() {
-                return Ok(None);
+        let until = Instant::now() + self.waits.start;
+        let since = SinceMain::look(folders, &folder, until).await;
+        let mut stays = None;
+        if since.may_begin_again(folders, &folder).await {
+            match self.make_room(folders, &folder, work).await {
+                Ok(old) => {
+                    *trashed = Some(old.path);
+                    return Ok(None);
+                }
+                // The agent can go on in the folder as it is.
+                Err(why) => stays = Some(why.as_note()),
             }
         }
-        let told = since.in_words(folders, &work.branch);
+        let main = &folders.store().repo().default_branch;
+        let how = "To get them, stop the agent. Then run";
+        let told = since.in_words([&work.branch, main], how, folder.path());
+        let told = told.map(|told| match stays {
+            Some(why) => format!("{told} It didn't begin again with the newest commit: {why}"),
+            None => told,
+        });
         Ok(Some((folder, told)))
     }
 
@@ -97,6 +137,7 @@ impl GitFolders {
         repo: &str,
         branch: &str,
     ) -> Result<Option<String>, Failure> {
+        let until = Instant::now() + self.waits.form;
         // A repo without any work folder isn't loaded just for this.
         let Some(folders) = self.linked.existing(repo).await? else {
             return Ok(None);
@@ -104,40 +145,34 @@ impl GitFolders {
         if folders.find(branch).await.map_err(failed)?.is_none() {
             return Ok(None);
         }
-        // Only these know the name of its main branch.
-        let folders = self.linked.folders(repo).await?;
+        // Only these know the name of its main branch, and they may have to ask for it.
+        let Ok(folders) = timeout_at(until, self.linked.folders(repo)).await else {
+            return Ok(Some(nobody_knows(&clean(branch), "the main branch")));
+        };
+        let folders = folders?;
         let Some(folder) = folders.find(branch).await.map_err(failed)? else {
             return Ok(None);
         };
-        let since = SinceMain::look(&folders, &folder, BEFORE_THE_FORM).await;
-        let main = main_name(&folders);
-        if since.has_moved() && is_new(&folders, &folder).await {
+        let since = SinceMain::look(&folders, &folder, until).await;
+        let main = &folders.store().repo().default_branch;
+        if since.may_begin_again(&folders, &folder).await {
+            let main = clean(main);
             return Ok(Some(format!(
-                "There is no work on this branch yet, and {main} has moved on. So it begins again \
-                 with the newest {main}, unless something in its work folder would get lost."
+                "This branch has nothing that {main} lacks, but {main} has moved on. So it begins \
+                 again with the newest {main}, unless something would get lost in its work \
+                 folder {}.",
+                folder.path().display()
             )));
         }
-        let told = since.in_words(&folders, branch);
-        Ok(told.map(|told| {
-            if since.has_moved() {
-                format!(
-                    "{told} To get them before the agent starts, run \"git fetch\" and \"git \
-                     merge origin/{main}\" in its work folder."
-                )
-            } else {
-                told
-            }
-        }))
+        let how = "To get them before the agent starts, run";
+        Ok(since.in_words([branch, main], how, folder.path()))
     }
 }
 
-/// Whether nobody has done anything on the branch, neither here nor on the remote. If nobody can
-/// tell, somebody has.
+/// Whether the branch has nothing of its own, neither here nor on the remote, and the user has
+/// heard all about its folder. If nobody can tell, it has.
 async fn is_new(folders: &WorkFolders, folder: &WorkFolder) -> bool {
-    let is_only_here = folders.store().tip(folder.branch()).await == Ok(None);
-    is_only_here && matches!(untouched(folders, folder).await, Ok(Some(_)))
-}
-
-fn main_name(folders: &WorkFolders) -> String {
-    clean(&folders.store().repo().default_branch)
+    folders.store().tip(folder.branch()).await == Ok(None)
+        && folders.has_news_of_setup(folder).await == Ok(false)
+        && matches!(untouched(folders, folder).await, Ok(Some(_)))
 }
