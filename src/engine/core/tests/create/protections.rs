@@ -199,10 +199,17 @@ async fn ask_with_slow_disk(w: &Writer, at: usize, request: StoryRequest) -> Sto
         tokio::task::yield_now().await;
     }
     tokio::time::advance(Duration::from_secs(16)).await;
-    let answer = asking.await.expect("no panic");
+    let begin = std::time::Instant::now();
+    while !asking.is_finished() && begin.elapsed() < Duration::from_secs(10) {
+        tokio::task::yield_now().await;
+    }
+    let is_over = asking.is_finished();
     // Only now does the save reach the disk.
     let before = drafts(&w.t.dir).all().expect("readable").drafts;
     disk.held.store(0, Ordering::SeqCst);
+    // Not earlier: a test that fails waits for the save, too.
+    assert!(is_over, "it still waits for the disk");
+    let answer = asking.await.expect("no panic");
     while drafts(&w.t.dir).all().expect("readable").drafts == before {
         std::thread::sleep(Duration::from_millis(1));
     }
