@@ -130,8 +130,8 @@ fn every_screen_with_stories_can_edit_them() {
 #[test]
 fn it_can_be_reached_with_the_mouse_alone() {
     let mut ui = Ui::demo();
-    ui.size = (160, 45);
     ui.command(":backlog");
+    ui.key(ENTER);
     let (_, request) = asked(&ui.click("e Edit"));
     assert!(matches!(request, StoryRequest::Edit { .. }), "{request:?}");
 
@@ -343,6 +343,5 @@ fn the_way_to_edit_is_named_at_80_columns() {
     ui.key(ENTER);
     let hints = super::detail_support::hints(&ui);
     assert!(hints.contains("e Edit"), "{hints}");
-    assert!(hints.contains("o Browser"), "{hints}");
-    assert!(hints.contains("Type a command"), "{hints}");
+    assert!(hints.contains("Space Menu"), "{hints}");
 }

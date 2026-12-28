@@ -79,10 +79,7 @@ pub(super) fn read(folders: &Folders) -> io::Result<Option<About>> {
 
 /// Another login counts from now on. The lock has to be held.
 pub(super) fn forget(folders: &Folders) -> io::Result<()> {
-    match fs::remove_file(file(folders)) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        result => result,
-    }
+    files::remove_if_there(&file(folders))
 }
 
 /// Only if it is about the login with this digest.

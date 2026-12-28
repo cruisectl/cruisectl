@@ -6,9 +6,9 @@ use serde_json::json;
 
 use super::now::latest;
 use crate::domain::{Deed, Deployment, Made};
+use crate::github::answer::GitHubAnswer;
 use crate::github::deployments::{Now, what_waits};
 use crate::github::error::Failed;
-use crate::github::found::Found as Read;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::owner_and_name;
 use crate::ports::{Found, Sent};
@@ -142,7 +142,7 @@ pub(super) async fn find(on: &Reader, deed: &Deed, _: &Sent) -> Result<Found, Fa
     let id = run.to_string();
     let at = ["repos", owner, name, "actions", "runs", &id, "approvals"];
     let answers = on.get::<Vec<RawAnswer>>(&at, &[]).await?.into_inner();
-    let Read::Whole(answers) = &*answers else {
+    let GitHubAnswer::Whole(answers) = &*answers else {
         return Ok(Found::Unclear);
     };
     // Last, so that it shows an answer that arrived meanwhile.

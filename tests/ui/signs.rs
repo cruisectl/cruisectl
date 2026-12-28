@@ -149,12 +149,9 @@ fn the_head_colors_only_what_needs_you() {
     let theme = on_white();
     let text = Some(Color::Reset);
 
-    assert_eq!(
-        look_of(&ui, "need you"),
-        (theme.warning().fg, Modifier::BOLD)
-    );
-    assert_eq!(look_of(&ui, "working"), (text, Modifier::empty()));
-    assert_eq!(look_of(&ui, "waiting"), (theme.dim().fg, Modifier::empty()));
+    assert_eq!(look_of(&ui, "6]"), (theme.warning().fg, Modifier::BOLD));
+    assert_eq!(look_of(&ui, "2  Log"), (text, Modifier::empty()));
+    assert_eq!(look_of(&ui, "4 days left"), (text, Modifier::empty()));
     let line = ui.buffer()[ui.place_of("───")].clone();
     assert_eq!((line.symbol(), Some(line.fg)), ("─", theme.line().fg));
 }

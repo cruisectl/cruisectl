@@ -14,8 +14,8 @@ use crate::clean::clean;
 use crate::domain::{
     Block, Closed, Linked, RepoRight, RichComment, StoryDetails, StoryKey, criteria, is_cut,
 };
+use crate::github::answer::Missing;
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::Missing;
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;

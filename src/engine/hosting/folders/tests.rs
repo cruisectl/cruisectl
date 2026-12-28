@@ -23,7 +23,7 @@ use crate::engine::works::{Cut, Folders};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::script;
+use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
 mod crashes;
@@ -138,7 +138,7 @@ impl Site {
     }
 
     /// Somebody changes main on GitHub.
-    fn main_moves(&self, name: &str, text: &str) -> Sha {
+    pub fn main_moves(&self, name: &str, text: &str) -> Sha {
         self.world.write(&format!("repo/{name}"), text);
         self.world.git_in("repo", &["add", "."]);
         self.world

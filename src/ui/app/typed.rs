@@ -49,7 +49,12 @@ impl TypedWord {
         if event.code == KeyCode::Esc && self.page.shown.was_drawn() {
             return Word::Cancelled;
         }
-        if !self.takes_answers(now) || self.page.on_scroll_key(event) {
+        if !self.takes_answers(now) {
+            self.page.on_early_key(event, false);
+            return Word::Open;
+        }
+        self.page.unheard = None;
+        if self.page.on_scroll_key(event) {
             return Word::Open;
         }
         self.page
@@ -58,16 +63,21 @@ impl TypedWord {
             .map_or(Word::Open, Word::Typed)
     }
 
+    pub fn on_early_click(&mut self) {
+        self.page.on_early_click();
+    }
+
+    /// It only scrolls. Nobody means the text with it.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        self.page.on_scroll_key(key.into());
+    }
+
     pub fn on_paste(&mut self, text: &str) {
-        if let Entry::Text { input, .. } = &mut self.page.entry {
-            input.insert(text);
-        }
+        self.page.on_paste(text);
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {
-        if let Entry::Text { input, .. } = &mut self.page.entry {
-            input.point(text, limit, column);
-        }
+        self.page.point(text, limit, column);
     }
 
     pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {

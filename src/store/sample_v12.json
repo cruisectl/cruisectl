@@ -1378,14 +1378,14 @@
     },
     {
       "account": {
+        "site": "github.com",
+        "email": "alex",
         "board": {
-          "project": "shop/7",
           "repos": [
             "shop/pay"
-          ]
-        },
-        "email": "alex",
-        "site": "github.com"
+          ],
+          "project": "shop/7"
+        }
       },
       "conversation": "a1",
       "folder": "/home/alex/pay",
@@ -1790,7 +1790,6 @@
             "name": "Alex"
           },
           "edited": null,
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -2109,7 +2108,6 @@
             "name": "Alex"
           },
           "edited": null,
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -2436,7 +2434,6 @@
             "name": "Alex"
           },
           "edited": null,
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -3313,7 +3310,6 @@
             "name": "Alex"
           },
           "edited": null,
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -3728,7 +3724,6 @@
             "name": "Alex"
           },
           "edited": null,
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -4205,7 +4200,6 @@
             "name": "Alex"
           },
           "edited": "1970-01-01T00:00:02Z",
-          "edited_by": null,
           "from_ai": true,
           "id": "IC_1",
           "is_bot": false,
@@ -4305,6 +4299,115 @@
       ],
       "state": "Open",
       "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 20,
+        "repo": "shop/pay"
+      },
+      "issues": {
+        "knows_closed": true,
+        "named": [
+          [
+            "shop/pay#7",
+            "Closes"
+          ],
+          [
+            "shop/web#9",
+            "Guess"
+          ]
+        ]
+      },
+      "link": "Closes",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 21,
+        "repo": "shop/pay"
+      },
+      "link": "Number",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 22,
+        "repo": "shop/pay"
+      },
+      "link": "Unread",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": null,
       "title": "Add card form",
       "updated": "1970-01-01T00:00:03Z",
       "url": "https://github.com/shop/pay/pull/12"
@@ -4718,6 +4821,137 @@
         "repo": "shop/pay"
       },
       "verdict": "RequestChanges"
+    }
+  ],
+  "review_hints": [
+    {
+      "asked": "5ca1ab1e",
+      "told": {
+        "at": "1970-01-01T00:00:05Z",
+        "by": "Claude Code",
+        "head": "a1b2c3",
+        "hints": {
+          "criteria": [
+            {
+              "criterion": "Visa works",
+              "is_there": "Yes",
+              "path": "src/card.rs",
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "No",
+              "path": null,
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "Unsure",
+              "path": null,
+              "words": null
+            }
+          ],
+          "gaps": [
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Private"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "TooLarge"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Binary"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Unread"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "NoRoom"
+              }
+            },
+            {
+              "PartOfFile": {
+                "path": "src/card.rs"
+              }
+            },
+            "MoreFiles",
+            "TitleOfPr",
+            "TextOfPr",
+            {
+              "Story": "Description"
+            },
+            "Comments",
+            "Attachments",
+            {
+              "PerhapsStories": [
+                "OPS-12"
+              ]
+            }
+          ],
+          "made_up": 1,
+          "places": [
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "New"
+                  }
+                ]
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "Old"
+                  }
+                ]
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "File": "src/card.rs"
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "UnknownLine": "src/card.rs"
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": "Texts",
+              "words": "A second click pays twice."
+            }
+          ],
+          "summary": "Shops can take cards."
+        },
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
+        }
+      },
+      "whose": "a1"
     }
   ],
   "run": [
@@ -5316,14 +5550,14 @@
     },
     {
       "account": {
+        "site": "github.com",
+        "email": "alex",
         "board": {
-          "project": "shop/7",
           "repos": [
             "shop/pay"
-          ]
-        },
-        "email": "alex",
-        "site": "github.com"
+          ],
+          "project": "shop/7"
+        }
       },
       "agent": "claude",
       "can_resume": true,
@@ -5730,18 +5964,6 @@
       "id": "10001",
       "key": "shop/pay#12",
       "kind": "Story",
-      "on_github": {
-        "also_assigned": [
-          {
-            "id": "a1",
-            "name": "Alex"
-          }
-        ],
-        "labels": [
-          "good first issue"
-        ],
-        "milestone": "Spring"
-      },
       "points": 1.5,
       "rank": 1,
       "readiness": "Unknown",
@@ -5750,7 +5972,19 @@
         "id": "to-do",
         "name": "To Do"
       },
-      "title": "Pay by card"
+      "title": "Pay by card",
+      "on_github": {
+        "labels": [
+          "good first issue"
+        ],
+        "milestone": "Spring",
+        "also_assigned": [
+          {
+            "id": "a1",
+            "name": "Alex"
+          }
+        ]
+      }
     }
   ],
   "work": [
@@ -5837,7 +6071,6 @@
           "steps": 9
         },
         "described": "a1b2c3",
-        "described_criteria": null,
         "files": {
           "committed": "t0",
           "folder": {
@@ -6043,7 +6276,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6130,7 +6362,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6211,7 +6442,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6292,7 +6522,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6373,7 +6602,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6454,7 +6682,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6535,7 +6762,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6616,7 +6842,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6697,7 +6922,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6778,7 +7002,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6859,7 +7082,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -6944,7 +7166,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7032,7 +7253,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7117,7 +7337,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7205,7 +7424,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7288,7 +7506,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7373,7 +7590,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7458,7 +7674,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7543,7 +7758,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7626,7 +7840,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7709,7 +7922,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7794,7 +8006,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -7913,7 +8124,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8035,7 +8245,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8122,7 +8331,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8205,7 +8413,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8288,7 +8495,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8456,7 +8662,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8539,7 +8744,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8627,7 +8831,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8710,7 +8913,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8795,7 +8997,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -8884,7 +9085,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9003,7 +9203,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9088,7 +9287,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9233,7 +9431,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9355,7 +9552,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9436,7 +9632,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9555,7 +9750,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9640,7 +9834,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9726,7 +9919,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9816,7 +10008,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -9910,7 +10101,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10017,7 +10207,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10105,7 +10294,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10197,7 +10385,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10280,7 +10467,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10400,7 +10586,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10481,7 +10666,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10577,7 +10761,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10646,17 +10829,6 @@
         "branch": "feat/pay-115",
         "carried_out": [],
         "conversation": null,
-        "copilot": {
-          "asked": 0,
-          "at": "1970-01-01T00:00:00Z",
-          "has_found_one": false,
-          "head": null,
-          "is_left_out": false,
-          "is_wanted": false,
-          "off": null,
-          "refused": 0,
-          "why": null
-        },
         "counts": {
           "failed": 0,
           "is_merged": false,
@@ -10668,7 +10840,6 @@
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10734,20 +10905,9 @@
       "work": {
         "base": null,
         "begun": [],
-        "branch": "feat/pay-402",
+        "branch": "feat/pay-116",
         "carried_out": [],
         "conversation": null,
-        "copilot": {
-          "asked": 0,
-          "at": "1970-01-01T00:00:00Z",
-          "has_found_one": false,
-          "head": null,
-          "is_left_out": false,
-          "is_wanted": false,
-          "off": null,
-          "refused": 0,
-          "why": null
-        },
         "counts": {
           "failed": 0,
           "is_merged": false,
@@ -10756,11 +10916,9 @@
           "more": 0,
           "red": 0,
           "reviews": 0,
-          "rounds": 4,
           "steps": 0
         },
         "described": null,
-        "described_criteria": null,
         "files": {
           "committed": null,
           "folder": {
@@ -10773,11 +10931,36 @@
         },
         "head": null,
         "hold": null,
-        "id": "00000000-0000-0000-0000-000000000192",
+        "id": "00000000-0000-0000-0000-000000000074",
         "is_finishing": false,
         "is_ready": false,
         "next_order": 1,
-        "open": [],
+        "open": [
+          {
+            "Noted": {
+              "id": 3,
+              "note": {
+                "commit": "a1b2c3",
+                "may_not_fit": true,
+                "note": {
+                  "body": "Why twice?",
+                  "code": "pay();",
+                  "from": 1,
+                  "id": "00000000-0000-0000-0000-000000000002",
+                  "line": 3,
+                  "near": {
+                    "after": null,
+                    "before": "if open {",
+                    "is_alone": true
+                  },
+                  "path": "src/card.rs",
+                  "side": "New",
+                  "written_at": 2
+                }
+              }
+            }
+          }
+        ],
         "past": [],
         "phase": "Checking",
         "pr": null,
@@ -10819,108 +11002,6 @@
         "a later version"
       ],
       "version": 7
-    }
-  ],
-  "work_record": [
-    {
-      "began": "1970-01-01T00:00:01Z",
-      "corrected": {
-        "Known": {
-          "commits": 1,
-          "conversations": 2,
-          "is_all": true
-        }
-      },
-      "end": {
-        "at": "1970-01-01T00:00:09Z",
-        "how": "Merged"
-      },
-      "has_all_stops": true,
-      "ran": {
-        "agent": "claude",
-        "model": {
-          "Named": "opus"
-        }
-      },
-      "repo": "shop/pay",
-      "rounds": 2,
-      "site": "example.atlassian.net",
-      "spent": {
-        "is_price_complete": false,
-        "micro_dollars": 5,
-        "seconds": 60,
-        "tokens": 4,
-        "turns": 3
-      },
-      "stops": [
-        {
-          "at": "1970-01-01T00:00:03Z",
-          "kind": "Paused"
-        },
-        {
-          "at": "1970-01-01T00:00:03Z",
-          "kind": "TestsRed"
-        }
-      ],
-      "story": "PAY-1",
-      "work": "00000000-0000-0000-0000-000000000001"
-    },
-    {
-      "began": null,
-      "corrected": "NeverClean",
-      "end": {
-        "at": null,
-        "how": "Dropped"
-      },
-      "has_all_stops": false,
-      "ran": {
-        "agent": "opencode",
-        "model": "ByProgram"
-      },
-      "repo": "shop/pay",
-      "rounds": null,
-      "site": null,
-      "spent": null,
-      "stops": [],
-      "story": "PAY-1",
-      "work": "00000000-0000-0000-0000-000000000002"
-    },
-    {
-      "began": null,
-      "corrected": "Unknown",
-      "end": {
-        "at": null,
-        "how": "ClosedWithTeam"
-      },
-      "has_all_stops": false,
-      "ran": {
-        "agent": "opencode",
-        "model": "Several"
-      },
-      "repo": "shop/pay",
-      "rounds": null,
-      "site": null,
-      "spent": null,
-      "stops": [],
-      "story": "PAY-1",
-      "work": "00000000-0000-0000-0000-000000000003"
-    },
-    {
-      "began": null,
-      "corrected": "Unknown",
-      "end": null,
-      "has_all_stops": false,
-      "ran": {
-        "agent": null,
-        "model": "Unknown"
-      },
-      "repo": "shop/pay",
-      "rounds": null,
-      "site": null,
-      "spent": null,
-      "stops": [],
-      "story": "PAY-1",
-      "work": "00000000-0000-0000-0000-000000000004"
     }
   ],
   "work_step": [

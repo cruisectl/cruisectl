@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::board::{Step, Target, find, followers};
 use super::change::Change;
-use super::text::{self, OLD_PLACES, missing, moved_between};
+use super::text::{self, OLD_PLACES, look_first, missing_for_undo, moved_between};
 use crate::domain::{Spot, Status, StatusId, Story, StoryKey, ranked};
 use crate::ports::JiraData;
 
@@ -181,7 +181,7 @@ impl Back {
     pub fn way_back(&self, board: &JiraData) -> Result<WayBack, String> {
         let keys = self.keys();
         if let Some(gone) = keys.iter().find(|key| find(&board.stories, key).is_none()) {
-            return Err(missing(gone));
+            return Err(missing_for_undo(gone));
         }
         let (place, steps) = match self {
             Self::Status { key, old, ours, .. } => {
@@ -224,7 +224,7 @@ fn rank_back(old: &Place, ours: &Spot, board: &JiraData) -> Result<(String, Vec<
         && !ours.is_same_place(now)
     {
         let [was, now] = [ours, now].map(|spot| spot.name(&board.list_name(spot.sprint)));
-        return Err(moved_between(&old.key, &was, &now));
+        return Err(look_first(&moved_between(&old.key, &was, &now)));
     }
     let step = old.rank(&board.stories);
     Ok((rank_place(&step), vec![step]))
@@ -269,7 +269,7 @@ fn sprint_back(
         .find(|story| story.sprint != ours);
     if let Some(story) = moved {
         let [was, now] = [ours, story.sprint].map(|sprint| board.list_name(sprint));
-        return Err(moved_between(&story.key, &was, &now));
+        return Err(look_first(&moved_between(&story.key, &was, &now)));
     }
     let groups: Vec<&[Place]> = places.chunk_by(|a, b| a.sprint == b.sprint).collect();
     let place = match groups.as_slice() {

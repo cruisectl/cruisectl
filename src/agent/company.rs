@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
-use super::{Runner, claude, codex, opencode, plain};
+use super::agents::{Agent, agent_of};
+use super::{Runner, plain};
 use crate::ai::Program;
 use crate::clean::clean;
 
@@ -57,14 +58,14 @@ pub(crate) enum Found {
 
 impl Runner {
     pub(super) fn company_folder(&self, program: Program) -> PathBuf {
-        let company = company_of(program);
+        let company = agent_of(program).map(Agent::company);
         self.company
             .join(company.map_or("", |company| company.folder))
     }
 
     /// Why no agent may start with what a company has set for this program.
     pub(super) async fn why_company_stops(&self, program: Program) -> Option<String> {
-        let company = company_of(program)?;
+        let company = agent_of(program).ok()?.company();
         let folder = self.company_folder(program);
         let looked = folder.clone();
         let looking = spawn_blocking(move || {
@@ -75,15 +76,32 @@ impl Runner {
             .await
             .unwrap_or_else(|_| Some(unread(program, &folder)))
     }
-}
 
-/// No agent starts with Copilot CLI yet.
-fn company_of(program: Program) -> Option<&'static Company> {
-    match program {
-        Program::Claude => Some(&claude::COMPANY),
-        Program::OpenCode => Some(&opencode::COMPANY),
-        Program::Codex => Some(&codex::COMPANY),
-        Program::Copilot => None,
+    /// All that a company has set for this program, or why nobody knows it. It doesn't look
+    /// whether an agent may start with that.
+    pub(super) async fn settings_of_company(
+        &self,
+        program: Program,
+    ) -> Result<Vec<Map<String, Value>>, String> {
+        let Ok(company) = agent_of(program).map(Agent::company) else {
+            return Ok(Vec::new());
+        };
+        let folder = self.company_folder(program);
+        let looked = folder.clone();
+        let read = move || {
+            let paths = company.files.iter().map(|name| looked.join(name));
+            let all = paths.filter_map(|path| match plain::read(&path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                text => {
+                    let text = text.ok().and_then(|text| String::from_utf8(text).ok());
+                    let settings = text.and_then(|text| settings(&path, &text));
+                    Some(settings.ok_or_else(|| unread(program, &path)))
+                }
+            });
+            all.collect()
+        };
+        let reading = spawn_blocking(read).await;
+        reading.unwrap_or_else(|_| Err(unread(program, &folder)))
     }
 }
 

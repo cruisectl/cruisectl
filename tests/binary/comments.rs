@@ -21,12 +21,6 @@ fn read(mut ui: Ui, key: &str) -> Ui {
     ui
 }
 
-/// Waits for the pull requests. A list does nothing if the story below it gets one
-/// before the answer.
-fn pull_requests(ui: &Ui) {
-    ui.wait_for(&["6 need you"]);
-}
-
 #[test]
 fn a_comment_and_time_reach_the_story() {
     let home = Home::new();
@@ -89,7 +83,6 @@ fn a_text_is_still_there_after_a_restart() {
 
     let mut ui = home.open_sized(&["--demo"], WIDE.0, WIDE.1);
     ui.wait_for(&["1 comment or log entry isn't in Jira yet"]);
-    pull_requests(&ui);
     ui.command(":unsent");
     ui.wait_for(&["Comment on PAY-142: Half a thought"]);
     ui.answer("1");
@@ -104,7 +97,6 @@ fn a_text_is_still_there_after_a_restart() {
 fn a_text_that_no_disk_took_is_saved_once_there_is_room() {
     let home = Home::new();
     let mut ui = story(&home, "PAY-142");
-    pull_requests(&ui);
     let folder = home.path().join(".local/share/cruisectl/demo/comments");
     fs::remove_dir_all(&folder).ok();
     fs::write(&folder, "").expect("in the way");

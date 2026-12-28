@@ -46,6 +46,12 @@ pub enum Text {
     Submodule(String),
 }
 
+impl Text {
+    pub fn is_whole(&self) -> bool {
+        matches!(self, Self::Whole(_))
+    }
+}
+
 /// The same change has the same ID on every computer and in every version of
 /// cruisectl. Another change has another ID, even in the same place.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
