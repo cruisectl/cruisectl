@@ -154,6 +154,12 @@ impl Form {
         }
     }
 
+    /// The address of a provider or a model. Without a text, there is none.
+    pub fn address(self, settings: &Value) -> Option<&str> {
+        let address = settings.get(self.field())?.get("baseURL")?.as_str()?;
+        (!address.trim().is_empty()).then_some(address)
+    }
+
     fn other_field(self) -> &'static str {
         match self {
             Self::One => Self::Two.field(),
@@ -235,8 +241,8 @@ fn is_clear(form: Form, settings: &Value) -> bool {
     let path = format!("/{}/baseURL", form.field());
     let mut rest = settings.clone();
     // The one of a single model says nothing about the others, so it doesn't count here.
-    let own = rest.pointer_mut(&path).map(Value::take);
-    let has_own = own.is_some_and(|own| own.as_str().is_some_and(|text| !text.trim().is_empty()));
+    rest.pointer_mut(&path).map(Value::take);
+    let has_own = form.address(settings).is_some();
     let models = rest.get_mut("models").and_then(Value::as_object_mut);
     for model in models.into_iter().flat_map(|models| models.values_mut()) {
         model.pointer_mut(&path).map(Value::take);

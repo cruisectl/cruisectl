@@ -51,22 +51,41 @@ impl Provider {
         if forms.is_empty() {
             forms.push(other);
         }
+        let own = forms.iter().find_map(|form| {
+            let one = self.settings.get(form.place())?.get(provider)?;
+            address_for_models(one, *form)
+        });
+        // The user agreed to exactly the own one, and there can be a login in it.
+        let address = own.map_or_else(|| format!("http://127.0.0.1:{port}/v1"), String::from);
         for form in forms {
             let place = self.settings.entry(form.place());
             let one = child(place.or_insert_with(|| json!({})), provider);
             if let Some(one) = one {
-                describe(one, model, port, form);
+                describe(one, model, &address, form);
             }
         }
     }
 }
 
+/// The one of the model wins over the one of the provider.
+fn address_for_models(one: &Value, form: Form) -> Option<&str> {
+    let models = one.get("models").and_then(Value::as_object);
+    let models = models.into_iter().flat_map(|models| models.values());
+    models.chain([one]).find_map(|one| form.address(one))
+}
+
 /// Version 2 asks Ollama for its models, but doesn't wait for the list. Without it, a model is
 /// only found if its name, the package and the address are all in the settings.
-fn describe(one: &mut Value, model: &str, port: u16, form: Form) {
+fn describe(one: &mut Value, model: &str, address: &str, form: Form) {
     if let Some(models) = child(one, "models") {
         child(models, model);
+        let models = models.as_object_mut().into_iter().flatten();
+        for (_, model) in models.filter(|(_, model)| form.address(model).is_none()) {
+            let limits = model.get_mut(form.field()).and_then(Value::as_object_mut);
+            limits.map(|limits| limits.remove("baseURL"));
+        }
     }
+    let has_address = form.address(one).is_some();
     let packages = ["npm", "package", "canonical"];
     let has_package = packages.iter().any(|name| one.get(name).is_some());
     let (name, package) = form.package();
@@ -78,8 +97,9 @@ fn describe(one: &mut Value, model: &str, port: u16, form: Form) {
     let Some(limits) = child(one, form.field()).and_then(Value::as_object_mut) else {
         return;
     };
-    let address = || format!("http://127.0.0.1:{port}/v1").into();
-    limits.entry("baseURL").or_insert_with(address);
+    if !has_address {
+        limits.insert("baseURL".into(), address.into());
+    }
     // `OpenCode` gives up after 5 minutes without a first word and asks again. An Ollama that
     // is busy puts that question at the end of its queue, so it might never be answered. With
     // more patience, only our own limit counts.

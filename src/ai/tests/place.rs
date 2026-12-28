@@ -443,18 +443,73 @@ async fn the_settings_of_the_user_and_the_organization_keep_their_form() {
     assert_eq!(given(&fake).await, [old, new.clone()]);
 
     let fake = Fake::new(Kind::OpenCode2);
-    let own = json!({"options": {"baseURL": "http://localhost:5555/v1"}});
-    put(
-        &fake,
-        json!({"provider": {"ollama": own}, "providers": {"ollama": {}}}),
-    );
-    let [_, other] = given(&fake).await;
-    assert_eq!(other["settings"]["baseURL"], "http://127.0.0.1:5555/v1");
-
-    let fake = Fake::new(Kind::OpenCode2);
     let organization = json!({"providers": {"ollama": {"name": "Ours"}}});
     fake.reply("debug-config", &sources(&organization));
     assert_eq!(given(&fake).await, [json!(null), new]);
+}
+
+/// The user agreed to exactly this one, and there can be a login in it.
+#[tokio::test]
+async fn an_address_in_one_form_is_the_one_in_the_other_too() {
+    let address = "http://me:pw@localhost:5555/deep/v1";
+    let less = "http://localhost:5555/v1";
+    let in_form = |form: Form, address: &str| json!({form.field(): {"baseURL": address}});
+    for (form, other) in [(Form::One, Form::Two), (Form::Two, Form::One)] {
+        let at = |address: &str| in_form(form, address);
+        let mut both = at(less);
+        both["models"] = json!({"qwen3:8b": at(address)});
+        for (own, beside, expected) in [
+            (at(address), json!({}), address),
+            (
+                json!({"models": {"qwen3:8b": at(address)}}),
+                json!({}),
+                address,
+            ),
+            (both, json!({}), address),
+            // Each keeps the one that it has.
+            (at(address), in_form(other, less), less),
+        ] {
+            let fake = Fake::new(Kind::OpenCode2);
+            let settings = json!({
+                form.place(): {"ollama": own},
+                other.place(): {"ollama": beside},
+            });
+            fake.put(".config/opencode/opencode.json", &settings.to_string());
+            let [old, new] = given(&fake).await;
+            let (here, there) = match form {
+                Form::One => (old, new),
+                Form::Two => (new, old),
+            };
+            assert_eq!(there[other.field()]["baseURL"], expected, "{own}");
+            assert_eq!(form.address(&here), form.address(&own).or(Some(address)));
+            let model = &here["models"]["qwen3:8b"];
+            assert_eq!(
+                form.address(model),
+                form.address(&own["models"]["qwen3:8b"])
+            );
+        }
+    }
+}
+
+/// `OpenCode` would stop with an error.
+#[tokio::test]
+async fn an_address_without_a_text_counts_as_none() {
+    let usual = json!({"baseURL": "http://127.0.0.1:11434/v1", "headerTimeout": 1_800_000});
+    let [mut expected, _] = described(&usual);
+    for kind in KINDS {
+        for none in [json!(""), json!(" "), json!(null), json!(5)] {
+            let fake = Fake::new(kind);
+            put_settings(&fake, &json!({"options": {"baseURL": none}}));
+            expected["models"]["qwen3:8b"] = json!({});
+            assert_eq!(given(&fake).await[0], expected, "{none}");
+
+            let fake = Fake::new(kind);
+            let own = json!({"options": {"baseURL": none}});
+            put_settings(&fake, &json!({"models": {"qwen3:8b": own}}));
+            expected["models"]["qwen3:8b"] = json!({"options": {}});
+            assert_eq!(given(&fake).await[0], expected, "{none}");
+        }
+    }
 }
 
 #[tokio::test]
