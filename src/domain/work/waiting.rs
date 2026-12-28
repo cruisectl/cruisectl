@@ -5,7 +5,7 @@
 
 use jiff::{SignedDuration, Timestamp};
 
-use super::rules::{LONGEST_GAP, LONGEST_USAGE_LIMIT, TIME_BETWEEN_LOOKS, WaitKind};
+use super::rules::{LONGEST_GAP, LONGEST_USAGE_LIMIT, WaitKind};
 use super::turn::Turn;
 use super::{Need, Next, Order, Phase, Step, Waited, Waiting, Why, Work};
 
@@ -63,7 +63,7 @@ impl Turn<'_> {
         let looks = work.waited.iter().map(|waited| waited.looked);
         let last = looks.fold(wait.since, Timestamp::max);
         let gap = self.now.duration_since(last);
-        gap >= TIME_BETWEEN_LOOKS || gap < SignedDuration::ZERO
+        gap >= wait.why.time_between_looks() || gap < SignedDuration::ZERO
     }
 
     pub(super) fn wait(self, work: Work, why: Why) -> Work {

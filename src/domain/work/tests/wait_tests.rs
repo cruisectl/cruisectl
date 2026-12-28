@@ -4,6 +4,7 @@ use jiff::Timestamp;
 
 use super::support::*;
 use crate::domain::checks::tests::check;
+use crate::domain::fixtures::at;
 use crate::domain::work::*;
 use crate::domain::{CheckState, Gap};
 
@@ -221,6 +222,62 @@ fn time_asks_for_a_new_look_when_one_is_due() {
         assert_eq!(due.order, Some(Order::ReadFacts));
         assert_eq!(due.work, work);
     }
+}
+
+/// GitHub changed the pull request a moment ago, so more checks can still appear.
+fn early(work: &Work) -> Event {
+    let mut early = facts(work);
+    early.evidence.gaps = vec![Gap::NotReadYet];
+    Event::Facts(Box::new(early))
+}
+
+fn without_conflicts(work: &Work) -> Event {
+    let mut unknown = facts(work);
+    unknown.evidence.conflict = None;
+    Event::Facts(Box::new(unknown))
+}
+
+fn passed(work: &Work) -> Event {
+    Event::Facts(Box::new(facts(work)))
+}
+
+#[test]
+fn what_is_over_in_a_moment_is_looked_at_again_every_minute() {
+    let time_after = |event: fn(&Work) -> Event, seconds| {
+        let work = looks_on(checking(queued()), event, 0, 0);
+        send_at(&work, &Event::Time, at(NOW + seconds)).order
+    };
+    for event in [early, without_conflicts] {
+        assert_eq!(time_after(event, 10), None);
+        // The look itself took some seconds of this minute.
+        assert_eq!(time_after(event, 45), Some(Order::ReadFacts));
+    }
+    for event in [unread, down, running] {
+        assert_eq!(time_after(event, 240), None);
+    }
+}
+
+/// The text of the pull request is changed on the way, and GitHub counts that as a change after
+/// which checks can start.
+#[test]
+fn a_draft_whose_checks_have_passed_is_ready_after_two_minutes() {
+    let look = |work: &Work, minute, event: fn(&Work) -> Event| {
+        let next = send_at(work, &Event::Time, minutes(minute));
+        assert_eq!(next.order, Some(Order::ReadFacts), "minute {minute}");
+        send_at(&next.work, &event(&next.work), minutes(minute))
+    };
+    let new = looks_on(checking(queued()), early, 0, 0);
+    let next = look(&new, 1, passed);
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+    let described = send_at(&next.work, &well(&next.work), minutes(1));
+    let described = send_at(&described.work, &well(&described.work), minutes(1)).work;
+    assert_eq!(described.phase, Phase::Checking);
+
+    // A check that starts because of the new text still counts.
+    let next = look(&described, 2, early);
+    assert_eq!(next.work.phase, Phase::Checking);
+    let next = look(&described, 2, passed);
+    assert_eq!(next.work.phase, Phase::Clean);
 }
 
 #[test]

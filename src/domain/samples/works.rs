@@ -199,6 +199,7 @@ pub fn holds() -> Vec<Hold> {
             main: sha(),
         },
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
+        Need::WaitedTooLong(Why::Conflicts),
     ];
     let others = [
         Hold::Paused,
