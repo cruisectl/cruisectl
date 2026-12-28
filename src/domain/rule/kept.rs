@@ -1,0 +1,157 @@
+//! Comments as they are kept until somebody asks which of them keep coming back.
+//!
+//! Who may change the repo can be somebody else by then, and each person takes a request. So
+//! here it only says whose words can be in a comment, and whoever asks finds out what these
+//! people have to say. If nobody knows them all, the comment never counts.
+
+use std::collections::HashSet;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use super::{CommentSource, CommentSourceId, CommentSpeaker, RuleComment};
+use crate::clean::clean_draft;
+use crate::domain::pr_text::without_secrets;
+use crate::domain::review::Said;
+use crate::domain::{Answered, FilePlace, Person, PrId, Remark, Talk, ThreadKind};
+
+/// A comment about code that somebody may make a rule of later.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptComment {
+    pub from: CommentSource,
+    pub words: Said,
+    pub place: Option<FilePlace>,
+    /// When it was written.
+    pub at: Timestamp,
+    pub is_rejected: bool,
+    pub hands: CommentHands,
+}
+
+/// Whose words can be in a comment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CommentHands {
+    OwnReviewer,
+    Known {
+        author: CommentHand,
+        /// Who has changed it, and for one of a bot also everybody whom it can repeat.
+        others: Vec<CommentHand>,
+    },
+    /// Somebody that nobody has read can be among them.
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentHand {
+    pub who: Person,
+    /// Whether GitHub calls it a bot. A person can have the name of one.
+    pub is_bot: bool,
+}
+
+/// The comments of a pull request that are about its code. `author` is who wants to merge it,
+/// if that is known, and `hide` takes out the logins that cruisectl knows.
+///
+/// Only what begins a thread is one: the rest is mostly "Done", and nobody can read it alone.
+pub fn comments_to_keep(
+    pr: &PrId,
+    author: Option<&Person>,
+    talk: &Talk,
+    hide: impl Fn(&str) -> String,
+) -> Vec<KeptComment> {
+    let of_code = talk.threads.iter();
+    let of_code = of_code.filter(|thread| thread.kind == ThreadKind::Lines);
+    let kept = of_code.filter_map(|thread| {
+        let remark = thread.remarks.first()?;
+        // What nobody sees could stand in a secret, so it goes first.
+        let text = hide(&without_secrets(&clean_draft(&remark.text)));
+        Some(KeptComment {
+            from: CommentSource {
+                pr: pr.clone(),
+                id: CommentSourceId::Remark(remark.id.clone()),
+            },
+            words: Said::of_comment(&text, remark.is_cut)?,
+            place: thread.place.clone(),
+            at: remark.at,
+            is_rejected: matches!(remark.answer, Some(Answered::Rejected(_))),
+            hands: hands_in(remark, author, talk),
+        })
+    });
+    kept.collect()
+}
+
+fn hands_in(remark: &Remark, author: Option<&Person>, talk: &Talk) -> CommentHands {
+    let mut others: Vec<CommentHand> = remark.edited_by.iter().map(CommentHand::editor).collect();
+    if remark.from_ai || remark.is_bot {
+        // An AI says what the change, its description and the others tell it to.
+        let is_whole = !talk.is_cut && talk.threads.iter().all(|thread| thread.unread == 0);
+        let Some(author) = author.filter(|_| is_whole) else {
+            return CommentHands::Unknown;
+        };
+        others.push(CommentHand {
+            who: author.clone(),
+            is_bot: false,
+        });
+        let written = remark
+            .edited
+            .map_or(remark.at, |edited| edited.max(remark.at));
+        let all = talk.threads.iter().flat_map(|thread| &thread.remarks);
+        let of_people = all.filter(|one| !one.is_bot && one.id != remark.id && one.at <= written);
+        for one in of_people {
+            others.push(CommentHand::author(one));
+            others.extend(one.edited_by.iter().map(CommentHand::editor));
+        }
+    }
+    let mut known = HashSet::new();
+    others.retain(|hand| known.insert(hand.who.id.clone()));
+    CommentHands::Known {
+        author: CommentHand::author(remark),
+        others,
+    }
+}
+
+impl CommentHand {
+    fn author(of: &Remark) -> Self {
+        Self {
+            who: of.author.clone(),
+            is_bot: of.is_bot,
+        }
+    }
+
+    fn editor(who: &Person) -> Self {
+        Self {
+            who: who.clone(),
+            // See `Remark::edited_by`.
+            is_bot: who.name.ends_with("[bot]"),
+        }
+    }
+}
+
+impl KeptComment {
+    /// `has_say` tells whether somebody may change the repo, or whether the user trusts a bot.
+    pub fn as_told(&self, kept: Timestamp, has_say: impl Fn(&CommentHand) -> bool) -> RuleComment {
+        let speaker = match &self.hands {
+            CommentHands::OwnReviewer => CommentSpeaker::Reviewer,
+            CommentHands::Known { author, others }
+                if [author].into_iter().chain(others).all(has_say) =>
+            {
+                if author.is_bot {
+                    CommentSpeaker::Reviewer
+                } else {
+                    CommentSpeaker::Colleague
+                }
+            }
+            CommentHands::Known { .. } | CommentHands::Unknown => CommentSpeaker::Stranger,
+        };
+        RuleComment {
+            from: self.from.clone(),
+            speaker,
+            words: self.words.clone(),
+            place: self.place.clone(),
+            at: self.at,
+            kept,
+            is_rejected: self.is_rejected,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

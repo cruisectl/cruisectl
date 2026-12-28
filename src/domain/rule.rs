@@ -10,6 +10,7 @@
 
 mod answer;
 mod guide;
+mod kept;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
 use crate::clean::clean_draft;
 pub use answer::{NoRuleSuggestions, read_suggestions};
+pub use kept::{CommentHand, CommentHands, KeptComment, comments_to_keep};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
