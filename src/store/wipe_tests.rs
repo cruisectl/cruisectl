@@ -892,7 +892,8 @@ fn suggested_rules_go_with_github_only() {
         ..alex()
     };
     store.forget_github_of_others(&me).expect("nobody else");
-    assert_eq!(store.rules().expect("load").items, [saved.clone()]);
+    let kept = store.rules().expect("load").items;
+    assert_eq!(kept, std::slice::from_ref(&saved));
 
     let other = Person {
         id: "b2".into(),

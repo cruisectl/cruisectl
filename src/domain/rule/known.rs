@@ -128,7 +128,7 @@ mod tests {
 
         assert!(rules.decline(&unwanted));
         assert!(rules.decline(&unwanted), "twice is no mistake");
-        assert_eq!(rules.declined, [unwanted.clone()]);
+        assert_eq!(rules.declined, std::slice::from_ref(&unwanted));
         assert_eq!(
             open(&rules),
             [&rule("Read no clock."), &rule("Name the unit.")]

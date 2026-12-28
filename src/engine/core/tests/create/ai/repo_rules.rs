@@ -135,6 +135,14 @@ fn guide(text: &str) -> Guide {
     }
 }
 
+fn wish() -> AiRequest {
+    AiRequest::Rules {
+        id: RUN,
+        repo: REPO.into(),
+        agreed: None,
+    }
+}
+
 /// Claude may see the repo, and knows an answer. Anna may change it.
 async fn reviewed_with(settings: &str, comments: &[KeptComment]) -> Reviewed {
     let a = author_with(settings).await;
@@ -179,16 +187,8 @@ impl Reviewed {
         }
     }
 
-    fn wish(&self) -> AiRequest {
-        AiRequest::Rules {
-            id: RUN,
-            repo: REPO.into(),
-            agreed: None,
-        }
-    }
-
     async fn asks(&self) -> StoryAnswer {
-        self.a.ask(self.wish()).await
+        self.a.ask(wish()).await
     }
 
     async fn page(&self) -> RulesPage {
@@ -736,7 +736,7 @@ async fn a_no_during_a_question_is_not_lost() {
     r.keep(&[comment(9, "Again a clock.", known(person("anna")))]);
     r.a.ai.take(60);
     r.a.ai.say(Ok(answer(&[])));
-    let task = r.a.start(r.wish()).await;
+    let task = r.a.start(wish()).await;
     let meanwhile = Timestamp::now();
 
     r.decline(&unwanted).await;
@@ -780,7 +780,7 @@ async fn nobody_else_sees_the_suggestions() {
     // Or while the AI is at work.
     let r = reviewed(&three()).await;
     r.a.ai.take(60);
-    let task = r.a.start(r.wish()).await;
+    let task = r.a.start(wish()).await;
     log_in_another(&r);
     let why = failed(task.await.expect("no panic"));
     assert!(why.starts_with("The login changed meanwhile"), "{why}");
@@ -909,7 +909,7 @@ async fn only_the_suggestions_of_a_new_login_stay() {
 async fn the_user_can_stop_the_look_for_rules() {
     let r = reviewed(&three()).await;
     r.a.ai.take(60);
-    let task = r.a.start(r.wish()).await;
+    let task = r.a.start(wish()).await;
     assert_eq!(r.a.ask(AiRequest::Stop { id: RUN }).await, done(""));
     assert_eq!(failed(task.await.expect("no panic")), "You stopped the AI.");
     assert_eq!(r.page().await.rules, RepoRules::default());

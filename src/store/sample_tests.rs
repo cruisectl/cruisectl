@@ -283,13 +283,9 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
-                "review_hints" => {
-                    let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
-                    store.conn.execute(sql, [&id, &json])
-                }
-                "prepared_replies" => {
-                    let sql = "INSERT INTO prepared_replies VALUES ('shop/pay', ?1, ?2)";
-                    store.conn.execute(sql, [&id, &json])
+                "review_hints" | "prepared_replies" => {
+                    let sql = format!("INSERT INTO {kind} VALUES ('shop/pay', ?1, ?2)");
+                    store.conn.execute(&sql, [&id, &json])
                 }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
