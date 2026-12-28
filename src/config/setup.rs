@@ -41,8 +41,8 @@ pub struct Target<'a> {
     pub home: Option<&'a Path>,
     /// Where to look for repos first, if there is a screen to choose from them.
     pub started_in: Option<PathBuf>,
-    /// Whether nobody was asked yet about the login of gh. The engine takes it as soon as
-    /// there is a repo, unless the settings say something else by then.
+    /// Whether the question about the login of gh comes only after the repos. The engine takes
+    /// that login as soon as there is a repo, unless the settings say something else by then.
     pub is_login_open: bool,
 }
 

@@ -514,6 +514,7 @@ fn gh_can_be_tried_again_and_again() {
 
     assert_eq!(shown.outcome.result, Ok(()));
     assert_eq!(tried(&world), [TokenFrom::Gh; 4]);
+    assert!(world.settings().ends_with(HAS_GH), "it was a yes");
 }
 
 /// Without gh there is only one way.
@@ -871,7 +872,7 @@ fn lines_of_text_ask_at_the_start_only_what_they_always_did() {
 /// The engine says the same later, with a way on.
 #[test]
 fn lines_of_text_say_once_that_github_is_not_connected() {
-    let mut world = with_repos("");
+    let mut world = with_repos("[github]\nlogin = \"gh\"\n");
     world.gh = None;
     let outcome = world.with(String::new(), "\n", |context| set_up_all(context).map(drop));
     assert_eq!(outcome.result, Ok(()));

@@ -500,13 +500,12 @@ fn ask_repos(
 ) -> Result<bool, String> {
     let settings = current(context)?;
     // Whoever has a repo there may use the login of gh already.
-    let has_none = repos_on_github(&settings).is_empty();
-    let is_login_open = settings.github.token == TokenFrom::Any && has_none;
+    let is_login_open = repos_on_github(&settings).is_empty() && context.has_guide();
     let target = Target {
         file: &context.paths.config_file,
         home: context.home,
         started_in: context.started_in.clone(),
-        is_login_open: is_login_open && context.has_guide(),
+        is_login_open,
     };
     begin(context, SetupStep::Repos);
     let asked = context.talk(|talk| add_repos(&target, &settings, talk));
