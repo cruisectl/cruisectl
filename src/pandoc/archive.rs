@@ -94,8 +94,7 @@ impl<'a> Archive<'a> {
 impl Part {
     /// Such as `ppt/slides/slide1.xml`, but not `ppt/slides/_rels/slide1.xml.rels`.
     fn is_slide(&self) -> bool {
-        let name = self.name.strip_prefix(b"ppt/slides/slide");
-        name.is_some_and(|name| name.ends_with(b".xml"))
+        self.name.starts_with(b"ppt/slides/slide")
     }
 }
 
@@ -219,6 +218,12 @@ pub(crate) mod tests {
         assert_eq!(is_powerpoint(&word), Some(false));
         assert_eq!(shows(&word), None);
         assert_eq!(is_powerpoint(b"PK\x03\x04 and nothing else"), None);
+        // Then the names in the list are no names.
+        let mut damaged = archive(&[("a", b"b")], false);
+        let mut places = damaged.windows(LIST_ENTRY.len());
+        let list = places.position(|four| four == LIST_ENTRY).expect("a list");
+        damaged[list] = b'X';
+        assert_eq!(is_powerpoint(&damaged), None);
     }
 
     /// It comes from another program, so nothing in it can be relied on.

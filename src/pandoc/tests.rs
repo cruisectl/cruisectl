@@ -81,9 +81,13 @@ fn it_gets_the_slides_and_gives_the_file() {
     let fake = Fake::new(&format!(
         "cat > \"$HOME/slides\"\necho \"$@\" > \"$HOME/arguments\"\n{MADE}"
     ));
-    let made = fake.make().expect("a file");
+    let pandoc = fake.pandoc();
+    let made = pandoc.powerpoint("# Sprint 42\n".into(), None);
+    let made = made.expect("a file");
     assert_eq!(made.bytes, one_slide());
     assert_eq!(made.missing_layouts, [""; 0]);
+    // Its number can belong to another program now, which nobody may end.
+    assert_eq!(pandoc.runs.lock().groups, []);
     assert_eq!(fake.read("slides"), "# Sprint 42\n");
     let expected = "--from=markdown-raw_html-raw_attribute --to=pptx --output=-\n";
     assert_eq!(fake.read("arguments"), expected);
@@ -200,6 +204,7 @@ fn a_silent_pandoc_is_ended() {
         let start = Instant::now();
         let made = pandoc.powerpoint("# A\n".into(), None);
         assert_eq!(why(made), "Pandoc took too long, so cruisectl stopped it.");
+        assert_eq!(pandoc.runs.lock().groups, []);
         assert!(start.elapsed() < Duration::from_secs(20));
         assert_gone(&fake, start);
     }
@@ -401,7 +406,9 @@ fn a_pandoc_that_is_too_old_is_named_and_never_started_for_slides() {
         "true",
         "echo hello 3.9",
         "echo pandoc new",
-        "echo pandoc 3.x; exit 1",
+        "echo pandoc 3",
+        "echo pandoc 3.x",
+        "echo pandoc 10.20.30.40.50",
     ] {
         let error = make(version).expect_err("no version");
         assert!(error.is_about_program());

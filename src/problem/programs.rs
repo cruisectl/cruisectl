@@ -327,9 +327,9 @@ mod tests {
 
         assert!(start.elapsed() < Duration::from_secs(20));
         assert_eq!(lines[0], "git: there, but it didn't answer in time");
-        assert_eq!(lines[3], "claude: 1.2.3");
-        assert_eq!(lines[4], "copilot: there, but it didn't answer in time");
-        assert_eq!(lines[5], "opencode: there, but it didn't tell its version");
+        assert_eq!(lines[4], "claude: 1.2.3");
+        assert_eq!(lines[5], "copilot: there, but it didn't answer in time");
+        assert_eq!(lines[6], "opencode: there, but it didn't tell its version");
         wait_until_gone(&pid);
     }
 
@@ -360,7 +360,7 @@ mod tests {
 
         let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
         assert_eq!(
-            lines[8..],
+            lines[9..],
             [
                 "CRUISECTL_JIRA_TOKEN: set",
                 "CRUISECTL_GITHUB_TOKEN: not set",

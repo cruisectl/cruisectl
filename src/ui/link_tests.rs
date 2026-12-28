@@ -3,6 +3,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use crossterm::event::{Event, KeyCode, KeyEvent};
 use jiff::Timestamp;
@@ -14,6 +15,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::domain::samples::key;
 use crate::domain::{Snapshot, fixtures};
+use crate::pandoc::tests::Fake;
 use crate::protocol::PROTOCOL;
 use crate::ui::app::App;
 use crate::ui::client;
@@ -116,6 +118,25 @@ fn an_opener_that_works_is_nothing_to_talk_about() {
     let end = inputs.recv_timeout(limit).expect_err("nothing to say");
     assert_eq!(end, mpsc::RecvTimeoutError::Disconnected);
     assert!(folder.path().join("seen").exists());
+}
+
+/// One that hangs would go on for ever, since the end of the terminal doesn't reach it.
+#[test]
+fn closing_ends_pandoc() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let (_, mut link, _inputs) = open_story(opener(&folder, 0));
+    let hang = Fake::new("touch \"$HOME/ran\"; exec sleep 100");
+    let pandoc = hang.pandoc();
+    link.pandoc = pandoc.clone();
+    let run = thread::spawn(move || pandoc.powerpoint("# A\n".into(), None));
+    let start = Instant::now();
+    while !hang.path("ran").exists() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        thread::sleep(Duration::from_millis(5));
+    }
+    link.close();
+    run.join().expect("no crash").expect_err("no file");
+    assert!(start.elapsed() < Duration::from_secs(40));
 }
 
 /// Agents may go on by themselves then, which the user has to hear.
