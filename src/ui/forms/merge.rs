@@ -247,6 +247,15 @@ impl MergeForm {
             .is_some_and(|way| way.method == MergeMethod::Rebase)
         {
             about.push("The commits keep their texts.".into());
+        } else if self
+            .way()
+            .is_some_and(|way| [way.title, way.body].iter().any(|text| has_address(text)))
+        {
+            about.push(format!(
+                "The text has an email address, which stays in the history of {}. \
+                 Delete it if it shouldn't.",
+                in_quotes(&plan.base)
+            ));
         }
         about
     }
@@ -263,6 +272,31 @@ impl MergeForm {
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
     }
+}
+
+/// Whether a text gives away the email address of somebody. GitHub proposes those of the
+/// commits, and nobody can take them out of a branch later.
+fn has_address(text: &str) -> bool {
+    text.split(|c: char| c.is_whitespace() || "<>()[],;\"'`".contains(c))
+        .any(is_private_address)
+}
+
+/// Not the ones that lead to nobody, nor a version such as `tool@1.2` or the place of a
+/// repo such as `git@example.com:shop/pay`.
+fn is_private_address(word: &str) -> bool {
+    let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+    let Some((name, host)) = word.rsplit_once('@') else {
+        return false;
+    };
+    let host = host.to_lowercase();
+    let is_host = host
+        .chars()
+        .all(|c| c.is_alphanumeric() || "-.".contains(c));
+    let end = host.rsplit_once('.').map(|(_, end)| end);
+    let has_end = end.is_some_and(|end| end.starts_with(char::is_alphabetic));
+    let is_nobody = ["noreply", "no-reply"].contains(&&*name.to_lowercase())
+        || host.split('.').any(|part| part == "noreply");
+    !name.is_empty() && is_host && has_end && !is_nobody
 }
 
 fn name_of(method: MergeMethod) -> &'static str {
