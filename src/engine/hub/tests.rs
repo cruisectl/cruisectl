@@ -6,6 +6,7 @@ use crate::domain::{
 };
 use crate::ports::GitHubItem;
 
+mod conflicts;
 mod judged;
 mod names;
 mod plans;
@@ -24,6 +25,7 @@ fn repo(id: &str) -> Repo {
         right: RepoRight::Write,
         synced_at: None,
         knows_prs: false,
+        has_older_runs: false,
         quick_environments: Vec::new(),
     }
 }

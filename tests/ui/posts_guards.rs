@@ -133,6 +133,7 @@ fn a_text_from_the_editor_is_not_free_before_it_is_saved() {
 
     let kept = || PostAnswer::Kept {
         id: ID,
+        version: SAVED,
         moved: None,
     };
     answer(&mut ui, keeping, kept());
@@ -309,7 +310,11 @@ fn words_for_another_comment_read_no_warning() {
 
     answer(&mut ui, ask, careful());
 
-    assert!(!has_read(&ui.key_after(1, KeyCode::Char('n'))));
+    for after in [1, 400, 2000] {
+        assert!(!has_read(&ui.key_after(after, KeyCode::Char('n'))));
+    }
+    assert!(ui.shows("Now it cannn"), "{}", ui.text());
+    assert!(!has_read(&ui.key(ESC)));
     assert!(ui.shows("Others see it now."), "{}", ui.text());
 }
 

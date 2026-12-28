@@ -108,6 +108,7 @@ impl Engine {
                 // Nobody is told anything about them now.
                 harmless: Harmless::AsCopied,
             },
+            answer: None,
         };
         self.launch(host, live, account, ready, screen).await
     }

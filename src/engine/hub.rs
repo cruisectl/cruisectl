@@ -3,6 +3,7 @@
 
 mod ages;
 mod names;
+mod of_checks;
 mod plans;
 mod runs;
 
@@ -14,6 +15,7 @@ use uuid::Uuid;
 
 use self::ages::Ages;
 use self::names::{Names, name};
+use self::of_checks::RunsOfChecks;
 use self::plans::Plans;
 use super::parts::once;
 use crate::domain::{
@@ -38,6 +40,7 @@ pub struct Hub {
     has_answer: bool,
     /// What to ask for by name.
     names: Names,
+    of_checks: RunsOfChecks,
     /// How old each part of the data is.
     ages: Ages,
     /// What each client has in front of it, the newest last.
@@ -72,6 +75,8 @@ impl Hub {
     pub fn login_changed(&mut self) {
         self.me_now = None;
         self.plans.clear();
+        // Another login may see more.
+        self.of_checks = RunsOfChecks::default();
         self.has_answer = false;
     }
 
@@ -100,6 +105,11 @@ impl Hub {
         let shown = shown.filter(|run| on_screen == Some(ItemRef::Run(run.id)));
         let shown: Vec<_> = shown.map(name).filter(|x| !runs.contains(x)).collect();
         runs.extend(shown);
+        if let Some(ItemRef::Pr(id)) = &on_screen {
+            let mut lacking = self.of_checks.lacking(&self.data, id, now);
+            lacking.retain(|run| !runs.contains(run));
+            runs.extend(lacking);
+        }
         GitHubAsk {
             watched: !self.clients.is_empty(),
             on_screen,
@@ -117,6 +127,7 @@ impl Hub {
         now: Timestamp,
     ) -> Result<Vec<String>, PortError> {
         let before = self.plans.before(&self.data.prs);
+        self.of_checks.note_gone(&fetched.gone);
         match &fetched.data {
             Some(data) => {
                 let me = data.me.as_ref().map(|me| me.id.clone());
@@ -361,10 +372,24 @@ fn whole(fetched: &GitHubFetched, new: &GitHubData, old: GitHubData, now: Timest
             None => repo,
         }
     };
+    let with_reach = |repo: Repo| {
+        let part = GitHubPart::Runs(repo.id.clone());
+        let known = old.repos.iter().find(|known| known.id == repo.id);
+        let has_older_runs = if lacks(part.clone()) {
+            known.is_some_and(|known| known.has_older_runs)
+        } else {
+            fetched.cut.contains(&part)
+        };
+        Repo {
+            has_older_runs,
+            ..repo
+        }
+    };
     let read: HashSet<&str> = new.repos.iter().map(|repo| repo.id.as_str()).collect();
     let kept = old.repos.iter();
     let kept = kept.filter(|repo| !read.contains(repo.id.as_str()) && is_missing(&repo.id));
     let repos = once(new.repos.clone()).into_iter().map(of_old);
+    let repos = repos.map(with_reach);
     let repos: Vec<Repo> = repos.chain(kept.cloned()).collect();
     let is_watched = |id: &str| repos.iter().any(|repo| repo.id == id);
 
@@ -380,7 +405,7 @@ fn whole(fetched: &GitHubFetched, new: &GitHubData, old: GitHubData, now: Timest
     };
     let with_memory = |pr: Pr| {
         let known = old.prs.iter().find(|known| known.id == pr.id);
-        pr.remembering(known)
+        pr.remembering(known).remembering_conflict(known)
     };
     let new_prs: Vec<Pr> = once(new.prs.clone()).into_iter().map(with_memory).collect();
     let kept = old.prs.into_iter().filter(is_kept);
@@ -412,13 +437,18 @@ fn with_old(new: Repo, old: &Repo) -> Repo {
     }
 }
 
+/// Whether it stays without another word from GitHub.
+fn is_kept_for_now(run: &Run, now: Timestamp) -> bool {
+    run.state.may_go_on() || now.duration_since(run.at) < KEPT
+}
+
 /// The old runs that the new list lacks for a reason that says nothing about them.
 /// A cut list doesn't say where it ends: other runs than its own can be in the data.
 fn kept_runs(fetched: &GitHubFetched, new: &GitHubData, old: Vec<Run>, now: Timestamp) -> Vec<Run> {
     let read: HashSet<u64> = new.runs.iter().map(|run| run.id).collect();
     let is_kept = |run: &Run| {
         let part = GitHubPart::Runs(run.repo.clone());
-        let is_recent = run.state.may_go_on() || now.duration_since(run.at) < KEPT;
+        let is_recent = is_kept_for_now(run, now);
         let is_open = fetched.missing.contains(&part) || (fetched.cut.contains(&part) && is_recent);
         is_open && !read.contains(&run.id)
     };

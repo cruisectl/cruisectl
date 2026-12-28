@@ -241,3 +241,14 @@ async fn a_new_title_that_nobody_can_write_yet_waits() {
         assert_eq!(without(change, &saved).await, (None, false));
     }
 }
+
+/// Its other checks had passed long before, so the work was already ready.
+#[tokio::test(start_paused = true)]
+async fn a_check_that_starts_late_is_seen_soon() {
+    let (stage, id) = clean().await;
+    stage.world.truth().plan.still_runs = true;
+
+    sleep(Duration::from_secs(2 * 60 + 5)).await;
+
+    assert_eq!(stage.work(id).phase, Phase::Checking);
+}
