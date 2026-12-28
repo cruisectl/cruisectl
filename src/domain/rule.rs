@@ -11,6 +11,7 @@
 mod answer;
 mod guide;
 mod kept;
+mod known;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ use super::{FilePlace, Likeness, PrId, RemarkId};
 use crate::clean::clean_draft;
 pub use answer::{NoRuleSuggestions, read_suggestions};
 pub use kept::{CommentHand, CommentHands, KeptComment, comments_to_keep, finding_to_keep};
+pub use known::{RepoRules, RuleAnswer, RuleGaps, RulesPage};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
@@ -97,6 +99,8 @@ pub struct RuleQuestion<'a> {
     /// Those that would have counted too.
     left_out: usize,
     guide: &'a [GuideFile],
+    /// Files of the guide that couldn't be read.
+    missing: usize,
     declined: &'a [RuleSuggestion],
 }
 
@@ -229,8 +233,19 @@ impl<'a> RuleQuestion<'a> {
             comments,
             left_out,
             guide,
+            missing: 0,
             declined,
         }
+    }
+
+    /// The guide has so many more files, which nobody could read.
+    #[must_use]
+    pub fn without_files(self, missing: usize) -> Self {
+        Self { missing, ..self }
+    }
+
+    pub fn missing_files(&self) -> usize {
+        self.missing
     }
 
     /// With their numbers.

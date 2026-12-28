@@ -9,6 +9,7 @@ use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::{Account, AiDesk};
 use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
+use crate::domain::rule::MOST_COMMENTS;
 use crate::domain::{AiTarget, StoryService};
 use crate::engine::create::desk::on_disk;
 use crate::files;
@@ -35,10 +36,12 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. This one and the next get code.
+    /// What a reviewer should look at. This one and all below get code.
     Hints,
     /// Answers to the comments of colleagues.
     Replies,
+    /// Which rules would make review comments unnecessary.
+    Rules,
 }
 
 impl Purpose {
@@ -105,12 +108,24 @@ impl Purpose {
                      yes counts for all repos that let {name} see their code.{cost}"
                 )
             }
+            Self::Rules => {
+                let cost = cost("time");
+                format!(
+                    "May {name} look for rules in the review comments of {project}? It gets up \
+                     to {MOST_COMMENTS} of those that cruisectl keeps on this computer, the names \
+                     of the files that they are about, the texts of CLAUDE.md, GEMINI.md and \
+                     AGENTS.md in this repo, and the suggestions that you didn't want. cruisectl \
+                     leaves out who wrote them, tokens, and what looks like a key or a login, but \
+                     it doesn't recognize every password, and names can stay in the texts. A yes \
+                     counts for all repos that let {name} see their code.{cost}"
+                )
+            }
         }
     }
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if matches!(self, Self::Hints | Self::Replies) {
+        if matches!(self, Self::Hints | Self::Replies | Self::Rules) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."

@@ -14,12 +14,13 @@ use crate::domain::{AboutWork, Answered, PrId, Remark, Snapshot, StoryKey, Talk}
 use crate::engine::Engine;
 use crate::engine::linking::{LinkStories, story_of_branch};
 use crate::engine::text::sentence;
-use crate::engine::works::{Around, Failure, WorkState};
+use crate::engine::works::{Around, Failure, Guide, WorkState};
 
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
 const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
 const NOTHING_ASIDE: &str = "The demo puts nothing aside.";
+const NO_REPOS: &str = "The demo has no repos on this computer.";
 const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
@@ -47,6 +48,14 @@ impl Engine {
             .only_aside(id)
             .await
             .map_err(|why| whole(&why))
+    }
+
+    /// What a repo tells everybody who works in it, as its main branch has it now.
+    pub(in crate::engine) async fn guide_of(&self, repo: &str) -> Result<Guide, String> {
+        let host = self.host();
+        let guides = host.and_then(|host| host.guides.clone());
+        let guides = guides.ok_or(NO_REPOS)?;
+        guides.guide_of(repo).await.map_err(|why| whole(&why))
     }
 
     fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {

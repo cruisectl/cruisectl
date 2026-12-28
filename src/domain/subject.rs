@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::report::{Report, ReportOf};
+use super::rule::RulesPage;
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
 use super::{Input, KnownHints, KnownReplies, PrId, Sha, StoryKey, ToReview, ToTeam};
@@ -80,6 +81,8 @@ pub enum Subject {
     Hints(PrId),
     /// What an AI prepared for its comments. The engine has this too.
     Replies(PrId),
+    /// What an AI suggested last as rules for this repo. The engine has this too.
+    Rules(String),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -119,6 +122,7 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     /// The same.
     Replies(Option<Box<KnownReplies>>),
+    Rules(Box<RulesPage>),
     ToReview(ToReview),
     Report(Box<Report>),
     Slides(Box<DemoMaterial>),

@@ -404,6 +404,16 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     there.chain(missing).collect()
 }
 
+/// The projects whose code is in the repo, by the settings of all its folders.
+pub(in crate::engine) fn projects_of(config: &Config, name: &str) -> Vec<String> {
+    let there = repos_of(config, name).flat_map(|repo| &repo.jira_projects);
+    let missing = missing_of(config, name).flat_map(|other| &other.jira_projects);
+    let mut projects: Vec<_> = there.chain(missing).cloned().collect();
+    projects.sort();
+    projects.dedup();
+    projects
+}
+
 fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
     let missing = config.missing_repos.iter();
     missing.filter(|other| other.github.eq_ignore_ascii_case(name))

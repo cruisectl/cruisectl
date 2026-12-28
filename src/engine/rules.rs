@@ -3,6 +3,8 @@
 //! It takes only what somebody reads anyway: the user, or a work. So it asks GitHub for
 //! nothing.
 
+mod known;
+
 use std::mem;
 
 use jiff::Timestamp;
@@ -14,6 +16,8 @@ use crate::domain::rule::comments_to_keep;
 use crate::domain::{Content, Person, PrId, Subject, Talk};
 use crate::secrets::Hidden;
 use crate::store::{CommentsOfPr, Store};
+
+pub use known::RulesOfRepos;
 
 #[derive(Default)]
 pub struct ReviewComments {

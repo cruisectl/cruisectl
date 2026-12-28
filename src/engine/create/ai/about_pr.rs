@@ -1,33 +1,15 @@
-//! What an AI says about a pull request: to its reviewer or to its author. Only these
-//! questions give code to an AI, so the repo has to allow it. The answer is kept, and
-//! nobody pays twice for the same.
+//! What an AI says about a pull request: to its reviewer or to its author.
 
-use std::fmt::Write as _;
-
-use jiff::Timestamp;
-use serde_json::Value;
-use sha2::{Digest, Sha256};
-use tokio_util::sync::CancellationToken;
-use uuid::Uuid;
-
-use super::check::needs_yes;
-use super::consent::{Chosen, Purpose};
-use super::secrets::ShownSecrets;
-use super::suggest::{LookKind, unless_stopped};
-use super::{Account, AiDesk, Engine, in_background};
-use crate::ai::{Answer, Choice, Job};
-use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
+use super::consent::Purpose;
+use super::inquiry::{Answered, Asked, Inquiry, Logins};
+use super::rules::Rules;
+use super::suggest::LookKind;
+use super::{Account, Engine};
+use crate::domain::{AboutPr, PrId, Sha, StoryAnswer, StoryKey};
+use crate::engine::create::desk::Desk;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
-use crate::engine::text::Label;
-use crate::store::{SavedSaid, SavedWork, Store};
-
-const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
-                             you are logged in, ask again.";
-const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
-const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
-                         again.";
+use crate::store::SavedSaid;
 
 /// The list also keeps those that were closed in the last days.
 pub(super) fn not_open(pr: &PrId) -> String {
@@ -48,23 +30,13 @@ pub(super) trait Wish: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
-    /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
-    /// for something that isn't there.
+    /// See [`Inquiry::read`].
     fn question(
         &self,
         engine: &Engine,
         account: &Account,
         logins: &Logins,
     ) -> impl Future<Output = Result<Question<Self::Said>, String>> + Send;
-}
-
-/// Whose texts they are. After a logout, the account can still look the same.
-#[derive(Clone, PartialEq, Eq)]
-pub(super) struct Logins {
-    jira: u64,
-    pub github: u64,
-    /// `gh` can log in somebody else, and only the next sync notices.
-    person: String,
 }
 
 pub(super) struct Question<T> {
@@ -75,321 +47,105 @@ pub(super) struct Question<T> {
     pub asked: Asked<T>,
 }
 
-/// It can only read an answer to its own job.
-pub(super) struct Asked<T> {
-    job: Job,
-    read: Read<T>,
-    renew: Renew<T>,
-    /// See [`print`].
-    print: String,
+/// What of a [`Question`] the AI doesn't get.
+pub(super) struct BesidePr {
+    keys: Vec<StoryKey>,
+    head: Sha,
 }
 
-type Read<T> = Box<dyn FnOnce(&Value) -> Result<T, String> + Send>;
-type Renew<T> = Box<dyn Fn(&mut T) + Send>;
+impl<W: Wish> Inquiry for W {
+    type Said = <W as Wish>::Said;
+    type Beside = BesidePr;
+    const PURPOSE: Purpose = <W as Wish>::PURPOSE;
+    const KIND: LookKind = <W as Wish>::KIND;
+    const DOES: &str = <W as Wish>::DOES;
 
-impl<T> Asked<T> {
-    /// This takes a moment for much text.
-    pub fn new(job: Job, read: impl FnOnce(&Value) -> Result<T, String> + Send + 'static) -> Self {
-        let print = print(&job);
-        Self {
-            job,
-            read: Box::new(read),
-            renew: Box::new(|_| {}),
-            print,
-        }
+    fn repo(&self) -> &str {
+        &self.pr().repo
     }
 
-    /// For an answer that also holds what the AI doesn't get, such as IDs. That can change
-    /// while the question stays the same, so `renew` brings a kept answer up to date.
-    pub fn renewed_by(mut self, renew: impl Fn(&mut T) + Send + 'static) -> Self {
-        self.renew = Box::new(renew);
-        self
+    fn target(&self) -> String {
+        self.pr().to_string()
     }
-}
 
-enum First<T> {
-    /// Nobody has to pay for this again.
-    Known(StoryAnswer),
-    Ask(Box<Question<T>>),
-}
+    fn unreadable() -> String {
+        <W as Wish>::unreadable()
+    }
 
-impl Engine {
-    /// The user can stop it from the first moment until there is an answer.
-    pub(super) async fn ask_about_pr<W: Wish>(
+    fn done(&self, program: &str) -> String {
+        Wish::done(self, program)
+    }
+
+    async fn read(
         &self,
-        account: &Account,
-        id: Uuid,
-        wish: &W,
-        agreed: Option<&AiTarget>,
-    ) -> Result<StoryAnswer, String> {
-        let cancel = self.begin_look(id, W::KIND)?;
-        let looked = self.look_at_pr(account, wish, agreed, &cancel).await;
-        let mut state = self.lock();
-        state.new_stories.looks.retain(|look| look.id != id);
-        // What was paid for stays, also if the stop came a moment later.
-        looked.map_err(|why| {
-            if cancel.is_cancelled() {
-                state.new_stories.why_stopped().into()
-            } else {
-                why
-            }
-        })
-    }
-
-    async fn look_at_pr<W: Wish>(
-        &self,
-        account: &Account,
-        wish: &W,
-        agreed: Option<&AiTarget>,
-        cancel: &CancellationToken,
-    ) -> Result<StoryAnswer, String> {
-        let pr = wish.pr();
-        let logins = self.logins_now(&self.lock()).ok_or(NO_PERSON)?;
-        let desk = self.desk().ok_or(NO_AI)?;
-        let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        let read = || self.known_or_question(account, &logins, wish);
-        // The questions hide them.
-        let none = ShownSecrets::default();
-        let choose = async |keys: &[StoryKey]| {
-            let projects = keys.iter().filter_map(StoryKey::project);
-            let projects = projects.map(String::from).collect();
-            let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
-            if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, pr, keys).await?;
-            }
-            ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
-                .await
-        };
-        let question = match unless_stopped(cancel, read()).await? {
-            First::Known(answer) => return Ok(answer),
-            First::Ask(question) => question,
-        };
-        // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.keys)).await? {
-            return Ok(needs_yes(first));
-        }
-        drop(question);
-        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-        let _turn = unless_stopped(cancel, turn).await?;
-        // It can have waited for long: the commit, the texts and the settings may be others
-        // by now, and somebody else may have asked the same.
-        let question = match unless_stopped(cancel, read()).await? {
-            First::Known(answer) => return Ok(answer),
-            First::Ask(question) => question,
-        };
-        let choice = match unless_stopped(cancel, choose(&question.keys)).await? {
-            Chosen::Go { choice, .. } => choice,
-            Chosen::Ask(first) => return Ok(needs_yes(first)),
-        };
-        let Question { head, asked, .. } = *question;
-        let program = choice.program.name();
-        let print = asked.print.clone();
-        let said = match answer_to(ai, &choice, asked, W::unreadable, cancel).await {
-            _ if cancel.is_cancelled() => {
-                self.log_wish::<W>(program, pr, "stopped");
-                return Err(super::STOPPED.into());
-            }
-            Ok(said) => said,
-            Err(why) => {
-                self.log_wish::<W>(program, pr, "the AI said nothing of use");
-                return Err(why);
-            }
-        };
-        self.log_wish::<W>(program, pr, "ok");
-        let saved = SavedSaid {
-            asked: print,
-            whose: Some(logins.person.clone()),
-            told: AboutPr {
-                pr: pr.clone(),
-                head,
-                by: program.into(),
-                at: Timestamp::now(),
-                said,
-            },
-        };
-        self.keep_what_was_said(account, &logins, saved)?;
-        Ok(StoryAnswer::Done(wish.done(program)))
-    }
-
-    /// `None` as long as GitHub hasn't said who is logged in.
-    fn logins_now(&self, state: &State) -> Option<Logins> {
-        Some(Logins {
-            jira: *self.logins().borrow(),
-            github: *self.github_logins().borrow(),
-            person: state.github_id()?.into(),
-        })
-    }
-
-    async fn known_or_question<W: Wish>(
-        &self,
+        engine: &Engine,
         account: &Account,
         logins: &Logins,
-        wish: &W,
-    ) -> Result<First<W::Said>, String> {
-        let question = wish.question(self, account, logins).await?;
-        if self.logins_now(&self.lock()).as_ref() != Some(logins) {
-            return Err(OTHER_LOGIN.into());
-        }
-        let known = self.known_answer(account, logins, wish.pr(), &question);
-        Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
+    ) -> Result<(BesidePr, Asked<Self::Said>), String> {
+        let Question { keys, head, asked } = self.question(engine, account, logins).await?;
+        Ok((BesidePr { keys, head }, asked))
     }
 
-    /// Why the code of this pull request goes to no AI service, if the user was told so when
-    /// they handed over its story, or another one that it names. That stays true, whatever
-    /// the settings say later, for as long as cruisectl knows the work.
-    async fn promise(
+    async fn rules(
         &self,
+        engine: &Engine,
         account: &Account,
-        pr: &PrId,
-        keys: &[StoryKey],
-    ) -> Result<Option<String>, String> {
-        let branch = {
-            let state = self.lock();
-            let mut prs = state.github.data.prs.iter();
-            prs.find(|known| known.id == *pr)
-                .map(|pr| pr.branch.clone())
-        };
-        let is_its_place = |repo: &str, of: &str| {
-            repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
-        };
-        let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
-        let (works, lost) = self.book().call(read).await.map_err(|error| {
-            format!(
-                "The stories that you handed over couldn't be read, so nothing was sent to an \
-                 AI: {error}"
-            )
-        })?;
-        if let Some(lost) = lost
-            .iter()
-            .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
-        {
-            return Ok(Some(format!(
-                "What you agreed to when you handed over {} can't be read any more, so its code \
-                 goes to no AI service.",
-                lost.story
-            )));
+        desk: &Desk,
+        beside: &BesidePr,
+    ) -> Result<Rules, String> {
+        let projects = beside.keys.iter().filter_map(StoryKey::project);
+        let projects = projects.map(String::from).collect();
+        let mut rules = desk.rules_for_code(&self.pr().repo, projects).await?;
+        if rules.stays_here.is_none() {
+            let promise = engine.promise_about_pr(account, self.pr(), &beside.keys);
+            rules.stays_here = promise.await?;
         }
-        let is_about_it = |saved: &&SavedWork| {
-            let (work, whose) = (&saved.work, &saved.beside.account);
-            // Another site can have a story with the same key.
-            let is_same_site = whose.as_ref().is_none_or(|whose| {
-                let ours = account.as_ref();
-                ours.is_some_and(|ours| ours.has_same_site(whose))
-            });
-            work.pr.as_ref() == Some(pr)
-                || is_its_place(&work.repo, &work.branch)
-                || is_same_site && keys.contains(&work.story)
-        };
-        let mut promised = works.iter().filter(|saved| saved.beside.only_here);
-        Ok(promised.find(is_about_it).map(|saved| {
-            format!(
-                "When you handed over {}, cruisectl said that its code goes to no AI service, \
-                 so nothing was sent.",
-                saved.work.story
-            )
-        }))
+        Ok(rules)
     }
 
-    /// What an AI has said to the same question. A new commit can leave all as it was, for
-    /// example after a rebase.
-    fn known_answer<T: KeptSaid>(
+    /// A new commit can leave all as it was, for example after a rebase.
+    fn known(
         &self,
-        account: &Account,
-        logins: &Logins,
-        pr: &PrId,
-        question: &Question<T>,
+        engine: &Engine,
+        (account, logins): (&Account, &Logins),
+        beside: &BesidePr,
+        asked: &Asked<Self::Said>,
     ) -> Option<StoryAnswer> {
-        let known: Option<SavedSaid<T>> = self.lock().said_about(pr).cloned();
-        let mut known = known.filter(|known| known.asked == question.asked.print)?;
+        let pr = self.pr();
+        let known: Option<SavedSaid<Self::Said>> = engine.lock().said_about(pr).cloned();
+        let mut known = known.filter(|known| known.asked == asked.print())?;
         let text = format!(
             "Nothing has changed since {} looked at {pr}.",
             known.told.by
         );
         let before = known.told.clone();
-        known.told.head = question.head.clone();
-        (question.asked.renew)(&mut known.told.said);
+        known.told.head = beside.head.clone();
+        asked.renew(&mut known.told.said);
         if known.told != before {
-            self.keep_what_was_said(account, logins, known).ok()?;
+            let keep = |state: &mut State| state.keep_said(known);
+            engine.keep_for(account, logins, keep).ok()?;
         }
         Some(StoryAnswer::Done(text))
     }
 
-    /// Nobody gets to see what an AI said about the texts of another login.
-    fn keep_what_was_said<T: KeptSaid>(
-        &self,
-        account: &Account,
-        logins: &Logins,
-        said: SavedSaid<T>,
-    ) -> Result<(), String> {
-        let mut state = self.lock();
-        let now = self.logins_now(&state);
-        if state.whose.account != *account || now.as_ref() != Some(logins) {
-            return Err(LOGIN_CHANGED.into());
-        }
-        state.keep_said(said);
-        Ok(())
-    }
-
-    /// Without any text of the pull request or the AI, as the log is kept.
-    fn log_wish<W: Wish>(&self, program: &str, pr: &PrId, result: &str) {
-        let label = Label {
-            what: format!("{} with {program}", W::DOES),
-            target: Some(pr.to_string()),
-            done: String::new(),
-        };
-        self.change(|state| state.log_action(&label, result));
-    }
-}
-
-/// Only this gives code to a program.
-async fn answer_to<T: Send + 'static>(
-    ai: &AiDesk,
-    choice: &Choice,
-    asked: Asked<T>,
-    unreadable: fn() -> String,
-    cancel: &CancellationToken,
-) -> Result<T, String> {
-    let reply = ai.programs.run(choice, &asked.job, cancel).await;
-    let reply = reply.map_err(|error| error.to_string())?;
-    let Answer::Checked(value) = reply.answer else {
-        return Err(unreadable());
-    };
-    in_background(move || (asked.read)(&value)).await?
-}
-
-/// Stands for all that we ask and tell. An update with better instructions asks anew.
-///
-/// The program isn't in it: which one works is only known after asking each, and as long as
-/// the first choice is out of order, the user would pay for both in turn.
-fn print(job: &Job) -> String {
-    let mut all = Sha256::new();
-    all.update(&job.instructions);
-    all.update([0]);
-    all.update(job.data.to_string());
-    let mut print = String::new();
-    for byte in all.finalize() {
-        let _ = write!(print, "{byte:02x}");
-    }
-    print
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::ai::Shape;
-
-    #[test]
-    fn other_words_or_other_data_are_another_question() {
-        let job = |instructions: &str, data: &str| Job {
-            instructions: instructions.into(),
-            data: json!(data),
-            shape: Shape::Flag,
-        };
-        let first = print(&job("Look", "at this"));
-        assert_eq!(first, print(&job("Look", "at this")));
-        assert_ne!(first, print(&job("Look closely", "at this")));
-        assert_ne!(first, print(&job("Look", "at that")));
+    fn keep(&self, state: &mut State, beside: BesidePr, answered: Answered<Self::Said>) {
+        let Answered {
+            by,
+            at,
+            whose,
+            print,
+            said,
+        } = answered;
+        state.keep_said(SavedSaid {
+            asked: print,
+            whose: Some(whose),
+            told: AboutPr {
+                pr: self.pr().clone(),
+                head: beside.head,
+                by,
+                at,
+                said,
+            },
+        });
     }
 }

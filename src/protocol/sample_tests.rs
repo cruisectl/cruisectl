@@ -127,6 +127,9 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Rules { .. }
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
@@ -283,7 +286,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 14] {
+fn ai_requests() -> [AiRequest; 17] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -335,6 +338,19 @@ fn ai_requests() -> [AiRequest; 14] {
             id,
             pr: pr_id(),
             agreed: Some(target()),
+        },
+        AiRequest::Rules {
+            id,
+            repo: pr_id().repo,
+            agreed: Some(target()),
+        },
+        AiRequest::DeclineRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
+        },
+        AiRequest::TakeBackRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
         },
         AiRequest::Reject {
             title: "Pay by card".into(),

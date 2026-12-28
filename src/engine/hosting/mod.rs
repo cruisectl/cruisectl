@@ -21,11 +21,11 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
-pub(super) use self::folders::AsideFolders;
+pub(super) use self::folders::{AsideFolders, RepoGuides};
 use self::live::Live;
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
-pub(super) use self::requests::folders_of;
+pub(super) use self::requests::{folders_of, projects_of};
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
@@ -59,6 +59,8 @@ pub struct Host {
     live: Option<Live>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
+    /// What the repos tell everybody who works in them. Without it, nobody knows.
+    guides: Option<Arc<dyn RepoGuides>>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -77,6 +79,7 @@ impl Host {
             closed: None,
             live: None,
             aside: None,
+            guides: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
@@ -103,6 +106,14 @@ impl Host {
     pub(super) fn with_aside(self, aside: Arc<dyn AsideFolders>) -> Self {
         Self {
             aside: Some(aside),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_guides(self, guides: Arc<dyn RepoGuides>) -> Self {
+        Self {
+            guides: Some(guides),
             ..self
         }
     }

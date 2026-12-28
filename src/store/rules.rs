@@ -144,7 +144,6 @@ fn delete_others(tx: &Transaction<'_>, repo: &str, read: &CommentsOfPr) -> Resul
 
 /// They are words of GitHub, so they go with it. So do the findings, which can quote it.
 pub(super) const COMMENTS: &str = "review_comments";
-pub(super) const DELETE_COMMENTS: &str = "DELETE FROM review_comments";
 
 #[cfg(test)]
 pub(super) mod tests {

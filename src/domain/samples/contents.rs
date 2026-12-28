@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, settling, sha,
-    spent, to_review, to_team,
+    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, rules_page,
+    settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -39,6 +39,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proof(..)
         | Subject::Hints(_)
         | Subject::Replies(_)
+        | Subject::Rules(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Slides(_)
@@ -65,6 +66,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proof(_)
         | Content::Hints(_)
         | Content::Replies(_)
+        | Content::Rules(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Slides(_)
@@ -178,6 +180,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
+        Subject::Rules(REPO.into()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -238,6 +241,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([Content::Rules(Box::new(rules_page()))])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])

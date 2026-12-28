@@ -17,7 +17,7 @@ use super::trouble::Source;
 use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
     self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, Said, SavedDeed, SavedReady,
-    SavedSaid, SavedSession, Store, StoreError,
+    SavedRules, SavedSaid, SavedSession, Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -96,6 +96,10 @@ impl Disk {
 
     pub fn is_muted(&self) -> Result<bool, StoreError> {
         lock(&self.0.store).is_muted()
+    }
+
+    pub fn rules(&self) -> Result<Loaded<SavedRules>, StoreError> {
+        lock(&self.0.store).rules()
     }
 
     pub fn said<T: Said>(&self) -> Result<Loaded<SavedSaid<T>>, StoreError> {

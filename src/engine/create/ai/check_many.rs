@@ -251,7 +251,8 @@ impl Entries {
             | LookKind::Check
             | LookKind::Improve
             | LookKind::Hints
-            | LookKind::Replies => None,
+            | LookKind::Replies
+            | LookKind::Rules => None,
         })
     }
 

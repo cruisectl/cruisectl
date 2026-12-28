@@ -36,6 +36,10 @@ impl Engine {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
+            Subject::Rules(repo) => {
+                let page = self.rules_page(repo).await?;
+                return Ok(Box::new(Content::Rules(Box::new(page))));
+            }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
                 return Ok(Box::new(Content::PutAside(list)));

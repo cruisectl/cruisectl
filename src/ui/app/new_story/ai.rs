@@ -72,6 +72,9 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Rules { .. }
+                | AiRequest::DeclineRule { .. }
+                | AiRequest::TakeBackRule { .. }
         )
     }
 }
@@ -604,6 +607,11 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             id,
             pr,
             head,
+            agreed: Some(target),
+        },
+        AiRequest::Rules { id, repo, .. } => AiRequest::Rules {
+            id,
+            repo,
             agreed: Some(target),
         },
         other => other,

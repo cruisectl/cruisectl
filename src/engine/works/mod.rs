@@ -58,6 +58,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
+pub(super) use self::bots::is_trusted;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;

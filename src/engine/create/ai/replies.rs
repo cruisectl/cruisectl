@@ -1,8 +1,9 @@
 //! Answers to the comments of colleagues in a pull request of the user. They are drafts
 //! that only the user sees.
 
-use super::about_pr::{Asked, Logins, Question, Wish, not_open};
+use super::about_pr::{Question, Wish, not_open};
 use super::consent::Purpose;
+use super::inquiry::{Asked, Logins};
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::domain::replies::Replies;

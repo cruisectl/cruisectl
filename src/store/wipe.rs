@@ -10,7 +10,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
-use super::rules::{COMMENTS, DELETE_COMMENTS};
+use super::repo_rules::REPO_RULES;
+use super::rules::COMMENTS;
 use super::said::{SAID, delete_all};
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
@@ -91,6 +92,8 @@ const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";
 type Kinds = [&'static str; 4];
 const BOARD: Kinds = [Sprint::KIND, Story::KIND, META_KIND, ACCOUNT_KIND];
 const GITHUB: Kinds = [Person::KIND, Repo::KIND, Pr::KIND, Run::KIND];
+/// What also goes with GitHub. Each row tells whose it is.
+const WORDS_OF_GITHUB: [&str; 2] = [COMMENTS, REPO_RULES];
 
 impl Store {
     /// Deletes the whole board, such as after a logout. If another program
@@ -173,7 +176,9 @@ impl Store {
         if self.old_github != Some(OldGitHub::All) {
             return Ok(());
         }
-        self.conn.execute(DELETE_COMMENTS, [])?;
+        for table in WORDS_OF_GITHUB {
+            self.conn.execute(&delete_all(table), [])?;
+        }
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {
@@ -260,9 +265,12 @@ fn delete_copy(copy: &Path) -> Result<(), StoreError> {
 /// Whether GitHub told anything of this to somebody else, or nobody knows to whom.
 fn is_of_others(conn: &Connection, me: &Person) -> rusqlite::Result<bool> {
     // An upgrade empties the cache, but not these. Older copies don't have them.
-    if conn.table_exists(None, COMMENTS)? {
-        let sql = "SELECT EXISTS (SELECT 1 FROM review_comments WHERE whose <> ?1)";
-        if conn.query_row(sql, [&me.id], |row| row.get(0))? {
+    for table in WORDS_OF_GITHUB {
+        if !conn.table_exists(None, table)? {
+            continue;
+        }
+        let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE whose <> ?1)");
+        if conn.query_row(&sql, [&me.id], |row| row.get(0))? {
             return Ok(true);
         }
     }
@@ -341,14 +349,12 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
         conn.execute(DELETE, BOARD)?;
     }
     conn.execute(DELETE, kinds)?;
-    for table in SAID {
+    let of_github = WORDS_OF_GITHUB.iter().filter(|_| kinds == GITHUB);
+    for table in SAID.iter().chain(of_github) {
         // Older copies don't have it.
-        if conn.table_exists(None, table)? {
+        if conn.table_exists(None, *table)? {
             conn.execute(&delete_all(table), [])?;
         }
-    }
-    if kinds == GITHUB && conn.table_exists(None, COMMENTS)? {
-        conn.execute(DELETE_COMMENTS, [])?;
     }
     empty_wal(&conn)
 }

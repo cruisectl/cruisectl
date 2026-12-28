@@ -6,6 +6,7 @@
 
 mod beside;
 mod failure;
+mod guide;
 mod inspect;
 mod linked;
 mod live;
@@ -30,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
+pub(in crate::engine) use self::guide::RepoGuides;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
@@ -53,9 +55,6 @@ use crate::git::{
     Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
     WorkFolders,
 };
-
-/// Where a repo says how to work in it.
-const GUIDES: [&str; 3] = ["CLAUDE.md", "GEMINI.md", "AGENTS.md"];
 
 pub(super) struct GitFolders {
     linked: Linked,
@@ -314,21 +313,7 @@ impl Folders for GitFolders {
     }
 
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure> {
-        let folders = self.linked.folders(&work.repo).await?;
-        let main = main_of(&folders).await?;
-        let mut guide = Guide::default();
-        for name in GUIDES {
-            match folders.store().file_at(&main, name).await {
-                Ok(Some(text)) => guide.files.push((name.into(), text)),
-                Ok(None) => {}
-                Err(GitError::File { why, .. }) => {
-                    let why = without_stop(&why);
-                    guide.left_out.push(format!("{name}, since {why}"));
-                }
-                Err(error) => return Err(failed(error)),
-            }
-        }
-        Ok(guide)
+        guide::read(&self.linked.folders(&work.repo).await?).await
     }
 
     async fn template(

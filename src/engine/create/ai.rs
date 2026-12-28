@@ -12,11 +12,14 @@ mod compare;
 mod consent;
 mod hints;
 mod improve;
+mod inquiry;
 mod notes;
 mod older;
 mod outcome;
+mod promise;
 mod rejected;
 mod replies;
+mod repo_rules;
 mod rules;
 mod same_note;
 mod secrets;
@@ -44,6 +47,7 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
+use self::repo_rules::ForRepo;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -112,11 +116,23 @@ impl Engine {
                 agreed,
             } => {
                 let wanted = ForReviewer { pr, head };
-                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
                 let wanted = ForAuthor { pr };
-                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::Rules { id, repo, agreed } => {
+                let wanted = ForRepo::new(repo);
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::DeclineRule { repo, rule } => {
+                self.decide_about_rule(&repo, &rule, true)?;
+                Ok(StoryAnswer::Done(String::new()))
+            }
+            AiRequest::TakeBackRule { repo, rule } => {
+                self.decide_about_rule(&repo, &rule, false)?;
+                Ok(StoryAnswer::Done(String::new()))
             }
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),

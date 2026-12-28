@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
 use super::rules::tests::{kept_comments, read};
-use super::sample_tests::{saved_hints, saved_replies};
+use super::sample_tests::{saved_hints, saved_replies, saved_rules};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::replies::Proposed;
@@ -870,4 +870,39 @@ fn comments_that_somebody_else_has_read_go_once_the_login_is_known() {
     store.forget_github_of_others(&me).expect("forget");
 
     assert_eq!(known_comments(&store, "b2"), 0);
+}
+
+#[test]
+fn suggested_rules_go_with_github_only() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = Store::open(&path).expect("open");
+    let saved = saved_rules();
+    store.save_rules(&saved).expect("save");
+    drop(store);
+    let mut store = open_next(&path);
+    let words = "Find calls of Instant::now.";
+    assert!(files_hold(&copy_of(&path).with_file_name(""), words));
+
+    store
+        .forget_board(Copies::KeepLog)
+        .expect("log out of Jira");
+    let me = Person {
+        id: saved.whose.clone(),
+        ..alex()
+    };
+    store.forget_github_of_others(&me).expect("nobody else");
+    assert_eq!(store.rules().expect("load").items, [saved.clone()]);
+
+    let other = Person {
+        id: "b2".into(),
+        ..alex()
+    };
+    store.forget_github_of_others(&other).expect("forget");
+    assert_eq!(store.rules().expect("load").items, []);
+    assert!(!files_hold(dir.path(), words), "also not in the copy");
+
+    store.save_rules(&saved).expect("save");
+    store.forget_github().expect("log out");
+    assert_eq!(store.rules().expect("load").items, []);
 }

@@ -16,7 +16,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 16] = [
+const SAMPLES: [&str; 17] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -33,6 +33,7 @@ const SAMPLES: [&str; 16] = [
     include_str!("sample_v14.json"),
     include_str!("sample_v15.json"),
     include_str!("sample_v16.json"),
+    include_str!("sample_v17.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -101,6 +102,7 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
+        "repo_rules": [saved_rules()],
     })
 }
 
@@ -110,6 +112,15 @@ pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
 
 pub(super) fn saved_replies() -> SavedSaid<Replies> {
     saved_said(known_replies())
+}
+
+pub(super) fn saved_rules() -> SavedRules {
+    SavedRules {
+        whose: "a1".into(),
+        repo: pr_id().repo,
+        asked: Some("5ca1ab1e".into()),
+        rules: repo_rules(),
+    }
 }
 
 fn saved_said<T>(told: AboutPr<T>) -> SavedSaid<T> {
@@ -324,6 +335,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     store.conn.execute(sql, [json])
                 }
                 "review_comment" => insert_comment(&store, row),
+                "repo_rules" => {
+                    let sql = "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)";
+                    store.conn.execute(sql, [json])
+                }
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
                     store.conn.execute(sql, [json])
@@ -442,6 +457,7 @@ fn rows_of_every_version_can_be_read() {
             problems: kept.problems,
         });
         assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
+        assert_keeps(&store.rules(), sample.known(&[saved_rules()], "repo_rules"));
     }
 }
 

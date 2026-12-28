@@ -14,6 +14,7 @@ pub(crate) mod look;
 mod noticed;
 mod numbers;
 mod remarks;
+mod repo_rules;
 mod rules;
 mod said;
 mod sessions;
@@ -50,6 +51,7 @@ pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
+pub use repo_rules::SavedRules;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
@@ -262,6 +264,16 @@ const MIGRATIONS: &[&str] = &[
         kept INTEGER NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, number, kind, id)
+    );
+",
+    // What an AI suggested as rules for a repo, and what the user didn't want. It costs usage
+    // to get it again.
+    "
+    CREATE TABLE repo_rules (
+        whose TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (whose, repo)
     );
 ",
 ];

@@ -13,7 +13,7 @@ use super::entries::ACCEPTED;
 use super::findings::Findings;
 use super::outside::{Book, Page};
 use crate::domain::numbers::WorkRecord;
-use crate::domain::rule::finding_to_keep;
+use crate::domain::rule::{KeptComment, finding_to_keep};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
 use crate::domain::{LogEntry, Person, ReadyBy, ReadyRecord, StoryKey};
@@ -120,6 +120,40 @@ impl StoreBook {
                 store.save_ready(&new)?;
             }
             Ok(())
+        })
+        .await
+    }
+
+    /// The comments of reviews in this repo that this person has read, each with the time when
+    /// it was kept. Findings of works that are still there aren't kept yet, but they count too.
+    pub async fn review_comments(
+        &self,
+        whose: &str,
+        repo: &str,
+    ) -> Result<Loaded<(KeptComment, Timestamp)>, StoreError> {
+        let (whose, repo) = (whose.to_string(), repo.to_string());
+        let hidden = self.hidden.clone();
+        self.call(move |store| {
+            let mut known = store.kept_comments(&whose, &repo)?;
+            for saved in store.works()?.items {
+                let pr = saved.work.pr.as_ref();
+                let is_here = pr.is_some_and(|pr| pr.repo.eq_ignore_ascii_case(&repo));
+                if !is_here || saved.beside.me.as_ref() != Some(&whose) {
+                    continue;
+                }
+                match findings_of(store, &saved, &hidden)? {
+                    Some(found) => {
+                        let since = saved.work.since;
+                        let found = found.into_iter().map(|comment| (comment, since));
+                        known.items.extend(found);
+                    }
+                    None => known.problems.push(format!(
+                        "What the reviewer found for {} can't be read any more.",
+                        saved.work.story
+                    )),
+                }
+            }
+            Ok(known)
         })
         .await
     }
@@ -255,21 +289,37 @@ fn keep_findings(store: &mut Store, work: WorkId, hidden: &Hidden) -> Result<(),
     if me.iter().all(|me| me.id != whose) {
         return Ok(());
     }
-    let notes = store.notes(NoteKind::Finding, work)?;
-    let known = Findings::of(&notes, &saved.work);
-    // One that the user has rejected could look like one that counts.
-    if !known.is_complete {
+    let Some(comments) = findings_of(store, &saved, hidden)? else {
         return Ok(());
-    }
-    let since = saved.work.since;
-    let hide = |text: &str| hidden.redact(text);
-    let own = known.own();
-    let comments = own.filter_map(|it| finding_to_keep(&pr, it, since, hide));
+    };
     store.keep_comments(&CommentsOfPr {
         whose,
-        comments: comments.collect(),
+        comments,
         pr,
         is_whole: false,
         read_at: Timestamp::now(),
     })
+}
+
+/// What our own reviewer has found in the pull request of this work. `None` if some of it can't
+/// be read: a finding that the user has rejected could look like one that counts.
+fn findings_of(
+    store: &Store,
+    saved: &SavedWork,
+    hidden: &Hidden,
+) -> Result<Option<Vec<KeptComment>>, StoreError> {
+    let Some(pr) = &saved.work.pr else {
+        return Ok(Some(Vec::new()));
+    };
+    let notes = store.notes(NoteKind::Finding, saved.work.id)?;
+    let known = Findings::of(&notes, &saved.work);
+    if !known.is_complete {
+        return Ok(None);
+    }
+    let since = saved.work.since;
+    let hide = |text: &str| hidden.redact(text);
+    let comments = known
+        .own()
+        .filter_map(|it| finding_to_keep(pr, it, since, hide));
+    Ok(Some(comments.collect()))
 }

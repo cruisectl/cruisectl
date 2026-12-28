@@ -5,7 +5,7 @@ use crate::ai::local::is_of_cloud;
 use crate::config::{AgentEntry, AiStories, Config};
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::with_names;
-use crate::engine::hosting::folders_of;
+use crate::engine::hosting::{folders_of, projects_of};
 
 pub(super) struct Rules {
     /// The first choice first, with its model.
@@ -37,8 +37,9 @@ impl Rules {
     }
 
     /// For code of this repo, together with stories of these projects. A program needs a yes
-    /// for each folder of the repo, and has to be allowed for each project too.
-    fn of_code(config: &Config, repo: &str, projects: &[String]) -> Self {
+    /// for each folder of the repo, and has to be allowed for each project too. `why_theirs` says
+    /// what the projects have to do with it.
+    fn of_code(config: &Config, repo: &str, projects: &[String], why_theirs: &str) -> Self {
         let mut rules = Self::of(config, "");
         if rules.programs.is_empty() {
             rules.refusal = Some(ALL_OFF.into());
@@ -72,7 +73,7 @@ impl Rules {
             let theirs = &of_project.programs;
             rules.programs.retain(|program| theirs.contains(program));
             if rules.programs.is_empty() && rules.refusal.is_none() {
-                rules.refusal = Some(not_for_project(repo, project));
+                rules.refusal = Some(not_for_project(repo, project, why_theirs));
             }
             rules.stays_here = rules.stays_here.or(of_project.stays_here);
         }
@@ -83,6 +84,8 @@ impl Rules {
     }
 }
 
+const NAMED: &str = "which this pull request names";
+const OF_REPO: &str = "whose code is in it";
 const ALL_OFF: &str = "Your settings turn off all AI programs, so nothing was sent. Name one in \
                        \"programs\" under [ai] first.";
 
@@ -111,11 +114,10 @@ fn not_in_both(repo: &str) -> String {
     )
 }
 
-fn not_for_project(repo: &str, project: &str) -> String {
+fn not_for_project(repo: &str, project: &str, why_theirs: &str) -> String {
     format!(
-        "No AI program that may see the code of {repo} may also read stories of {project}, which \
-         this pull request names, so nothing was sent. Look at \"agents\" of the repos of \
-         {project}."
+        "No AI program that may see the code of {repo} may also read stories of {project}, \
+         {why_theirs}, so nothing was sent. Look at \"agents\" of the repos of {project}."
     )
 }
 
@@ -158,14 +160,33 @@ impl Desk {
             return self.rules("").await;
         }
         let repo = repo.to_string();
-        let read = move |config| Rules::of_code(&with_names(config), &repo, &projects);
+        let read = move |config| Rules::of_code(&with_names(config), &repo, &projects, NAMED);
         self.read_rules(read).await
     }
 
-    async fn read_rules(
+    /// The same for what was said about the code of a whole repo. It can be about stories of
+    /// each project that the settings name for it.
+    pub(super) async fn rules_for_repo(&self, repo: &str) -> Result<Rules, String> {
+        if self.settings.is_none() {
+            return self.rules("").await;
+        }
+        let repo = repo.to_string();
+        let read = move |config| {
+            let config = with_names(config);
+            Rules::of_code(&config, &repo, &projects_of(&config, &repo), OF_REPO)
+        };
+        self.read_rules(read).await
+    }
+
+    /// The names of the AIs whose reviews the user trusts.
+    pub(super) async fn ai_reviewers(&self) -> Result<Vec<String>, String> {
+        self.read_rules(|config| config.github.ai_reviewers).await
+    }
+
+    async fn read_rules<T: Send + 'static>(
         &self,
-        of: impl FnOnce(Config) -> Rules + Send + 'static,
-    ) -> Result<Rules, String> {
+        of: impl FnOnce(Config) -> T + Send + 'static,
+    ) -> Result<T, String> {
         let settings = self.settings.clone();
         on_disk(move || {
             let config = settings.as_deref().map_or_else(

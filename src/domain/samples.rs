@@ -14,6 +14,7 @@ mod github;
 mod hints;
 mod replies;
 mod report;
+mod rules;
 mod settling;
 mod works;
 
@@ -23,6 +24,7 @@ pub use github::*;
 pub use hints::*;
 pub use replies::*;
 pub use report::*;
+pub use rules::*;
 pub use works::*;
 
 /// Fails to compile when a variant is added. Then add it below, and also to the

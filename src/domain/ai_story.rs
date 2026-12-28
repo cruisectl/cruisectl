@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::rule::RuleSuggestion;
 use super::{PrId, Sha, StoryKey};
 
 /// The most stories that one request may make.
@@ -111,12 +112,30 @@ pub enum AiRequest {
         pr: PrId,
         agreed: Option<AiTarget>,
     },
+    /// Looks for rules that would make comments of reviews in this repo unnecessary. The
+    /// answer is only for this user, see [`Subject::Rules`](super::Subject::Rules).
+    Rules {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        repo: String,
+        agreed: Option<AiTarget>,
+    },
+    /// Never suggests this for the repo again. The newest answer has to have it.
+    DeclineRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
+    /// Takes back [`AiRequest::DeclineRule`].
+    TakeBackRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
     /// Stops the AI that writes this draft, or that looks for stories, checks one,
-    /// improves one or looks at a pull request under this ID. The note stays.
+    /// improves one, or looks at a pull request or a repo under this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },
