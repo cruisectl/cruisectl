@@ -169,7 +169,11 @@ fn a_yes_that_is_saved_already_is_no_change_of_somebody_else() {
     answer(&mut ui, ask, AgentAnswer::Changed(Box::new(now)));
     says(&ui, "because the story changed meanwhile");
     assert!(!words(&ui).contains("suggests"), "{}", ui.text());
-    assert_eq!(started(&mut ui).prepare.setup.as_deref(), Some("npm ci"));
+    // The row that had the keys is gone, so they write for the agent again.
+    ui.keys(" Plan first.");
+    let start = started(&mut ui);
+    assert_eq!(start.prepare.setup.as_deref(), Some("npm ci"));
+    assert!(start.instructions.ends_with(" Plan first."), "{start:?}");
 }
 
 #[test]

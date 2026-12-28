@@ -178,3 +178,14 @@ fn a_command_that_cannot_be_shown_as_it_is_is_refused() {
     let found = SetupIdea::of(&root(&[], Some(&with(200))));
     assert_eq!(found, Some(command(FILE, &"é".repeat(200))));
 }
+
+#[test]
+fn a_command_without_a_letter_is_none() {
+    for command in ["", " "] {
+        let setup = SuggestedSetup {
+            file: FILE.into(),
+            command: command.into(),
+        };
+        assert!(!setup.can_be_shown(), "{command:?}");
+    }
+}
