@@ -38,7 +38,10 @@ mod title;
 
 pub use accepted::accepted;
 pub use code::fits_as_reason;
-pub(crate) use confidential::{code_without_secrets, without_names_of_homes, without_secrets};
+pub(crate) use confidential::{
+    all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
+    without_secrets,
+};
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
 pub use ours::{PartFacts, our_part};

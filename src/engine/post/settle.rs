@@ -6,8 +6,8 @@ use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
 
 use super::notice::end_of;
-use super::{Account, Engine, GONE};
-use crate::domain::{PostAnswer, PostKind, PostNotice};
+use super::{Account, Engine, gone};
+use crate::domain::{PostAnswer, PostKind, PostNotice, StoryService};
 use crate::engine::text::Label;
 use crate::ports::{LostPost, PortError, Posted};
 use crate::story_draft::{PostDraft, PostState, PostTry};
@@ -145,7 +145,7 @@ impl Engine {
         // Before the look: only what it finds from then on counts.
         let (draft, had_time) = {
             let state = self.lock();
-            let entry = state.posts.find(id, account).ok_or(GONE)?;
+            let entry = state.posts.find(id, account).ok_or_else(|| gone(account))?;
             (entry.draft.clone(), entry.had_time())
         };
         let (mut there, mut missing, mut trouble) = (Vec::new(), Vec::new(), None);
@@ -213,11 +213,12 @@ impl Engine {
         let is_all = there
             .iter()
             .any(|(one, _)| one.input.says_the_same(&left.input));
-        let text = found_text(&left, is_all);
+        let service = StoryService::of(account.as_ref());
+        let text = found_text(service, &left, is_all);
         let mut notice = None;
         for (one, posted) in there {
             let end = match posted {
-                Posted::AsSaid => "ok, Jira has it",
+                Posted::AsSaid => &service.says("ok, Jira has it"),
                 posted => end_of(posted),
             };
             self.change(|state| state.log_action(&label, end));
@@ -258,13 +259,17 @@ fn after_look(draft: &PostDraft, there: &[There], missing: &[Uuid]) -> PostDraft
     }
 }
 
-fn found_text(draft: &PostDraft, is_all: bool) -> String {
+fn found_text(service: StoryService, draft: &PostDraft, is_all: bool) -> String {
     let what = match draft.kind {
         PostKind::Time => "your logged time",
         PostKind::Edit(_) => "your change",
         PostKind::Comment | PostKind::Reply(_) => "your comment",
     };
-    let there = format!("Jira's answer got lost, but {} has {what}.", draft.key);
+    let there = format!(
+        "{}'s answer got lost, but {} has {what}.",
+        service.name(),
+        draft.key
+    );
     if is_all {
         there
     } else {
