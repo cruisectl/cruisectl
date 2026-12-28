@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::ai::local::{
-    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_at, look_for_agent_with,
+    LocalError, LocalModel, OLLAMA_PORT, Warning, Weakness, look_for_agent, look_for_agent_with,
     look_with, runs_here,
 };
 use crate::http::fake::{Fake, Reply, Seen, Service};
@@ -404,16 +404,22 @@ fn ok(about: &Value) -> String {
     format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}")
 }
 
-/// With the real client.
+/// With the real client of both functions that say whether a model is here.
 #[tokio::test]
 async fn a_redirect_is_not_followed() {
+    let found = |port| async move { look_for_agent(port, NAME).await.map(|_| ()) };
+    not_redirected(found).await;
+    not_redirected(|port| runs_here(port, NAME, Duration::from_secs(20))).await;
+}
+
+async fn not_redirected<F: Future<Output = Result<(), LocalError>>>(ask: impl FnOnce(u16) -> F) {
     let (elsewhere, mut asked_there) = listening(ok(&local())).await;
     let redirect = format!(
         "HTTP/1.1 307 Moved\r\nLocation: http://127.0.0.1:{elsewhere}/api/show\r\n\
          Content-Length: 0\r\nConnection: close\r\n\r\n"
     );
     let (port, mut asked) = listening(redirect).await;
-    assert_eq!(look_at(port, NAME).await, Err(unclear()));
+    assert_eq!(ask(port).await, Err(unclear()));
     assert!(
         asked
             .try_recv()

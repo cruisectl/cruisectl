@@ -2,9 +2,7 @@
 source: tests/ui/looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- Ctrl+w l Right pane   / Filter   Enter Open   : Type a command   ? All keys
+ My work 6  Board  Backlog [Pipelines] Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Failed  2
    ✗  CI                 billing-api  #90 PAY-148  unit tests          4m
@@ -21,3 +19,10 @@ expression: ui.text()
    ✓  CI                 billing-api  #88 PAY-142  14 jobs            34m
    ✓  CI                 web-shop     trunk        3 jobs             50m
    ✓  Deploy staging     billing-api  main         2 jobs              2h
+
+
+
+
+
+
+ Enter See what failed   Ctrl+w l Right pane   / Filter   Space Menu   ? Keys

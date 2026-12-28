@@ -472,8 +472,8 @@ fn a_list_offers_no_comment_without_a_story() {
 fn a_narrow_window_still_shows_how_to_comment() {
     let mut ui = story_with(talk());
     ui.size = (80, 24);
-    let header = ui.lines()[2].clone();
-    for hint in ["Esc Back", "o Browser", "c Comment", "? All keys"] {
+    let header = ui.hints();
+    for hint in ["Esc Back", "c Comment", "Space Menu", "? Keys"] {
         assert!(header.contains(hint), "{hint} in {header}");
     }
 }

@@ -2,9 +2,7 @@
 source: tests/ui/reviewing_team.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Send shop/billing-api#88 "Retry failed webhooks" to the team
  Commit c3f8a91. It is a draft now. Others get a message once it isn't.
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  Ctrl+s Send   Tab Next   Esc Cancel
+
+                                                                synced just now

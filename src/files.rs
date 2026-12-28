@@ -13,12 +13,27 @@ pub fn is_missing(file: &Path) -> bool {
     matches!(file.symlink_metadata(), Err(error) if error.kind() == ErrorKind::NotFound)
 }
 
+/// Deletes a file. If there is none, that is fine too.
+pub fn remove_if_there(file: &Path) -> io::Result<()> {
+    unless_missing(fs::remove_file(file))
+}
+
+/// Deletes a folder with everything in it. If there is none, that is fine too.
+pub fn remove_folder_if_there(folder: &Path) -> io::Result<()> {
+    unless_missing(fs::remove_dir_all(folder))
+}
+
+fn unless_missing(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
+}
+
 /// Fails if there is one already.
 pub fn create(file: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true).mode(0o600);
-    let created = options.open(file)?;
-    if let Err(error) = write(created, text.as_ref()) {
+    let created = private().open(file)?;
+    if let Err(error) = write(&created, text.as_ref()) {
         // Half a file helps nobody, and the first error says more.
         let _ = fs::remove_file(file);
         return Err(error);
@@ -55,6 +70,18 @@ pub fn replace_if(
     Ok(true)
 }
 
+/// Like [`replace`], but doesn't wait until the disk has the file, for a program that is
+/// about to end. After a power cut, it can be damaged.
+pub fn replace_at_once(file: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
+    let new = file.with_extension(format!("{}.new", Uuid::new_v4()));
+    let created = private().open(&new)?;
+    let replaced = fill(&created, text.as_ref()).and_then(|()| fs::rename(&new, file));
+    if replaced.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    replaced
+}
+
 /// Removes what [`replace`] left behind for this file when the program ended
 /// halfway. A younger one can be from another window that is writing right now.
 pub fn remove_leftovers(file: &Path, age: Duration) {
@@ -77,11 +104,22 @@ pub fn remove_leftovers(file: &Path, age: Duration) {
     }
 }
 
-fn write(mut file: File, text: &[u8]) -> io::Result<()> {
+/// For a new file.
+fn private() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    options
+}
+
+fn write(file: &File, text: &[u8]) -> io::Result<()> {
+    fill(file, text)?;
+    file.sync_all()
+}
+
+fn fill(mut file: &File, text: &[u8]) -> io::Result<()> {
     // The umask may have taken away the owner's rights too.
     file.set_permissions(Permissions::from_mode(0o600))?;
-    file.write_all(text)?;
-    file.sync_all()
+    file.write_all(text)
 }
 
 /// Only then does the name of the file surely survive a power cut. The file is
@@ -100,6 +138,25 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[test]
+    fn only_a_missing_file_is_no_failure() {
+        let home = TempDir::new().expect("temp dir");
+        let (file, folder) = (home.path().join("a.toml"), home.path().join("a"));
+        create(&file, "one").expect("should create");
+        fs::create_dir(&folder).expect("a folder");
+        create(&folder.join("b.toml"), "two").expect("should create");
+
+        remove_if_there(&folder).expect_err("a folder is no file");
+        remove_folder_if_there(&file).expect_err("a file is no folder");
+        assert!(file.exists() && folder.exists());
+
+        for _ in 0..2 {
+            remove_if_there(&file).expect("gone");
+            remove_folder_if_there(&folder).expect("gone");
+            assert!(!file.exists() && !folder.exists());
+        }
+    }
 
     /// Files can be made in such a folder, but nobody can open it to save it.
     #[test]

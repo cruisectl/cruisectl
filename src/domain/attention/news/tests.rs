@@ -32,9 +32,12 @@ fn told(s: &Snapshot) -> Vec<(String, i64)> {
 /// The pipelines that failed: whose they are, what fails, and for which commit since when.
 fn failed(s: &Snapshot) -> Vec<(String, String, String, Option<i64>)> {
     let all = calls(s).pipelines.into_iter();
-    let failed = all.filter(|pipeline| pipeline.has_failed);
+    let failed = all.filter(|pipeline| pipeline.failed.is_some());
     let failed = failed.map(|x| {
-        let since = x.since.map(jiff::Timestamp::as_second);
+        let since = x
+            .failed
+            .and_then(|failed| failed.since)
+            .map(jiff::Timestamp::as_second);
         (x.about, x.what, x.commit.0, since)
     });
     failed.collect()

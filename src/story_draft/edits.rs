@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind};
+use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::order::{Order, Place};
 use super::record::write_through;
 use crate::domain::{JiraAccount, Notice, OpenStory, StoryChange, StoryInput};
+use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 
 /// Raise it whenever [`StoryEdit`] or a type in it changes.
@@ -141,10 +142,7 @@ impl EditStore {
 
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// Writes a new file and gives it the name of the old one, so a crash leaves
@@ -164,7 +162,7 @@ impl EditStore {
     fn write(&self, id: Uuid, bytes: &[u8]) -> io::Result<()> {
         create_private_dir(&self.folder)?;
         let (path, partial) = (self.path(id), self.folder.join(format!("{id}.{PARTIAL}")));
-        remove(&partial)?;
+        remove_if_there(&partial)?;
         let mut options = OpenOptions::new();
         options.write(true).create_new(true).mode(0o600);
         let mut file = options.open(&partial)?;
@@ -196,7 +194,7 @@ impl EditStore {
 
     fn remove_at(&self, place: Place, id: Uuid) -> Result<(), String> {
         self.order.at(place, id, || {
-            remove(&self.path(id)).map_err(|error| {
+            remove_if_there(&self.path(id)).map_err(|error| {
                 format!("Could not remove the change from this computer: {error}.")
             })
         })
@@ -249,13 +247,6 @@ fn read(path: &Path) -> Result<StoryEdit, String> {
     }
     let record: Record = serde_json::from_slice(&bytes).map_err(damaged)?;
     Ok(record.edit)
-}
-
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

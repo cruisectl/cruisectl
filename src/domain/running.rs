@@ -16,6 +16,16 @@ impl Snapshot {
         }
     }
 
+    /// The works that belong on the screen and aren't over. One without a story belongs to no
+    /// site, so it does with every login.
+    pub fn open_works(&self) -> impl Iterator<Item = &WorkView> {
+        let is_here = |work: &WorkView| {
+            work.story.own_task().is_some() || self.is_same_site(work.account.as_ref())
+        };
+        let works = self.works.iter().flatten();
+        works.filter(move |work| !work.phase.is_over() && is_here(work))
+    }
+
     /// The key, with the site and the login of the session if others are shown.
     pub fn story_of(&self, session: &Session) -> String {
         self.name_of(&session.story, session.account.as_ref())
@@ -53,6 +63,19 @@ impl Snapshot {
             self.running_shells()
         } else {
             self.running_sessions()
+        }
+    }
+
+    /// Whether an end of the engine would interrupt something. `None` as long as nobody
+    /// knows.
+    pub fn is_busy(&self) -> Option<bool> {
+        if self.is_at_work || !self.sessions_to_lose().is_empty() {
+            return Some(true);
+        }
+        match &self.works {
+            Some(works) => Some(works.iter().any(WorkView::is_working)),
+            // A demo has none, and never says so.
+            None => self.demo.then_some(false),
         }
     }
 

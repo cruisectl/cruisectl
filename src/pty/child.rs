@@ -181,6 +181,20 @@ pub async fn stop_all<'a>(
     all: impl IntoIterator<Item = &'a Running>,
     limit: Duration,
 ) -> Vec<Stopped> {
+    stop_all_with(all, limit, last_step(limit)).await
+}
+
+/// How much of this limit is kept for killing those that are left.
+pub(super) fn last_step(limit: Duration) -> Duration {
+    LAST_STEP.min(limit / 2)
+}
+
+/// The same with another last step, as a busy computer can take long to kill.
+pub(super) async fn stop_all_with<'a>(
+    all: impl IntoIterator<Item = &'a Running>,
+    limit: Duration,
+    last_step: Duration,
+) -> Vec<Stopped> {
     let all: Vec<_> = all.into_iter().collect();
     let end = Instant::now() + limit;
     let patience = async {
@@ -191,7 +205,7 @@ pub async fn stop_all<'a>(
             one.wait().await;
         }
     };
-    let _ = timeout_at(end - LAST_STEP.min(limit / 2), patience).await;
+    let _ = timeout_at(end - last_step, patience).await;
     for one in &all {
         Wish::EndNow.tell(&one.wish);
     }

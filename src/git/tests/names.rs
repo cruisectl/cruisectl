@@ -3,7 +3,7 @@ use std::process::Command;
 
 use super::world::World;
 use crate::config::DEFAULT_BRANCH;
-use crate::domain::{OwnTaskKind, StoryKey};
+use crate::domain::{OwnTaskKind, StoryKey, issues_in_branch};
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
 use crate::github::mentions;
 
@@ -205,18 +205,40 @@ fn the_branch_of_an_issue_names_no_story_of_jira() {
     }
 }
 
-/// Also with a title that begins with a number, which could look like the number of a story.
+/// Other programs link branches with stories too, and may not look at what stands around a
+/// key: some take `TIDY-3` out of `tidy-3f2a9c0b`, or `C0B-2` out of `3f2a9c0b-2-sums`.
 #[test]
-fn the_branch_of_an_own_task_names_no_story_of_jira() {
+fn the_branch_of_an_own_task_names_no_story_for_any_program() {
     let ids = [0, 0x3f2a_9c01 << 96, 0x1234_5678 << 96, u128::MAX];
+    let titles = [
+        ("", ""),
+        ("One sum", "one-sum"),
+        ("2 sums", "sums"),
+        ("Use UTF-8 in 3 files", "use-utf-in-files"),
+        ("Fix issue 7", "fix-issue"),
+        ("2026", ""),
+    ];
     for id in ids.map(uuid::Uuid::from_u128) {
-        let key = OwnTaskKind::TidyUp.key(id);
-        for (title, end) in [("", ""), ("One sum", "-one-sum"), ("2 sums", "-2-sums")] {
-            let name = branch_name(REPO, DEFAULT_BRANCH, &key, title, OwnTaskKind::WORK_TYPE);
-            let branch = name.expect("a name");
-            let expected = format!("chore/{}{end}", key.0.replace(':', "-"));
-            assert_eq!(branch, expected);
-            assert_eq!(mentions(&branch, "", ""), [], "{branch}");
+        for kind in [OwnTaskKind::Rule, OwnTaskKind::TidyUp] {
+            let key = kind.key(id);
+            let named = key.0.replace(':', ".");
+            for (title, words) in titles {
+                let gap = if words.is_empty() { "" } else { "-" };
+                for (pattern, expected) in [
+                    (DEFAULT_BRANCH, format!("chore/{named}{gap}{words}")),
+                    ("{key:lower}-{title}", format!("{named}{gap}{words}")),
+                    ("x/{title}-{key}", format!("x/{words}{gap}{named}")),
+                ] {
+                    let name = branch_name(REPO, pattern, &key, title, OwnTaskKind::WORK_TYPE);
+                    let branch = name.expect("a name");
+                    assert_eq!(branch, expected);
+                    let mut behind = branch.split('-').skip(1);
+                    let is_number = |text: &str| text.starts_with(|c: char| c.is_ascii_digit());
+                    assert!(!behind.any(is_number), "{branch}");
+                    assert_eq!(mentions(&branch, "", ""), [], "{branch}");
+                    assert_eq!(issues_in_branch(&branch, REPO), [], "{branch}");
+                }
+            }
         }
     }
 }
@@ -309,4 +331,27 @@ async fn two_branches_never_share_a_folder() {
     let taken = Taken::Path(folder.path().to_path_buf());
     assert_eq!(created, Err(GitError::Taken(taken)));
     assert_eq!(world.folders.list().await, Ok(vec![]));
+}
+
+/// Its title comes after it in the name.
+#[test]
+fn an_issue_comes_before_another_one_that_its_title_names() {
+    for key in [
+        "shop/pay#12",
+        "Shop/Pay#12",
+        "shop/web_2#12",
+        "shop/a..b#12",
+    ] {
+        let key = StoryKey(key.into());
+        for title in [
+            "Fix regression of issue 7",
+            "Issue-7: totals",
+            "7 rates, like GH-8",
+            "Undo web_7",
+        ] {
+            let name = branch_name(REPO, DEFAULT_BRANCH, &key, title, "Bug").expect("a name");
+            let first = &issues_in_branch(&name, REPO)[0].0;
+            assert!(first.0.eq_ignore_ascii_case(&key.0), "{first} in {name}");
+        }
+    }
 }

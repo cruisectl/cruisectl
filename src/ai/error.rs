@@ -244,11 +244,7 @@ pub(super) fn explain(program: Program, text: &str, code: Option<i32>) -> AiErro
         AiError::WrongVersion {
             program,
             version: None,
-            advice: match program {
-                // One that is too old was already refused, so an option is gone in a newer one.
-                Program::Codex => "Update cruisectl, or choose another AI program.",
-                _ => "Update it and try again.",
-            },
+            advice: program.about().if_outdated,
         }
     } else if says(&MODEL) {
         AiError::UnknownModel(program)

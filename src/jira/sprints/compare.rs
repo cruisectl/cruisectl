@@ -11,7 +11,7 @@ use crate::jira::own::not_yet;
 use crate::jira::places::{Members, Whereabouts};
 use crate::jira::wire::ends_all;
 use crate::jira::writer::Writer;
-use crate::ports::{Moving, PortError, Refusal};
+use crate::ports::{LOOK_FIRST, Moving, PortError, Refusal};
 
 /// How many stories one change looks up. More take too many requests.
 const MOST_LOOK_UPS: usize = 20;
@@ -257,7 +257,7 @@ impl Writer<'_> {
     fn why_not(&self, outline: &Outline, facts: &Facts, story: &Moving) -> Option<String> {
         let is_from_us = |list| self.own.has_left(&story.key, list, self.now());
         let was = outline.list_name(story.expected);
-        let moved = |now: &str| format!("Someone else moved it from {was} to {now}.");
+        let moved = |now: &str| format!("Someone else moved it from {was} to {now}. {LOOK_FIRST}");
         let other = facts.other_list(story, |seen| self.is_fresh(seen));
         let list = facts.list(story.expected);
         if let Some(found) = list.and_then(|list| list.find(&story.id)) {

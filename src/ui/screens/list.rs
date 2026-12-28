@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
+use super::words::{CLEAR_FILTER, CLEAR_SELECTION};
 use crate::ui::Cmd;
 use crate::ui::hits::Spot;
 use crate::ui::text::clean;
@@ -258,11 +259,19 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         }
     }
 
-    /// The commands for the top line that every list has.
+    /// The commands for the hints that every list has.
     pub fn hints(&self) -> Vec<Cmd> {
         let can_clear = !self.filter.is_empty() || !self.selected().is_empty();
         let back = can_clear.then_some(Cmd::Back);
         back.into_iter().chain([Cmd::Filter]).collect()
+    }
+
+    /// What `Back` clears, in the order of [`Self::on_cmd`].
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        if !self.selected().is_empty() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.filter.is_empty()).then_some(CLEAR_FILTER)
     }
 
     /// Selects the item under the cursor, or takes it out of the selection.

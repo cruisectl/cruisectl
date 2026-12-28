@@ -55,13 +55,13 @@ fn every_sign_of_the_key_comes_from_the_id() {
 }
 
 /// `TIDY-12` can be a story of Jira, and so can `A3-2` in a branch that goes on with `-2-sums`.
-/// People write both in lowercase.
+/// People write both in lowercase, and `TIDY-3` is the start of `tidy-3f2a9c0b`.
 #[test]
 fn a_branch_of_an_own_task_names_no_story() {
     for id in ids() {
         let key = OwnTaskKind::TidyUp.key(id);
         let named = key.in_branch("shop/pay");
-        let name = named.strip_prefix("tidy-").expect("its kind");
+        let name = named.strip_prefix("tidy.").expect("its kind");
         assert_eq!(name.len(), NAME, "{named}");
         assert!(name.starts_with(|sign: char| sign.is_ascii_digit()));
         assert!(name.ends_with(|sign: char| sign.is_ascii_lowercase()));

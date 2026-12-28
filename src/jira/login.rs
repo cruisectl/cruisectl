@@ -34,15 +34,6 @@ struct Tenant {
     cloud_id: String,
 }
 
-/// Finds out which base URL the token works with, and who the user is.
-pub async fn connect(
-    site: &str,
-    email: &str,
-    token: Secret,
-) -> Result<(Client, Person), PortError> {
-    connect_over(Web::new()?, site, email, &token).await
-}
-
 /// A token doesn't show whether it has scopes, and Jira takes those with scopes
 /// only at another address. After too many wrong logins Jira blocks the account,
 /// so each address is tried once.

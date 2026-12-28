@@ -2,9 +2,7 @@
 source: tests/ui/ai_stories.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                  AI is writing
-
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
    PAY-155      Cache customer lookup    Alex     ready            3 pts
@@ -21,13 +19,31 @@ expression: ui.text()
  Sprint 43  2 stories, 5 points
    PAY-163      Export to CSV                     unclear          3 pts
    PAY-164      Remove old login page             ready            2 pts
-                                                  ┌ Please confirm ──────────────────────────────────────────┐
- Backlog  4 stories, 17 points                    │ May Claude Code write stories for PAY? It gets your      │
-   PAY-160      Refund webhook event              │ note, your template, and titles and texts of stories     │
-   PAY-161      Invoice PDF is slow               │ from Jira. They go to: Anthropic, or the service you     │
+
+ Backlog  4 stories, 17 points                    ┌ Please confirm ──────────────────────────────────────────┐
+   PAY-160      Refund webhook event              │ May Claude Code write stories for PAY? It gets your      │
+   PAY-161      Invoice PDF is slow               │ note, your template, and titles and texts of stories     │
+   not saved    Pay by card                       │ from Jira. They go to: Anthropic, or the service you     │
    not saved    Pay by card                       │ logged in to.                                            │
-   not saved    Pay by card                       │ If you logged in to a server of your own, your text goes │
+                                                  │ If you logged in to a server of your own, your text goes │
                                                   │ there.                                                   │
                                                   │                                                          │
                                                   │ y Yes   n No                                             │
                                                   └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                  AI is writing

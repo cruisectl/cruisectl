@@ -86,15 +86,15 @@ fn help_scrolls_and_stops_at_both_ends() {
 fn the_position_in_the_help_covers_no_text() {
     let mut ui = Ui::demo();
     ui.keys("?");
-    let row = |ui: &Ui| ui.lines().swap_remove(22).trim().to_string();
-    assert!(row(&ui).starts_with("1-18 of "), "{}", row(&ui));
+    let row = |ui: &Ui| ui.lines().swap_remove(21).trim().to_string();
+    assert!(row(&ui).starts_with("1-19 of "), "{}", row(&ui));
 
     ui.size.0 = 120;
     let position = row(&ui);
     let (_, total) = position.rsplit_once(" of ").expect("a position");
     let total: u16 = total.parse().expect("a number");
-    // 19 of the 24 rows are for the help.
-    ui.size.1 = total + 5;
+    // 20 of the 24 rows are for the help.
+    ui.size.1 = total + 4;
     assert!(!ui.shows(&format!(" of {total}")), "{}", ui.text());
     ui.size.1 -= 1;
     let position = format!("1-{} of {total}", total - 2);
@@ -142,7 +142,7 @@ fn the_help_starts_with_the_commands() {
     let mut ui = Ui::demo();
     ui.keys("?");
     let lines = ui.lines();
-    assert!(lines[4].starts_with(" Commands"), "{}", ui.text());
+    assert!(lines[2].starts_with(" Commands"), "{}", ui.text());
     assert!(ui.shows(":q, :quit"));
 }
 

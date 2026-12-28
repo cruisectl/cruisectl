@@ -12,16 +12,13 @@ use uuid::Uuid;
 
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
 use crate::agent::about::About;
-use crate::agent::copy::StepCopy;
+use crate::agent::agents::{Care, agent_of};
 use crate::agent::home::{Folders, HomeError, delete_unused, is_conversation_gone, login_command};
-use crate::agent::keeper::Keeper;
-use crate::agent::opencode::Service;
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
-use crate::agent::start::{Care, add_variables, crashed};
+use crate::agent::start::{add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
-use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
@@ -97,12 +94,13 @@ impl Runner {
     async fn open_live(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, Refusal> {
         let (program, conversation) = (job.choice.program, job.conversation.id);
         self.check_company(program).await?;
-        let place = &self.place_for(program, place).await?;
+        let agent = agent_of(program).map_err(|error| unusable(&error))?;
+        let place = &agent.place(self, place).await?;
         let own = OwnHome {
             folders: Folders::new(&self.data_dir, program),
             conversation,
         };
-        let (home, care) = match self.home_for(place, &job).await {
+        let (home, care) = match agent.open(self, place, &job).await {
             Ok(opened) => opened,
             Err(refusal) => {
                 own.delete_unused().await;
@@ -117,7 +115,8 @@ impl Runner {
         let described = if self.has_lost(&job).await {
             Err(Refusal::Home(HomeError::Lost))
         } else {
-            self.describe_live(home, &login.care, place, job).await
+            self.describe_live(home, login.care.as_ref(), place, job)
+                .await
         };
         match described {
             Ok(launch) => Ok(Opened {
@@ -145,49 +144,14 @@ impl Runner {
         spawn_blocking(look).await.unwrap_or(false)
     }
 
-    async fn home_for(
-        &self,
-        place: &AgentPlace,
-        job: &LiveJob,
-    ) -> Result<(AgentHome, Care), Refusal> {
-        let LiveJob {
-            choice,
-            conversation,
-            ..
-        } = job;
-        // It is the only conversation of this home, so its name says it all.
-        let work = WorkId(conversation.id);
-        match choice.program {
-            Program::Claude => {
-                let opened = self.open_home(&work, choice.program, conversation.id).await;
-                opened.map(|(home, copy)| (home, Care::Login(self.keeper(copy))))
-            }
-            Program::OpenCode => {
-                let model = choice
-                    .model
-                    .as_deref()
-                    .ok_or_else(|| unusable(&LiveError::NoModel(choice.program)))?;
-                let service = Service::of(model).map_err(LiveError::Model);
-                let service = service.map_err(|error| unusable(&error))?;
-                let opened = self.open_code_in_terminal(&work, place, *conversation, &service);
-                let opened = opened.await;
-                opened.map(|(home, step)| (home, Care::Key(step)))
-            }
-            Program::Copilot => Err(unusable(&LiveError::UnknownRights(choice.program))),
-            Program::Codex => {
-                let opened = self.codex_in_terminal(place, *conversation).await;
-                opened.map(|(home, step)| (home, Care::Codex(step)))
-            }
-        }
-    }
-
     async fn describe_live(
         &self,
         mut home: AgentHome,
-        care: &Care,
+        care: &dyn Care,
         place: &AgentPlace,
         job: LiveJob,
     ) -> Result<Launch, Refusal> {
+        let agent = agent_of(job.choice.program).map_err(|error| unusable(&error))?;
         let LiveStart {
             program,
             arguments,
@@ -202,11 +166,7 @@ impl Runner {
             care,
         )?;
         add_variables(&mut home, environment)?;
-        match care {
-            Care::Login(_) => {}
-            Care::Key(_) => self.asks_the_user(&home, place).await?,
-            Care::Codex(_) => self.codex_asks(&home, place).await?,
-        }
+        agent.asks_the_user(self, &home, place).await?;
         if let Some(task) = task {
             let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;
             saved.map_err(|error| {
@@ -222,20 +182,15 @@ impl Runner {
     }
 
     /// What the program says about its version, or nothing if that doesn't matter or if it
-    /// doesn't say it. Copilot CLI looks at it too, but it can't start.
+    /// doesn't say it.
     async fn version_for(&self, job: &LiveJob, place: &AgentPlace) -> String {
         let program = job.choice.program;
-        if program != Program::Claude || !job.continues_after_limit {
+        if !agent_of(program).is_ok_and(|agent| agent.needs_version(job)) {
             return String::new();
         }
         let stop = CancellationToken::new();
         let answer = self.ask_program(program, &["--version"], place, None, &stop);
         answer.await.and_then(Answer::whole).unwrap_or_default()
-    }
-
-    fn keeper(&self, copy: StepCopy) -> Keeper {
-        let (registry, seen) = (Arc::clone(&self.registry), Arc::clone(&self.seen));
-        Keeper::new(copy, registry, seen, self.pause)
     }
 }
 
@@ -244,26 +199,22 @@ fn describe(
     place: &AgentPlace,
     home: &Path,
     version: &str,
-    care: &Care,
+    care: &dyn Care,
 ) -> Result<LiveStart, Refusal> {
     let places = Places {
         folder: place.folder.clone(),
         home: home.into(),
         temp: place.temp.clone(),
     };
-    let local = match care {
-        Care::Login(_) | Care::Codex(_) => None,
-        Care::Key(step) => step.local(),
-    };
-    live_start(job, &places, version, local).map_err(|error| unusable(&error))
+    live_start(job, &places, version, care.local()).map_err(|error| unusable(&error))
 }
 
-fn unusable(error: &LiveError) -> Refusal {
+pub(in crate::agent) fn unusable(error: &LiveError) -> Refusal {
     Refusal::Home(HomeError::Unusable(error.to_string()))
 }
 
 struct Login {
-    care: Care,
+    care: Box<dyn Care>,
     /// What is still to be told about the logins of others.
     about_left: Arc<Mutex<Option<About>>>,
     own: OwnHome,
@@ -296,12 +247,7 @@ impl LiveLogin for Login {
         if over.is_cancelled() {
             return None;
         }
-        // A key is the same until the end.
-        let Care::Login(keeper) = &mut self.care else {
-            return None;
-        };
-        // It knows by now, and asks nobody again.
-        let verdict = keeper.look(false).await;
+        let verdict = self.care.verdict().await;
         verdict.failure().map(|why| format!("{why}."))
     }
 

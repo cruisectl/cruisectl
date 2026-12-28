@@ -729,7 +729,7 @@ fn a_story_can_be_checked_again_after_a_yes() {
     for hold in [not_ready(), not_checked] {
         let mut ui = opened(asking(hold));
         assert!(hints(&ui).contains("x Drop"), "{}", hints(&ui));
-        ui.click("…");
+        ui.right_click("feat/PAY-155");
         ui.click("Check again (r)");
         assert!(ui.shows("which costs something"), "{}", ui.text());
         let (_, request) = asked_once(&ui.keys("y"));
@@ -784,11 +784,11 @@ fn the_menu_of_a_work_offers_nothing_for_the_code() {
     works_in(&mut s)[0].story = StoryKey("PAY-142".into());
     let mut ui = detail(s, story(142));
     ui.keys("1");
-    ui.click("…");
+    ui.right_click("Points");
     assert!(ui.shows(" the code"), "{}", ui.text());
     ui.key(ESC);
     ui.keys("3");
-    ui.click("…");
+    ui.right_click("claude");
     assert!(ui.shows("Go on (a)"), "{}", ui.text());
     assert!(!ui.shows(" the code"), "{}", ui.text());
     assert!(!ui.shows("Request changes"), "{}", ui.text());

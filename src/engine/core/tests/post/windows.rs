@@ -46,7 +46,7 @@ async fn a_comment_that_one_window_sent_is_not_sent_by_the_other() {
     let mut other = same.clone().typed("Done, almost");
     assert_eq!(w.send_it(&mut first).await, done(SENT));
 
-    let gone = "This isn't here any more. Jira has it, or it was thrown away.";
+    let gone = "This isn't here any more. Jira has it, or it was thrown away. Look at the story.";
     assert_eq!(why(w.send(&mut same, None).await), gone);
     assert_eq!(why(w.keep(&mut same).await), gone);
     let moved = why(w.send(&mut other, None).await);
@@ -192,7 +192,7 @@ async fn a_comment_that_a_late_removal_takes_does_not_count_as_saved() {
     let too_late = store.until_too_late();
     let answer = w.t.engine.post(None, window.drop_it());
     let (answer, ()) = tokio::join!(answer, too_late);
-    assert_eq!(why(answer), "The disk took too long.");
+    assert_eq!(why(answer), "The disk took too long. Try again.");
     let is_on_disk = || w.t.now().posts[0].is_on_disk;
     w.t.engine.saved().await;
     assert!(!is_on_disk());
@@ -202,4 +202,29 @@ async fn a_comment_that_a_late_removal_takes_does_not_count_as_saved() {
 
     assert!(is_on_disk());
     assert_eq!(w.texts(), ["One"]);
+}
+
+/// The next save of what the user types comes by itself, but not the next try to send it.
+#[tokio::test(start_paused = true)]
+async fn only_who_sends_a_comment_hears_to_try_again_after_a_slow_disk() {
+    for (is_sending, text) in [
+        (false, "The disk took too long."),
+        (true, "The disk took too long. Try again."),
+    ] {
+        let w = writer().await;
+        let mut window = w.start(STORY, PostKind::Comment).await.typed("One");
+        let store = w.t.engine.desk().expect("a desk").posts.clone();
+        let hang = store.hang();
+        let too_late = store.until_too_late();
+        let answer = async {
+            if is_sending {
+                w.send(&mut window, None).await
+            } else {
+                w.keep(&mut window).await
+            }
+        };
+        let (answer, ()) = tokio::join!(answer, too_late);
+        assert_eq!(why(answer), text);
+        drop(hang);
+    }
 }

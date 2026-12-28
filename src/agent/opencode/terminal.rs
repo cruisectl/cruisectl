@@ -6,13 +6,13 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Adapter, Ask, Command, LiveError, Names};
-use crate::agent::opencode::{KEY, Service, Source, environment, session_of};
+use super::{KEY, NO_OTHERS, Service, Source, environment, session_of};
+use crate::agent::live::{Adapter, Ask, Command, LiveError, Names};
 use crate::ai::Program;
 
-pub(super) struct OpenCode;
+pub(super) struct Terminal;
 
-impl Adapter for OpenCode {
+impl Adapter for Terminal {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let model = ask.model.ok_or(LiveError::NoModel(Program::OpenCode))?;
         let source = match Service::of(model).map_err(LiveError::Model)? {
@@ -29,6 +29,8 @@ impl Adapter for OpenCode {
         arguments.extend(ask.words.map(|words| format!("--prompt={words}")));
         let settings = settings(model, &source, &ask.places);
         let mut environment = environment(Path::new(&ask.places.home), &settings);
+        let (name, value) = NO_OTHERS;
+        environment.push((name, value.into()));
         // The user could switch the questions off in the window, and by accident.
         let window = json!({ "session": { "permissions": "prompt" } });
         environment.push(("OPENCODE_CLI_CONFIG_CONTENT", window.to_string().into()));
@@ -55,14 +57,12 @@ fn settings(model: &str, source: &Source, places: &Names) -> Value {
         "automations": false,
         "formatter": false,
         "lsp": false,
-        "model": model,
         // The rules of the repo, which are left out with its settings. If there are none,
         // that is no error.
         "instructions": [format!("{folder}/AGENTS.md")],
         "policies": [
-            // Without the model, it would take one of another provider.
             rule("provider.use", "*", "deny"),
-            rule("provider.use", source.name(), "allow"),
+            rule("provider.use", source.only_name(), "allow"),
             rule("mcp.use", "*", "deny"),
             rule("plugin.use", "*", "deny"),
             rule("skill.use", "*", "deny"),
@@ -99,7 +99,10 @@ fn settings(model: &str, source: &Source, places: &Names) -> Value {
                 rule("edit", "*", "deny"),
                 rule("subagent", "general", "deny"),
             ]},
+            // It asks the model for a title before the work begins. A model on this computer
+            // often answers one question at a time, and then the agent waits for minutes.
+            "title": { "disabled": true },
         },
     });
-    source.add_to(settings, Path::new(home))
+    source.add_only(settings, model, Path::new(home))
 }

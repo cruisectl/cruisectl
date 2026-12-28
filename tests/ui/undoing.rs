@@ -37,11 +37,11 @@ fn moved() -> Ui {
 }
 
 #[test]
-fn the_offer_names_the_story() {
+fn the_offer_is_short_beside_a_message_that_names_the_same() {
     for size in [(80, 24), (160, 45)] {
         let mut ui = moved();
         ui.size = size;
-        let text = " Moved PAY-158 to In Progress.   u Undo: PAY-158 to In Progress";
+        let text = " Moved PAY-158 to In Progress.   u Undo";
         assert_eq!(ui.bottom(), text);
 
         assert_eq!(ui.keys("u"), [act(2, undo(), false)], "it asks nothing");
@@ -54,12 +54,23 @@ fn the_offer_names_the_story() {
     }
 }
 
+/// An undo can take back several changes at once.
+#[test]
+fn an_offer_that_means_more_than_the_message_says_so() {
+    let mut ui = moving();
+    ui.app
+        .on_message(can_undo(1, "the last changes of PAY-158"));
+    ui.app.on_message(told(1, DONE));
+    let text = format!(" {DONE}   u Undo: the last changes of PAY-158");
+    assert_eq!(ui.bottom(), text);
+}
+
 #[test]
 fn a_click_on_the_offer_undoes_that_change() {
     let mut ui = moved();
     assert_eq!(ui.click("Moved PAY-158"), [], "this part is only to read");
 
-    for text in ["u Undo: PAY-158", ".   u"] {
+    for text in ["u Undo", ".   u"] {
         let mut ui = moved();
         let effects = ui.click(text);
         let undone = text.starts_with('u').then(|| act(2, undo(), false));
@@ -77,7 +88,7 @@ fn a_change_refused_in_part_can_be_undone_by_click() {
     ));
 
     assert!(ui.shows("PAY-161: It is locked."), "{}", ui.bottom());
-    let effects = ui.click("Undo: PAY-160 to Sprint 43");
+    let effects = ui.click("u Undo");
 
     assert_eq!(effects, [act(2, undo(), false)]);
 }
@@ -106,7 +117,7 @@ fn a_failed_change_offers_no_undo() {
 #[test]
 fn an_offer_that_is_gone_leaves_the_message() {
     let mut ui = moved();
-    let place = ui.place_of("Undo: PAY-158");
+    let place = ui.place_of("u Undo");
 
     ui.app.on_message(ToUi::CanUndo(None));
 
@@ -153,7 +164,7 @@ fn the_list_sends_the_number_that_it_was_opened_with() {
     };
     ui.app.on_message(ToUi::CanUndo(Some(newer)));
 
-    let effects = ui.click("Undo: PAY-158");
+    let effects = ui.click("Undo: PAY-158 to In Progress (u)");
 
     assert_eq!(effects, [act(2, undo(), false)]);
 }
@@ -176,7 +187,7 @@ fn an_undo_that_means_something_else_by_now_is_not_sent() {
 #[test]
 fn a_double_click_undoes_only_once() {
     let mut ui = moved();
-    assert_eq!(ui.double_click("Undo: PAY-158"), [act(2, undo(), false)]);
+    assert_eq!(ui.double_click("u Undo"), [act(2, undo(), false)]);
 }
 
 #[test]
@@ -283,7 +294,7 @@ fn a_long_message_leaves_room_for_the_offer() {
     ui.app.on_message(failed(1, why));
 
     // Both have a row, and nothing of the reason is missing.
-    let [above, text] = [22, 23].map(|row| ui.lines()[row].clone());
+    let [above, text] = [21, 22].map(|row| ui.lines()[row].clone());
     assert_eq!(above, format!(" {why}"));
     assert!(text.starts_with(&format!(" u Undo: {names} to")), "{text}");
     // It has the whole row then, not only half of it.
@@ -362,7 +373,7 @@ fn a_double_click_does_not_undo_the_next_offer() {
     assert_eq!(ui.keys("L").len(), 1);
     ui.app.on_message(can_undo(1, WHAT));
     ui.app.on_message(told(1, DONE));
-    let place = ui.place_of("Undo: PAY-158");
+    let place = ui.place_of("u Undo");
     let first = ui.blind_mouse(LEFT, place, 60_000);
     assert_eq!(first, [act(3, undo(), false)]);
 
@@ -373,7 +384,7 @@ fn a_double_click_does_not_undo_the_next_offer() {
     };
     ui.app.on_message(ToUi::CanUndo(Some(next)));
     ui.app.on_message(told(2, "Moved PAY-157 to In Progress."));
-    assert_eq!(ui.place_of("Undo: PAY-157"), place);
+    assert_eq!(ui.place_of("u Undo"), place);
 
     assert_eq!(ui.blind_mouse(LEFT, place, 60_300), []);
     let too_soon = " The second click came too soon, so it did nothing.";

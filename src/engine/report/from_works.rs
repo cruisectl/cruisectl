@@ -52,7 +52,9 @@ pub struct Works {
 
 pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
     let mut works = Works::default();
-    let is_here = |site: Option<&String>| match (site, &board.site) {
+    let is_here = |story: &StoryKey, site: Option<&String>| match (site, &board.site) {
+        // A work without a story belongs to no site.
+        _ if story.own_task().is_some() => true,
         (Some(there), Some(here)) => there.eq_ignore_ascii_case(here),
         (there, here) => there == here.as_ref(),
     };
@@ -65,7 +67,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
                 .agent
                 .clone()
                 .unwrap_or_else(|| SOME_AGENT.into()),
-            story: is_here(account.map(|x| &x.site)).then(|| work.story.clone()),
+            story: is_here(&work.story, account.map(|x| &x.site)).then(|| work.story.clone()),
             repo: work.repo.clone(),
             branch: work.branch.clone(),
             pr: work.pr.clone(),
@@ -76,7 +78,7 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
     for (farewell, site) in &past.farewells {
         let trace = Trace {
             agent: farewell.agent.clone(),
-            story: is_here(site.as_ref()).then(|| farewell.story.clone()),
+            story: is_here(&farewell.story, site.as_ref()).then(|| farewell.story.clone()),
             repo: farewell.repo.clone(),
             branch: farewell.branch.clone(),
             pr: farewell.pr.clone(),

@@ -2,9 +2,7 @@
 source: tests/ui/starting.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
  │ ▌Repo     ← shop/billing-api (1 of 2) →                                    │
@@ -18,10 +16,13 @@ expression: ui.text()
  │                                                                            │
  │                                                                            │
  │                                                                            │
- │  It also gets this (rows 1 to 4 of 30):                                    │
+ │  It also gets this (rows 1 to 5 of 30):                                    │
  │  Line 1 of the story                                                       │
  │  Line 2 of the story                                                       │
  │  Line 3 of the story                                                       │
  │  Line 4 of the story                                                       │
+ │  Line 5 of the story                                                       │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
  └────────────────────────────────────────────────────────────────────────────┘
+
+                                                                synced just now

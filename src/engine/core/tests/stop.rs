@@ -85,7 +85,8 @@ async fn a_step_that_was_not_sent_is_not_done() {
 
     let text = "Only partly undone. Someone else moved a story in the meantime. \
                 Done: PAY-155, PAY-157 to Sprint 42. \
-                Not done: PAY-157 before PAY-158; PAY-155 before PAY-157.";
+                Not done: PAY-157 before PAY-158; PAY-155 before PAY-157. \
+                Look at the board again.";
     assert_eq!(outcome, failed(text));
 }
 
@@ -241,9 +242,23 @@ async fn a_stop_just_before_a_call_keeps_it_from_jira() {
 
     assert!(t.engine.call(id, &step).await.is_err());
     assert!(t.fake.changes().is_empty());
-    let text = "This wasn't sent to Jira. Nothing was changed.";
+    let text = "This wasn't sent to Jira. Nothing was changed. Try again after the next start.";
     assert_eq!(t.engine.finish(id, Round::default()), failed(text));
     assert_eq!(saved_log(&t).await, [text]);
+}
+
+/// The next start knows nothing that could be undone.
+#[tokio::test(start_paused = true)]
+async fn a_stop_just_before_an_undo_does_not_say_to_try_again() {
+    let t = synced_engine().await;
+    t.act(move_to("PAY-142", "Done")).await;
+    let id = begin(&t, t.latest_undo());
+
+    t.engine.give_up_running();
+
+    let text = "This wasn't sent to Jira. Nothing was changed. If you still want that, change it \
+                back yourself.";
+    assert_eq!(t.engine.finish(id, Round::default()), failed(text));
 }
 
 #[tokio::test(start_paused = true)]

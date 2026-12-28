@@ -58,7 +58,8 @@ impl fmt::Debug for SavedWork {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Beside {
-    /// Whose story it is. Another site can have a story with the same key.
+    /// Whose story it is. Another site can have a story with the same key. A work without a story
+    /// has none.
     pub account: Option<JiraAccount>,
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,

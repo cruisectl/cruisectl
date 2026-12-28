@@ -71,11 +71,23 @@ impl App {
         self.undo.as_ref().filter(|_| is_for_change)
     }
 
-    /// The offer beside a message, in at most `room` columns.
-    pub(super) fn draw_undo(&self, offer: &UndoOffer, room: usize) -> Vec<Span<'static>> {
+    /// The offer beside a `message`, in at most `room` columns. It can take back more than
+    /// the message tells, or something else. Then it says what.
+    pub(super) fn draw_undo(
+        &self,
+        offer: &UndoOffer,
+        message: &str,
+        room: usize,
+    ) -> Vec<Span<'static>> {
         let key = self.keys_for(Cmd::Undo).map(|key| key + " ");
         let key = key.unwrap_or_default();
-        let what = fit(&name_of(offer), room.saturating_sub(width(&key)));
+        let what = clean(&offer.what);
+        let is_told = !what.trim().is_empty() && message.contains(what.trim());
+        let what = if is_told {
+            "Undo".into()
+        } else {
+            fit(&name_of(offer), room.saturating_sub(width(&key)))
+        };
         vec![Span::styled(key, self.theme.key()), Span::raw(what)]
     }
 
