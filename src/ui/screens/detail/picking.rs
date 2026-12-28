@@ -13,7 +13,7 @@ use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
 use crate::domain::replies::{Proposal, Proposed, PutReplyAway};
 use crate::domain::{
-    ChangeBody, Changes, FileChange, HintLine, LineRemark, PrId, PutAway, Remark, Row, Side,
+    ChangeBody, Changes, FileChange, HintLine, LineRemark, Pr, PrId, PutAway, Remark, Row, Side,
     Snapshot, Talk, Thread, ThreadId,
 };
 use crate::ui::Cmd;
@@ -109,7 +109,7 @@ impl Detail {
     fn name_of_file(&self, s: &Snapshot) -> Option<&'static str> {
         let subject = Subject::find(&self.item, s)?;
         if let Some((thread, _)) = self.thread_at_cursor(&subject) {
-            let is_folded = review::is_folded(thread, self.folds());
+            let is_folded = self.has_folded(&subject, thread);
             return Some(if is_folded { "Unfold" } else { "Fold" });
         }
         if self.said_between(&subject).is_some() {
@@ -242,7 +242,7 @@ impl Detail {
     /// Folds the conversation with the cursor, or shows all of it.
     fn turn_thread(&mut self, subject: &Subject) {
         let found = self.thread_at_cursor(subject).map(|(thread, _)| {
-            let is_folded = review::is_folded(thread, self.folds());
+            let is_folded = self.has_folded(subject, thread);
             (thread.id.clone(), review::part_of(thread), is_folded)
         });
         let Some(((id, part, is_folded), pr)) = found.zip(self.pr.clone()) else {
@@ -257,8 +257,22 @@ impl Detail {
         }
     }
 
-    fn folds(&self) -> Option<&Folds> {
-        self.picked.folds(self.pr.as_ref()?)
+    fn has_folded(&self, subject: &Subject, thread: &Thread) -> bool {
+        let Some((_, pr)) = self.shown_pr(subject) else {
+            return false;
+        };
+        let reader = self.reader(subject, pr);
+        let posted = self.looks.posted(&pr.id, reader.me);
+        posted.is_some_and(|posted| reader.has_folded(posted, thread))
+    }
+
+    /// Who reads the comments, and what they have folded.
+    pub(super) fn reader<'a>(&'a self, subject: &Subject<'a>, pr: &'a Pr) -> review::Reader<'a> {
+        review::Reader {
+            me: subject.snapshot.github_me.as_ref(),
+            folds: self.picked.folds(&pr.id),
+            answers: Answers::of(&self.looks, pr),
+        }
     }
 
     fn talk(&self) -> Option<&Talk> {

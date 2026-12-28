@@ -8,8 +8,8 @@ use super::changes::ago;
 use super::doc::Doc;
 use super::words::count;
 use crate::domain::replies::{Proposal, Proposed, ReplyGap, ThreadGap};
-use crate::domain::{KnownReplies, Pr, Talk, Thread, ThreadId};
-use crate::ui::forms::posting::OLDER;
+use crate::domain::{KnownReplies, Pr, Thread, ThreadId};
+use crate::ui::forms::posting::{OLDER, Posted};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -39,7 +39,7 @@ impl<'a> Answers<'a> {
         Some(Self { known, is_current })
     }
 
-    /// The one for this conversation. It is only drawn as long as somebody waits there.
+    /// The one for this conversation. See [`Self::has_place`].
     pub fn to(self, thread: &Thread) -> Option<&'a Proposal> {
         let mut all = self.known.said.proposals.iter();
         all.find(|one| *one.thread() == thread.id)
@@ -50,9 +50,26 @@ impl<'a> Answers<'a> {
         !self.is_current || !proposal.fits(thread)
     }
 
-    /// Above all comments. Without one that waits, there is nothing to say.
-    pub fn draw(self, doc: &mut Doc, talk: &Talk, context: &Context) {
-        if !talk.threads.iter().any(Thread::waits_for_author) {
+    /// Whether the answer is shown: as long as somebody waits here, or until the user has
+    /// answered this very comment. Otherwise an answer to one comment below the pull request
+    /// would take away those for all others, before the user has read them.
+    fn has_place(self, posted: Posted, thread: &Thread) -> bool {
+        thread.waits_for_author()
+            || (posted.is_unnamed(thread)
+                && self
+                    .to(thread)
+                    .is_some_and(|one| one.what != Proposed::Nothing))
+    }
+
+    /// Whether the user can still want to read the answer, so the conversation stays unfolded.
+    pub fn is_left(self, posted: Posted, thread: &Thread) -> bool {
+        self.has_place(posted, thread) && self.to(thread).is_some_and(|one| !one.is_away)
+    }
+
+    /// Above all comments. Without a place for any of them, there is nothing to say.
+    pub fn draw(self, doc: &mut Doc, posted: Posted, context: &Context) {
+        let mut threads = posted.talk.threads.iter();
+        if !threads.any(|thread| self.has_place(posted, thread)) {
             return;
         }
         let said = &self.known.said;
@@ -95,8 +112,10 @@ impl<'a> Answers<'a> {
     }
 
     /// Below what was said in a conversation.
-    pub fn draw_below(self, doc: &mut Doc, thread: &Thread) {
-        if !thread.waits_for_author() {
+    pub fn draw_below(self, doc: &mut Doc, posted: Posted, thread: &Thread) {
+        if !self.has_place(posted, thread) {
+            // The cursor can be on an answer that has just gone.
+            doc.stands_for(part(&thread.id));
             return;
         }
         doc.part(part(&thread.id));

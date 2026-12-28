@@ -131,16 +131,32 @@ impl Posted<'_> {
         Some(format!("This stays as it is.\n\n{reason}"))
     }
 
+    /// Whether a comment below the pull request has no answer that names it. GitHub can't say
+    /// which one an answer is about, so after any answer nobody waits in any of them.
+    pub fn is_unnamed(&self, thread: &Thread) -> bool {
+        let is_answered = |remark: &Remark| {
+            let mut mine = general_ones(self.talk).filter(|one| self.is_mine(one));
+            let name = self.names.name(remark);
+            name.is_some_and(|name| mine.any(|one| self.names.text(one).contains(name)))
+        };
+        let mut remarks = thread.remarks.iter().filter(|one| !one.from_ai);
+        thread.kind != ThreadKind::Lines
+            && remarks.any(|remark| !remark.is_settled() && !is_answered(remark))
+    }
+
+    fn is_mine(&self, remark: &Remark) -> bool {
+        self.me.is_some_and(|me| remark.author.id == me.id) && !remark.from_ai
+    }
+
     /// Whether the user has written something on GitHub since that can be an answer, also if
     /// nobody knows.
     pub fn may_be_answered(&self, remark: &Remark, thread: &Thread) -> bool {
-        let Some(me) = self.me else {
+        if self.me.is_none() {
             return true;
-        };
-        let is_mine = |one: &Remark| one.author.id == me.id && !one.from_ai;
+        }
         if thread.kind == ThreadKind::Lines {
             let mut below = thread.remarks.iter().skip_while(|one| one.id != remark.id);
-            return thread.unread > 0 || below.any(is_mine);
+            return thread.unread > 0 || below.any(|one| self.is_mine(one));
         }
         let Some(name) = self.names.name(remark) else {
             return true;
@@ -148,7 +164,7 @@ impl Posted<'_> {
         let mut others = general_ones(self.talk).filter(|one| one.id != remark.id);
         self.talk.is_cut
             || others.any(|one| {
-                if is_mine(one) {
+                if self.is_mine(one) {
                     self.names.text(one).contains(name)
                 } else {
                     // An answer that names both could be about either of them.

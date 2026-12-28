@@ -336,8 +336,24 @@ fn a_draft_about_an_older_comment_says_so() {
 
 #[test]
 fn the_cursor_stays_at_the_conversation_once_it_is_answered() {
+    stays_once_answered(false);
+}
+
+/// Whoever has folded and unfolded a conversation sees all of it also once it is answered.
+#[test]
+fn the_cursor_stays_at_a_conversation_that_stays_unfolded() {
+    stays_once_answered(true);
+}
+
+#[track_caller]
+fn stays_once_answered(was_unfolded: bool) {
     let mut ui = prepared(|_| {});
     ui.click(DRAFT);
+    if was_unfolded {
+        ui.key(ENTER);
+        ui.key(ENTER);
+        ui.click(DRAFT);
+    }
 
     let later = now() + SignedDuration::from_secs(20);
     while let Some((ask, about)) = ui.looks_for(later) {
@@ -358,7 +374,12 @@ fn the_cursor_stays_at_the_conversation_once_it_is_answered() {
     }
 
     hides(&ui, &[DRAFT]);
-    assert!(cursor(&ui).contains("src/export.rs:52"), "{}", ui.text());
+    let expected = if was_unfolded {
+        COMMENT
+    } else {
+        "src/export.rs:52"
+    };
+    assert!(cursor(&ui).contains(expected), "{}", ui.text());
 }
 
 /// The user has answered, or the colleague has closed it.
@@ -478,6 +499,129 @@ fn a_draft_for_a_general_comment_names_it() {
     assert_eq!(deed(&ui.ctrl('s')), Deed::Comment { pr, body });
 }
 
+const SECOND: &str = "The shorter one is fine.";
+
+/// Both comments stand below the pull request itself, and each has a draft.
+fn two_general() -> Vec<Thread> {
+    let mut all = talk();
+    for text in [COMMENT, OTHER_COMMENT] {
+        let thread = at(&mut all, text);
+        thread.remarks.truncate(1);
+        general(thread);
+    }
+    all
+}
+
+/// The user has written this below the pull request since, so nobody waits any more.
+fn after_writing(ui: &mut Ui, known: &KnownReplies, body: &str) {
+    let mut all = two_general();
+    for remark in all.iter_mut().flat_map(|thread| &mut thread.remarks) {
+        remark.open = false;
+    }
+    let mut mine = at(&mut all, COMMENT).clone();
+    mine.id = ThreadId("mine".into());
+    let remark = &mut mine.remarks[0];
+    remark.id = RemarkId("mine".into());
+    remark.author = snapshot().github_me.expect("a login");
+    (remark.text, remark.at) = (body.into(), now());
+    all.push(mine);
+
+    let later = now() + SignedDuration::from_secs(20);
+    while let Some((ask, about)) = ui.looks_for(later) {
+        let mut content = look_in_demo(&about).expect("the comments");
+        knows(known)(&mut content);
+        threads(|threads| threads.clone_from(&all))(&mut content);
+        let answer = Ok(Box::new(content));
+        ui.app.on_message(ToUi::Look {
+            ask,
+            at: about,
+            answer,
+        });
+    }
+}
+
+fn with_two_drafts() -> (Ui, KnownReplies) {
+    let all = two_general();
+    let mut known = known();
+    known.said.proposals = vec![
+        proposal(about(&all, COMMENT), Proposed::Reply(DRAFT.into())),
+        proposal(about(&all, OTHER_COMMENT), Proposed::Reply(SECOND.into())),
+    ];
+    let mut ui = tab_with(snapshot(), pr(NUMBER), REVIEW, |content| {
+        knows(&known)(content);
+        threads(|threads| threads.clone_from(&all))(content);
+    });
+    ui.size = (120, 90);
+    (ui, known)
+}
+
+/// What the user posts from the draft at this comment.
+fn posted(ui: &mut Ui, draft: &str) -> String {
+    ui.click(draft);
+    ui.keys("c");
+    let Deed::Comment { body, .. } = deed(&ui.ctrl('s')) else {
+        panic!("a comment below the pull request");
+    };
+    body
+}
+
+/// GitHub can't say which comment such an answer is about, so nobody waits in any of them.
+#[test]
+fn an_answer_to_one_general_comment_leaves_the_draft_for_another() {
+    let (mut ui, known) = with_two_drafts();
+    let body = posted(&mut ui, DRAFT);
+
+    after_writing(&mut ui, &known, &body);
+
+    assert_eq!(ui.text().matches("AI draft").count(), 1, "{}", ui.text());
+    shows(&ui, &["Answers from Claude Code", &format!("│ {SECOND}")]);
+    ui.click(SECOND);
+    assert!(ui.hints().contains("c Use draft"), "{}", ui.hints());
+    let body = posted(&mut ui, SECOND);
+    assert!(body.contains("by `Lena`"), "{body}");
+    assert!(body.ends_with(SECOND), "{body}");
+}
+
+#[test]
+fn a_draft_that_is_left_can_be_folded_or_put_away() {
+    let (mut ui, mut known) = with_two_drafts();
+    after_writing(&mut ui, &known, "Thanks to both of you!");
+    shows(&ui, &[DRAFT, SECOND]);
+
+    ui.click(SECOND);
+    assert!(ui.hints().contains("Fold"), "{}", ui.hints());
+    ui.key(ENTER);
+    hides(&ui, &[SECOND]);
+    ui.key(ENTER);
+    shows(&ui, &[SECOND]);
+
+    known.said.proposals[0].is_away = true;
+    known.said.proposals[1].what = Proposed::Nothing;
+    let (mut ui, _) = with_two_drafts();
+    after_writing(&mut ui, &known, "Thanks to both of you!");
+    hides(&ui, &[DRAFT, "nothing to answer"]);
+    // It can still come back.
+    ui.click(COMMENT);
+    ui.key(ENTER);
+    shows(&ui, &["Put away: AI draft"]);
+}
+
+/// The user has dealt with it here, without an answer.
+#[test]
+fn no_draft_is_left_for_a_comment_that_is_settled() {
+    let (_, known) = with_two_drafts();
+    let mut all = two_general();
+    for text in [COMMENT, OTHER_COMMENT] {
+        let remark = &mut at(&mut all, text).remarks[0];
+        (remark.open, remark.answer) = (false, Some(Answered::Seen));
+    }
+    let ui = tab_with(snapshot(), pr(NUMBER), REVIEW, |content| {
+        knows(&known)(content);
+        threads(|threads| threads.clone_from(&all))(content);
+    });
+    hides(&ui, &[DRAFT, SECOND, "Answers from"]);
+}
+
 fn wish(effects: &[Effect]) -> (u64, PutReplyAway) {
     match asked(effects) {
         (ask, StoryRequest::Ai(AiRequest::PutReplyAway(wish))) => (ask, *wish),
@@ -513,6 +657,26 @@ fn an_answer_can_be_put_away_and_brought_back() {
     assert!(ui.hints().contains("c Answer"), "{}", ui.hints());
     let (_, back) = wish(&ui.keys("x"));
     assert!(!back.is_away);
+}
+
+/// Whoever has put it away doesn't have to know how good it was.
+#[test]
+fn an_answer_that_is_away_has_no_remarks_about_it() {
+    let id = about(&talk(), COMMENT).id.clone();
+    let missing = "The AI didn't get";
+    let page = |is_away| {
+        let changed = |all: &mut Vec<Thread>| with_more(at(all, COMMENT), "And after March?");
+        let change = |known: &mut KnownReplies| {
+            known.said.proposals[0].is_away = is_away;
+            known.said.gaps = vec![ReplyGap::Thread(id.clone(), ThreadGap::LongRemark)];
+        };
+        prepared_in(snapshot(), change, changed)
+    };
+    says(&page(false), OLDER);
+    says(&page(false), missing);
+    let ui = page(true);
+    shows(&ui, &["Put away: AI draft"]);
+    hides(&ui, &[OLDER, missing]);
 }
 
 /// There, the key does what it always does: only a comment of an AI can be rejected.
@@ -715,6 +879,18 @@ fn new_answers_show_at_once() {
     assert!(bottom.contains("below the comments"), "{bottom}");
     ui.read_changed(knows(&known()));
     shows(&ui, &["Answers from Claude Code", DRAFT]);
+}
+
+/// Not the comments, which this names last.
+#[test]
+fn it_says_what_stands_below_the_comments() {
+    let start = "Nothing has changed since Claude Code looked at shop/billing-api#85.";
+    let mut ui = review();
+    ui.size = (160, 60);
+    let (ask, _) = asked(&ui.command(":answers"));
+    answer(&mut ui, ask, StoryAnswer::Done(start.into()));
+    let expected = format!("{start} Its answers stand below the comments.");
+    assert!(ui.bottom().contains(&expected), "{}", ui.bottom());
 }
 
 #[test]

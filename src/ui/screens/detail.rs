@@ -59,7 +59,6 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
-use answers::Answers;
 use doc::Doc;
 use facts::Facts;
 pub(in crate::ui) use need_round::NeedRound;
@@ -67,7 +66,6 @@ use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
 pub(in crate::ui) use reading::Reading;
-use review::Reader;
 use since::New;
 use subject::Subject;
 pub(in crate::ui) use subject::{home, pr_of_run};
@@ -735,11 +733,7 @@ impl Detail {
                 changes::draw(&mut doc, (pr, &state), &self.looks, &reader, context);
             }
             (Tab::Review, Some(pr)) => {
-                let reader = Reader {
-                    me: subject.snapshot.github_me.as_ref(),
-                    folds: self.picked.folds(&pr.id),
-                    answers: Answers::of(&self.looks, pr),
-                };
+                let reader = self.reader(subject, pr);
                 review::draw(&mut doc, pr, &self.looks, &reader, context);
             }
             (Tab::Checks, Some(pr)) => {

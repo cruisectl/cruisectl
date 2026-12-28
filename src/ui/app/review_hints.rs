@@ -146,7 +146,7 @@ impl App {
     pub(super) fn on_said(&mut self, at: &Subject, text: &str) {
         self.read_in_all(at);
         let place = match at {
-            Subject::Replies(_) => "They stand below the comments.",
+            Subject::Replies(_) => "Its answers stand below the comments.",
             _ => "Its hints stand above the files.",
         };
         self.messages.inform(&format!("{text} {place}"));

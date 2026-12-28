@@ -111,9 +111,17 @@ impl Standing {
 }
 
 /// What nobody waits for shows only one row until the user wants to see more.
-pub fn is_folded(thread: &Thread, folds: Option<&Folds>) -> bool {
-    let chosen = folds.and_then(|folds| folds.get(&thread.id)).copied();
-    chosen.unwrap_or(Standing::of(thread) != Standing::Open)
+pub fn is_settled(thread: &Thread) -> bool {
+    Standing::of(thread) != Standing::Open
+}
+
+impl Reader<'_> {
+    /// Whether only one row of it is shown.
+    pub fn has_folded(&self, posted: Posted, thread: &Thread) -> bool {
+        let chosen = self.folds.and_then(|folds| folds.get(&thread.id)).copied();
+        let is_left = |answers: Answers| answers.is_left(posted, thread);
+        chosen.unwrap_or_else(|| is_settled(thread) && !self.answers.is_some_and(is_left))
+    }
 }
 
 /// The name of the rows above what was said.
@@ -154,7 +162,7 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         doc.gap();
     }
     if let Some(answers) = reader.answers {
-        answers.draw(doc, talk, context);
+        answers.draw(doc, posted, context);
     }
     if talk.threads.is_empty() {
         if !talk.is_cut {
@@ -176,7 +184,7 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         }
         doc.heading(standing.name(), &threads.len().to_string());
         for thread in threads {
-            if is_folded(thread, reader.folds) {
+            if reader.has_folded(posted, thread) {
                 draw_folded(doc, thread, reader, context);
             } else {
                 draw_thread(doc, thread, posted, reader, context);
@@ -255,7 +263,7 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, 
         }
     }
     if let Some(answers) = reader.answers {
-        answers.draw_below(doc, thread);
+        answers.draw_below(doc, posted, thread);
         // The empty row that follows isn't one of the answer. The cursor would end up there
         // once the answer has gone away and has fewer rows.
         if let Some(last) = thread.remarks.last() {
