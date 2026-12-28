@@ -4,18 +4,64 @@ Thank you for helping. cruisectl is in early development, so please open an issu
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems [in private](SECURITY.md).
 
-## Build and test
+## What is welcome
 
-You need [rustup](https://rustup.rs) and a C compiler. rustup installs the Rust version of this repository by itself.
+- Errors: in the program, in a text on the screen or in these pages. A small fix can come as a PR right away.
+- Terminals and Linux distributions where something looks wrong or doesn't work
+- What the [roadmap](README.md#roadmap) names, after we have talked about it in an issue
 
-```
-cargo run -- --demo
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt
-```
+To report an error, run `cruisectl bug-report`. It shows you the whole report first, and nothing is sent by itself.
 
-New behavior needs a test. [How the code fits together](docs/architecture.md) shows where things are.
+## Your first test
+
+1. Install Git, [rustup](https://rustup.rs) and a C compiler. The tests for agents also need bubblewrap and Perl, and are skipped without them.
+
+   | System | Command |
+   |---|---|
+   | Arch Linux | `sudo pacman -S --needed git base-devel rustup bubblewrap perl` |
+   | Debian 13, Ubuntu 24.04 or newer | `sudo apt install git build-essential rustup bubblewrap perl` |
+   | Fedora | `sudo dnf install git gcc rustup bubblewrap perl`, then `rustup-init` and a new terminal |
+
+   With [Nix](https://nixos.org), skip this step and run `nix develop` in the folder of step 2.
+
+2. Get the code and look at the demo, which has made-up data and needs no account. The first build takes some minutes. rustup installs the Rust version of this repository by itself.
+
+   ```
+   git clone https://github.com/cruisectl/cruisectl.git
+   cd cruisectl
+   cargo run -- --demo
+   ```
+
+   Type `:q` and press Enter to close it. Its engine goes on in the background, so stop it before you try a change of yours:
+
+   ```
+   cargo run -- stop --demo
+   ```
+
+3. Run one test by its name. It belongs to a small part of the program, so its build takes less than a minute:
+
+   ```
+   cargo test --lib -p cruisectl-weakened a_removed_assertion_is_a_finding
+   ```
+
+4. Find the test in `crates/weakened/src/tests.rs`, change its `Some(2)` to `Some(3)` and run it again. It fails and shows both values. Change it back, and you are ready for a change of your own.
+
+The same works for the program itself, with `-p cruisectl` and the name of one of its tests. That is one large build: about five minutes on four cores, and 11 GB of memory. If your computer has less, open a draft PR and let GitHub run the tests.
+
+New behavior needs a test. Write it first, see it fail, and then change the code.
+
+## Where a change goes
+
+| What you want to change | Where | Good to know |
+|---|---|---|
+| A text or the layout of a screen | `src/ui/screens`, and for messages, questions and the hints `src/ui/app` | The tests compare the screens with pictures made of text, in `tests/ui/snapshots`. Look at each new one with `cargo insta review`, after `cargo install --locked cargo-insta` |
+| A color or a sign | `src/ui/theme.rs`, `src/ui/signs.rs` | A word near it has to say the same |
+| A setting | `src/config` | Describe it in `docs/reference.md`. `src/problem/settings.rs` decides what a report about a problem says of it |
+| The reason that is shown for a failed job | `src/github/first_error.rs`, `src/github/failed_tests.rs` | If the reason isn't clear, show none |
+| The stories of the demo | `src/demo/data` | Only made-up names |
+| A key, or something new from Jira or GitHub | [Where to look first](docs/architecture.md#where-to-look-first) | |
+
+[How the code fits together](docs/architecture.md) follows one action through the program and explains its words. [AGENTS.md](AGENTS.md) lists the folders and the rules, which hold for people too.
 
 ## Quality gates
 
@@ -29,6 +75,8 @@ just coverage
 With Nix, `nix develop` opens a shell that has all the tools for this.
 
 `just check` covers the format, Clippy, the oldest supported Rust version, tests, dependencies, spelling and secrets. If a tool is missing, it tells you how to install it. `just coverage` runs the tests again and fails if they reach less than 90 % of the lines. `just` lists the single checks, such as `just lint`. `just unused` is no check: it lists code that the program can't reach.
+
+`cargo fmt` corrects the format.
 
 The tests for agents run in a sandbox. They need Linux, bubblewrap 0.8 or newer, and Perl, and are skipped where the sandbox doesn't work. `just sandbox` tells you whether it does.
 
