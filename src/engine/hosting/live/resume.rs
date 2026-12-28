@@ -59,7 +59,8 @@ impl Engine {
         let known = agent_now(&config, &place.repo, &agent).zip(program(&agent));
         let (agent, program) = known.ok_or_else(|| {
             format!(
-                "Your settings don't name {} for {} any more, so it can't go on.",
+                "Your settings don't name {} for {} any more, so it can't go on. Add it to \
+                 \"agents\" of the repo there, or start another agent for the story.",
                 clean(&agent),
                 clean(&place.repo)
             )
