@@ -21,7 +21,7 @@ const NPM: &str = "npm ci";
 fn suggests(stage: &Stage, files: &[&str]) {
     stage.fake.now().root = Some(Ok(RepoRoot {
         files: files.iter().map(|&file| file.into()).collect(),
-        devcontainer: None,
+        ..RepoRoot::default()
     }));
 }
 
@@ -34,6 +34,7 @@ fn suggests_command(stage: &Stage, command: &str) {
             path: ".devcontainer.json".into(),
             text: Some(text),
         }),
+        ..RepoRoot::default()
     }));
 }
 
