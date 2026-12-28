@@ -196,6 +196,18 @@ async fn pay_139_has_two_ways_to_be_done() {
 }
 
 #[tokio::test]
+async fn an_unknown_story_gets_no_estimate() {
+    let ports = ports(now());
+
+    let estimated = ports.jira.estimate(&IssueId("none".into()), 3.0).await;
+
+    assert_eq!(
+        estimated,
+        refused("none doesn't exist. Look at the board again.")
+    );
+}
+
+#[tokio::test]
 async fn moving_to_an_unknown_place_is_refused() {
     let ports = ports(now());
 

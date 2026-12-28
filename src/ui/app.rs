@@ -46,6 +46,7 @@ mod questions;
 mod reading;
 mod ready;
 mod ready_many;
+mod reports;
 mod right_click;
 mod shown;
 mod split;
@@ -63,6 +64,7 @@ mod typed;
 mod undoing;
 mod unheard;
 mod way;
+mod ways_out;
 mod works;
 
 pub(super) use choices::list::List;
@@ -70,6 +72,8 @@ pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
 pub(super) use questions::{AROUND, draw_box};
+
+pub use super::saving::{NewFile, SavedFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -128,6 +132,8 @@ pub enum Effect {
     View(FoundFile),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
+    /// Write this file, and tell [`App::on_saved`] what became of it.
+    Save(Box<NewFile>),
     /// Keep this arrangement of panes for the next time, see
     /// [`App::with_kept_panes`]. Only the last one counts.
     KeepPanes(String),
@@ -263,6 +269,7 @@ pub struct App {
     posts: posts::Posts,
     /// The host name of Jira.
     site: Option<String>,
+    reports: reports::Reports,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -350,6 +357,7 @@ impl App {
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
+            reports: reports::Reports::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -447,9 +455,11 @@ impl App {
                     self.forget_account();
                     self.elsewhere = 0;
                 }
+                self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
                 self.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
+                self.settle_report();
                 self.snapshots += 1;
                 self.busy = None;
                 self.leave_missing_item();

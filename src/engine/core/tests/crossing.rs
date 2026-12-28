@@ -60,6 +60,7 @@ impl Jira for Crossing {
         Current {
             account: self.account.lock().expect("lock").clone(),
             jira: None,
+            repos: None,
         }
     }
 }

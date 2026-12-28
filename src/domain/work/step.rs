@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, Open, Refusal, WeakId};
+use super::{Answer, ChecksLeft, Open, Refusal, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
@@ -14,6 +14,10 @@ pub enum Step {
     /// Finds out whether the story is ready to be built, before anybody plans it.
     Readiness,
     Plan,
+    /// The agent that reviews reads how each criterion will be checked, before anybody builds.
+    Agree,
+    /// The agent that plans answers its objections.
+    Reply,
     Build,
     Test,
     Commit,
@@ -46,14 +50,26 @@ impl Step {
     pub fn needs_agent(self) -> bool {
         matches!(
             self,
-            Self::Readiness | Self::Plan | Self::Build | Self::Review | Self::Fix
+            Self::Readiness
+                | Self::Plan
+                | Self::Agree
+                | Self::Reply
+                | Self::Build
+                | Self::Review
+                | Self::Fix
         )
     }
 
     /// Whether an agent does it that only judges what others write. It gets a conversation
     /// of its own, so that neither of them can talk the other into something.
     pub fn is_apart(self) -> bool {
-        matches!(self, Self::Readiness | Self::Review)
+        matches!(self, Self::Readiness | Self::Agree | Self::Review)
+    }
+
+    /// Whether the agent does it that the settings name for reviews, which can be another
+    /// program than the one that writes.
+    pub fn is_by_reviewer(self) -> bool {
+        matches!(self, Self::Agree | Self::Review)
     }
 
     /// Whether files can be others afterwards. The agents of the other steps may
@@ -142,6 +158,10 @@ pub enum Yield {
     NotJudged(String),
     /// The text of the plan.
     Plan(String),
+    /// The same, and the checks for the criteria aren't settled yet.
+    PlanWithChecks(String),
+    /// What is left to do about these checks.
+    Checks(ChecksLeft),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the
@@ -268,6 +288,19 @@ impl Spent {
             is_price_complete: self.is_price_complete && other.is_price_complete,
         }
     }
+}
+
+/// What is known about the price of a conversation before a run, in millionths
+/// of a dollar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PriceBefore {
+    /// The run began the conversation.
+    New,
+    /// The next run surely counts on from this total.
+    Known(u64),
+    /// Also after the user went on with the conversation by hand: what that
+    /// cost doesn't belong to the work, but the next total has it.
+    Unknown,
 }
 
 /// A step that has begun, saved before anything happens.

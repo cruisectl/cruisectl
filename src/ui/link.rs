@@ -15,10 +15,11 @@ use tokio::runtime::Builder;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::time::timeout;
 
-use super::app::Effect;
+use super::app::{Effect, NewFile};
 use super::browser::Browser;
 use super::client::{Client, ClientError, connect_or_start};
 use super::inbox::Sender;
+use super::saving;
 use super::terminal::Input;
 use crate::paths::Paths;
 use crate::protocol::{ToEngine, ToUi};
@@ -119,6 +120,7 @@ impl Link {
             Effect::Send(message) => Order::Send(message),
             Effect::RestartEngine => Order::Restart,
             Effect::Browse(address) => return self.browse(address),
+            Effect::Save(file) => return self.save(*file),
             // These are for the terminal and the keeper.
             Effect::Quit
             | Effect::Edit(_)
@@ -139,6 +141,16 @@ impl Link {
                 // If the UI has closed, nobody needs to know.
                 let _ = inputs.send(Input::NoBrowser(address));
             }
+        });
+    }
+
+    /// In a thread of its own, since a slow disk must not hold up the screen.
+    fn save(&self, file: NewFile) {
+        let inputs = self.inputs.clone();
+        thread::spawn(move || {
+            let saved = saving::save(&file);
+            // If the UI has closed, nobody needs to know.
+            let _ = inputs.send(Input::Saved(Box::new(file), saved));
         });
     }
 

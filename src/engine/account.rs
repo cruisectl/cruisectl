@@ -15,9 +15,9 @@ use jiff::Timestamp;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use super::blocking::NoAnswer;
-use super::log::Hidden;
+use super::github_account::GitHubAccount;
 use super::settings_file::{Look, SettingsFile, too_slow};
+use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::report::Facts;
@@ -33,9 +33,10 @@ use crate::ports::{
     Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
-use crate::secrets::{Reading, Secret, SecretStore, or_variable};
+use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
 
 const FOREIGN: &str = "This token belongs to another account.";
+const ON_GITHUB: &str = "Your stories are on GitHub now. Sync to read them.";
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 type NewWeb = Box<dyn Fn() -> Result<Web, PortError> + Send + Sync>;
@@ -51,6 +52,8 @@ pub struct Access {
     pub env: Env,
     pub web: NewWeb,
     pub hidden: Hidden,
+    /// The stories can be issues there.
+    pub github: Option<Arc<GitHubAccount>>,
 }
 
 impl Access {
@@ -58,6 +61,12 @@ impl Access {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         let config = self.settings.read(look, identity)?;
         Ok(config.and_then(|config| {
+            let github = self.github.as_ref();
+            if config.issues.is_some() && github.is_some_and(|x| x.can_have_stories()) {
+                // The login of GitHub still has older settings. This isn't the same as a
+                // profile without stories, whose board would go.
+                return Err(PortError::NotSent(ON_GITHUB.into()));
+            }
             let jira = config.jira.and_then(|jira| Some((jira.board?, jira)));
             let (board, jira) = jira.ok_or_else(|| self.not_connected("setup"))?;
             Ok((jira, board))
@@ -100,8 +109,16 @@ impl Account {
 
     /// Whoever edits the settings by hand doesn't have to start anything again,
     /// as long as nobody is connected yet. If the disk is slow, what was read last stays.
-    fn login_now(&self) -> Arc<Login> {
+    fn login_now(&self) -> Arc<dyn Jira> {
         let mut login = self.login();
+        let github = self.access.github.as_ref();
+        if let Some(issues) = github.and_then(|github| github.stories()) {
+            // Whoever goes back to Jira needs the settings of that moment.
+            if login.is_in_use() {
+                *login = login.next();
+            }
+            return issues;
+        }
         if !login.is_in_use()
             && let Ok(settings) = self.access.settings_in_time(Look::Again)
             && settings != login.settings
@@ -444,8 +461,12 @@ impl Jira for Login {
         Current {
             account: self.account(),
             jira: None,
+            repos: None,
         }
     }
+
+    /// The settings say it.
+    async fn prepare(&self) {}
 
     /// Stays what it is. The [`Account`] takes another one.
     fn login_changed(&self) {}
@@ -580,12 +601,20 @@ impl Jira for Account {
     fn current(&self) -> Current {
         let login = self.login_now();
         Current {
-            account: login.account(),
-            jira: Some(login),
+            jira: Some(login.clone()),
+            ..login.current()
         }
     }
 
+    async fn prepare(&self) {
+        self.login_now().prepare().await;
+    }
+
     fn login_changed(&self) {
+        // The settings can name another source now, also one that is no longer GitHub.
+        if let Some(github) = &self.access.github {
+            github.look_for_stories();
+        }
         let mut login = self.login();
         *login = login.next();
     }
@@ -597,6 +626,9 @@ impl Jira for Account {
         if login.has_failed() {
             *login = login.next();
         }
+        drop(login);
+        // Does nothing for one of Jira.
+        self.login_now().try_login_again();
     }
 }
 

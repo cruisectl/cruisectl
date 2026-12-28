@@ -19,6 +19,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `L` | Card right |
 | `J` | Rank down |
 | `K` | Rank up |
+| `m` | Move to a column |
 | `M` | Move to a sprint |
 | `o` | Open in the browser |
 | `R` | Reload the story |
@@ -90,6 +91,10 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:pr` | Open a pull request |
 | `:merge` | Merge a pull request |
 | `:log` | Everything you and your agents did |
+| `:report` | What was done on each day of the sprint. `:report 2026-12-01 2026-12-14` takes other days |
+| `:report save` | Save the open page of the report in a file. `:report save week.csv` names it |
+| `:report client` | Leave out agents, commit IDs and names of repos in the report |
+| `:report full` | Show everything in the report again |
 | `:sync` | Get new data now |
 | `:q` | Close cruisectl; the engine keeps running |
 | `:shutdown` | Stop the engine |
@@ -194,6 +199,8 @@ Before anything is planned, cruisectl checks whether the story is ready: clear e
 
 After that, an agent reads the code and writes a plan, then it builds the story. If it can't go on without you, it asks. It gets the story, the files `CLAUDE.md` and `AGENTS.md` from the main branch of the repo and what you have written to it. What you told it when you handed the story over goes to the plan, the build and each repair, also after a restart, and counts more than the story where the two differ. The second agent, which reviews the change, doesn't get it and judges by the story. Neither of them gets the comments or the attachments of the story. Before each of these steps, cruisectl reads the story again and looks whether your settings still allow the agent. If the story has changed, the agent hears that, and also that its plan is older. An agent gets no more time and money than what is left for the story. If one breaks off by itself without telling what it has cost, `dollars` can't count it, so cruisectl asks you before it tries again. If the engine was stopped or has crashed meanwhile, the work goes on without that question.
 
+If the story has two or more acceptance criteria, the plan also says how each of them can be checked: with a test, with a run of a pipeline, or by somebody who looks at it in the app. Before anything is built, the second agent reads that once, with the story, the plan and the code. It can only read, and it says why a check isn't enough. The agent that plans then answers once: it takes another check, which nobody reads again, or keeps its own and says why. If something is still open, cruisectl asks you once and shows what each of the two says. Go on to take the checks of the agent that builds, or say what you want instead: it makes a check of your words, and nobody discusses it again. It has to keep the checks that you don't mention. Whoever builds or repairs the story gets the list. If criteria are added or changed in Jira before an agent begins to build, the story is planned once more and they get a check too. The others keep theirs. After that, a new criterion gets none by itself. This reading counts for the time and money of the story.
+
 After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. [Prepare a repo](#prepare-a-repo) says how the tests get what they need. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
 
 Tests and agents, also those in a terminal, don't see your home folder. A program that is installed there, such as `cargo` from rustup or `node` from nvm, can only run if you name its folders for the repo:
@@ -295,7 +302,7 @@ For Codex:
 - You need version 0.180.0 or newer.
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
-- Codex doesn't say what a step costs, so `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
 - In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
 - If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
 - With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.

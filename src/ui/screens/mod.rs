@@ -20,6 +20,7 @@ pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
 pub(in crate::ui) mod queue;
+pub(super) mod report;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -71,10 +72,11 @@ impl View<'_> {
     }
 }
 
-/// A sprint or the backlog, where the chosen stories can go.
+/// A column, a sprint or the backlog, where the chosen stories can go.
 pub struct Way {
     /// What a list to choose from says about it.
     pub label: String,
+    /// What the user chooses by. If it changes, the choice is out of date.
     pub name: String,
     pub action: Action,
 }
@@ -168,9 +170,19 @@ pub trait Screen {
         None
     }
 
-    /// The sprints and the backlog, as far as the chosen stories can go there.
-    fn ways(&self, _snapshot: &Snapshot) -> Vec<Way> {
+    /// The places that [`Cmd::Status`] or [`Cmd::ToSprint`] offers, as far as the chosen
+    /// stories can go there.
+    fn ways(&self, _cmd: Cmd, _snapshot: &Snapshot) -> Vec<Way> {
         Vec::new()
+    }
+
+    /// The report of what was done has commands that no other screen knows.
+    fn report(&self) -> Option<&report::ReportScreen> {
+        None
+    }
+
+    fn report_mut(&mut self) -> Option<&mut report::ReportScreen> {
+        None
     }
 
     /// For stories that the mouse can drag here.
@@ -213,5 +225,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Agents, "Agents", agents::screen()),
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
+        Page::new(ScreenId::Report, "Report", report::screen()),
     ]
 }

@@ -342,6 +342,15 @@ fn a_question_without_a_choice_only_says_so() {
 }
 
 #[test]
+fn an_address_is_counted_behind_a_question() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(2));
+    assert!(!ui.shows("more)"), "{}", ui.text());
+    ui.app.on_no_browser("https://shop.example/browse/PAY-1");
+    assert!(ui.shows("Question 2?") && ui.shows("(1 more)"));
+}
+
+#[test]
 fn a_choice_waits_behind_a_question_and_ends_with_the_engine() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(2));
