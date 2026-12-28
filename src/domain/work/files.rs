@@ -115,7 +115,10 @@ impl Files {
     pub(super) fn compare(&self, tree: &Tree) -> Seen {
         match self.trees.last() {
             Some(last) if last == tree => Seen::Same,
-            Some(_) if self.trees.contains(tree) => Seen::Old,
+            // A merge that ends after the user got the folder isn't in the list.
+            Some(_) if self.trees.contains(tree) || self.committed.as_ref() == Some(tree) => {
+                Seen::Old
+            }
             Some(_) if self.has_gap => Seen::MaybeOld,
             _ => Seen::New,
         }

@@ -217,6 +217,24 @@ fn files_that_may_be_old_are_a_question_until_the_next_push() {
     assert!(!pushed.files.has_gap && pushed.files.trees.len() == 1);
 }
 
+/// A merge can end after the user got the folder, so the work never saw its files there.
+#[test]
+fn an_agent_that_goes_back_to_the_newest_commit_is_a_question() {
+    let work = until(orders(&checking(queued()), "rename x"), Step::Fix);
+    let tree = |name: &str| Tree(name.into());
+    let first = work.files.trees[0].clone();
+    let files = Files {
+        trees: vec![first, tree("by hand"), tree("by hand")],
+        committed: Some(tree("merged")),
+        has_gap: true,
+        ..work.files.clone()
+    };
+    let asked = done(&Work { files, ..work }, "merged");
+    let sign = Standstill::OldTree;
+    let open = vec![order(1, "rename x")];
+    assert_eq!(need(&asked), &Need::NoProgress { sign, open });
+}
+
 /// The same files, but GitHub has to say something about them.
 fn checking_with(work: &Work) -> Work {
     Work {
