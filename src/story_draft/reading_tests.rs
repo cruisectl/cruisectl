@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::hints::{parser, plain};
 use super::sections::sections;
-use crate::jira::adf::from_markdown;
+use crate::adf::from_markdown;
 
 const TEXT: &str = "\
 # One `code` *and* more

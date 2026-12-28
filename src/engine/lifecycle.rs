@@ -13,7 +13,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
-use super::log::{self, CRASH, ENGINE, Hidden, STARTED};
+use super::log::{self, CRASH, ENGINE, STARTED};
 use super::notify::{Desktop, Speaker};
 use super::open_file::CodeFiles;
 use super::server::Server;
@@ -28,7 +28,7 @@ use crate::engine::hosting::{Host as WorkHost, settings_in};
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
-use crate::secrets::{encoded_forms, from_env};
+use crate::secrets::{Hidden, encoded_forms, from_env};
 use crate::store::{Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 

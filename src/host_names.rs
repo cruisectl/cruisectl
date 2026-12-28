@@ -33,7 +33,7 @@ pub(crate) async fn look_up(lookup: Lookup, name: String) -> io::Result<Vec<Sock
 }
 
 /// What an error says if a name only leads into a network of its own.
-pub(super) const NOT_PUBLIC: &str = "this name leads into a private network";
+pub(crate) const NOT_PUBLIC: &str = "this name leads into a private network";
 
 /// Looks up names that somebody else chose, and leaves out every address that
 /// isn't on the internet.
@@ -102,4 +102,61 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
 /// Asks the system. The port comes from the address of the request.
 pub(crate) fn system(name: &str) -> io::Result<Vec<SocketAddr>> {
     Ok((name, 0).to_socket_addrs()?.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_addresses_of_the_internet_are_public() {
+        let is = |text: &str| is_public(text.parse().expect("an address"));
+        for public in [
+            "140.82.121.6",
+            "2606:50c0:8000::153",
+            "64:ff9b::8c52:7906",
+            "2001:200::1",
+            "3fff:1000::1",
+        ] {
+            assert!(is(public), "{public}");
+        }
+        for local in [
+            "0.0.0.0",
+            "10.0.0.1",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.16.0.1",
+            "192.0.0.1",
+            "192.0.2.1",
+            "192.168.1.1",
+            "198.18.0.1",
+            "224.0.0.1",
+            "240.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "::7f00:1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::a00:1",
+            "2002:a00:1::1",
+            "2001:db8::1",
+            // Teredo, which has an older address inside, and others with a use of their own.
+            "2001:0:a00:1::1",
+            "2001:2::1",
+            "2001:10::1",
+            "3fff::1",
+            "3fff:fff::1",
+            "192.88.99.1",
+            // A service inside of each machine of Azure.
+            "168.63.129.16",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "fec0::1",
+            "ff02::1",
+        ] {
+            assert!(!is(local), "{local}");
+        }
+    }
 }

@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{Editable, NotEditable, open};
-use crate::jira::adf::schema_tests::problems;
+use crate::adf::schema_tests::problems;
 
 fn doc(content: &[Value]) -> Value {
     json!({"version":1,"type":"doc","content":content})
