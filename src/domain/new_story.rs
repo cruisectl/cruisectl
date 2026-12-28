@@ -199,14 +199,23 @@ impl FormField {
 /// Between labels is a space or a comma. But Jira takes a comma in a label too, and one
 /// that is there already stays as it is.
 fn labels<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
-    let there = before.and_then(Value::as_array);
-    let is_there = |word: &str| there.is_some_and(|all| all.iter().any(|one| one == word));
+    let there = before.and_then(Value::as_array).into_iter().flatten();
+    let there: Vec<_> = there.filter_map(Value::as_str).collect();
     let mut labels = Vec::new();
-    for word in text.split_whitespace() {
-        if is_there(word) {
-            labels.push(word);
-        } else {
-            labels.extend(word.split(',').filter(|part| !part.is_empty()));
+    for mut rest in text.split_whitespace() {
+        while !rest.is_empty() {
+            let is_next = |old: &&str| {
+                let after = rest.strip_prefix(old);
+                after.is_some_and(|after| after.is_empty() || after.starts_with(','))
+            };
+            let old = there.iter().filter(|old| is_next(old));
+            let end = old.map(|old| old.len()).max();
+            let end = end.or_else(|| rest.find(',')).unwrap_or(rest.len());
+            let (label, after) = rest.split_at(end);
+            if !label.is_empty() {
+                labels.push(label);
+            }
+            rest = after.strip_prefix(',').unwrap_or(after);
         }
     }
     labels

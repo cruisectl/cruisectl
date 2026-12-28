@@ -314,6 +314,21 @@ fn a_wrapped_address_opens_whole_from_each_of_its_lines() {
     assert_eq!(pane.on_cmd(Cmd::Browser), Wish::Link(long));
 }
 
+/// The space fills the first line, or begins the next one.
+#[test]
+fn an_address_ends_at_a_space_where_the_line_is_wrapped() {
+    let columns = usize::from(SIZE.columns);
+    for length in [columns - 1, columns] {
+        let start = "https://shop.example/";
+        let address = format!("{start}{}", "a".repeat(length - start.len()));
+        let (_, mut pane) = open(&format!("{address} two\nthree"));
+        pane.on_cmd(Cmd::MoveUp);
+        assert_eq!(pane.on_cmd(Cmd::Browser), Wish::Say(NO_LINK), "beside two");
+        pane.on_cmd(Cmd::MoveUp);
+        assert_eq!(pane.on_cmd(Cmd::Browser), Wish::Link(address));
+    }
+}
+
 #[test]
 fn the_first_of_a_line_opens_from_beside_it() {
     let link = |name: &str| format!("\x1b]8;;https://{name}.example/\x1b\\here\x1b]8;;\x1b\\");

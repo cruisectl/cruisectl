@@ -72,9 +72,17 @@ fn values_have_the_form_that_jira_wants_and_can_be_read_again() {
 #[test]
 fn a_label_that_has_a_comma_already_stays_whole() {
     let labels = field(FormKind::Labels);
-    let before = json!(["a,b", "c"]);
-    let value = labels.value("a,b c,d", Some(&before));
-    assert_eq!(value, Ok(Some(json!(["a,b", "c", "d"]))));
+    let before = json!(["a,b", "c", "a,b,x"]);
+    for (typed, expected) in [
+        ("a,b c,d", json!(["a,b", "c", "d"])),
+        ("a,b, web", json!(["a,b", "web"])),
+        ("web,a,b,c", json!(["web", "a,b", "c"])),
+        (",a,b,x,", json!(["a,b,x"])),
+        ("a,bc", json!(["a", "bc"])),
+    ] {
+        let value = labels.value(typed, Some(&before));
+        assert_eq!(value, Ok(Some(expected)), "{typed}");
+    }
 }
 
 /// Two commas alone are no label.

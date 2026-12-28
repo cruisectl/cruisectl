@@ -369,4 +369,12 @@ fn a_new_comment_is_not_called_gone() {
     answer(&mut ui, ask, PostAnswer::NotSent { id: ID, why });
     receive(&mut ui, snapshot());
     assert!(!ui.shows("thrown away"), "{}", ui.text());
+
+    // A snapshot from before its save can come after the answer.
+    let mut ui = form();
+    ui.keys("It works");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    kept(&mut ui, ask);
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
 }

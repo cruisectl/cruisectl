@@ -111,7 +111,8 @@ impl App {
             self.tell_saved_post(&text);
         }
         if story && is_gone(self.rest_of_open_story()) {
-            self.tell_saved_story(GONE_STORY);
+            let text = self.says(GONE_STORY);
+            self.tell_saved_story(&text);
         }
     }
 

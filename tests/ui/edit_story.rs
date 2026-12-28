@@ -254,6 +254,26 @@ fn closing_keeps_a_change_but_drops_a_story_that_was_only_looked_at() {
     assert!(ui.shows("Kept, but PAY-142"), "{}", ui.text());
 }
 
+/// Then the engine has nothing to keep any more.
+#[test]
+fn a_change_that_was_typed_back_is_not_called_gone() {
+    let mut ui = edited_form();
+    ui.keys("!");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    change_shown(&mut ui, EditStage::Writing);
+    kept(&mut ui, ask);
+    ui.key(BACKSPACE);
+    let (ask, _) = asked(&tick(&mut ui, 10));
+    kept(&mut ui, ask);
+
+    let mut data = snapshot();
+    data.account = Some(account());
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+
+    assert!(ui.shows("Ctrl+s Save"), "{}", ui.text());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+}
+
 #[test]
 fn a_story_without_a_change_closes_without_a_question() {
     let mut ui = edited_form();

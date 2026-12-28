@@ -10,6 +10,7 @@ use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
 use uuid::Uuid;
 
+use super::new_story::filled;
 use super::new_story_support::*;
 use super::support::*;
 
@@ -474,4 +475,45 @@ fn a_form_says_that_its_story_is_in_jira_after_a_crash() {
         assert_eq!(ui.key(ESC), []);
         assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
     }
+}
+
+#[test]
+fn a_new_story_is_not_called_gone() {
+    const GONE: &str = "thrown away";
+    let begun = || {
+        let mut ui = form();
+        ui.keys("Pay by card");
+        ui
+    };
+    let saved = |ui: &mut Ui| {
+        let (ask, _) = asked(&tick(ui, 5));
+        answer(ui, ask, kept(ID, None));
+    };
+
+    // A snapshot from before its save can come after the answer.
+    let mut ui = begun();
+    saved(&mut ui);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    // The engine says it in the answer that is on its way.
+    let mut ui = filled();
+    asked(&ui.ctrl('s'));
+    show(&mut ui, &[(7, None, UnsavedStage::Saving)]);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    let mut ui = begun();
+    asked(&tick(&mut ui, 5));
+    show(&mut ui, &[(7, None, UnsavedStage::Writing)]);
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    // The next save says what became of the new words.
+    let mut ui = begun();
+    saved(&mut ui);
+    show(&mut ui, &[(7, None, UnsavedStage::Writing)]);
+    ui.keys(" or phone");
+    show(&mut ui, &[]);
+    assert!(!ui.shows(GONE), "{}", ui.text());
 }

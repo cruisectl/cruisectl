@@ -25,6 +25,17 @@ fn an_address_has_only_ascii() {
 }
 
 #[test]
+fn an_address_has_a_limit() {
+    let start = "https://example.com/";
+    let longest = format!("{start}{}", "a".repeat(MAX_ADDRESS - start.len()));
+    assert_eq!(web_address(&longest).as_ref(), Some(&longest));
+    assert_eq!(web_address(&format!("{longest}a")), None);
+    // What counts is what the browser gets.
+    let long = format!("{start}{}", "ü".repeat(MAX_ADDRESS / 6));
+    assert_eq!(web_address(&long), None);
+}
+
+#[test]
 fn what_is_not_clear_is_no_address() {
     for text in [
         "",
