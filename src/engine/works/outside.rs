@@ -290,8 +290,8 @@ pub trait Folders: Send + Sync {
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
 }
 
-/// All that Git and the tests do in the work folders. Whoever only looks gets [`Folders`]. Every
-/// call ends only when nothing of it runs any more.
+/// All that Git and the tests do in the work folders. Whoever only looks can do with
+/// [`Folders`]. Every call ends only when nothing of it runs any more.
 #[async_trait]
 pub trait FolderHands: Folders {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
