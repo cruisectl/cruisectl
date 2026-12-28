@@ -1217,17 +1217,17 @@
         }
       }
     ],
-    {
-      "PutBack": {
-        "ask": 1,
-        "id": {
-          "folder": "1767225600000~feat~card",
-          "kind": "WorkFolder",
-          "repo": "shop/pay"
-        }
-      }
-    },
     [
+      {
+        "PutBack": {
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      },
       {
         "DeleteAside": {
           "agreed": null,
@@ -1249,9 +1249,7 @@
             "repo": "shop/pay"
           }
         }
-      }
-    ],
-    [
+      },
       {
         "EndMerge": {
           "ask": 1,
