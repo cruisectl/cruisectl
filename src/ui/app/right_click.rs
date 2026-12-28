@@ -83,6 +83,7 @@ impl App {
         // Below the rest, because a small window shows only the first ones at once.
         let entries = entries
             .chain(self.improve_entry())
+            .chain(self.hints_entry())
             .chain(self.ready_entries());
         let title = subject.name().unwrap_or_else(|| "What to do".into());
         let entries = entries.collect();
