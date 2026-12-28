@@ -55,7 +55,13 @@ impl StoryService {
     /// One of our own texts about Jira, with the name of this service in its place. Nothing
     /// that somebody else wrote may go through this, since it would change their words.
     pub fn says(self, text: &'static str) -> String {
-        text.replace(Self::Jira.name(), self.name())
+        match self {
+            Self::Jira => text.into(),
+            Self::GitHub => text
+                .replace("in Jira", "on GitHub")
+                .replace("In Jira", "On GitHub")
+                .replace(Self::Jira.name(), self.name()),
+        }
     }
 }
 

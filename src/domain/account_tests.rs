@@ -81,6 +81,7 @@ fn a_text_names_the_service_that_has_the_stories() {
 
     let of_github = StoryService::of(Some(&account_on_github()));
     assert_eq!(of_github.name(), "GitHub");
-    let expected = "GitHub's answer got lost. Look for it in GitHub.";
+    let expected = "GitHub's answer got lost. Look for it on GitHub.";
     assert_eq!(of_github.says(text), expected);
+    assert_eq!(of_github.says("In Jira now:"), "On GitHub now:");
 }

@@ -44,7 +44,7 @@ async fn a_lost_comment_is_looked_for_on_github() {
     let mut open = w.open(window.page.id).await;
     names_github(&open.page.form.notes[0], "GitHub doesn't show this");
     let (question, _) = w.question(&mut open).await;
-    names_github(&question, "An earlier try didn't show up in GitHub.");
+    names_github(&question, "An earlier try didn't show up on GitHub.");
 }
 
 #[tokio::test(start_paused = true)]
@@ -91,21 +91,21 @@ async fn one_on_its_way_and_one_that_is_gone_name_github() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_comment_that_somebody_deleted_was_deleted_in_github() {
+async fn a_comment_that_somebody_deleted_was_deleted_on_github() {
     let w = writer_of_issues().await;
     let answer = PostKind::Reply("23".into());
     let mut window = w.start(TALK, answer).await.typed("Thanks!");
     w.keep(&mut window).await;
     w.t.fake.on_open_post(|open| open.is_gone = true);
     let open = w.open(window.page.id).await;
-    let start = "The comment that you answer was deleted in GitHub. Yours can";
+    let start = "The comment that you answer was deleted on GitHub. Yours can";
     names_github(&open.page.form.notes[0], start);
 
     let request = PostRequest::Start {
         key: StoryKey("PAY-133".into()),
         kind: PostKind::Comment,
     };
-    let start = "This comment was deleted in GitHub.";
+    let start = "This comment was deleted on GitHub.";
     names_github(&why(w.ask(request).await), start);
 
     let id = window.page.id;
@@ -116,12 +116,12 @@ async fn a_comment_that_somebody_deleted_was_deleted_in_github() {
     }
     let open = w.open(id).await;
     let start = "cruisectl couldn't ask GitHub about it: The comment that you answer was \
-                 deleted in GitHub, and";
+                 deleted on GitHub, and";
     names_github(&open.page.form.notes[0], start);
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_edit_shows_what_is_in_github_now() {
+async fn an_edit_shows_what_is_on_github_now() {
     let w = writer_of_issues().await;
     let edit = PostKind::Edit(MINE.into());
     let mut window = w.start(TALK, edit).await.typed("No, never.");
@@ -129,7 +129,7 @@ async fn an_edit_shows_what_is_in_github_now() {
     // The demo changes the comment before the first one arrives.
     let (both, _) = question(w.send_it(&mut window).await);
 
-    let start = "This comment changed in GitHub since you opened it.\nIn GitHub now:\n";
+    let start = "This comment changed on GitHub since you opened it.\nOn GitHub now:\n";
     names_github(&both, start);
 }
 
