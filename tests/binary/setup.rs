@@ -137,10 +137,7 @@ fn the_demo_opens_from_lines_of_text_too() {
     ui.quit();
     // It is no part of the other profile.
     let engine = home.engine_command();
-    assert!(
-        engine.contains("--demo") && !engine.contains("work"),
-        "{engine}"
-    );
+    assert!(engine.trim_end().ends_with(" engine --demo"), "{engine}");
     assert!(home.run(&["stop", "--demo"]).status.success());
 }
 
