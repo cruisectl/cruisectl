@@ -5,13 +5,14 @@ use uuid::Uuid;
 use super::files::{Seen, see_result, with_all_open};
 use super::judge::is_rejected;
 use super::learn::{count, learn};
+use super::lost::without_lost;
 use super::readiness::{question, without_check};
 use super::rules::{RED_TESTS, TRIES, WaitKind};
 use super::turn::{Turn, tried};
 use super::waiting::forget;
 use super::{
-    Counts, Found, Hold, Merged, Need, Next, Open, Phase, Spent, Standstill, Step, StepEnd,
-    StepRecord, Why, Work, Yield,
+    Answer, Counts, Found, Hold, Merged, Need, Next, Open, Phase, Settled, Spent, Standstill, Step,
+    StepEnd, StepRecord, Why, Work, Yield,
 };
 
 /// Short enough to be read as a whole in the question.
@@ -268,7 +269,10 @@ impl Turn<'_> {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
             (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
-            (_, Yield::OnlyWords { points, .. }) => self.ask_for_words(work, points),
+            (_, Yield::OnlyWords { points, says, .. }) => {
+                self.ask_for_words(work, points, says.as_deref())
+            }
+            (_, Yield::Reworded { answers, .. }) => self.reworded(work, answers),
             (_, Yield::Checks(left)) => self.after_checks(work, left),
             (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
@@ -277,14 +281,16 @@ impl Turn<'_> {
             }
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
-            (_, Yield::Commit(new)) => self.committed(work, new.is_some()),
+            (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
+            (_, Yield::Lacks { files, main }) => self.lacks(work, files, main),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
                 self.hold(work, Hold::Weakened(ids.clone()))
             }
-            (_, Yield::MergedMain(merged)) => self.merged(work, merged),
+            (_, Yield::MergedMain(merged)) => self.merged(without_lost(work), merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
-            (Step::Folder, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
+            (Step::Folder, _) => self.go_to(work, Step::Prepare),
+            (Step::Prepare, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
                 Some(need) => self.ask(work, need),
                 None => self.go_to(work, Step::Plan),
@@ -302,12 +308,33 @@ impl Turn<'_> {
 
     /// The next thing to do is a look at GitHub and not a fix, since there is nothing to fix
     /// here. See [`Work::asks_for_words`].
-    fn ask_for_words(self, work: Work, points: &[Open]) -> Next {
+    fn ask_for_words(self, work: Work, points: &[Open], says: Option<&str>) -> Next {
         let orders = work.open.iter().filter(|open| open.order().is_some());
         let open = orders.chain(points).cloned().collect();
         let work = self.enter(Work { open, ..work }, Phase::Checking);
-        let (step, why) = (Step::Fix, WRONG_WORDS.into());
+        let why = match says {
+            Some(says) => format!("{WRONG_WORDS}. The agent says: {says}"),
+            None => WRONG_WORDS.into(),
+        };
+        let step = Step::Fix;
         self.ask(work, Need::StepFailed { step, why })
+    }
+
+    /// Sends the new words. The commit is the same, so only another review can tell whether they
+    /// are right now, or whether the agent has rejected a finding with good reason. Words that
+    /// never arrive aren't worth one.
+    fn reworded(self, work: Work, answers: &[Answer]) -> Next {
+        let is_rejected = |one: &Answer| matches!(one.how, Settled::Rejected(_));
+        let has_reasons = answers.iter().any(is_rejected);
+        let orders = work.open.iter().filter(|open| open.order().is_some());
+        let open = orders.cloned().collect();
+        let work = Work {
+            open,
+            reviewed: work.reviewed.filter(|_| !has_reasons),
+            has_new_words: !has_reasons,
+            ..work
+        };
+        self.go_to(work, Step::Describe)
     }
 
     fn reviewed(self, work: Work) -> Next {
@@ -465,11 +492,10 @@ fn over(work: Work, kind: WaitKind) -> Work {
     Work { waited, ..work }
 }
 
-/// Whether the agent was given comments of an AI and rejected every one.
+/// Whether the agent was given points that it can reject, and rejected every one.
 fn has_reasons(work: &Work, told: &[Open]) -> bool {
-    let is_comment = |open: &&Open| matches!(open, Open::Remark(_) | Open::Finding(_));
-    let mut comments = told.iter().filter(is_comment).peekable();
-    comments.peek().is_some() && comments.all(|point| is_rejected(work, point))
+    let mut points = told.iter().filter(|open| open.can_be_rejected()).peekable();
+    points.peek().is_some() && points.all(|point| is_rejected(work, point))
 }
 
 fn open_step(work: &Work, id: Uuid) -> Option<StepRecord> {

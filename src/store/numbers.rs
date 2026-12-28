@@ -29,6 +29,7 @@ impl Store {
 pub(super) mod tests {
     use super::*;
     use crate::domain::StoryKey;
+    use crate::domain::noticed::StepNoticed;
     use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind};
     use crate::domain::samples::at;
     use crate::domain::work::Spent;
@@ -116,7 +117,7 @@ pub(super) mod tests {
         });
         for record in [Some(&first), Some(&second), None] {
             store
-                .save_work_with(&saved, &[], &[], record)
+                .save_work_with(&saved, &[], &[], record, &StepNoticed::default())
                 .expect("save");
         }
 
@@ -132,7 +133,7 @@ pub(super) mod tests {
         let saved = saved_works().remove(0);
         let record = work_records().remove(0);
         store
-            .save_work_with(&saved, &[], &[], Some(&record))
+            .save_work_with(&saved, &[], &[], Some(&record), &StepNoticed::default())
             .expect("save");
         let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON work_records
             BEGIN SELECT RAISE(ABORT, 'refused'); END";
@@ -140,7 +141,7 @@ pub(super) mod tests {
         let mut later = saved.clone();
         later.work.round += 1;
 
-        let result = store.save_work_with(&later, &[], &[], Some(&record));
+        let result = store.save_work_with(&later, &[], &[], Some(&record), &StepNoticed::default());
 
         assert!(result.is_err());
         let works = store.works().expect("load").items;
@@ -154,7 +155,7 @@ pub(super) mod tests {
         let saved = saved_works().remove(0);
         for record in &work_records() {
             store
-                .save_work_with(&saved, &[], &[], Some(record))
+                .save_work_with(&saved, &[], &[], Some(record), &StepNoticed::default())
                 .expect("save");
         }
         let damage = "UPDATE work_records SET json = 'x' WHERE rowid = 2";

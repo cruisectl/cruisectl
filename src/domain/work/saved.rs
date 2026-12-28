@@ -128,6 +128,7 @@ impl Reader {
             files: self.or("files", Files::unknown()),
             described: self.or("described", None),
             described_criteria: self.or("described_criteria", None),
+            has_new_words: self.or("has_new_words", false),
             wait: self.or("wait", None),
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),
@@ -207,9 +208,9 @@ fn safe_phase(work: &Work) -> Phase {
     let is_open = work.pushed.is_some() && work.pr.is_some();
     match work.phase {
         Phase::Doing(_) if work.base.is_none() => Phase::Doing(Step::Folder),
-        Phase::Doing(Step::Folder | Step::Readiness | Step::Plan | Step::Agree | Step::Reply) => {
-            Phase::Doing(Step::Folder)
-        }
+        Phase::Doing(
+            Step::Folder | Step::Prepare | Step::Readiness | Step::Plan | Step::Agree | Step::Reply,
+        ) => Phase::Doing(Step::Folder),
         Phase::Doing(_) => Phase::Doing(Step::Test),
         Phase::Checking | Phase::Clean if !is_open => Phase::Doing(Step::Test),
         Phase::Clean => Phase::Checking,

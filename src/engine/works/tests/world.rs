@@ -94,6 +94,9 @@ pub struct Plan {
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
+    /// The solution of a conflict has to have this.
+    pub main_wants: Option<String>,
+    pub is_lost_unread: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
     /// The program of the next agent doesn't start, as with a wrong name of a model.
@@ -126,6 +129,8 @@ pub struct Plan {
     pub hides_texts: bool,
     /// How the next looks at these texts end, the last one first.
     pub bad_texts: Vec<PortError>,
+    /// After so many times, GitHub hides them.
+    pub shows_texts: Option<usize>,
     /// GitHub names a pull request, but doesn't show it.
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.
@@ -136,6 +141,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git hangs for a minute when somebody looks for one of these files in a commit.
+    pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
@@ -166,6 +173,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// What the setup of the folder comes to, if the settings name one.
+    pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.
     pub guide: Guide,
     /// The template of the main branch for pull requests.
@@ -250,6 +259,12 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often a setup began.
+    pub setups: usize,
+    /// How often the user knew that a setup had undone something.
+    pub told_of_lost: usize,
+    /// What the last setup was told.
+    pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// Each change of them that the works have made, in its order.

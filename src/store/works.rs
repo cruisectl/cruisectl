@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{Loaded, Store, StoreError};
-use super::{log, numbers};
+use super::{log, noticed, numbers};
+use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
@@ -75,6 +76,10 @@ pub struct Beside {
     /// whatever the settings say later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_here: bool,
+    /// Files that are copied into the work folder and may hold secrets, as the user knows.
+    /// Before any other one like that is copied, they are asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known_secrets: Vec<String>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
@@ -271,17 +276,18 @@ pub struct SavedReady {
 impl Store {
     /// Saves the work together with what happened to its steps, or nothing.
     pub fn save_work(&mut self, saved: &SavedWork, lines: &[StepLine]) -> Result<(), StoreError> {
-        self.save_work_with(saved, lines, &[], None)
+        self.save_work_with(saved, lines, &[], None, &StepNoticed::default())
     }
 
-    /// The same with what a step has given besides, and with how the work went so far. No
-    /// record leaves the one that is there.
+    /// The same with what a step has given besides, with how the work went so far and with what
+    /// an agent has noticed. No record leaves the one that is there.
     pub fn save_work_with(
         &mut self,
         saved: &SavedWork,
         lines: &[StepLine],
         notes: &[(NoteKind, Note)],
         record: Option<&WorkRecord>,
+        of_step: &StepNoticed,
     ) -> Result<(), StoreError> {
         let id = saved.work.id.0.to_string();
         let tx = self.conn.transaction()?;
@@ -298,6 +304,7 @@ impl Store {
         if let Some(record) = record {
             numbers::put(&tx, record)?;
         }
+        noticed::put(&tx, of_step)?;
         Ok(tx.commit()?)
     }
 
@@ -346,7 +353,7 @@ impl Store {
 
     /// Deletes a work with its notes once these lines are in the action log, or does nothing.
     /// Its steps stay, with the plan and the words of the agent, since nothing deletes those,
-    /// and so does the record of how it went.
+    /// and so do the record of how it went and what its agents noticed.
     pub fn forget_work(&mut self, work: WorkId, lines: &[LogEntry]) -> Result<(), StoreError> {
         let id = work.0.to_string();
         let tx = self.conn.transaction()?;

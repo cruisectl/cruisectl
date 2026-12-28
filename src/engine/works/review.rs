@@ -15,6 +15,7 @@ use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
+use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
@@ -25,11 +26,12 @@ use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
-    read_review, shape,
+    read_review, shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
+use crate::ports::PrTexts;
 use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
 
@@ -94,6 +96,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
 
+fn task() -> String {
+    format!("{TASK}\n- {}", noticed::task())
+}
+
+pub(super) fn shape() -> Value {
+    noticed::with_part(review_shape())
+}
+
 /// What the reviewer was given. Its answer can only be read with it: it names things by
 /// their number.
 #[derive(Clone)]
@@ -108,6 +118,19 @@ pub struct Given {
     texts: Texts,
     /// The comments among them that only have to be confirmed.
     fixed_before: Vec<RemarkId>,
+}
+
+/// The title and the description of a pull request for an agent, without the logins that we
+/// know. Says what is left out.
+pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
+    // A cut must not leave half of a secret.
+    let whole = hidden.redact(&texts.body);
+    let body = start_of(&whole, MOST_OF_DESCRIPTION);
+    if body.len() < whole.len() {
+        let what = "the end of the description of the pull request, which is too long";
+        briefing.left_out.push(what.into());
+    }
+    json!({ "title": hidden.redact(&texts.title), "description": body })
 }
 
 impl Words {
@@ -166,14 +189,7 @@ impl Words {
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
         briefing.add_guide(guide);
-        let mut body = texts.body;
-        let kept = start_of(&body, MOST_OF_DESCRIPTION).len();
-        if kept < body.len() {
-            body.truncate(kept);
-            let what = "the end of the description of the pull request, which is too long";
-            briefing.left_out.push(what.into());
-        }
-        let texts = json!({ "title": texts.title, "description": body });
+        let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
@@ -201,7 +217,7 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (instructions, data) = briefing.end(TASK);
+        let (instructions, data) = briefing.end(&task());
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -304,7 +320,10 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         earlier: &given.earlier,
     };
     let review = match answer {
-        Some(answer) => read_review(answer, &asked).map_err(|why| why.to_string()),
+        Some(answer) => {
+            let review = read_review(&noticed::without_part(answer), &asked);
+            review.map_err(|why| why.to_string())
+        }
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
@@ -322,7 +341,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     }
 }
 
-async fn in_background<T: Send + 'static>(
+pub(super) async fn in_background<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(work).await.map_err(|_| Failure {
@@ -374,12 +393,12 @@ fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
 }
 
 #[derive(Default)]
-struct Changes {
-    shown: Vec<Value>,
-    left_out: Vec<String>,
+pub(super) struct Changes {
+    pub shown: Vec<Value>,
+    pub left_out: Vec<String>,
 }
 
-fn changes_of(files: &[FilePair]) -> Changes {
+pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let mut changes = Changes::default();
     let (mut size, mut more) = (0, 0);
     let end = Instant::now() + COMPARING;

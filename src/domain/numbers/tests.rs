@@ -467,7 +467,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             | Need::StepUnclear(_)
             | Need::WaitedTooLong(Why::StepUnclear) => "Unclear",
             Need::WaitedTooLong(_) => "WaitedTooLong",
-            Need::Disputed(_) => "Disputed",
+            Need::Disputed(_) | Need::LinesLost { .. } => "Disputed",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
             Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
             Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",

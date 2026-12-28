@@ -21,15 +21,23 @@ async fn site(more: &str) -> Option<Site> {
     Some(site)
 }
 
+/// The files that may hold secrets, as the user has heard.
+fn known() -> [String; 1] {
+    [ENV.into()]
+}
+
 async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), stop).await;
+    let readied = Folders::prepare(&site.folders, &place(), &known(), stop).await;
     readied.expect("a folder")
 }
 
 async fn prepare(site: &Site) -> Result<Prepared, Failure> {
     let stop = CancellationToken::new();
-    match Folders::prepare(&site.folders, &place(), stop).await?.how? {
+    match Folders::prepare(&site.folders, &place(), &known(), stop)
+        .await?
+        .how?
+    {
         Cut::Done(prepared) => Ok(prepared),
         Cut::Stopped => panic!("nobody stopped it"),
     }
@@ -112,7 +120,7 @@ async fn a_failed_setup_runs_again() {
     }
     let stop = CancellationToken::new();
     stop.cancel();
-    let stopped = Folders::prepare(&site.folders, &place(), stop).await;
+    let stopped = Folders::prepare(&site.folders, &place(), &known(), stop).await;
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     assert_eq!(site.temps(), 0);
 }
@@ -135,6 +143,26 @@ async fn a_setup_that_changes_a_known_file_is_a_question() {
     }
     assert_eq!(site.read("total.rs").await, format!("{before}more\n"));
     assert_eq!(site.temps(), 0);
+}
+
+/// The user has dropped a work, and hands the story over again.
+#[tokio::test]
+async fn an_earlier_folder_with_only_a_setup_makes_room() {
+    let more = "setup = \"mkdir -p deps && touch deps/made\"\ncopy_files = [\".env.test\"]";
+    let Some(site) = site(more).await else { return };
+    worked(&site).await;
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert!(!site.folder().await.join("deps").exists());
+    assert!(!site.folder().await.join(ENV).exists());
+    worked(&site).await;
+    site.write(ENV, "of the agent\n").await;
+    let failure = site.folders.make(&place()).await.expect_err("a question");
+    assert!(
+        failure.why.contains("files that Git ignores"),
+        "{failure:?}"
+    );
 }
 
 /// Which changes are gone, and where to write them again.
@@ -191,7 +219,7 @@ async fn what_a_stopped_setup_undid_is_named() {
         wait_until(|| folder.join("done.log").exists()).await;
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, stop.clone());
+    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));
@@ -277,6 +305,109 @@ async fn no_setup_runs_with_a_file_that_may_hold_a_secret_by_now() {
     yes.harmless = Harmless::Named(Vec::new());
     let readied = as_agreed(&site, &yes).await.expect("the user knows it");
     assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
+}
+
+/// A story can wait for days until its turn comes.
+#[tokio::test]
+async fn a_work_asks_before_it_copies_a_secret_that_the_user_has_not_heard_of() {
+    let more = "setup = \"touch deps\"\ncopy_files = [\"./plain.log\", \".env.test\"]";
+    let Some(site) = site(more).await else { return };
+    // Put together, or scanners take this file for one with a key.
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    site.world.write("repo/plain.log", &key);
+    let folder = site.folder().await;
+    let with = async |known: &[String]| {
+        let stop = CancellationToken::new();
+        let readied = Folders::prepare(&site.folders, &place(), known, stop).await;
+        readied.expect("a folder")
+    };
+
+    for (known, new) in [
+        (vec![], vec!["plain.log", ENV]),
+        (vec![ENV.into()], vec!["plain.log"]),
+        (vec!["./plain.log".into()], vec![ENV]),
+    ] {
+        let readied = with(&known).await;
+
+        let failure = readied.how.expect_err("a question");
+        let why = format!(
+            "This may hold secrets by now, so nothing was copied: {}. Go on if the agent may read \
+             it, or take it out of \"copy_files\" in your settings first",
+            new.join(", ")
+        );
+        assert_eq!((failure.why, failure.again), (why, false));
+        assert_eq!(readied.new_secrets, new);
+        for name in ["plain.log", ENV, "deps"] {
+            assert!(!folder.join(name).exists(), "{name}");
+        }
+    }
+
+    // As it names them itself.
+    let readied = with(&["plain.log".into(), ENV.into()]).await;
+    assert!(matches!(readied.how, Ok(Cut::Done(Prepared::Now(_)))));
+    assert_eq!(readied.new_secrets, Vec::<String>::new());
+    assert_eq!(site.read("plain.log").await, key);
+}
+
+/// The yes counts for each of them.
+#[tokio::test]
+async fn a_question_names_every_file_that_may_hold_a_secret() {
+    let names: Vec<String> = (1..=5).map(|number| format!("k{number}.log")).collect();
+    let listed: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    let more = format!("copy_files = [{}]", listed.join(", "));
+    let Some(site) = site(&more).await else {
+        return;
+    };
+    // Put together, or scanners take these files for some with a key.
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    for name in &names {
+        site.world.write(&format!("repo/{name}"), &key);
+    }
+
+    let stop = CancellationToken::new();
+    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+
+    let readied = readied.expect("a folder");
+    assert_eq!(readied.new_secrets, names);
+    let why = readied.how.expect_err("a question").why;
+    assert!(
+        why.contains("k1.log, k2.log, k3.log, k4.log, k5.log. Go on"),
+        "{why}"
+    );
+}
+
+/// Then a commit would have it, and nobody has written it.
+#[tokio::test]
+async fn what_a_setup_changed_before_a_takeover_is_asked_about_after_it() {
+    let more = "setup = \"echo more >> total.rs; sleep 60\"";
+    let Some(site) = site(more).await else { return };
+    let base = site.folders.newest(&place()).await.expect("newest").commit;
+    let before = site.read("total.rs").await;
+    let stop = CancellationToken::new();
+    let place = place();
+    let stopping = async {
+        while site.read("total.rs").await == before {
+            sleep(Duration::from_millis(20)).await;
+        }
+        stop.cancel();
+    };
+    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
+    let (stopped, ()) = tokio::join!(preparing, stopping);
+    assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
+    site.write("own.rs", "of the user\n").await;
+    let back = site.folders.given_back(&place, &base).await;
+    back.expect("nothing is open there");
+    set(&site, "setup = \"true\"");
+
+    let failure = prepare(&site).await.expect_err("a question");
+
+    assert!(
+        failure.why.contains("pull request: total.rs."),
+        "{failure:?}"
+    );
+    site.write("total.rs", &before).await;
+    worked(&site).await;
+    assert_eq!(site.read("own.rs").await, "of the user\n");
 }
 
 /// Then nobody is shown a form, so only the copy tells what the user knew.
@@ -434,7 +565,7 @@ async fn the_user_hears_which_files_are_others_than_they_think() {
         panic!("{:?}", readied.notes);
     };
     assert!(
-        note.contains("Not copied") && note.contains(ENV) && note.contains("move that one away"),
+        note.contains("Not copied") && note.contains(ENV) && note.contains("Move that one away"),
         "{note}"
     );
 

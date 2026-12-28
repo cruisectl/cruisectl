@@ -1,6 +1,6 @@
 //! Where the user settles what a work can't go on without: a check that an agent has
 //! weakened, a finding about which two agents disagree, or one about the title or the
-//! description, which no agent can change. It shows one after the other.
+//! description, for which no agent has found better words. It shows one after the other.
 
 mod words;
 
@@ -401,7 +401,7 @@ impl SettleForm {
         self.tell(match self.point() {
             Point::Check(_) => UserWish::Undo,
             Point::Dispute(point) => UserWish::Decide {
-                point: point.clone(),
+                point: Box::new(point.clone()),
                 leave: None,
             },
             Point::Words(_) => UserWish::Go,
@@ -423,7 +423,7 @@ impl SettleForm {
                     reason,
                 },
                 Point::Dispute(point) | Point::Words(point) => UserWish::Decide {
-                    point: point.clone(),
+                    point: Box::new(point.clone()),
                     leave: Some(reason),
                 },
             });

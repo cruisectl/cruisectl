@@ -3,7 +3,9 @@
 use super::{account, at, key, pr_id, review_draft, sha};
 use crate::domain::agreed::Agreed;
 use crate::domain::work::*;
-use crate::domain::{FilePlace, Gap, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey};
+use crate::domain::{
+    CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, StoryKey,
+};
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it to [`work_requests`].
@@ -69,6 +71,13 @@ pub fn undo() -> Open {
     Open::Undo {
         id: OrderId(2),
         check: WeakId("w1".into()),
+    }
+}
+
+pub fn lost_file() -> LostFile {
+    LostFile {
+        id: LostId("l1".into()),
+        name: "a.rs".into(),
     }
 }
 
@@ -166,6 +175,13 @@ pub fn holds() -> Vec<Hold> {
             name: "sonar".into(),
             page: Some("https://sonar.example/pay/1".into()),
             more: vec!["vercel".into()],
+        },
+        Need::LinesLost {
+            files: vec![LeftWithout {
+                file: lost_file(),
+                reason: Some("It is meant so.".into()),
+            }],
+            main: sha(),
         },
     ];
     let others = [
@@ -285,10 +301,21 @@ pub fn own_words() -> OwnWords {
     words.expect("not too long").expect("words")
 }
 
+fn preparing() -> Preparing {
+    Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    }
+}
+
 pub fn work_requests() -> Vec<WorkRequest> {
     let work = WorkId(Uuid::from_u128(1));
     let start = |is_known: bool| {
-        WorkRequest::Start(HandOver {
+        WorkRequest::Start(Box::new(HandOver {
             story: StoryKey("PAY-2".into()),
             account: is_known.then(account),
             me: is_known.then(|| "a1".into()),
@@ -304,7 +331,12 @@ pub fn work_requests() -> Vec<WorkRequest> {
             words: is_known.then(own_words),
             asks_copilot: is_known,
             only_here: is_known,
-        })
+            prepare: if is_known {
+                preparing()
+            } else {
+                Preparing::default()
+            },
+        }))
     };
     let wishes = [
         UserWish::Pause,
@@ -320,11 +352,11 @@ pub fn work_requests() -> Vec<WorkRequest> {
             reason: "It was a bad test".into(),
         },
         UserWish::Decide {
-            point: Open::Finding(FindingId("f1".into())),
+            point: Box::new(Open::Finding(FindingId("f1".into()))),
             leave: Some("Nobody pays in yen".into()),
         },
         UserWish::Decide {
-            point: Open::Remark(RemarkId("r1".into())),
+            point: Box::new(Open::Remark(RemarkId("r1".into()))),
             leave: None,
         },
         UserWish::Undo,

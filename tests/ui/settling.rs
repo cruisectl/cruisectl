@@ -869,7 +869,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     ui.keys("Later");
     let (_, request) = asked_once(&ui.click("Ctrl+s Send"));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
 
     let mut ui = dispute_page(dispute(points()));
@@ -877,7 +877,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     assert_eq!(asked_for(&ui.click("x Fix")), []);
     assert!(ui.shows("once all points are decided"), "{}", ui.text());
     let (_, request) = asked_once(&ui.keys("y"));
-    let point = finding("f2");
+    let point = Box::new(finding("f2"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
 }
 
@@ -915,7 +915,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     let text = all_of(words_page(points()));
     for part in [
         "Wrong title or description 1 of 2 in PAY-155",
-        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "No agent settles this for you. Correct the title or the description on GitHub and go",
         "The reviewer (opencode) has found this and calls it important:",
         "│ It tells of no refunds",
         "that the pull request doesn't tell",
@@ -929,7 +929,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     ui.keys("Later");
     let (number, request) = asked_once(&ui.ctrl('s'));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
@@ -1572,7 +1572,7 @@ fn the_next_point_comes_after_each_answer() {
         assert!(!ui.shows("another one now"), "{order}\n{}", ui.text());
         ui.keys("x");
         let (number, request) = asked_once(&ui.keys("y"));
-        let point = finding("f2");
+        let point = Box::new(finding("f2"));
         assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
         ui.app
             .on_message(outcome(number, ActionOutcome::Done(String::new())));

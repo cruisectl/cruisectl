@@ -2118,6 +2118,16 @@
               "me": "a1",
               "model": "opus",
               "only_here": true,
+              "prepare": {
+                "files": [
+                  {
+                    "may_be_secret": true,
+                    "path": ".env.test"
+                  }
+                ],
+                "minutes": 15,
+                "setup": "npm ci"
+              },
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -2142,6 +2152,11 @@
               "me": null,
               "model": null,
               "only_here": false,
+              "prepare": {
+                "files": [],
+                "minutes": 0,
+                "setup": null
+              },
               "repo": "shop/pay",
               "reviewer": {
                 "id": "opencode",
@@ -10288,6 +10303,57 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "LinesLost": {
+                  "files": [
+                    {
+                      "file": {
+                        "id": "l1",
+                        "name": "a.rs"
+                      },
+                      "reason": "It is meant so."
+                    }
+                  ],
+                  "main": "a1b2c3"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-00000000002d",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -12218,6 +12284,17 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "setup": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": "Passed",
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
                 "steps": [
                   {
                     "began": "1970-01-01T00:00:01Z",
@@ -12347,6 +12424,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12385,6 +12463,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12423,6 +12502,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12461,6 +12541,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": {
@@ -12499,6 +12580,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -12590,6 +12672,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -12921,6 +13004,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13252,6 +13336,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13583,6 +13668,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,
@@ -13914,6 +14000,7 @@
                 "folder": null,
                 "is_folder_unread": false,
                 "plan": null,
+                "setup": null,
                 "steps": [],
                 "story_changed": null,
                 "tests": null,

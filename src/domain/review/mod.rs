@@ -251,7 +251,17 @@ impl Said {
     }
 
     pub(in crate::domain) fn cut_at(text: &str, most: usize) -> Option<Self> {
-        let line = Self::whole(text);
+        Self::hidden_and_cut_at(text, most, str::to_owned)
+    }
+
+    /// `hide` takes out what nobody may read. It gets the cleaned text, since cleaning can put a
+    /// secret together, and before the cut, which could leave a half of one.
+    pub(in crate::domain) fn hidden_and_cut_at(
+        text: &str,
+        most: usize,
+        hide: impl Fn(&str) -> String,
+    ) -> Option<Self> {
+        let line = hide(&Self::whole(text));
         if !line.contains(char::is_alphanumeric) {
             return None;
         }

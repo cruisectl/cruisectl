@@ -22,6 +22,7 @@ mod fix;
 mod judged;
 mod left;
 mod look_up;
+mod noticed;
 mod old;
 mod open_points;
 mod outside;
@@ -34,6 +35,7 @@ mod readiness;
 mod reasons;
 mod record;
 mod review;
+mod reword;
 mod saying;
 mod sent;
 mod settle;
@@ -60,8 +62,8 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate, Reviewer, Script,
-    Settings, Start, TestRun, Tested,
+    LoopCommit, Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate,
+    Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
@@ -73,6 +75,7 @@ pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
@@ -230,6 +233,7 @@ impl Works {
             lines: Vec::new(),
             notes: Vec::new(),
             record: None,
+            noticed: StepNoticed::default(),
         };
         let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;

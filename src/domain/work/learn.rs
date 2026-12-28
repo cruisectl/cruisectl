@@ -83,7 +83,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             },
             ..work
         },
-        (Step::Build | Step::Fix, Yield::Files { answers, .. }) => Work {
+        (Step::Build | Step::Fix, Yield::Files { answers, .. })
+        | (Step::Fix, Yield::Reworded { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
             ..work
         },
@@ -94,6 +95,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Push, Yield::Pushed(commit)) if is_same(commit) => Work {
             pushed: Some(commit.clone()),
+            has_new_words: false,
             files: work.files.pushed(),
             carried_out: Vec::new(),
             waited: Vec::new(),
@@ -105,6 +107,17 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         },
         (Step::Review, Yield::Reviewed) => Work {
             reviewed: record.before.head.clone(),
+            has_new_words: false,
+            ..work
+        },
+        // The commit is the same, but what the reviewer has read isn't there any more.
+        (Step::Describe, Yield::Nothing | Yield::Noted(_)) if work.has_new_words => Work {
+            reviewed: None,
+            has_new_words: false,
+            ..work
+        },
+        (Step::Describe, Yield::NotDescribed(_)) => Work {
+            has_new_words: false,
             ..work
         },
         (Step::MergeMain, Yield::MergedMain(Merged::Done { commit, tree })) => Work {
@@ -133,11 +146,13 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         {
             work
         }
-        (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
+        (Step::Prepare, Yield::Prepared { .. })
+        | (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::PlanWithChecks(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })
         | (Step::Test, Yield::Tested { .. })
         | (Step::ReadFolder, Yield::Read(_))
+        | (Step::Commit, Yield::Lacks { .. })
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
         | (Step::Describe | Step::Retitle, Yield::Nothing | Yield::Noted(_)) => work,
@@ -146,11 +161,18 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
     Some(work)
 }
 
-/// All comments that were rejected so far. Only one that the agent was told
+/// All points that were rejected so far. Only one that the agent was told
 /// about can be rejected, and only with a reason. One that it has fixed after all isn't
 /// rejected any more.
 fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejection> {
     let told = &record.before.told;
+    let is_told = |point: &Open| match point {
+        // The place can have moved between the look of this step and the one before it.
+        Open::Lost(file) => told
+            .iter()
+            .any(|told| matches!(told, Open::Lost(its) if its.name == file.name)),
+        _ => told.contains(point),
+    };
     let new = answers.iter().filter_map(|answer| match &answer.how {
         Settled::Rejected(reason) if !clean(reason).trim().is_empty() => Some(Rejection {
             point: answer.point.clone(),
@@ -158,14 +180,13 @@ fn rejected(work: &Work, record: &StepRecord, answers: &[Answer]) -> Vec<Rejecti
         }),
         _ => None,
     });
-    let is_comment = |point: &Open| matches!(point, Open::Remark(_) | Open::Finding(_));
     let new: Vec<Rejection> = new
-        .filter(|new| is_comment(&new.point) && told.contains(&new.point))
+        .filter(|new| new.point.can_be_rejected() && is_told(&new.point))
         .collect();
     let is_fixed = |point: &Open| {
         let mut answers = answers.iter();
         let fixed = answers.any(|one| one.point == *point && one.how == Settled::Fixed);
-        fixed && told.contains(point)
+        fixed && is_told(point)
     };
     let is_kept =
         |old: &&Rejection| !is_fixed(&old.point) && !new.iter().any(|new| new.point == old.point);
