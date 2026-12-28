@@ -277,6 +277,7 @@ fn tidy_ups() -> [SavedWork; 2] {
         has_say: true,
         is_wanted: true,
         less: TakeLess::Due,
+        may_be_on_github: true,
         dropped_for: None,
     };
     let dropped = Tidying {

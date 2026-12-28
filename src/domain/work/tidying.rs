@@ -15,6 +15,9 @@ pub struct Tidying {
     /// The user knows that it is more than tidying up, and wants it all the same.
     pub is_wanted: bool,
     pub less: TakeLess,
+    /// A push had begun, and then the branch had a commit that we don't know. Ours can be below
+    /// it.
+    pub may_be_on_github: bool,
     /// The question that any other work would have asked. This one was dropped instead.
     pub dropped_for: Option<Hold>,
 }
@@ -53,7 +56,8 @@ impl Work {
     /// so nobody should wake up to its questions. That ends once the user has a say in it, or
     /// once a part of it can be on GitHub, where others see it.
     pub fn asks_nobody(&self) -> bool {
-        let is_only_here = self.pushed.is_none() && !self.is_pushing();
+        let may_be_there = self.is_pushing() || self.tidying.may_be_on_github;
+        let is_only_here = self.pushed.is_none() && !may_be_there;
         self.is_tidy_up() && is_only_here && !self.tidying.has_say
     }
 
@@ -63,7 +67,8 @@ impl Work {
         self.asks_nobody() && matches!(hold, Hold::Weakened(_) | Hold::Needs(_))
     }
 
-    /// Remembers that the user has a say in it from now on, if they say something about it.
+    /// Remembers that the user has a say in it from now on, if they say something about it. Then
+    /// no agent only takes something back: it could be theirs, or their order would be left out.
     pub(super) fn with_say(self, wish: &Wish) -> Self {
         let is_only_pause = match wish {
             Wish::Pause => true,
@@ -77,6 +82,18 @@ impl Work {
             has_say: true,
             ..self.tidying
         };
+        Self { tidying, ..self }.without_less()
+    }
+
+    /// Remembers that somebody else's commit is on the branch, if ours can be there too.
+    pub(super) fn with_foreign_commit(self) -> Self {
+        if !self.is_tidy_up() || !self.is_pushing() {
+            return self;
+        }
+        let tidying = Tidying {
+            may_be_on_github: true,
+            ..self.tidying
+        };
         Self { tidying, ..self }
     }
 
@@ -86,8 +103,7 @@ impl Work {
         self.asks_nobody() && self.tidying.less == TakeLess::NotAsked
     }
 
-    /// Without the order to take something back, once it is carried out or would hit what the
-    /// user has changed.
+    /// Without the order to take something back, once it is carried out or the user has a say.
     pub(super) fn without_less(self) -> Self {
         let less = match self.tidying.less {
             TakeLess::Due => TakeLess::Done,

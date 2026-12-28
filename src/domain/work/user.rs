@@ -87,7 +87,7 @@ impl Turn<'_> {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
-        let (work, doubt) = see_theirs(start_afresh(work).without_less(), tree);
+        let (work, doubt) = see_theirs(start_afresh(work), tree);
         let counts = Counts {
             is_merged: false,
             ..work.counts

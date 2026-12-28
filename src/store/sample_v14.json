@@ -11418,7 +11418,8 @@
           "dropped_for": null,
           "has_say": true,
           "is_wanted": true,
-          "less": "Due"
+          "less": "Due",
+          "may_be_on_github": true
         },
         "title_checks": [],
         "wait": null,
@@ -11517,7 +11518,8 @@
           },
           "has_say": false,
           "is_wanted": false,
-          "less": "Done"
+          "less": "Done",
+          "may_be_on_github": true
         },
         "title_checks": [],
         "wait": null,

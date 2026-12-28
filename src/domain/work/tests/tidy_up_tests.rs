@@ -155,6 +155,24 @@ fn once_the_user_had_the_folder_no_agent_takes_less() {
     assert_eq!(back.tidying.less, TakeLess::Done);
 }
 
+/// Whoever only takes something back doesn't do what the user wants.
+#[test]
+fn an_order_comes_before_taking_less() {
+    let due = says(&inspecting(), Yield::TooMuchTidied).work;
+    let running = until(due.clone(), Step::Build);
+    let stopped = wish(&running, Wish::Pause).work;
+    let stopped = send(&stopped, &ends(&stopped, StepEnd::Stopped)).work;
+    for paused in [wish(&due, Wish::Pause).work, stopped] {
+        assert_eq!(wish(&paused, Wish::Go).work.tidying.less, TakeLess::Due);
+
+        let ordered = orders(&paused, "Join all sums");
+
+        assert_eq!(ordered.tidying.less, TakeLess::Done);
+        assert_eq!(ordered.phase, Phase::Doing(Step::Build));
+        assert_eq!(ordered.open.len(), 1);
+    }
+}
+
 #[test]
 fn the_user_can_want_more_than_a_tidy_up() {
     let asked = says(&until(changed_by_hand(), Step::Inspect), no_tidy_up()).work;
@@ -306,6 +324,27 @@ fn a_tidy_up_that_may_be_on_github_asks_as_usual() {
     let spent = None;
     let next = send(&push, &Event::Found { step, found, spent }).work;
     assert!(matches!(next.hold, Some(Hold::Needs(_))), "{next:?}");
+}
+
+/// Somebody can have built on our commit right after the push.
+#[test]
+fn a_foreign_commit_is_a_question_once_a_push_has_begun() {
+    let foreign = |work: &Work| send(work, &finds(work, Found::ForeignCommit)).work;
+    let push = until(new_tidy_up(), Step::Push);
+    // The branch of that name is only theirs.
+    assert_eq!(foreign(&push).phase, Phase::Dropped);
+
+    let pushing = send(&push, &finds(&push, Found::NotDone)).work;
+    assert!(pushing.is_pushing());
+    let asked = foreign(&pushing);
+    assert_eq!(need(&asked), &Need::ForeignCommit);
+    assert!(!asked.asks_nobody());
+
+    // It is looked for once more after a pause, and then no push is under way.
+    let paused = wish(&pushing, Wish::Pause).work;
+    let again = foreign(&wish(&paused, Wish::Go).work);
+    assert!(!again.is_pushing());
+    assert_eq!(need(&foreign(&again)), &Need::ForeignCommit);
 }
 
 /// It is a wish of the user and no trouble, and all of it is paid for.

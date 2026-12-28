@@ -118,6 +118,7 @@ impl Turn<'_> {
         let work = count(work, id, spent, is_done);
         let work = match found {
             Found::Unclear | Found::Failed { .. } => with_program(work, id, false),
+            Found::ForeignCommit => without_doubt(work).with_foreign_commit(),
             _ => without_doubt(work),
         };
         let step = record.step;

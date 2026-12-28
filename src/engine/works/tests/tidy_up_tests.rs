@@ -6,6 +6,7 @@ use super::form_tests::find;
 use super::*;
 use crate::domain::OwnTaskKind;
 use crate::domain::tidy_up::{NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic};
+use crate::domain::work::TakeLess;
 use crate::engine::works::plan::{Checks, order};
 use crate::engine::works::tidy_up::{self, tidy_up_task};
 
@@ -356,6 +357,27 @@ async fn a_story_never_hears_that_it_is_too_large() {
     for job in jobs {
         assert!(!job.instructions.contains("too large"));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_order_is_not_only_to_take_something_back() {
+    let looks = vec![TidyChange::Small, TidyChange::TooLarge];
+    let (stage, team, id) = judged(looks, OwnTaskKind::TidyUp, builds()).await;
+    let is_due = |state: &WorkState| state.saved.work.tidying.less == TakeLess::Due;
+    stage.until(id, "less", is_due).await;
+    stage.wish(id, Wish::Pause).await;
+    team.add_turns([Turn::builds("+sums")]);
+    let before = team.jobs().len();
+
+    let order = Wish::SendBack("Join all sums".into());
+    stage.wish(id, order).await;
+    until_opened(&stage, id).await;
+
+    let job = team.jobs().into_iter().skip(before).last();
+    let job = job.expect("a build");
+    assert_eq!(job.data["orders"], serde_json::json!(["Join all sums"]));
+    assert!(job.instructions.contains("Build the whole story"));
+    assert!(!job.instructions.contains("Take back the parts"));
 }
 
 /// The user knows better what they want than a rule about size.
