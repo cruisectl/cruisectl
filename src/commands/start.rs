@@ -53,6 +53,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<(), String> {
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
         .with_folders(folders, home())
+        .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
         .with_way_out(way_out)
         .with_warnings(warnings)
         .with_kept_panes(kept.as_deref());
