@@ -157,13 +157,6 @@ impl Program {
     pub fn has_providers(self) -> bool {
         self.about().has_providers
     }
-
-    /// Which program to offer if this one doesn't work. Whoever asks for it
-    /// has to tell the user, since the text then goes to another company.
-    pub fn next_allowed(self, allowed: &[Self]) -> Option<Self> {
-        let mut others = Self::ALL.into_iter().filter(|other| *other != self);
-        others.find(|other| allowed.contains(other))
-    }
 }
 
 /// What the user chose in the settings.
