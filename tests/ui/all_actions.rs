@@ -862,7 +862,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("2", None),
             ("R", None),
             ("c", None),
-            ("]c", Some("only in the Changes tab")),
+            (")", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
@@ -1497,8 +1497,7 @@ fn your_own_keys_are_shown() {
 #[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(!texts(&all).contains(&"Change status"));
-    for keys in ["m", ":report", ":demo"] {
+    for keys in [":report", ":demo"] {
         assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
     }
     // It is open already.

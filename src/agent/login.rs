@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use super::leak::{self, LoginValues};
+
 /// All of this lies in here.
 const PART: &str = "claudeAiOauth";
 /// What comes back when the program has renewed its login. The second token isn't
@@ -39,6 +41,15 @@ impl Tokens {
     pub fn is_half_of(&self, other: &Self) -> bool {
         self.access == other.access && self.refresh != other.refresh
     }
+}
+
+/// The tokens in the file of a step, also if one of them is missing. The rest of the file
+/// doesn't count: an agent could put a word there that is in many harmless texts.
+pub(super) fn tokens_in(file: &[u8]) -> LoginValues {
+    let file: Value = serde_json::from_slice(file).unwrap_or_default();
+    let tokens = ["accessToken", "refreshToken"].map(|name| file[PART][name].as_str());
+    let real = tokens.into_iter().flatten().filter_map(leak::one);
+    real.fold(LoginValues::default(), LoginValues::and)
 }
 
 /// The old login with what of the new one may come back. All else stays as it was,

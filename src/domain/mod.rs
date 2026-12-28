@@ -36,6 +36,7 @@ mod post;
 mod pr;
 mod pr_issues;
 pub mod pr_text;
+mod private_key;
 pub mod proof;
 mod quote;
 mod ready;
@@ -129,6 +130,7 @@ pub use post::{
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
 pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
+pub(crate) use private_key::{is_long_line, key_edges, start_of_rest};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,

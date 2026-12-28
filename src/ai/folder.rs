@@ -52,6 +52,12 @@ impl RunFolder {
         match file {
             RunFile::New => {}
             RunFile::EmptyFolder => create_private_dir(&path)?,
+            RunFile::ClosedFolder(name) => {
+                create_private_dir(&path)?;
+                let inner = path.join(name);
+                create_private_dir(&inner)?;
+                fs::set_permissions(&inner, Permissions::from_mode(0o500))?;
+            }
             RunFile::Text(text) => {
                 let options = OpenOptions::new()
                     .write(true)

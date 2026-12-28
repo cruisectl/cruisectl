@@ -17,6 +17,8 @@ use super::about;
 use super::account;
 use super::agents::agent_of;
 use super::copy::StepCopy;
+use super::had::{self, HAD_LOGINS};
+use super::leak::{self, LoginValues};
 use super::plain::{self, is_file_with_text};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
@@ -148,11 +150,13 @@ impl Folders {
         }
     }
 
+    /// Has a folder for each conversation of this work, once there was one.
+    pub fn of_work(&self, work: &WorkId) -> PathBuf {
+        self.all.join("works").join(work.0.to_string())
+    }
+
     pub fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {
-        let works = self.all.join("works");
-        works
-            .join(work.0.to_string())
-            .join(conversation.to_string())
+        self.of_work(work).join(conversation.to_string())
     }
 
     /// Whoever has this may change the login that counts, and look for steps that
@@ -187,15 +191,23 @@ pub(super) fn prepare(data_dir: &Path, program: Program) -> Result<Folders, Home
 }
 
 /// Prepares a home for one step of this conversation, with a copy of the login. This
-/// reads and writes files, and it can wait a moment for another one.
+/// reads and writes files, and it can wait a moment for another one. The values are those that
+/// no result may hold.
 pub(super) fn open(
     folders: &Folders,
     work: &WorkId,
     conversation: Uuid,
-) -> Result<(AgentHome, StepCopy), HomeError> {
+) -> Result<(AgentHome, StepCopy, LoginValues), HomeError> {
+    let copy = StepCopy::new(folders, *work)?;
+    // One that can't be read could not be found in a result later, and the program can't use
+    // it either.
+    let Ok(logins) = leak::in_use_of(&copy.login) else {
+        copy.delete();
+        return Err(HomeError::NoLogin);
+    };
+    had::note(folders, work, &logins)?;
     let own = folders.own(work, conversation);
     create_private_dir(&own)?;
-    let copy = StepCopy::new(folders, *work)?;
     let home = copy.home();
     let own_folders = OWN.map(|name| (name, own.join(name)));
     for (name, folder) in &own_folders {
@@ -225,7 +237,7 @@ pub(super) fn open(
         lock: Some(copy.lock()),
         ..AgentHome::new(home)
     };
-    Ok((home, copy))
+    Ok((home, copy, logins))
 }
 
 /// Deletes what [`open`] has made for a conversation, unless there is something in it.
@@ -241,7 +253,14 @@ pub(super) fn delete_unused(folders: &Folders, work: &WorkId, conversation: Uuid
         let _ = fs::remove_dir(own.join(name));
     }
     let _ = fs::remove_dir(&own);
-    let _ = own.parent().map(fs::remove_dir);
+    let work = folders.of_work(work);
+    let is_other =
+        |one: io::Result<fs::DirEntry>| one.is_ok_and(|one| one.file_name() != HAD_LOGINS);
+    // They are only about conversations that are there.
+    if work.read_dir().is_ok_and(|mut all| !all.any(is_other)) {
+        let _ = fs::remove_file(work.join(HAD_LOGINS));
+    }
+    let _ = fs::remove_dir(work);
 }
 
 /// See [`Agent::is_conversation_gone`](super::agents::Agent::is_conversation_gone).

@@ -4,6 +4,7 @@
 //! I/O and have limits, and their results hold no codes that a terminal would
 //! obey. Strings in the answers of the [`Client`] are still as GitHub sent them.
 
+mod about_rules;
 mod activity;
 mod answer;
 mod budget;

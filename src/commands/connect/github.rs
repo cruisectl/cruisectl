@@ -13,11 +13,10 @@ use crate::cli::Service;
 use crate::config::setup::{SetupError, Wait, wait_for};
 use crate::config::{GitHubConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
-use crate::engine::log::Hidden;
 use crate::github::{Connected, Failed, Reader, Source, Wanted};
 use crate::ports::PortError;
 use crate::secrets::github::entry;
-use crate::secrets::{Reading, Secret};
+use crate::secrets::{Hidden, Reading, Secret};
 
 /// Saves a token, but only one that works and belongs to the right person.
 pub(super) fn login(context: &mut Context, from_pipe: bool) -> Result<(), String> {
