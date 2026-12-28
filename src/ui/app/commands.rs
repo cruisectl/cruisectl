@@ -297,6 +297,10 @@ impl App {
             self.go_to_pane(to);
             return true;
         }
+        if cmd == Cmd::Back && self.detail.is_none() {
+            // Nothing closes here that could end the round through what needs the user.
+            self.way.seen_needs.clear();
+        }
         if cmd == Cmd::Back && self.leads_to_screen() {
             self.go_back_to_screen();
             return true;

@@ -310,6 +310,17 @@ fn a_new_round_leaves_out_the_open_entry() {
     assert_eq!(ui.bottom(), " 2 of 2 that need you: your review.");
 }
 
+/// The list is open then, so there is nothing to close.
+#[test]
+fn esc_ends_the_round_on_the_list_too() {
+    let mut ui = ui();
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    ui.key(ESC);
+    ui.keys("gn");
+    assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
+}
+
 /// An agent can be done with a story before Jira has told it.
 #[test]
 fn an_entry_that_cant_be_opened_is_named() {
@@ -360,6 +371,28 @@ fn an_entry_that_cant_be_opened_is_named() {
     early.keys("gn");
     let says = " 1 of 1 that need you: your check. PAY-142 isn't loaded yet.";
     assert!(early.shows(says), "{}", early.text());
+}
+
+/// Both have the same page.
+#[test]
+fn two_pull_requests_of_one_story_take_turns() {
+    let mut ui = Ui::showing(with(|data| {
+        let me = data.me.clone();
+        let is_it = |key: &StoryKey| key.0 == "PAY-129";
+        data.stories.retain(|story| is_it(&story.key));
+        data.stories[0].assignee = Some(person("Lena"));
+        data.prs.retain(|pr| pr.story.as_ref().is_some_and(is_it));
+        data.prs[0].author = me;
+        let mut second = data.prs[0].clone();
+        second.id.number = 999;
+        data.prs.push(second);
+        data.runs.clear();
+        data.sessions.clear();
+    }));
+    for says in [" 1 of 2 ", " 2 of 2 ", " Back at the first. 1 of 2 "] {
+        ui.keys("gn");
+        assert!(ui.bottom().starts_with(says), "{says}\n{}", ui.text());
+    }
 }
 
 /// It stands in the list as the pull request, and its page is the story.
