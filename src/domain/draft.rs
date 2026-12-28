@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{ChangeBody, Changes, FileChange, Hunk, PrId, Row, RowKind, Sha};
+use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, PrId, Row, RowKind, Sha};
 use crate::clean::clean;
 
 #[cfg(test)]
@@ -25,6 +25,10 @@ pub struct ReviewDraft {
     /// so the user decides what becomes of each.
     #[serde(default)]
     pub lost: Vec<LineRemark>,
+    /// Those that went into the terminal of an agent, the newest last. They never go to
+    /// GitHub, unless the user writes them again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub given: Vec<GivenNote>,
     /// When it was changed last.
     pub at: Timestamp,
 }
@@ -233,12 +237,39 @@ impl LineRemark {
         self.path == path && self.side.number(row) == Some(self.line)
     }
 
-    fn found_in(&self, changes: &Changes) -> Option<Self> {
+    pub(super) fn file_in<'a>(&self, changes: &'a Changes) -> Option<&'a FileChange> {
         let mut files = changes.files.iter();
         let same = files.find(|file| file.path == self.path);
         let mut files = changes.files.iter();
         let renamed = || files.find(|file| file.old_path.as_ref() == Some(&self.path));
-        let file = same.or_else(renamed)?;
+        same.or_else(renamed)
+    }
+
+    /// Whether its code is there at all, wherever that is.
+    pub(super) fn is_somewhere_in(&self, file: &FileChange) -> bool {
+        !self.spots_in(file).is_empty()
+    }
+
+    /// Whether the lines around it are there, in one part, so that the change shows all that is
+    /// between them now. Of lines that were gone, nothing can be there.
+    pub(super) fn has_both_ends_in(&self, file: &FileChange) -> bool {
+        let near = self.near.as_ref();
+        let around = near.and_then(|near| near.before.as_ref().zip(near.after.as_ref()));
+        let (Some((before, after)), Side::New, ChangeBody::Rows(hunks)) =
+            (around, self.side, &file.body)
+        else {
+            return false;
+        };
+        let has_both = |hunk: &Hunk| {
+            let rows = self.rows_of(hunk);
+            let mut rows = rows.iter().map(|row| row.code().0);
+            rows.any(|row| row == *before) && rows.any(|row| row == *after)
+        };
+        hunks.iter().any(has_both)
+    }
+
+    pub(super) fn found_in(&self, changes: &Changes) -> Option<Self> {
+        let file = self.file_in(changes)?;
         let spot = self.spot_in(file)?;
         let written_at = self.written_at.unwrap_or(self.line);
         let moved = Self {

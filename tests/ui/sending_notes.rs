@@ -47,6 +47,7 @@ fn note(id: u128, body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
+        given: Vec::new(),
         pr: pr_id(NUMBER),
         head: head(),
         verdict: None,
