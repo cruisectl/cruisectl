@@ -227,6 +227,11 @@ fn perhaps_only_here(repo: &str) -> String {
     )
 }
 
+/// A second model beside the first one would stop the agents of that repo, since nobody could say
+/// which one they are to use.
+const SAME_ONE: &str = "Name the same one in each, in place of the others of that program, and in \
+                        \"programs\" under [ai].";
+
 /// If each repo allows the same program and only its models differ, the user would look for the
 /// reason in vain.
 ///
@@ -270,13 +275,12 @@ fn other_models(config: &Config, project: &str) -> Option<String> {
     } else if lists.iter().any(|agents| are_all_local(agents)) {
         format!(
             "No model is in \"agents\" of every {of_all}, and one of them allows only models on \
-             this computer. Name such a model in \"agents\" of each, and in \"programs\" under \
-             [ai]."
+             this computer. {SAME_ONE} It has to be one that runs on this computer."
         )
     } else {
         format!(
-            "No model is in \"agents\" of every {of_all}. Name one in each, and in \"programs\" \
-             under [ai]. An agent with it may then see the code there too."
+            "No model is in \"agents\" of every {of_all}. {SAME_ONE} An agent with it may then \
+             see the code there too."
         )
     };
     let more = match programs {

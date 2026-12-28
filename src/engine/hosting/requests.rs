@@ -498,7 +498,7 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
 
 /// The model for an agent that may work there, or `None` for the usual one of the
 /// program, which one with providers doesn't have. Every folder of the repo has to allow it.
-pub(super) fn model_of(
+pub(in crate::engine) fn model_of(
     config: &Config,
     repo: &RepoConfig,
     agent: &str,

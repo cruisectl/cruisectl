@@ -4,6 +4,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::ai::Program::{Claude, OpenCode};
+use crate::engine::hosting::model_of;
 use crate::paths::{Folders, Paths, Profile};
 use crate::story_draft::DraftStore;
 
@@ -256,9 +257,34 @@ async fn a_model_for_all_repos_is_said_to_see_their_code() {
 
     let why = why_none(&(in_ai("\"claude: haiku\"") + &settings)).await;
 
-    let expected = "No model is in \"agents\" of every repo of PAY. Name one in each, and in \
-                    \"programs\" under [ai]. An agent with it may then see the code there too.";
+    let expected = "No model is in \"agents\" of every repo of PAY. Name the same one in each, in \
+                    place of the others of that program, and in \"programs\" under [ai]. An agent \
+                    with it may then see the code there too.";
     assert_eq!(why, expected);
+    followed("claude", ["claude: haiku", "claude: sonnet"]).await;
+}
+
+/// The user names the first model in both repos, in place of the second one. Then the AI may read
+/// the stories, and the agents of both repos still know their model.
+async fn followed(agent: &str, [model, other]: [&str; 2]) -> Rules {
+    let programs_too = in_ai(&format!("\"{model}\"")) + &of_pay("/one", &format!("\"{model}\""));
+    let model_in = |second: &str| {
+        // Of a missing folder, only the limits are known.
+        let dir = TempDir::new().expect("a folder");
+        let folder = folder_with(&dir, &[]);
+        let second = repo(&folder, "github = \"shop/two\"\n", second);
+        let config = Config::parse(&format!("{programs_too}{second}"), None).expect("settings");
+        model_of(&config, &config.repos[0], agent)
+    };
+    let wanted = model.split_once(": ").map(|(_, model)| model.to_owned());
+    assert_eq!(model_in(&format!("\"{model}\"")), Ok(wanted));
+    let beside = model_in(&format!("\"{other}\", \"{model}\""));
+    beside.expect_err("with both, nobody knows which one");
+
+    let settings = format!("{programs_too}{}", of_pay("/two", &format!("\"{model}\"")));
+    let after = rules_of(&settings, "PAY").await;
+    assert_eq!(after.programs.len(), 1, "{settings}");
+    after
 }
 
 /// Whoever follows the message keeps the limit.
@@ -270,17 +296,24 @@ async fn nobody_is_told_to_let_a_service_into_a_repo_with_only_local_models() {
     let expected = "Every repo of PAY allows \"opencode: ollama/qwen3:8b\", so add that to \
                     \"programs\" under [ai].";
     assert_eq!(why, expected);
-    let followed = in_ai("\"opencode: anthropic/x\", \"opencode: ollama/qwen3:8b\"") + &local;
-    let after = rules_of(&followed, "PAY").await;
+    let changed = in_ai("\"opencode: anthropic/x\", \"opencode: ollama/qwen3:8b\"") + &local;
+    let after = rules_of(&changed, "PAY").await;
     assert_eq!(programs(&after), [OpenCode]);
     assert!(after.stays_here.is_some());
 
     let other = of_pay("/two", "\"opencode: anthropic/x\"");
     let why = why_none(&format!("{service}{local}{other}")).await;
     let expected = "No model is in \"agents\" of every repo of PAY, and one of them allows only \
-                    models on this computer. Name such a model in \"agents\" of each, and in \
-                    \"programs\" under [ai].";
+                    models on this computer. Name the same one in each, in place of the others of \
+                    that program, and in \"programs\" under [ai]. It has to be one that runs on \
+                    this computer.";
     assert_eq!(why, expected);
+    let after = followed(
+        "opencode",
+        ["opencode: ollama/qwen3:8b", "opencode: anthropic/x"],
+    )
+    .await;
+    assert!(after.stays_here.is_some());
 }
 
 /// An issue belongs to a repo, which can have several folders.
