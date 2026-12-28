@@ -661,18 +661,20 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         clean(&work.repo)
     )];
     if work.has_begun {
-        lines.extend([
+        lines.push(
             "cruisectl takes it off its lists and forgets how far it was. Its steps, with the \
              plan and the words of the agent, stay in the database on this computer. So do the \
              name of the agent, the price and why it stopped."
                 .into(),
+        );
+        if work.pr.is_some() {
+            lines.push(FINDINGS_STAY.into());
+        }
+        lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
             where_it_was(place),
         ]);
-        if work.pr.is_some() {
-            lines.push(FINDINGS_STAY.into());
-        }
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
