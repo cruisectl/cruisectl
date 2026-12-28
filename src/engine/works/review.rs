@@ -15,17 +15,19 @@ use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
+use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
+use crate::ai::quote;
 use crate::clean::clean;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
-    read_review, shape,
+    read_review, shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
@@ -88,6 +90,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     `still_there` if it isn't. `line` is where it is now, and `words` says why.\n\
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
+
+fn task() -> String {
+    format!("{TASK}\n- {}", noticed::task())
+}
+
+pub(super) fn shape() -> Value {
+    noticed::with_part(review_shape())
+}
 
 /// What the reviewer was given. Its answer can only be read with it: it names things by
 /// their number.
@@ -202,7 +212,7 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (instructions, data) = briefing.end(TASK);
+        let (instructions, data) = briefing.end(&task());
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -305,7 +315,10 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         earlier: &given.earlier,
     };
     let review = match answer {
-        Some(answer) => read_review(answer, &asked).map_err(|why| why.to_string()),
+        Some(answer) => {
+            let review = read_review(&noticed::without_part(answer), &asked);
+            review.map_err(|why| why.to_string())
+        }
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
@@ -386,7 +399,8 @@ pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     let end = Instant::now() + COMPARING;
     for file in files {
         let shown = shown(file, end);
-        let its = shown.to_string().len();
+        // Some signs are longer there, and a program refuses a task that is too long.
+        let its = quote(&shown, str::to_owned).len();
         if its <= MOST_OF_FILE && size + its <= MOST_OF_ALL {
             size += its;
             changes.shown.push(shown);
@@ -547,6 +561,23 @@ mod tests {
         let left_out = changes_of(&many).left_out;
         assert_eq!(left_out.len(), MOST_NAMED + 1);
         assert!(left_out[MOST_NAMED].contains("7 more files"));
+    }
+
+    #[test]
+    fn signs_that_get_longer_do_not_make_the_task_too_long() {
+        for sign in ["$", "@", "\u{1}"] {
+            let full = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 90));
+            let part = whole(&format!("{}\n", sign.repeat(79)).repeat(MOST_OF_FILE / 600));
+            let mut files = vec![file("full.sh", None, full)];
+            files.extend((0..9).map(|number| file(&format!("{number}.sh"), None, part.clone())));
+
+            let changes = changes_of(&files);
+
+            let sent = quote(&json!(changes.shown), str::to_owned).len();
+            assert!(sent < MOST_OF_ALL + 1_000, "{sign:?}: {sent}");
+            assert!(changes.left_out[0].contains("full.sh"), "{sign:?}");
+            assert!(!changes.shown.is_empty(), "{sign:?}");
+        }
     }
 
     /// Files without lines take room too.

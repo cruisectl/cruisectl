@@ -23,6 +23,9 @@ const NOT_CONTACTED: [(&str, &str); 9] = [
 ];
 const NO_COPILOT: &str = "agents with Copilot don't start yet";
 
+/// Hosts that only `OpenCode` itself contacts, for its list of models. The code names none of them.
+const ASKED_BY_OPEN_CODE: [&str; 2] = ["models.dev", "models.opencode.ai"];
+
 #[test]
 fn every_host_in_the_code_is_on_the_page() {
     let named = hosts_in(PAGE);
@@ -39,7 +42,10 @@ fn every_host_in_the_code_is_on_the_page() {
 fn every_host_on_the_page_is_in_the_code() {
     let code = hosts_in_code();
     let named = quoted(PAGE).into_iter().flat_map(hosts_in);
-    let gone: Vec<_> = named.filter(|host| !code.contains(host)).collect();
+    let known = |host: &String| ASKED_BY_OPEN_CODE.contains(&host.as_str());
+    let gone: Vec<_> = named
+        .filter(|host| !code.contains(host) && !known(host))
+        .collect();
     assert!(gone.is_empty(), "{gone:?}");
 }
 
@@ -48,6 +54,11 @@ fn no_exception_is_left_over() {
     let code = hosts_in_code();
     for (host, why) in NOT_CONTACTED {
         assert!(code.contains(host), "{host} ({why})");
+    }
+    let named = hosts_in(PAGE);
+    for host in ASKED_BY_OPEN_CODE {
+        assert!(named.contains(host), "the page doesn't name {host}");
+        assert!(!code.contains(host), "the code names {host}");
     }
 }
 

@@ -203,8 +203,9 @@ impl Book for StoreBook {
                 lines,
                 notes,
                 record,
+                noticed,
             } = &page;
-            store.save_work_with(saved, lines, notes, record.as_ref())
+            store.save_work_with(saved, lines, notes, record.as_ref(), noticed)
         })
         .await
     }

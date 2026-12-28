@@ -1,7 +1,7 @@
 //! What the engine tells the user.
 
 use crate::clean::{clean, cut_after};
-use crate::domain::StoryKey;
+use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
 use crate::protocol::ActionOutcome;
 
@@ -246,8 +246,12 @@ pub fn try_again(why: String) -> String {
 
 /// For a change that must not be sent without its log entry.
 pub fn not_logged(why: &str) -> String {
-    let why = one_line(why);
-    format!("The action log couldn't be saved, so this wasn't sent to Jira. {why}")
+    not_logged_for(StoryService::Jira, why)
+}
+
+pub fn not_logged_for(service: StoryService, why: &str) -> String {
+    let (service, why) = (service.name(), one_line(why));
+    format!("The action log couldn't be saved, so this wasn't sent to {service}. {why}")
 }
 
 /// For a story that is not where the move put it.

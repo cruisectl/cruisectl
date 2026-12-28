@@ -138,6 +138,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git hangs for a minute when somebody looks for one of these files in a commit.
+    pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.

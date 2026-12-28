@@ -140,7 +140,7 @@ fn a_work_that_stands_still_says_which_kind_of_question_it_has() {
         ..held(Hold::Paused)
     };
     let why = why(&with_work(trouble));
-    assert_eq!(texts(&why), ["claude can't go on: \"The disk is full.\""]);
+    assert_eq!(texts(&why), ["claude can't go on: \"The disk is full\""]);
 }
 
 #[test]

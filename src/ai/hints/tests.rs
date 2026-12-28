@@ -260,6 +260,54 @@ fn a_token_is_hidden_wherever_it_stands() {
     }
 }
 
+/// Each line is a criterion of its own then.
+#[test]
+fn a_key_is_hidden_across_criteria() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let last = first.replace("BEGIN", "END");
+    let line = "a1B2".repeat(16);
+    let files = changes(vec![card()]);
+    let told = |lines: &[&str]| data(&about(&files, Some(&story(lines))))["story"].clone();
+
+    let whole = told(&["Visa works", &first, &line, "Zz9=", &last, "Refunds work"]);
+    let end = told(&["Visa works", &line, "Zz9=", &last, "Refunds work"]);
+
+    for story in [whole, end] {
+        let criteria = story["criteria"].as_array().expect("a list");
+        let texts: Vec<_> = criteria.iter().map(|one| &one["text"]).collect();
+        let (first, last) = (texts[0], texts[texts.len() - 1]);
+        assert_eq!([first, last], ["Visa works", "Refunds work"]);
+        let between = &texts[1..texts.len() - 1];
+        assert!(between.iter().all(|text| **text == "(hidden)"), "{texts:?}");
+    }
+}
+
+/// Nobody can tell where it ends, so all that follows is hidden.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
+    let first = format!("-----BEGIN {}-----", "PRIVATE KEY");
+    let sentence = format!("The upload refuses a file with {first} in it.");
+    let files = changes(vec![card()]);
+    let left_out = |about: &ToReviewWithHints| data(about)["left_out"].clone();
+    let usual = left_out(&about(&files, Some(&story(&[]))));
+    assert_eq!(usual, json!([]));
+
+    let of_pr = ToReviewWithHints {
+        text: &sentence,
+        ..about(&files, None)
+    };
+    assert_eq!(left_out(&of_pr), json!([HintGap::TextOfPr.words()]));
+    let mut described = story(&[]);
+    described.description = text(&sentence);
+    for (story, part) in [
+        (described, LeftOut::Description),
+        (story(&[&sentence, "Refunds work"]), LeftOut::Criteria),
+    ] {
+        let words = HintGap::Story(part).words();
+        assert_eq!(left_out(&about(&files, Some(&story))), json!([words]));
+    }
+}
+
 fn hides_a_token(token: &str) {
     let with = |before: &str| format!("{before} {token}");
     let mut story = story(&[&with("Works with")]);
