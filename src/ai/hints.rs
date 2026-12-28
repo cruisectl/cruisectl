@@ -9,8 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::material::{Material, Shown};
-use super::story::one_line;
-use super::tidy::tidy;
+use super::tidy::tidy_line;
 use super::{Field, Job, Shape};
 use crate::clean::cut_to;
 use crate::domain::{
@@ -264,9 +263,8 @@ fn criteria(
 
 /// One line that is safe to show. `None` if it says nothing.
 fn line(text: &str, most: usize) -> Option<String> {
-    let text = one_line(&tidy(text));
-    text.contains(char::is_alphanumeric)
-        .then(|| cut_to(&text, most))
+    let text = tidy_line(&cut_to(&tidy_line(text), most));
+    text.contains(char::is_alphanumeric).then_some(text)
 }
 
 #[cfg(test)]
