@@ -133,7 +133,7 @@ impl App {
             After::Finish(key) => {
                 let question = merged.and_then(|(pr, _)| finish(&key, &pr, snapshot));
                 if let Some(question) = question {
-                    self.dialogs.push_back(question.into());
+                    self.ask_later(question);
                 }
                 Vec::new()
             }

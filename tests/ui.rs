@@ -62,6 +62,7 @@ mod ui {
     mod issues;
     mod kanban;
     mod keeping;
+    mod late_questions;
     mod links;
     mod lists;
     mod log;

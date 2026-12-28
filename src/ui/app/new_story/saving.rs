@@ -235,7 +235,7 @@ impl App {
     fn ask_about_offer(&mut self, text: &str) {
         let mut question = Question::story(text, Yes::UseText);
         question.after_no = Some(WAITS);
-        self.dialogs.push_front(question.into());
+        self.ask_about_form(question);
     }
 
     pub(super) fn use_offer(&mut self) {

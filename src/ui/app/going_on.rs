@@ -109,7 +109,7 @@ impl App {
         let after = "Copy this command? Run it in a terminal, then try again here.";
         paragraphs.extend([String::new(), clean(&command), String::new(), after.into()]);
         let question = Question::new(paragraphs, Answer::Command(command));
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     pub(super) fn copy_command(&mut self, command: String) -> Vec<Effect> {
