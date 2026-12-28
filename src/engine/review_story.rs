@@ -80,13 +80,19 @@ impl Engine {
     /// This can wait for the disk, so nobody may hold the state meanwhile.
     async fn review_column(&self, repo: String) -> Result<Option<String>, PortError> {
         let github = self.ports().github.clone();
-        let read = move || within(LIMIT, move || github.review_column(&repo));
-        let read = spawn_blocking(read).await;
-        read.map_or_else(
-            |_| Err(PortError::Other(REPORT.into())),
-            |read| read.unwrap_or_else(|slow| Err(too_slow(slow))),
-        )
+        in_time(move || github.review_column(&repo)).await
     }
+}
+
+/// Reads something of the settings, and gives up if the disk is too slow.
+pub(super) async fn in_time<T: Send + 'static>(
+    read: impl FnOnce() -> Result<T, PortError> + Send + 'static,
+) -> Result<T, PortError> {
+    let read = spawn_blocking(move || within(LIMIT, read)).await;
+    read.map_or_else(
+        |_| Err(PortError::Other(REPORT.into())),
+        |read| read.unwrap_or_else(|slow| Err(too_slow(slow))),
+    )
 }
 
 /// The status of the story. If Jira gave it without a name, the list can know that.

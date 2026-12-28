@@ -29,6 +29,7 @@ mod private_tests;
 mod proof_ci_tests;
 mod proof_tests;
 mod readiness_tests;
+mod reason_tests;
 mod record_tests;
 mod review_tests;
 mod reviewed_tests;

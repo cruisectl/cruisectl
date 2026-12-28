@@ -23,6 +23,7 @@ mod log;
 mod login;
 mod long_log;
 mod missing;
+mod muting;
 mod news;
 mod not_yet;
 mod noted;

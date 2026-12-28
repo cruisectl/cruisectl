@@ -2011,6 +2011,28 @@
                 ],
                 "unread": "2 changed files have names that can't be read."
               },
+              "size": {
+                "Known": {
+                  "most": {
+                    "Set": 300
+                  },
+                  "size": {
+                    "files": 31,
+                    "generated": {
+                      "files": 3,
+                      "lines": 7800
+                    },
+                    "is_cut": true,
+                    "largest": [
+                      [
+                        "src/pay.rs",
+                        700
+                      ]
+                    ],
+                    "lines": 1240
+                  }
+                }
+              },
               "work": {
                 "accepted": [
                   {
@@ -2719,6 +2741,9 @@
       }
     ],
     "Sync",
+    {
+      "Mute": true
+    },
     [
       {
         "LoginChanged": "Jira"
@@ -3373,6 +3398,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "mute": "On",
         "pauses": [
           {
             "is_shortened": true,
@@ -10945,6 +10971,12 @@
           "answer": {
             "Ok": {
               "Talk": {
+                "for_others": [
+                  [
+                    "AI_2",
+                    "Nobody pays in yen."
+                  ]
+                ],
                 "has_pending_review": true,
                 "is_cut": true,
                 "is_refused": true,
@@ -15269,6 +15301,28 @@
                   ],
                   "unread": "2 changed files have names that can't be read."
                 },
+                "size": {
+                  "Known": {
+                    "most": {
+                      "Set": 300
+                    },
+                    "size": {
+                      "files": 31,
+                      "generated": {
+                        "files": 3,
+                        "lines": 7800
+                      },
+                      "is_cut": true,
+                      "largest": [
+                        [
+                          "src/pay.rs",
+                          700
+                        ]
+                      ],
+                      "lines": 1240
+                    }
+                  }
+                },
                 "work": {
                   "accepted": [
                     {
@@ -16510,6 +16564,29 @@
                   "warning": "It keeps too little in mind."
                 }
               ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
+                }
+              ],
               "repos": [
                 {
                   "agents": [
@@ -16601,6 +16678,29 @@
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
+                }
+              ],
+              "notes": [
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Told"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "TellsSome"
+                },
+                {
+                  "agent": "claude",
+                  "goes_on": true,
+                  "model": "opus",
+                  "needs": "It needs a key.",
+                  "price": "Untold"
                 }
               ],
               "repos": [

@@ -343,6 +343,7 @@ fn an_answer_for_another_look_is_ignored() {
             has_pending_review: false,
             is_cut: false,
             is_refused: false,
+            for_others: Vec::new(),
         })))
     };
 

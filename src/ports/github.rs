@@ -245,6 +245,12 @@ pub trait GitHub: Send + Sync {
     fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
         Ok(None)
     }
+
+    /// With more changed lines, a change of this repo is too big, if the settings say so at
+    /// this moment. 0 if the size doesn't matter. This can block just as long.
+    fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
+        Ok(None)
+    }
 }
 
 /// Acts in the user's name. Never give this to code that runs for an agent.
