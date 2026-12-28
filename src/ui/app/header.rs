@@ -50,7 +50,7 @@ fn counters(view: &View) -> Line<'static> {
     let counters = counters.into_iter();
     let counters = counters.filter(|(count, _, _)| is_synced || *count > 0);
     let mut spans = Vec::new();
-    if view.snapshot.is_muted {
+    if view.snapshot.is_muted() {
         spans.push(Span::raw(MUTED));
     }
     for (count, what, style) in counters {

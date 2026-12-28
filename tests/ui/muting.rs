@@ -8,7 +8,7 @@ use super::support::*;
 
 fn with_mute(is_muted: bool) -> Snapshot {
     Snapshot {
-        is_muted,
+        mute: is_muted.into(),
         ..snapshot()
     }
 }

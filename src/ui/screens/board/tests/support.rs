@@ -8,8 +8,8 @@ use ratatui::buffer::Buffer;
 
 use crate::demo;
 use crate::domain::{
-    Action, BoardKind, IssueId, Person, Pr, Readiness, RemarkHead, RemarkId, RemarkKind, Snapshot,
-    Sprint, Story, StoryKey, samples,
+    Action, BoardKind, IssueId, Mute, Person, Pr, Readiness, RemarkHead, RemarkId, RemarkKind,
+    Snapshot, Sprint, Story, StoryKey, samples,
 };
 use crate::ports::{Ask, GitHubAsk};
 use crate::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi};
@@ -129,7 +129,7 @@ pub fn nothing() -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
-        is_muted: false,
+        mute: Mute::Off,
     }
 }
 

@@ -293,7 +293,7 @@ impl App {
         };
         let (left, right) = header::sprint_and_counters(view, top.width);
         frame.render_widget(left, top);
-        if view.snapshot.is_muted {
+        if view.snapshot.is_muted() {
             let left = usize::from(top.right()).saturating_sub(right.width());
             let area = Rect {
                 x: u16::try_from(left).unwrap_or(top.x),

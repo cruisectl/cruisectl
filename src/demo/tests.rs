@@ -3,7 +3,7 @@ use jiff::{SignedDuration, Timestamp, civil::date};
 use super::ports;
 use crate::domain::samples::deeds;
 use crate::domain::{
-    Deed, ItemRef, SessionState, Snapshot, StoryKey, WorkItem, WorkList, work_list,
+    Deed, ItemRef, Mute, SessionState, Snapshot, StoryKey, WorkItem, WorkList, work_list,
 };
 use crate::ports::{
     Ask, Found, GitHubAsk, GitHubData, JiraData, LoginProblem, PortError, Ports, Sent,
@@ -78,7 +78,7 @@ async fn snapshot(ports: &Ports) -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
-        is_muted: false,
+        mute: Mute::Off,
     }
 }
 

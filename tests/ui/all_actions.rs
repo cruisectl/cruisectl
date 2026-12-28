@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
-    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, PostStage, Right,
+    Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
     SessionState, Snapshot, StoryAnswer, StoryKey, StoryRequest,
 };
 use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
@@ -1916,7 +1916,7 @@ fn an_entry_says_what_it_does_now() {
             "without notifications",
             || {
                 let muted = Snapshot {
-                    is_muted: true,
+                    mute: Mute::On,
                     ..data()
                 };
                 at(":board", muted)
@@ -2037,7 +2037,10 @@ fn muting_is_never_turned_around_by_another_window() {
         (false, "Mute notifications"),
         (true, "Unmute notifications"),
     ] {
-        let with = |is_muted| Snapshot { is_muted, ..data() };
+        let with = |is_muted: bool| Snapshot {
+            mute: is_muted.into(),
+            ..data()
+        };
         for (is_changed, sent) in [(false, 1), (true, 0)] {
             let mut ui = at(":backlog", with(is_muted));
             go_to(&mut ui, "PAY-151");

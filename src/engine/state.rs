@@ -22,7 +22,6 @@ use super::last_looks::LastLooks;
 use super::linking::Links;
 use super::login::Whose;
 use super::marks::Marks;
-use super::muting::Mute;
 use super::order::Orders;
 use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
@@ -35,7 +34,7 @@ use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
 use crate::domain::work::WorkView;
-use crate::domain::{BoardKind, Person, PrId, Session, Snapshot, Story, StoryKey};
+use crate::domain::{BoardKind, Mute, Person, PrId, Session, Snapshot, Story, StoryKey};
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, Store, StoreError};
 
@@ -296,7 +295,7 @@ impl State {
             synced_at: self.synced_at,
             problems: self.trouble.lines(self.offline),
             pauses: self.trouble.pauses(),
-            is_muted: self.mute == Mute::On,
+            mute: self.mute,
             is_cut: false,
         }
     }

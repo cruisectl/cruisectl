@@ -200,7 +200,7 @@ fn snapshot() -> Snapshot {
         synced_at: Some(at(7)),
         problems: vec!["You're offline.".into()],
         pauses: [Some(at(8)), None].map(pause).into(),
-        is_muted: true,
+        mute: Mute::On,
         is_cut: true,
     }
 }
