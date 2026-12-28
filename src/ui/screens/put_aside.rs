@@ -28,8 +28,8 @@ const COLUMNS: [Column; 7] = [
     Column::Sign,
     Column::Name,
     Column::Title,
-    Column::Left,
-    Column::Left,
+    Column::Extra,
+    Column::Reason,
     Column::Extra,
     Column::Right,
 ];

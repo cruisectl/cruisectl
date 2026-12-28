@@ -454,7 +454,7 @@ A company can also set this in its account at Claude. Claude Code gets that only
 `:saved` lists what cruisectl has put aside, so that no work gets lost:
 
 - **Work folders** that made room for a new one, for example because you dropped a story and handed it over again. They stay for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them was changed since.
-- **Commits of an agent** that were only in the agent's own copy of the repo when another agent began without them. They stay while they are nowhere else.
+- **Commits of an agent**, which it has in a copy of the repo of its own, when a new agent began without them. They stay while they are nowhere else.
 - **What an agent left** when you moved or deleted its work folder yourself. cruisectl never deletes that by itself.
 
 A story stands in front if cruisectl knows it from its own work or from the name of the branch. Below the list you see where the folder is, and what in the one under the cursor is nowhere else: commits, changed and new files, and files that Git ignores. For that, cruisectl compares with what it last loaded from GitHub, and it doesn't ask GitHub again. It also names what it didn't look into, such as another repo inside of the folder.

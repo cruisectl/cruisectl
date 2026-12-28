@@ -446,6 +446,7 @@ fn a_name_can_not_control_the_terminal() {
     let list = AsideList {
         entries: vec![AsideEntry {
             path: odd.into(),
+            story: Some(story_key(odd)),
             id: AsideId {
                 repo: odd.into(),
                 ..entry(AsideKind::WorkFolder, "a", 1).id
@@ -472,7 +473,7 @@ fn a_small_window_keeps_the_list_and_says_that_the_rest_is_missing() {
     let page = pages.find(|page| page.id == ScreenId::PutAside);
     let page = page.expect("the screen");
 
-    let (shown, _) = areas::draw(&page, &real_snapshot(), (60, 12));
+    let (shown, _) = areas::draw(&page, &real_snapshot(), (60, 8));
 
     let shown = lines(&shown).join("\n");
     for text in ["shop/old", "feat/PAY", "The window is too small"] {
