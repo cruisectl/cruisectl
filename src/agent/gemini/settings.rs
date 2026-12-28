@@ -6,6 +6,7 @@
 use std::fmt::Write;
 
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::agent::Rights;
 
@@ -176,8 +177,9 @@ pub(super) fn ours(mode: Mode) -> Value {
     if let Mode::Step(_, turns) = mode {
         // Zero would be no turn at all.
         settings["model"] = json!({"maxSessionTurns": turns.max(1)});
-        // A step trusts the folder, so it reads the rules of the repo itself.
-        settings["context"] = json!({"fileName": ["GEMINI.md", "AGENTS.md"]});
+        // It would take orders from such a file in the work folder. The task has those of the
+        // main branch. No repo can have a file with this name.
+        settings["context"] = json!({"fileName": Uuid::new_v4()});
     }
     settings
 }
@@ -298,6 +300,14 @@ mod tests {
                 assert_eq!(settings.pointer(place), Some(&value), "{place}");
             }
         }
+    }
+
+    /// An agent before it, or somebody with another branch, could have written them.
+    #[test]
+    fn a_step_takes_no_orders_from_a_file_in_the_work_folder() {
+        let name = |rights| ours(Mode::Step(rights, 7))["context"]["fileName"].clone();
+        let (one, other) = (name(Rights::Write), name(Rights::Read));
+        assert!(one.is_string() && one != other, "nobody can know it before");
     }
 
     #[test]

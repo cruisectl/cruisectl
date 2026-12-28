@@ -5,13 +5,15 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::start::command;
 use super::step::Gemini;
 use crate::agent::lines::{Lines, MOST_LINE};
 use crate::agent::program::Program as _;
-use crate::agent::samples::job;
+use crate::agent::samples::{CONVERSATION, job};
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
 const BUILD: &str = include_str!("lines/build.jsonl");
@@ -329,34 +331,56 @@ fn a_run_without_its_end_is_a_failure() {
 }
 
 #[test]
+fn a_step_reaches_only_the_service_of_google() {
+    let mut job = going_on();
+    job.choice.model = Some("--yolo".into());
+
+    let call = command(&job, &AgentHome::new("/home/.gemini".into()))
+        .ok()
+        .expect("a call");
+
+    assert_eq!(call.hosts, ["generativelanguage.googleapis.com"]);
+    assert_eq!(call.environment[0], ("GEMINI_CLI_HOME", "/home".into()));
+    let options = [
+        "--skip-trust",
+        "--admin-policy=/home/.gemini/cruisectl.toml",
+        "--output-format=stream-json",
+        &format!("--resume={CONVERSATION}"),
+        "--model=--yolo",
+    ];
+    assert_eq!(call.arguments, options);
+    // The answer has to fit this, and nothing else tells it.
+    assert!(!call.input.contains("JSON Schema"));
+    let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
+        .ok()
+        .expect("a call");
+    assert!(call.input.contains("JSON Schema"));
+}
+
+#[test]
 fn a_refused_key_is_a_login() {
     let command = Program::Gemini.login_command();
-    for (message, code) in [
-        (
-            "[API Error: API key not valid. Please pass a valid API key.]",
-            144,
-        ),
-        (
-            "[API Error: API key expired. Please renew the API key.]",
-            144,
-        ),
-        ("[API Error: Something new]", 145),
+    for message in [
+        "[API Error: API key not valid. Please pass a valid API key.]",
+        "[API Error: API key expired. Please renew the API key.]",
+        "[API Error: Your API key was reported as leaked. Please use another API key.]",
     ] {
-        let (_, end) = read(&writer(), &failing(message), Some(code));
+        let (_, end) = read(&writer(), &failing(message), None);
         assert_eq!(end.end, StepEnd::Login(command.into()), "{message}");
     }
 }
 
 #[test]
 fn a_limit_of_the_service_asks() {
-    let daily = "[API Error: You have exhausted your daily quota on this model.]\nPlease wait";
-    let (signs, end) = read(&writer(), &failing(daily), Some(173));
-    assert!(signs.contains(&Sign::Limit { until: None }));
-    assert_eq!(end.end, StepEnd::UsageLimit { until: None });
-    assert_eq!(end.words, daily);
-
-    let (_, end) = read(&writer(), &failing("[API Error: Something new]"), Some(173));
-    assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+    for message in [
+        "[API Error: You have exhausted your daily quota on this model.]\nPlease wait",
+        "[API Error: You exceeded your current quota.]",
+    ] {
+        let (signs, end) = read(&writer(), &failing(message), None);
+        assert!(signs.contains(&Sign::Limit { until: None }));
+        assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+        assert_eq!(end.words, message);
+    }
 }
 
 #[test]
@@ -364,34 +388,55 @@ fn other_errors_say_what_helps() {
     for (message, code, again, why) in [
         (
             "[API Error: models/gemini-9 is not found for API version v1beta]",
-            1,
+            Some(1),
             false,
             "Gemini CLI can't use the model in your settings",
         ),
         (
             "[API Error: The input token count (9) exceeds the maximum number of tokens allowed]",
-            144,
+            None,
             false,
             "Gemini CLI stopped, because the conversation got too long for the model",
         ),
+        // A status such as 403 looks like a signal in the sandbox.
         (
             "[API Error: Your project has been denied access. Please contact support.]",
-            147,
+            None,
+            false,
+            "Gemini CLI sent a request that was refused",
+        ),
+        (
+            "[API Error: User location is not supported for the API use.]",
+            None,
             false,
             "Gemini CLI sent a request that was refused",
         ),
         (
             "[API Error: The model is overloaded. Please try again later.]",
-            247,
+            Some(503 % 256),
             true,
             "Gemini CLI got no answer, because its service has a problem",
         ),
-        ("Something new", 1, true, "Gemini CLI stopped with an error"),
+        (
+            "Something new",
+            Some(1),
+            true,
+            "Gemini CLI stopped with an error",
+        ),
     ] {
-        let (_, end) = read(&writer(), &failing(message), Some(code));
+        let (_, end) = read(&writer(), &failing(message), code);
         assert_eq!(failure(&end), (again, why), "{message}");
         assert_eq!(end.words, message);
     }
+}
+
+/// Then nobody refused anything, and it can go on.
+#[test]
+fn one_that_somebody_has_ended_can_try_again() {
+    let stopped = json!({"type": "FatalCancellationError", "message": "Operation cancelled."});
+    let result = json!({"type": "result", "status": "error", "error": stopped});
+    let (_, end) = read(&writer(), &format!("{}{result}\n", begun(4)), None);
+    assert_eq!(failure(&end), (true, "Gemini CLI stopped with an error"));
 }
 
 /// Such as one that the service didn't want to give. Gemini CLI ends with 0 then.
@@ -427,6 +472,10 @@ fn a_problem_that_it_got_over_is_no_failure() {
         );
         assert_eq!(end(&output).end, StepEnd::Done(Yield::Nothing));
     }
+    // Something else has ended it then.
+    let output = format!("{}{}\n{}\n", begun(4), of("error"), piece("I go on."));
+    let (_, end) = read(&writer(), &output, None);
+    assert_eq!(failure(&end), (true, "Gemini CLI stopped without a result"));
 }
 
 #[test]

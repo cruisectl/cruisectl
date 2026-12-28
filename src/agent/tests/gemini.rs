@@ -623,17 +623,3 @@ async fn homes_of_gemini_that_nobody_ended_are_deleted() {
     opened.login.finish().await;
     assert_eq!(stage.steps(), 0);
 }
-
-#[tokio::test]
-async fn gemini_does_no_step_by_itself_yet() {
-    let stage = Gemini::new();
-    script(&stage.package(FILE), RAN);
-    let mut job = job();
-    job.choice = live_job().choice;
-
-    let end = stage.0.run(job).await;
-
-    let why = "Gemini CLI can't work on a story by itself yet";
-    assert_eq!(failure(&end), (why, false));
-    assert!(!stage.0.fake.temp.join("ran").exists());
-}

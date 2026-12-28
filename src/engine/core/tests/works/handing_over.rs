@@ -316,18 +316,11 @@ async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
 #[tokio::test(start_paused = true)]
 async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
     let office = Office::open(Plan::default()).await;
-    for (reviewer, text) in [
-        (
-            "copilot",
-            "copilot can't work on a story by itself yet, only claude, opencode, codex or gemini \
-             can. Your settings name it as the \"reviewer\".",
-        ),
-        (
-            "opencode",
-            "Your settings name no single model of opencode for shop/billing-api. Name the same \
+    for (reviewer, text) in [(
+        "opencode",
+        "Your settings name no single model of opencode for shop/billing-api. Name the same \
              one in all folders of it, like agents = [\"opencode: anthropic/claude-sonnet-5\"].",
-        ),
-    ] {
+    )] {
         let rest = format!("agent = \"claude\"\nreviewer = \"{reviewer}\"");
         let agents = format!("[\"claude\", \"{reviewer}\"]");
         let settings = of_repo(&rest).replace("[\"claude\"]", &agents);

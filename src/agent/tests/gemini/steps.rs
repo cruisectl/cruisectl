@@ -321,15 +321,3 @@ async fn a_conversation_that_gemini_can_not_read_begins_anew() {
     assert!(stage.0.run(going_on()).await.is_conversation_lost);
     assert!(is_done(&stage.0.run(step()).await));
 }
-
-#[tokio::test]
-async fn a_step_of_gemini_reaches_only_its_service() {
-    if !has_sandbox() {
-        return;
-    }
-    let stage = playing("env | grep -ci '^https_proxy=' >\"$TMPDIR/proxy\"; true");
-    let end = stage.0.run(step()).await;
-    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
-    assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
-    assert_eq!(stage.0.note("proxy"), "1\n");
-}

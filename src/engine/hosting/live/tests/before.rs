@@ -550,14 +550,14 @@ async fn an_offer_says_if_nobody_can_review() {
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"claude\", \"copilot\"]
-reviewer = \"copilot\"
+agents = [\"claude\", \"opencode\"]
+reviewer = \"opencode\"
 "
     .into();
     let offer = stage.look().await;
     let agent = offer.repos[0].agent("claude").expect("an agent");
     let why = agent.by_itself.clone().expect_err("nobody can review");
-    assert!(why.contains("name it as the \"reviewer\""), "{why}");
+    assert!(why.contains("no single model of opencode"), "{why}");
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
 }
 

@@ -175,7 +175,7 @@ impl Runner {
     }
 }
 
-fn command(job: &StepJob, home: &AgentHome) -> Result<Call, Refusal> {
+pub(super) fn command(job: &StepJob, home: &AgentHome) -> Result<Call, Refusal> {
     let folder = home.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
     let conversation = job.conversation;
     let option = if conversation.is_started {

@@ -1,5 +1,5 @@
-//! What Gemini CLI says when something went wrong. It writes a sentence of its service or of
-//! its own, and ends with the status of the service. This knows those of version 0.74.1.
+//! What Gemini CLI says when something went wrong. It only writes a sentence, of its service or
+//! of its own. This knows those of version 0.74.1.
 
 use super::{NAME, failed};
 use crate::agent::Sign;
@@ -11,6 +11,8 @@ pub(super) struct Fault {
     kind: Kind,
     /// Its own ones, safe to show.
     pub words: String,
+    /// Gemini CLI has ended because of it.
+    is_last: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,7 +24,7 @@ enum Kind {
         why: &'static str,
         again: bool,
     },
-    /// Only the status can tell.
+    /// Only the end can tell.
     Unknown,
 }
 
@@ -44,6 +46,15 @@ impl Fault {
         Self {
             kind: kind(message),
             words: Words::of(message).text(),
+            is_last: false,
+        }
+    }
+
+    /// The one that Gemini CLI has ended with.
+    pub fn last(self) -> Self {
+        Self {
+            is_last: true,
+            ..self
         }
     }
 
@@ -61,7 +72,7 @@ impl Fault {
     /// `code` is the one that Gemini CLI has ended with.
     pub fn end(&self, code: Option<i32>) -> StepEnd {
         let kind = match self.kind {
-            Kind::Unknown => kind_of_status(code),
+            Kind::Unknown if self.is_last => kind_of_end(code),
             kind => kind,
         };
         match kind {
@@ -76,11 +87,24 @@ impl Fault {
 
 fn kind(message: &str) -> Kind {
     let has = |parts: &[&str]| parts.iter().any(|part| message.contains(part));
-    if has(&["API key not valid", "API key expired", "API Key not found"]) {
+    if has(&[
+        "API key not valid",
+        "API key expired",
+        "API Key not found",
+        "API key was reported as leaked",
+        "invalid authentication credentials",
+    ]) {
         Kind::Login
-    } else if has(&["exhausted your", "exceeded your current quota"]) {
+    } else if has(&[
+        "exhausted your",
+        "exceeded your current quota",
+        "Resource has been exhausted",
+    ]) {
         Kind::Limit
-    } else if has(&["is not found for API version", "is not supported for"]) {
+    } else if has(&[
+        "is not found for API version",
+        "is not supported for generateContent",
+    ]) {
         Kind::Other {
             why: "can't use the model in your settings",
             again: false,
@@ -101,18 +125,12 @@ fn kind(message: &str) -> Kind {
     }
 }
 
-/// It ends with the status of its service, of which only one byte is left.
-fn kind_of_status(code: Option<i32>) -> Kind {
-    let is = |status: i32| code == Some(status % 256);
-    if is(401) {
-        Kind::Login
-    } else if is(429) {
-        Kind::Limit
-    } else if is(400) || is(403) {
-        REFUSED
-    } else if (500..=504).any(is) {
-        NO_ANSWER
-    } else {
-        Kind::Unknown
+/// It ends with the status of its service, of which only one byte is left. In the sandbox, those
+/// from 400 to 448 look as if a signal had ended it, so there is no code.
+fn kind_of_end(code: Option<i32>) -> Kind {
+    match code {
+        None => REFUSED,
+        Some(code) if (500..=504).any(|status| status % 256 == code) => NO_ANSWER,
+        Some(_) => Kind::Unknown,
     }
 }

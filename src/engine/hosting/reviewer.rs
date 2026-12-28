@@ -143,21 +143,10 @@ mod tests {
     fn a_reviewer_that_can_not_review_is_a_question() {
         let opencode = format!("{BOTH}\nreviewer = \"opencode\"");
         let claude = format!("{BOTH}\nreviewer = \"claude\"");
-        let copilot = "agents = [\"claude\", \"copilot\"]\nreviewer = \"copilot\"";
-        for (folders, expected) in [
-            (
-                &[("pay", &*opencode), ("again", &*claude)][..],
-                "Your settings name several reviewers for shop/pay. Name the same \"reviewer\" \
-                 in all folders of it.",
-            ),
-            (
-                &[("pay", copilot)],
-                "copilot can't work on a story by itself yet, only claude, opencode, codex or gemini can. Your \
-                 settings name it as the \"reviewer\".",
-            ),
-        ] {
-            assert_eq!(reviewer("claude", folders), Err(expected.into()));
-        }
+        let several = reviewer("claude", &[("pay", &*opencode), ("again", &*claude)]);
+        let why = "Your settings name several reviewers for shop/pay. Name the same \"reviewer\" \
+                   in all folders of it.";
+        assert_eq!(several, Err(why.into()));
         let forbidden = reviewer("claude", &[("pay", &*opencode), ("gone", CLAUDE)]);
         let why = forbidden.expect_err("not allowed there");
         assert!(why.contains("don't allow opencode in"), "{why}");

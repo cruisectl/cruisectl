@@ -572,11 +572,16 @@ async fn a_guide_that_can_not_be_read_is_named() {
     let site = Site::new().await;
     fs::write(site.world.path("repo/AGENTS.md"), b"\xff\xfe\x00").expect("write");
     site.main_moves("CLAUDE.md", "Use tabs.\n");
+    site.main_moves("GEMINI.md", "Be brief.\n");
     site.make().await;
 
     let guide = site.folders.guide(&place()).await.expect("a guide");
 
-    assert_eq!(guide.files, [("CLAUDE.md".into(), "Use tabs.\n".into())]);
+    let read = [("CLAUDE.md", "Use tabs.\n"), ("GEMINI.md", "Be brief.\n")];
+    assert_eq!(
+        guide.files,
+        read.map(|(name, text)| (name.into(), text.into()))
+    );
     assert_eq!(guide.left_out.len(), 1);
     let why = &guide.left_out[0];
     assert!(why.starts_with("AGENTS.md, since "), "{why}");

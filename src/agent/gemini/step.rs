@@ -23,6 +23,8 @@ const MOST_REFUSED: usize = 50;
 const MOST_NAME: usize = 40;
 /// What it calls the end at its limit for the turns, which we set.
 const NO_TURNS_LEFT: &str = "FatalTurnLimitedError";
+/// Somebody else has ended it.
+const STOPPED: &str = "FatalCancellationError";
 /// It ends with this if it can't read the conversation.
 const NOT_READ: i32 = 42;
 
@@ -191,7 +193,10 @@ impl Gemini {
         } else {
             let message = event["error"]["message"].as_str();
             let fault = message.map(Fault::read).or_else(|| self.fault.take());
-            let fault = fault.unwrap_or_else(|| Fault::read(""));
+            let mut fault = fault.unwrap_or_else(|| Fault::read(""));
+            if event["error"]["type"] != STOPPED {
+                fault = fault.last();
+            }
             signs.push(fault.sign());
             self.fault = Some(fault);
         }
