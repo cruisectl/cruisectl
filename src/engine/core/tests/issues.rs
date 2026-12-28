@@ -280,7 +280,7 @@ impl Jira for Stuck {
     }
 
     async fn prepare(&self) {
-        std::future::pending().await
+        std::future::pending::<()>().await;
     }
 }
 
