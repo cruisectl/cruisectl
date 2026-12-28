@@ -1,9 +1,22 @@
 //! What an AI tells a reviewer about the pull request of a colleague. Only this user sees
 //! it, and nothing in it is a verdict.
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LeftOut, Side};
+use super::{LeftOut, PrId, Sha, Side, StoryKey};
+
+/// The last hints about a pull request. They are only on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownHints {
+    pub pr: PrId,
+    /// The commit that they are about. The pull request can have a newer one by now.
+    pub head: Sha,
+    /// The program that they are from, such as `Claude Code`.
+    pub by: String,
+    pub at: Timestamp,
+    pub hints: ReviewHints,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewHints {
@@ -24,7 +37,7 @@ pub struct CriterionHint {
     pub criterion: String,
     pub is_there: IsThere,
     /// The file that the AI looked at for it, as in the changes. There is always one with
-    /// `Yes`, and it does what the criterion asks for.
+    /// `Yes`, and the AI says that it does what the criterion asks for. Nobody has checked it.
     pub path: Option<String>,
     /// What does it, or what is missing. There are always some with `Yes`.
     pub words: Option<String>,
@@ -86,6 +99,9 @@ pub enum HintGap {
     Comments,
     /// The story has files, and the AI got none of them.
     Attachments,
+    /// The pull request names them, but the board has no story of their projects. So nobody
+    /// knows whether one of them is its story, or something else such as `UTF-8`.
+    PerhapsStories(Vec<StoryKey>),
 }
 
 /// Why the AI got no line of a file.
@@ -113,6 +129,13 @@ impl HintGap {
             Self::Story(part) => format!("in the story: {}", part.words()),
             Self::Comments => "the comments of the story".into(),
             Self::Attachments => "the files attached to the story".into(),
+            Self::PerhapsStories(keys) => {
+                let keys: Vec<_> = keys.iter().map(StoryKey::to_string).collect();
+                format!(
+                    "the story, if one of these names is one: {}",
+                    keys.join(", ")
+                )
+            }
         }
     }
 }

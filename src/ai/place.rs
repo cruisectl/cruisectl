@@ -91,6 +91,13 @@ pub(super) struct Wanted {
     pub server: Server,
 }
 
+impl Wanted {
+    /// Whether the text goes to an Ollama on this computer, which can still hand it on.
+    pub fn is_here(&self) -> bool {
+        matches!(self.server, Server::Here(_))
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Server {
     /// At this port of this computer.
@@ -121,11 +128,36 @@ pub(super) enum Form {
 }
 
 impl Form {
-    fn field(self) -> &'static str {
+    pub const ALL: [Self; 2] = [Self::One, Self::Two];
+
+    /// Where the settings have their providers.
+    pub fn place(self) -> &'static str {
+        match self {
+            Self::One => "provider",
+            Self::Two => "providers",
+        }
+    }
+
+    /// The program part that asks an Ollama, with the field for it.
+    pub fn package(self) -> (&'static str, &'static str) {
+        match self {
+            Self::One => ("npm", "@ai-sdk/openai-compatible"),
+            Self::Two => ("package", "@opencode/ai/providers/openai-compatible"),
+        }
+    }
+
+    /// Where a provider has its address and its limits.
+    pub fn field(self) -> &'static str {
         match self {
             Self::One => "options",
             Self::Two => "settings",
         }
+    }
+
+    /// The address of a provider or a model. Without a text, there is none.
+    pub fn address(self, settings: &Value) -> Option<&str> {
+        let address = settings.get(self.field())?.get("baseURL")?.as_str()?;
+        (!address.trim().is_empty()).then_some(address)
     }
 
     fn other_field(self) -> &'static str {
@@ -209,8 +241,8 @@ fn is_clear(form: Form, settings: &Value) -> bool {
     let path = format!("/{}/baseURL", form.field());
     let mut rest = settings.clone();
     // The one of a single model says nothing about the others, so it doesn't count here.
-    let own = rest.pointer_mut(&path).map(Value::take);
-    let has_own = own.is_some_and(|own| own.as_str().is_some_and(|text| !text.trim().is_empty()));
+    rest.pointer_mut(&path).map(Value::take);
+    let has_own = form.address(settings).is_some();
     let models = rest.get_mut("models").and_then(Value::as_object_mut);
     for model in models.into_iter().flat_map(|models| models.values_mut()) {
         model.pointer_mut(&path).map(Value::take);

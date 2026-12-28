@@ -14,7 +14,9 @@ use super::people::{Below, Heard, People};
 use super::review::place_of;
 use super::words::Words;
 use crate::clean::{clean, clean_lines, cut_after};
-use crate::domain::review::{About, AiFinding, FindingState, LONGEST_WORDS, Place, Said, Weight};
+use crate::domain::review::{
+    About, AiFinding, FindingPlace, FindingState, LONGEST_WORDS, Said, Weight,
+};
 use crate::domain::work::{
     Answerer, AskedPoint, Echo, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
 };
@@ -34,7 +36,7 @@ pub(super) struct Question {
     /// The comment as the user can read it.
     pub seen: SeenRemark,
     words: Option<Said>,
-    place: Option<Place>,
+    place: Option<FindingPlace>,
     /// All of them, also those that aren't shown.
     heard: Vec<(SeenRemark, Answerer)>,
     answers: PersonsAnswers,

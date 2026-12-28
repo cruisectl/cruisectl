@@ -2,9 +2,7 @@
 source: tests/ui/note_answers.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     6 need you   0 working   1 waiting
- My work  Board                                                  synced 20s ago
- Esc Back   a Decide   C Answer   x Drop   …   : Type a command   ? All keys
+[My work 6] Board                                        Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  PAY-155  Cache customer lookup                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -60,3 +58,37 @@ expression: ui.text()
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ a Decide   Esc Back   C Answer   x Drop   Space Menu   ? Keys

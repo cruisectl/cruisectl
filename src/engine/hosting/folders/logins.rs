@@ -1,0 +1,91 @@
+//! Keeps the logins of agents out of all that goes to GitHub.
+//!
+//! The two calls that commit and push ask by themselves, so no step can forget it.
+
+use std::sync::Arc;
+
+use super::failure::{OR_DROP, failed, question};
+use super::{GitFolders, tree_of, without_stop};
+use crate::agent::LoginValues;
+use crate::clean::clean;
+use crate::domain::work::{Tree, WorkPlace};
+use crate::engine::create::on_disk;
+use crate::engine::works::Failure;
+use crate::git::{Commit, Held, IsIn, WorkFolder, WorkFolders};
+
+/// How much of the ID of a commit is told.
+const SHORT: usize = 8;
+
+impl GitFolders {
+    /// The files as they are now, if neither they nor a commit that waits for its push have a
+    /// login of the agents.
+    pub(super) async fn tree_without_login(
+        &self,
+        work: &WorkPlace,
+        (folders, folder): (&WorkFolders, &WorkFolder),
+    ) -> Result<Tree, Failure> {
+        let logins = self.read_logins(work).await?;
+        let looked = folders.search_files(folder, is_in(&logins)).await;
+        let (tree, held) = looked.map_err(failed)?;
+        held.map_or(Ok(tree_of(&tree)), |held| Err(refused(&held)))
+    }
+
+    /// Fails if a push of this commit would send a login of the agents.
+    pub(super) async fn check_commits(
+        &self,
+        work: &WorkPlace,
+        (folders, folder): (&WorkFolders, &WorkFolder),
+        commit: &Commit,
+    ) -> Result<(), Failure> {
+        let logins = self.read_logins(work).await?;
+        let looked = folders.search_commits(folder, commit, is_in(&logins)).await;
+        let held = looked.map_err(failed)?;
+        held.map_or(Ok(()), |held| Err(refused(&held)))
+    }
+
+    /// Fails if this message has a login of the agents.
+    pub(super) async fn check_message(
+        &self,
+        work: &WorkPlace,
+        message: &str,
+    ) -> Result<(), Failure> {
+        if self.read_logins(work).await?.are_in_words(message) {
+            return Err(question(format!(
+                "Your login for agents is in the message of the commit{OR_DROP}"
+            )));
+        }
+        Ok(())
+    }
+
+    pub(super) async fn read_logins(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        let (runner, id) = (Arc::clone(&self.runner), work.id);
+        let read = on_disk(move || runner.logins_of(&id)).await;
+        let read = read.map_err(|why| Failure {
+            why: without_stop(&why),
+            again: true,
+        })?;
+        read.map_err(question)
+    }
+}
+
+fn is_in(logins: &LoginValues) -> IsIn {
+    let logins = logins.clone();
+    Arc::new(move |text| logins.are_in(text))
+}
+
+/// Nothing of the text there is told.
+fn refused(held: &Held) -> Failure {
+    let named = |place: &str| format!("Your login for agents is in {place}. Take it out{OR_DROP}");
+    question(match held {
+        Held::File(path) => {
+            let path = clean(&path.to_string_lossy());
+            format!("{}. The file is {path}", named("a file"))
+        }
+        Held::Name => named("the name of a file"),
+        Held::Commit(commit) => format!(
+            "Your login for agents is in the commit {}, so it can't be pushed. Drop this work, and \
+             hand the story over again",
+            &commit.as_str()[..SHORT]
+        ),
+    })
+}

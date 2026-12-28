@@ -166,12 +166,11 @@ impl SprintBox {
     }
 
     /// What is shown now, unless it waits for the engine.
-    fn seen_entry(&mut self) -> Option<&mut Entry> {
+    fn seen_page(&mut self) -> Option<&mut Page> {
         if self.waits_for.is_some() {
             return None;
         }
-        let page = self.page_mut().filter(|page| page.shown.was_drawn())?;
-        Some(&mut page.entry)
+        self.page_mut().filter(|page| page.shown.was_drawn())
     }
 
     pub fn takes_answers(&self, now: Timestamp) -> bool {
@@ -185,14 +184,18 @@ impl SprintBox {
         if event.code == KeyCode::Esc {
             return Wish::Close;
         }
-        let is_early = !self.takes_answers(now);
-        let Some(entry) = self.seen_entry() else {
+        let is_waiting = self.waits_for.is_some();
+        let Some(page) = self.page_mut().filter(|_| !is_waiting) else {
             return Wish::Nothing;
         };
-        if entry.is_answer(event) && is_early {
+        if !page.shown.was_drawn() {
+            page.on_early_key(event, false);
             return Wish::Nothing;
         }
-        let Some(answer) = entry.on_key(event) else {
+        if !page.takes(event, now, false) {
+            return Wish::Nothing;
+        }
+        let Some(answer) = page.entry.on_key(event) else {
             return Wish::Nothing;
         };
         if let Err(why) = self.check(&answer, now, zone) {
@@ -267,22 +270,30 @@ impl SprintBox {
     }
 
     pub fn on_paste(&mut self, text: &str) {
-        if let Some(Entry::Text { input, problem, .. }) = self.seen_entry() {
-            input.insert(text);
-            *problem = None;
+        if let Some(page) = self.seen_page() {
+            page.on_paste(text);
+        }
+    }
+
+    pub fn on_early_click(&mut self) {
+        if let Some(page) = self.seen_page() {
+            page.on_early_click();
+        }
+    }
+
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Some(page) = self.seen_page() {
+            page.on_wheel(key);
         }
     }
 
     pub fn select(&mut self, id: &str) -> bool {
-        match self.seen_entry() {
-            Some(Entry::List(list)) => list.select(id),
-            _ => false,
-        }
+        self.seen_page().is_some_and(|page| page.select(id))
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {
-        if let Some(Entry::Text { input, .. }) = self.seen_entry() {
-            input.point(text, limit, column);
+        if let Some(page) = self.seen_page() {
+            page.point(text, limit, column);
         }
     }
 

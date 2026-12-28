@@ -6,7 +6,7 @@ use super::error::Failed;
 /// it has to decide what to say about that.
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Found<T> {
+pub enum GitHubAnswer<T> {
     Whole(T),
     /// What is missing must never be shown as empty or as fine.
     Part(T, Missing),
@@ -29,7 +29,7 @@ pub struct Denied {
     pub why: Failed,
 }
 
-impl<T> Found<T> {
+impl<T> GitHubAnswer<T> {
     pub(super) fn new(value: T, missing: Option<Missing>) -> Self {
         match missing {
             Some(missing) => Self::Part(value, missing),

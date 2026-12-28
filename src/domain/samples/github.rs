@@ -217,6 +217,7 @@ pub fn pr() -> Pr {
         story: Some(key()),
         link: Link::Branch,
         also: vec![StoryKey("PAY-2".into())],
+        issues: PrIssues::default(),
         title: "Add card form".into(),
         branch: "feat/card".into(),
         head: sha(),
@@ -251,6 +252,18 @@ fn ai_review_gaps() -> Vec<Gap> {
         },
         Gap::AiReviewOutdated("copilot".into()),
     ]
+}
+
+/// Without what another one has already.
+fn short(pr: Pr) -> Pr {
+    Pr {
+        reviewers: Vec::new(),
+        checks: Vec::new(),
+        clean: Cleanliness::Unknown(Vec::new()),
+        merge: MergeState::Ready,
+        remarks: None,
+        ..pr
+    }
 }
 
 /// One with every link, state, cleanliness and merge state that `pr` leaves out.
@@ -307,6 +320,26 @@ pub fn prs() -> Vec<Pr> {
                 is_shown: true,
             }],
             ..pr
+        }),
+        numbered(20, |pr| Pr {
+            link: Link::Closes,
+            issues: PrIssues {
+                named: vec![
+                    (StoryKey("shop/pay#7".into()), Link::Closes),
+                    (StoryKey("shop/web#9".into()), Link::Guess),
+                ],
+                knows_closed: true,
+            },
+            ..short(pr)
+        }),
+        numbered(21, |pr| Pr {
+            link: Link::Number,
+            ..short(pr)
+        }),
+        numbered(22, |pr| Pr {
+            link: Link::Unread,
+            story: None,
+            ..short(pr)
         }),
     ]
 }

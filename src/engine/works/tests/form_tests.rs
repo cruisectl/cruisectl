@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
 use crate::domain::agreed::{Agreed, read_checks};
-use crate::domain::review::{Asked, read_review, shape as review_shape};
+use crate::domain::review::{AskedReview, read_review, shape as review_shape};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
 use crate::engine::works::plan::Checks;
@@ -152,7 +152,7 @@ fn what_opencode_says_about_a_story_is_read() {
 fn a_review_of_opencode_is_read() {
     let shape = review_shape();
     let commit = Sha("a1".into());
-    let asked = Asked {
+    let asked = AskedReview {
         commit: &commit,
         criteria: &["Visa works".into()],
         has_description: true,

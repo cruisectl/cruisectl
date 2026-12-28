@@ -589,6 +589,35 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Hints": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "head": "c0ffee",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -949,6 +978,17 @@
               "00000000-0000-0000-0000-000000000001",
               "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6"
             ]
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Hints": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
           }
         }
       },
@@ -3275,6 +3315,7 @@
           "id": "a1",
           "name": "Alex"
         },
+        "is_at_work": true,
         "is_cut": true,
         "last_looks": [
           {
@@ -6344,6 +6385,115 @@
             ],
             "state": "Open",
             "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 20,
+              "repo": "shop/pay"
+            },
+            "issues": {
+              "knows_closed": true,
+              "named": [
+                [
+                  "shop/pay#7",
+                  "Closes"
+                ],
+                [
+                  "shop/web#9",
+                  "Guess"
+                ]
+              ]
+            },
+            "link": "Closes",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 21,
+              "repo": "shop/pay"
+            },
+            "link": "Number",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "head": "a1b2c3",
+            "id": {
+              "number": 22,
+              "repo": "shop/pay"
+            },
+            "link": "Unread",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": null,
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
@@ -14692,6 +14842,162 @@
                   "fn takes_visa() {}"
                 ],
                 "path": "src/pay.rs"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Hints": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Hints": {
+                "at": "1970-01-01T00:00:05Z",
+                "by": "Claude Code",
+                "head": "a1b2c3",
+                "hints": {
+                  "criteria": [
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "Yes",
+                      "path": "src/card.rs",
+                      "words": "The form takes it."
+                    },
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "No",
+                      "path": null,
+                      "words": "The form takes it."
+                    },
+                    {
+                      "criterion": "Visa works",
+                      "is_there": "Unsure",
+                      "path": null,
+                      "words": null
+                    }
+                  ],
+                  "gaps": [
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Private"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "TooLarge"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Binary"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "Unread"
+                      }
+                    },
+                    {
+                      "File": {
+                        "path": "src/card.rs",
+                        "why": "NoRoom"
+                      }
+                    },
+                    {
+                      "PartOfFile": {
+                        "path": "src/card.rs"
+                      }
+                    },
+                    "MoreFiles",
+                    "TitleOfPr",
+                    "TextOfPr",
+                    {
+                      "Story": "Description"
+                    },
+                    "Comments",
+                    "Attachments",
+                    {
+                      "PerhapsStories": [
+                        "OPS-12"
+                      ]
+                    }
+                  ],
+                  "made_up": 1,
+                  "places": [
+                    {
+                      "at": {
+                        "Line": [
+                          "src/card.rs",
+                          {
+                            "number": 7,
+                            "side": "New"
+                          }
+                        ]
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "Line": [
+                          "src/card.rs",
+                          {
+                            "number": 7,
+                            "side": "Old"
+                          }
+                        ]
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "File": "src/card.rs"
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": {
+                        "UnknownLine": "src/card.rs"
+                      },
+                      "words": "A second click pays twice."
+                    },
+                    {
+                      "at": "Texts",
+                      "words": "A second click pays twice."
+                    }
+                  ],
+                  "summary": "Shops can take cards."
+                },
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
               }
             }
           },

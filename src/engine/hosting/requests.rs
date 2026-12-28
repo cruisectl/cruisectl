@@ -11,6 +11,7 @@ use super::Host;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
+use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
@@ -38,8 +39,6 @@ const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they 
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
-/// The programs that can do a step of a work without anybody beside them.
-const ABLE: [Program; 3] = [Program::Claude, Program::OpenCode, Program::Codex];
 
 impl Engine {
     /// Counts once this returns, also after a crash. The user sees it by then.
@@ -315,7 +314,7 @@ fn repo_of<'a>(config: &'a Config, name: &str, story: &StoryKey) -> Result<&'a R
 }
 
 /// A folder of a repo and the agents that may see the code there.
-pub(super) type Folder<'a> = (String, &'a [AgentEntry]);
+pub(in crate::engine) type Folder<'a> = (String, &'a [AgentEntry]);
 
 fn may_see((_, agents): &Folder<'_>, agent: &str) -> bool {
     agents.iter().any(|entry| entry.name == agent)
@@ -384,7 +383,7 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 }
 
 /// All folders of a repo, also those that are missing right now.
-pub(super) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
+pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
     let missing = config.missing_repos.iter();
@@ -441,18 +440,21 @@ pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Resul
 
 /// The program with this name in the settings, if it can work by itself.
 pub(super) fn program_of(agent: &str) -> Result<Program, String> {
-    let mut able = ABLE.into_iter();
-    able.find(|program| program.command() == agent)
+    agent_programs()
+        .find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let [first @ .., last] = ABLE.map(Program::command);
-            let able = format!("{} or {last}", first.join(", "));
+            let able: Vec<_> = agent_programs().map(Program::command).collect();
+            let able = match able.split_last() {
+                Some((last, first)) => format!("{} or {last}", first.join(", ")),
+                None => "no program".into(),
+            };
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })
 }
 
 /// The model for an agent that may work there, or `None` for the usual one of the
-/// program, which `OpenCode` doesn't have. Every folder of the repo has to allow it.
+/// program, which one with providers doesn't have. Every folder of the repo has to allow it.
 pub(super) fn model_of(
     config: &Config,
     repo: &RepoConfig,
@@ -468,8 +470,8 @@ pub(super) fn model_of(
         let mut folders = folders.iter();
         folders.all(|(_, agents)| agents.iter().any(|one| one.allows(&entry)))
     };
-    let is_opencode = agent == Program::OpenCode.command();
-    if !is_opencode && allows(None) {
+    let needs_model = Program::named(agent).is_some_and(Program::has_providers);
+    if !needs_model && allows(None) {
         return Ok(None);
     }
     let named = folders.iter().flat_map(|(_, agents)| *agents);
@@ -481,7 +483,7 @@ pub(super) fn model_of(
     match named[..] {
         [only] => Ok(Some(only.into())),
         _ => {
-            let example = if is_opencode {
+            let example = if needs_model {
                 "opencode: anthropic/claude-sonnet-5"
             } else {
                 "claude: opus"
