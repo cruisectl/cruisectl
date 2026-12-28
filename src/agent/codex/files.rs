@@ -27,15 +27,8 @@ pub(super) const HIDDEN: &str = "An agent can't see all that Codex needs, so it 
 
 impl Runner {
     /// The same place, in which the agent can also read all that belongs to its program.
-    pub(in crate::agent) async fn place_for(
-        &self,
-        program: Program,
-        place: &AgentPlace,
-    ) -> Result<AgentPlace, Refusal> {
+    pub(super) async fn place_of_codex(&self, place: &AgentPlace) -> Result<AgentPlace, Refusal> {
         let place = place.clone();
-        if program != Program::Codex {
-            return Ok(place);
-        }
         let env = place.env(&self.env).into_iter();
         let env = env.map(|(name, value)| (name.into(), value.into()));
         let env: Environment = env.collect();

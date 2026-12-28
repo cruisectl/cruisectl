@@ -455,7 +455,7 @@ impl Login {
             ai_reviewers: github.ai_reviewers,
             teams: connected.abilities.teams,
             notifications: connected.abilities.notifications,
-            // All stories are from Jira so far.
+            // Only then a pull request can be about one of them.
             issues: issues.is_some(),
         };
         let cloud = GitHubCloud::new(connected.client.clone(), watched);

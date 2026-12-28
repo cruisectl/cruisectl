@@ -47,7 +47,7 @@ impl Case {
     }
 
     fn read(&self, answer: &Value) -> Result<ReviewAnswer, NoReview> {
-        let asked = Asked {
+        let asked = AskedReview {
             commit: &self.commit,
             criteria: &self.criteria,
             has_description: self.has_description,

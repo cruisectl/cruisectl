@@ -11,6 +11,7 @@ mod contents;
 mod deeds;
 mod every_variant;
 mod github;
+mod hints;
 mod report;
 mod settling;
 mod works;
@@ -18,6 +19,7 @@ mod works;
 pub use contents::*;
 pub use deeds::*;
 pub use github::*;
+pub use hints::*;
 pub use report::*;
 pub use works::*;
 

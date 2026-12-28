@@ -17,6 +17,7 @@ use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
+use super::hints::Hints;
 use super::hub::Hub;
 use super::last_looks::LastLooks;
 use super::linking::Links;
@@ -94,6 +95,7 @@ pub struct State {
     pub texts: Texts,
     pub reviews: Reviews,
     pub last_looks: LastLooks,
+    pub hints: Hints,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -156,6 +158,7 @@ impl State {
             texts: Texts::default(),
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
+            hints: Hints::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -221,9 +224,8 @@ impl State {
     /// wrong there.
     pub fn empty_board(&mut self) {
         self.board = NO_BOARD;
-        self.fetched = None;
+        self.forget_answer();
         self.unread = Unread::default();
-        self.lacks_answer = true;
         self.synced_at = None;
         self.offline = false;
         for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
@@ -236,6 +238,7 @@ impl State {
         self.load_deeds();
         self.load_reviews();
         self.load_last_looks();
+        self.load_hints();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -328,6 +331,12 @@ impl State {
             .chain(shells)
             .filter(|state| !state.is_over())
             .count()
+    }
+
+    /// "Nothing changed" can't be about what the next fetch asks for.
+    pub fn forget_answer(&mut self) {
+        self.fetched = None;
+        self.lacks_answer = true;
     }
 
     /// What the next fetch has to ask for. Until its answer is taken, it

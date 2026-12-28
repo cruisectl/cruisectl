@@ -462,6 +462,7 @@ impl Jira for Login {
         Current {
             account: self.account(),
             jira: None,
+            repos: None,
         }
     }
 
@@ -601,8 +602,8 @@ impl Jira for Account {
     fn current(&self) -> Current {
         let login = self.login_now();
         Current {
-            account: login.current().account,
-            jira: Some(login),
+            jira: Some(login.clone()),
+            ..login.current()
         }
     }
 
@@ -611,6 +612,10 @@ impl Jira for Account {
     }
 
     fn login_changed(&self) {
+        // The settings can name another source now, also one that is no longer GitHub.
+        if let Some(github) = &self.access.github {
+            github.look_for_stories();
+        }
         let mut login = self.login();
         *login = login.next();
     }

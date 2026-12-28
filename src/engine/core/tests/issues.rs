@@ -2,10 +2,16 @@
 
 use async_trait::async_trait;
 
+use super::create::drafts;
+use super::fake::{Reply as FakeReply, after, failing};
+use super::login::Two;
 use super::*;
-use crate::domain::{BoardId, StoryDetails};
-use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, of};
+use crate::domain::samples::account_on_github;
+use crate::domain::{BoardId, PostAnswer, PostKind, PostRequest, StoryDetails};
+use crate::engine::Desk;
+use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
 use crate::engine::github_account::tests::TOKEN;
+use crate::github::fake::Reply;
 use crate::ports::{
     AccountNow, Ask, Fetched, Jira, Ports, RankMove, Refusal, SprintMove, Unplanned,
 };
@@ -267,6 +273,227 @@ async fn a_sync_by_hand_takes_the_other_source() {
     assert_eq!(account_of(&engine), of("alex"));
 }
 
+/// What the setup and a login to Jira tell the engine.
+#[tokio::test]
+async fn a_login_to_jira_brings_its_board_in_place_of_the_issues() {
+    let profile = Profile::new(ISSUES);
+    let engine = profile.synced().await;
+    profile.both.world.write(JIRA, &[]);
+
+    for feed in engine.login_changed(Service::Jira) {
+        engine.forget_rejection(*feed);
+        engine.sync_feed(*feed, By::Engine).await;
+    }
+
+    assert_eq!(keys(&engine).len(), 4);
+    let AccountNow::Known(account) = account_of(&engine) else {
+        panic!("nobody");
+    };
+    assert_eq!(account.site, "example.atlassian.net");
+}
+
+#[tokio::test]
+async fn a_login_to_jira_leaves_the_one_to_github_alone() {
+    for settings in [ISSUES, JIRA] {
+        let profile = Profile::new(settings);
+        let engine = profile.synced().await;
+        let before = keys(&engine);
+        let logins = profile.both.world.logins();
+
+        engine.login_changed(Service::Jira);
+        engine.sync().await;
+
+        assert_eq!(profile.both.world.logins(), logins, "{settings}");
+        assert_eq!(keys(&engine), before);
+    }
+}
+
+fn of_repos(repos: &[&str]) -> String {
+    format!("\n[issues]\nrepos = {repos:?}")
+}
+
+/// GitHub answers only for these repos.
+fn only_reads(profile: &Profile, repos: &'static [&str]) {
+    profile.both.world.fake.edit(|data| {
+        *data = std::mem::take(data).answers("Issues", move |asked| {
+            if repos.iter().any(|name| asked["name"] == **name) {
+                list(asked)
+            } else {
+                Reply::text(500, "")
+            }
+        });
+    });
+}
+
+#[tokio::test]
+async fn issues_of_a_repo_that_was_taken_out_go_whatever_github_says() {
+    let cases: [(&[&str], &'static [&str], &[&str]); 3] = [
+        (&["shop/web"], &[], &[]),
+        (&["shop/web", "shop/app"], &["web"], &["shop/web#1"]),
+        (&["shop/app", "shop/pay"], &[], &["shop/pay#1"]),
+    ];
+    for (repos, readable, left) in cases {
+        let profile = Profile::new(ISSUES);
+        let engine = profile.synced().await;
+        profile.both.world.write(&of_repos(repos), &[]);
+        only_reads(&profile, readable);
+
+        engine.try_login_again();
+        engine.sync().await;
+
+        assert_eq!(keys(&engine), left, "{repos:?}");
+        engine.saved().await;
+        let engine = profile.start();
+        assert_eq!(keys(&engine), left, "{repos:?} after a restart");
+        engine.sync().await;
+        assert_eq!(keys(&engine), left, "{repos:?} after a restart and a sync");
+    }
+}
+
+/// The settings changed while no engine ran, and there is no network.
+#[tokio::test]
+async fn a_start_shows_no_issues_of_a_repo_that_was_taken_out() {
+    let profile = Profile::new(&of_repos(&["shop/pay", "shop/web"]));
+    assert_eq!(keys(&profile.synced().await).len(), 2);
+    profile.unplug(&of_repos(&["shop/web", "shop/app"]));
+
+    let engine = profile.start();
+
+    assert_eq!(keys(&engine), ["shop/web#1"]);
+    assert_eq!(account_of(&engine), of("alex"));
+    engine.saved().await;
+    profile.both.world.write(ISSUES, &[]);
+    assert_eq!(keys(&profile.start()), [""; 0], "the disk has it neither");
+}
+
+#[tokio::test]
+async fn capital_letters_make_no_other_repo() {
+    let profile = Profile::new(&of_repos(&["Shop/Pay"]));
+    profile.synced().await;
+    profile.unplug(ISSUES);
+
+    assert_eq!(keys(&profile.start()), ["Shop/Pay#1"]);
+}
+
+/// GitHub finds it by its old name too, and tells the new one.
+#[tokio::test]
+async fn a_repo_with_a_new_name_keeps_its_issues_while_the_settings_stay() {
+    let profile = Profile::new(ISSUES);
+    profile.both.world.fake.edit(|data| {
+        data.change("Issues", |body| {
+            body["data"]["repository"]["nameWithOwner"] = "shop/checkout".into();
+        });
+    });
+    let engine = profile.synced().await;
+    assert_eq!(keys(&engine), ["shop/checkout#1"]);
+
+    let _ = engine
+        .details(StoryKey("shop/checkout#1".into()), None)
+        .await;
+    assert_eq!(keys(&engine), ["shop/checkout#1"]);
+    engine.sync().await;
+
+    assert_eq!(keys(&engine), ["shop/checkout#1"]);
+}
+
+/// To this engine, what is before the number of a key is a repo. The fake can change its
+/// stories, which issues can't do yet.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_does_goes_on_if_another_repo_is_taken_out() {
+    let two = Two::of(account_on_github()).await;
+    let engine = &two.t.engine;
+    let login = *engine.logins().borrow();
+    let desk = Desk::new(drafts(&two.t.dir), None);
+    engine.keep_drafts(desk).await;
+    let start = PostRequest::Start {
+        key: StoryKey("PAY-142".into()),
+        kind: PostKind::Comment,
+    };
+    let PostAnswer::Page(page) = engine.post(Some(account_on_github()), start).await else {
+        panic!("no page");
+    };
+    two.t.act(move_to("PAY-142", "In Review")).await;
+    {
+        let mut state = engine.lock();
+        let mut other = state.board.stories[0].clone();
+        (other.id, other.key) = (IssueId("7".into()), StoryKey("WEB-7".into()));
+        state.board.stories.push(other);
+        engine.publish(&mut state);
+    }
+    assert!(keys(engine).contains(&"WEB-7".into()));
+    two.t.fake.on_change(after(5));
+    let moving = {
+        let (engine, me) = (engine.clone(), two.t.me);
+        tokio::spawn(async move {
+            engine
+                .act(me, 0, move_to("PAY-155", "In Progress"), true)
+                .await
+        })
+    };
+    sleep(Duration::from_secs(1)).await;
+    two.t.fake.on_fetch(failing(PortError::Offline));
+
+    *two.switch.repos.lock().expect("lock") = Some(vec!["pay".into()]);
+    engine.sync_feed(Feed::Jira, By::Engine).await;
+
+    assert!(keys(engine).iter().all(|key| key.starts_with("PAY-")));
+    assert!(!keys(engine).is_empty());
+    assert_eq!(
+        moving.await.expect("no panic"),
+        done("Moved PAY-155 to In Progress.")
+    );
+    assert_eq!(*engine.logins().borrow(), login);
+    assert!(!engine.lock().whose.left_for_good);
+    assert!(
+        engine
+            .lock()
+            .posts
+            .draft(page.id, &Some(account_on_github()))
+            .is_some()
+    );
+    two.t.fake.on_change(FakeReply::default());
+    two.t.fake.on_fetch(FakeReply::default());
+    engine.sync().await;
+    two.t.undo().await;
+    two.t.undo().await;
+    assert_eq!(two.t.column("PAY-142"), "In Progress");
+}
+
+/// The question was still about the repo.
+#[tokio::test(start_paused = true)]
+async fn an_answer_from_before_the_repo_was_taken_out_does_not_count() {
+    let two = Two::of(account_on_github()).await;
+    let engine = two.t.engine.clone();
+    engine.lock().forget_answer(); // So it is one with all stories.
+    two.t.fake.on_fetch(after(5));
+    let sync = tokio::spawn({
+        let engine = engine.clone();
+        async move { engine.sync_feed(Feed::Jira, By::Engine).await }
+    });
+    sleep(Duration::from_secs(1)).await;
+
+    *two.switch.repos.lock().expect("lock") = Some(vec!["WEB".into()]);
+    let _ = engine.details(StoryKey("PAY-142".into()), None).await;
+    assert_eq!(keys(&engine), [""; 0]);
+    sync.await.expect("no panic");
+
+    assert_eq!(keys(&engine), [""; 0]);
+}
+
+/// Otherwise the last answer comes back, with what was in the repo.
+#[tokio::test(start_paused = true)]
+async fn after_other_repos_nothing_changed_is_no_answer() {
+    let two = Two::of(account_on_github()).await;
+    let engine = &two.t.engine;
+    engine.sync().await;
+    assert!(two.t.fake.asked().last().is_some_and(|ask| !ask.whole));
+
+    *two.switch.repos.lock().expect("lock") = Some(vec!["WEB".into()]);
+    engine.sync().await;
+
+    assert!(two.t.fake.asked().last().is_some_and(|ask| ask.whole));
+}
+
 /// It never finds out whose login it is.
 struct Stuck(Arc<Fake>);
 
@@ -330,4 +557,17 @@ async fn an_engine_that_stops_does_not_wait_for_it() {
 
     assert!(sync.is_finished());
     assert_eq!(keys(&engine), [""; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_login_does_not_wait_for_it_either() {
+    let (engine, _dir) = stuck();
+    let syncing = engine.clone();
+    let sync = tokio::spawn(async move { syncing.sync_feed(Feed::Jira, By::Engine).await });
+    sleep(Duration::from_secs(1)).await;
+
+    engine.login_changed(Service::Jira);
+    sleep(Duration::from_millis(1)).await;
+
+    assert!(sync.is_finished());
 }

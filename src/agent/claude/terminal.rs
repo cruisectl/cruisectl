@@ -1,7 +1,7 @@
 //! Claude Code in a terminal.
 
-use super::{Adapter, Ask, Command, LiveError, TASK, limit};
 use crate::agent::home::LOGIN;
+use crate::agent::live::{Adapter, Ask, Command, LiveError, TASK, limit};
 use crate::ai::Version;
 
 /// Where it finds its service, and where it renews its login.
@@ -20,9 +20,9 @@ const ALWAYS: [&str; 4] = [
     "--permission-mode=default",
 ];
 
-pub(super) struct Claude;
+pub(super) struct Terminal;
 
-impl Adapter for Claude {
+impl Adapter for Terminal {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let mut arguments: Vec<String> = ALWAYS.map(String::from).into();
         // In one argument, so that no name can become an option.
