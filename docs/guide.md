@@ -8,6 +8,8 @@ The first line names the screens, with the open one in brackets. The number at M
 
 The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
+The window needs at least 80 columns and 24 rows. In a smaller one, cruisectl only asks you to make it larger.
+
 ## The demo
 
 The demo needs no login and no network. Type `:board`, move a card with `L`, and take it back with `u`. To see a refused change, go to `PAY-133` in the column In Review, with `l` twice and `j` once, and move it to Done with `L`. Quit with `:q`.
@@ -17,6 +19,27 @@ The demo needs no login and no network. Type `:board`, move a card with `L`, and
 ## New stories
 
 `w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself.
+
+For templates of your own, name a file for each work type. The path is one in the repo, or begins with `~/` or `/`:
+
+```toml
+[[repos]]
+path = "~/work/web"
+jira_projects = ["PAY"] # the stories of these projects get the templates
+templates = { story = "docs/story.md", bug = "~/templates/bug.md" }
+```
+
+The file is Markdown, and what stands in `<!-- -->` is a hint for you that never gets to Jira. It can begin with a head that fills in the start of the title, the labels and the epic:
+
+```
+---
+title: "[Web] "
+labels: web, frontend
+epic: PAY-7
+---
+```
+
+Without a file, a new story starts with the default description of its work type in Jira, or else with a template of cruisectl.
 
 What you type is kept as a draft on your computer until Jira has the story. Drafts stand in the backlog, or in the sprint you chose, marked as "not saved"; `Enter` opens them again. If Jira's answer gets lost, cruisectl looks for the story and never creates it a second time unless you say so. If a terminal closes while your editor is open, the next start offers what you saved there. If you start again within 15 seconds and it's missing, start once more. If you change a draft in two windows, both texts stay.
 

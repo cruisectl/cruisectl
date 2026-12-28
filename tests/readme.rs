@@ -1,6 +1,8 @@
 //! What the README and the pages in `docs` promise about keys, commands and settings.
 
-use cruisectl::config::{Config, TokenFrom};
+use cruisectl::config::{Config, DEFAULT_BRANCH, TokenFrom};
+use cruisectl::domain::StoryKey;
+use cruisectl::story_draft::{Sources, Template, TemplateFile};
 use cruisectl::ui::Cmd;
 use cruisectl::ui::command;
 use cruisectl::ui::key::display;
@@ -123,6 +125,52 @@ fn the_example_for_github_works() {
     assert_eq!(config.github.ai_reviewers, ["review-helper"]);
     assert_eq!(config.repos[0].github.as_deref(), Some("shop/pay"));
     assert_eq!(config.repos[0].quick_environments, ["staging"]);
+}
+
+/// The block of a page that has this line.
+fn block_with(page: &str, line: &str) -> String {
+    let mut blocks = page.split("```").skip(1).step_by(2);
+    let block = blocks.find(|block| block.lines().any(|x| x.starts_with(line)));
+    let block = block.unwrap_or_else(|| panic!("no block has \"{line}\""));
+    let (_, text) = block.split_once('\n').expect("a language or nothing");
+    text.into()
+}
+
+#[test]
+fn the_example_for_templates_works() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let docs = home.path().join("work/web/docs");
+    std::fs::create_dir_all(&docs).expect("create");
+    let head = block_with(GUIDE, "title:");
+    std::fs::write(docs.join("story.md"), format!("{head}## Story\n")).expect("write");
+
+    let text = example(GUIDE, "## New stories");
+    let config = Config::parse(&text, Some(home.path())).expect("valid settings");
+    let file = TemplateFile::find(&config, "PAY", "Story").expect("a file");
+    let bug = TemplateFile::find(&config, "PAY", "Bug").expect("a file");
+    let sources = Sources {
+        file: Some(&file),
+        jira: None,
+    };
+    let (template, problems) = Template::load("Story", &sources);
+
+    assert_eq!(problems, []);
+    assert_eq!(template.title_prefix, "[Web] ");
+    assert_eq!(template.labels, ["web", "frontend"]);
+    assert_eq!(template.epic, Some(StoryKey("PAY-7".into())));
+    assert_eq!(template.text, "## Story\n");
+    assert_eq!(bug.path, home.path().join("templates/bug.md"));
+}
+
+#[test]
+fn the_example_for_agents_has_the_usual_branch() {
+    let home = tempfile::tempdir().expect("temp dir");
+    std::fs::create_dir_all(home.path().join("work/web")).expect("create");
+    let text = block_with(REFERENCE, "branch =");
+    let config = Config::parse(&text, Some(home.path())).expect("valid settings");
+    let repo = &config.repos[0];
+    assert_eq!(repo.agent.as_deref(), Some("claude"));
+    assert_eq!(repo.branch, DEFAULT_BRANCH);
 }
 
 #[test]

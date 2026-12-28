@@ -105,7 +105,7 @@ cruisectl adds a hidden mark with a random number to the issues, comments and lo
 
 In your [settings](reference.md#what-agents-and-tests-can-reach):
 
-- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code and Codex also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
+- `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code, Codex and Gemini CLI also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
 - `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal, and once agents can work by themselves, also to where their tests run. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues and look at pull requests.

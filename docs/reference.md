@@ -160,7 +160,7 @@ cruisectl stop --demo
 
 On a slow disk, the engine can take a while to start. cruisectl waits up to a minute for it and says so. If that isn't enough, the engine goes on starting, so just run cruisectl again.
 
-The engine of the demo also ends on its own, 10 minutes after you close the UI, unless a shell still runs in it. The next demo then starts afresh. Without `--demo`, `cruisectl stop` stops the engine of your own data.
+The engine of the demo also ends on its own, 10 minutes after you close the UI, unless a shell still runs in it. The next demo then starts afresh. Without `--demo`, `cruisectl stop` stops the engine of your own data. If agents or shells are running, it asks you first; in a script, `cruisectl stop --force` ends them without a question.
 
 ## Agents that work by themselves
 
@@ -184,6 +184,8 @@ A repo can have more settings:
 [[repos]]
 path = "~/work/web"
 agents = ["claude"] # who may see the code; with several folders of a repo, all have to allow it
+agent = "claude" # who builds the stories, if you allow several
+branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
@@ -196,6 +198,8 @@ public_story = true # tell about the story even if everybody can see the repo; s
 review_column = "In Review" # the status or the column where stories wait for the team; see the guide
 most_lines = 400 # a change with more lines is too big for one pull request; 0 turns this off
 ```
+
+For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo only takes lowercase names, write `{key:lower}` instead of `{key}`. A title that is too long is cut at a word.
 
 `most_lines` counts the added and the removed lines. Files whose names say that a program has written them don't count: lock files such as `Cargo.lock`, everything that ends with `.min.js`, `.min.css` or `.snap`, and what is in a folder `__snapshots__`. Without `most_lines`, or if your settings can't be read, more than 400 lines are too many. If you have the repo in several folders, the smallest number that you set counts, and `0` only if no folder has another one.
 
@@ -305,7 +309,7 @@ Claude Code, OpenCode and Codex can work by themselves. If you name a model, as 
 
 For Codex:
 
-- You need version 0.180.0 or newer.
+- You need version 0.180.0 or newer, but not 1.0, which cruisectl doesn't know yet.
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
 - Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
