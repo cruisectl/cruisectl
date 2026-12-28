@@ -144,7 +144,7 @@ impl Author {
         saved.beside.account = None;
         change(&mut saved);
         let mut store = open_store(&self.w.t.dir);
-        store.save_work_with(&saved, &[], &[]).expect("save");
+        store.save_work_with(&saved, &[], &[], None).expect("save");
     }
 
     fn sent(&self) -> Vec<Value> {
