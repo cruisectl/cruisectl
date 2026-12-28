@@ -26,6 +26,7 @@ use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
 use crate::clean::clean_lines;
 use crate::domain::Effort;
+use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{Before, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord};
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
@@ -602,7 +603,7 @@ impl Script for Words {
         }
     }
 
-    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Value> {
+    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
         let answer = end.answer.as_ref()?;
         Some(self.noticed_in(folder, answer))
     }
