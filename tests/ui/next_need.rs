@@ -295,6 +295,7 @@ fn a_new_round_leaves_out_the_open_entry() {
         with(|data| {
             let is_one = |key: &StoryKey| ["PAY-129", "PAY-142"].contains(&&*key.0);
             data.stories.retain(|story| is_one(&story.key));
+            data.prs.retain(|pr| pr.story.as_ref().is_some_and(is_one));
             data.runs.clear();
             session_in(data, 142).since = ago(minutes);
         })
@@ -327,6 +328,22 @@ fn an_entry_that_cant_be_opened_is_named() {
     assert!(body(&among)[0].contains("PAY-129"), "{}", among.text());
     among.keys("gn");
     assert_at(&among, 3);
+
+    // It is the first, and nothing is open.
+    let mut first = Ui::showing(with(|data| {
+        hide(data);
+        data.runs.clear();
+        let is_other = |key: &StoryKey| key.0 != "PAY-129";
+        data.prs.retain(|pr| pr.story.as_ref().is_none_or(is_other));
+    }));
+    first.keys("gn");
+    assert!(
+        first.shows("PAY-142 isn't there any more."),
+        "{}",
+        first.text()
+    );
+    first.keys("gn");
+    assert!(first.bottom().starts_with(" 2 of "), "{}", first.text());
 
     let mut data = quiet();
     let sessions = snapshot().sessions.into_iter();
