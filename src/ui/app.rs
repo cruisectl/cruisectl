@@ -21,6 +21,7 @@ mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
+mod issues;
 mod kept;
 mod kept_panes;
 mod keys;

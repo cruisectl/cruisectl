@@ -145,8 +145,6 @@ pub enum Spot {
     Near(Box<Spot>),
     Column(ColumnId),
     Session(Uuid),
-    /// A row in the output of a session.
-    Output(Uuid, RowId),
     /// Something that was done, in the report.
     Done(RowId),
 }

@@ -9,8 +9,8 @@ use crate::domain::numbers::StopKind;
 use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
-    Verdict, Wants, no_connection,
+    IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
+    StoryKey, StoryService, Verdict, Wants, no_connection,
 };
 use crate::ui::Cmd;
 use crate::ui::text::clean;
@@ -348,28 +348,28 @@ pub fn pr_state(pr: &Pr) -> &'static str {
     }
 }
 
-/// What to say instead of claiming that there is nothing, as long as Jira has
-/// never answered.
+/// What to say instead of claiming that there is nothing, as long as the service with the
+/// stories has never answered.
 pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     if s.synced_at.is_some() {
         return None;
     }
     // Something went wrong, so the wait may be long.
-    Some(if s.has_trouble() {
-        "No data from Jira yet."
-    } else {
-        LOADING
+    Some(match s.service {
+        _ if !s.has_trouble() => LOADING,
+        StoryService::Jira => "No data from Jira yet.",
+        StoryService::GitHub => "No data from GitHub yet.",
     })
 }
 
 /// The same for the message line. `what` is such as `The stories aren't`.
 pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
     before_jira(s)?;
-    not_connected(s, "Jira").or_else(|| {
+    no_stories(s).or_else(|| {
         let next = if s.has_trouble() {
-            "There is no data from Jira so far."
+            s.service.says("There is no data from Jira so far.")
         } else {
-            "Try again in a moment."
+            "Try again in a moment.".into()
         };
         Some(format!("{what} loaded yet. {next}"))
     })
@@ -438,6 +438,9 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
+    if s.service == StoryService::GitHub {
+        return Some(IssueGap::Move.why().into());
+    }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
         return Some("This story isn't on the board any more. You can only edit it.".into());
     }
@@ -460,6 +463,11 @@ pub fn may_not(right: Right, project: &str) -> String {
         "Your Jira account may not {what} of {}. Ask a Jira administrator.",
         clean(project)
     )
+}
+
+/// The same for the service that has the stories.
+pub fn no_stories(s: &Snapshot) -> Option<String> {
+    not_connected(s, s.service.name())
 }
 
 /// What an empty screen says if its service, such as `Jira`, is not set up.

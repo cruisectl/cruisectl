@@ -5,7 +5,7 @@ use std::iter;
 
 use super::agree;
 use super::copilot::unclear_review;
-use super::{Change, Hold, LeftOver, Need, Open, Standstill};
+use super::{Change, Hold, LeftOver, LeftWithout, Need, Open, Standstill};
 use crate::clean::cut_after;
 use crate::domain::quote::{in_quotes, without_quotes};
 use crate::domain::{Readiness, ReadyAnswer};
@@ -44,6 +44,12 @@ impl Hold {
                 .chain(more)
                 .map(|name| check(name))
                 .collect(),
+            Need::LinesLost { files, .. } => {
+                let files = by_file(files).into_iter();
+                files
+                    .map(|(name, _)| format!("\"{}\"", without_quotes(name)))
+                    .collect()
+            }
             _ => Vec::new(),
         };
         unless_said(all, &need.to_string())
@@ -90,6 +96,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),
+        Need::LinesLost { files, .. } => reasons(files),
         Need::ChecksOpen(list) => agree::both_sides(list),
         Need::NotReadable(parts) => vec![parts.join(", ")],
         Need::RoundsUsed(open)
@@ -114,6 +121,41 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Unproven(_)
         | Need::WaitedTooLong(_) => Vec::new(),
     }
+}
+
+/// Why the agent has left these files without something of the main branch. A single one needs
+/// no name, because the question has it.
+fn reasons(left: &[LeftWithout]) -> Vec<String> {
+    let files = by_file(left);
+    let is_only = files.len() == 1;
+    let named = |(name, reasons): (&str, Vec<&str>)| {
+        let named = reasons.into_iter().map(|reason| {
+            if is_only {
+                reason.to_owned()
+            } else {
+                format!("{name}: {reason}")
+            }
+        });
+        named.collect::<Vec<_>>()
+    };
+    files.into_iter().flat_map(named).collect()
+}
+
+/// Each file once, with all that the agent has said about it. One file can lack lines and have
+/// others that neither side has.
+pub(super) fn by_file(left: &[LeftWithout]) -> Vec<(&str, Vec<&str>)> {
+    let mut files: Vec<(&str, Vec<&str>)> = Vec::new();
+    for one in left {
+        let name = one.file.name.as_str();
+        let known = files.iter().position(|(known, _)| *known == name);
+        let at = known.unwrap_or_else(|| {
+            files.push((name, Vec::new()));
+            files.len() - 1
+        });
+        let reasons = &mut files[at].1;
+        reasons.extend(one.reason.as_deref().filter(|new| !reasons.contains(new)));
+    }
+    files
 }
 
 /// Why the story isn't ready, and then the questions.
@@ -236,6 +278,11 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             |open| matches!(open, Open::Conflict(_)),
             "a conflict",
             "{} conflicts",
+        ),
+        count(
+            |open| matches!(open, Open::Lost(_)),
+            "a file that lacks something of the main branch",
+            "{} files that lack something of the main branch",
         ),
         count(
             |open| matches!(open, Open::Picked { .. }),

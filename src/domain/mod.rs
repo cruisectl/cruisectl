@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 mod hint;
+mod issue_gap;
 mod last_look;
 mod likeness;
 mod live;
@@ -117,6 +118,7 @@ pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
     CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
 };
+pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{

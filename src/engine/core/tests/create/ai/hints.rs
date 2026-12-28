@@ -1495,3 +1495,27 @@ pub(super) fn elsewhere() -> Place {
         host: "https://ollama.com:443".into(),
     }
 }
+
+/// The user agrees there to what leaves the computer.
+#[tokio::test(start_paused = true)]
+async fn with_issues_the_question_and_what_is_missing_name_github() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.turns(|pr| pr.title = "PAY-129: Token refresh".into())
+        .await;
+    let hints = || StoryRequest::Ai(a.hints());
+
+    let StoryAnswer::NeedsAiConsent { question, .. } = a.ask_for_issues(hints()).await else {
+        panic!("a question");
+    };
+
+    let gets = "the description and the criteria of its story from GitHub, without the comments.";
+    assert!(question.contains(gets), "{question}");
+    assert!(!question.contains("Jira"), "{question}");
+
+    a.w.t.engine.change(State::empty_board);
+    let why = failed(a.ask_for_issues(hints()).await);
+    assert!(
+        why.contains("and GitHub hasn't said yet what is on your board"),
+        "{why}"
+    );
+}
