@@ -3,8 +3,9 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    BoardId, IssueParts, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
+    BoardId, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey, StoryService,
 };
+use cruisectl::ports::no_connection;
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
@@ -303,6 +304,37 @@ fn works_in_the_queue_still_change_their_order() {
         "{sent:?}\n{}",
         ui.text()
     );
+}
+
+#[test]
+fn why_an_issue_is_stuck_speaks_of_github() {
+    let mut data = on_github(real_snapshot());
+    let item = ItemRef::Story(StoryKey("shop/pay#157".into()));
+    let mut ui = detail(data.clone(), item);
+    ui.keys("W");
+    says(
+        &ui,
+        "No reason on GitHub, but the check found the story unclear.",
+    );
+    // Somebody took it off the board meanwhile.
+    data.stories.retain(|story| story.key.0 != "shop/pay#157");
+    show(&mut ui, data);
+    says(&ui, "The issue isn't on this board. Look at it on GitHub.");
+    assert!(!ui.text().contains("Jira"), "{}", ui.text());
+}
+
+#[test]
+fn a_missing_connection_to_github_is_named_once() {
+    let problem = no_connection("GitHub") + " Log in with gh.";
+    for command in [":work", ":board", ":backlog"] {
+        let data = Snapshot {
+            problems: vec![problem.clone()],
+            ..on_github(without_data(snapshot()))
+        };
+        let ui = open(command, data);
+        let times = ui.text().matches("No connection to").count();
+        assert_eq!(times, 1, "{command}\n{}", ui.text());
+    }
 }
 
 #[test]
