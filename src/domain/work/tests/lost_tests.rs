@@ -320,6 +320,20 @@ fn the_agent_puts_back_only_what_the_user_wants_back() {
     }
 }
 
+/// The user knew the old reason and wants it back all the same.
+#[test]
+fn an_order_to_put_something_back_gives_new_tries_and_ends_the_old_reason() {
+    let mut work = until(wish(&asks(&["a.rs"]), put_back("a.rs")).work, Step::Fix);
+    work = until(insists(&work, &[]), Step::Commit);
+    for _ in 0..LOST_TRIES {
+        work = until(goes_back(&work, &["a.rs"]), Step::Commit);
+    }
+
+    let asked = lacks(&work, &["a.rs"]);
+
+    assert_eq!(need(&asked), &question(vec![left("a.rs", None)]));
+}
+
 /// The file can lack something else by the time of the commit.
 #[test]
 fn a_file_is_asked_again_if_the_yes_does_not_fit() {

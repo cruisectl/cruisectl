@@ -167,6 +167,31 @@ async fn a_yes_is_not_for_what_the_file_has_later() {
     assert!(!remote.contains("main"), "{remote}");
 }
 
+/// The user has undone their change, so the file is again as it was when they said yes.
+#[tokio::test(start_paused = true)]
+async fn the_page_asks_nothing_about_a_file_as_the_user_has_agreed_to_it() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let files = |truth: &mut Truth, change: fn(&mut String)| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        change(&mut folder.files);
+    };
+    files(&mut stage.world.truth(), |files| files.push_str("+more"));
+    stage.wish(id, yes).await;
+    stage.until_held(id).await;
+    let changed = asked(&stage, id).await.remove(0);
+    assert!(matches!(changed.now, LossNow::Lacks(_)));
+
+    files(&mut stage.world.truth(), |files| {
+        files.truncate(files.len() - "+more".len());
+    });
+
+    let back = asked(&stage, id).await.remove(0);
+    assert!(matches!(back.now, LossNow::Nothing));
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_page_says_what_is_back_and_what_nobody_can_read() {
     let turns = [finds_nothing(), solves(), rejects(MEANT)];

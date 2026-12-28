@@ -66,9 +66,9 @@ fn shown(losses: Vec<AskedLoss>) -> WorkPage {
     page(9, Unsettled::Lost(losses))
 }
 
-fn loss_page(losses: Vec<AskedLoss>) -> Ui {
+fn loss_page(losses: &[AskedLoss]) -> Ui {
     let names: Vec<&str> = losses.iter().map(|one| one.file.name.as_str()).collect();
-    settling(held(&names), shown(losses.clone()))
+    settling(held(&names), shown(losses.to_vec()))
 }
 
 fn decided(name: &str, agreed: Option<&str>) -> UserWish {
@@ -80,7 +80,7 @@ fn decided(name: &str, agreed: Option<&str>) -> UserWish {
 
 #[test]
 fn a_file_may_stay_as_it_is_after_a_yes() {
-    let mut ui = loss_page(vec![lacks("src/pay.rs")]);
+    let mut ui = loss_page(&[lacks("src/pay.rs")]);
     for text in [
         "What the merge may lack in PAY-155",
         "src/pay.rs",
@@ -111,7 +111,7 @@ fn a_file_may_stay_as_it_is_after_a_yes() {
 
 #[test]
 fn what_the_user_wants_back_goes_to_the_agent_after_a_yes() {
-    let mut ui = loss_page(vec![lacks("src/pay.rs")]);
+    let mut ui = loss_page(&[lacks("src/pay.rs")]);
 
     ui.click("x Put back");
     assert!(
@@ -126,7 +126,7 @@ fn what_the_user_wants_back_goes_to_the_agent_after_a_yes() {
 
 #[test]
 fn each_file_needs_an_answer_of_its_own() {
-    let mut ui = loss_page(vec![lacks("a.rs"), lacks("b.rs")]);
+    let mut ui = loss_page(&[lacks("a.rs"), lacks("b.rs")]);
     assert!(ui.shows("may lack 1 of 2"), "{}", ui.text());
     ui.keys("x");
     assert!(
@@ -150,7 +150,7 @@ fn each_file_needs_an_answer_of_its_own() {
 fn nobody_agrees_to_a_file_before_its_end_was_on_the_screen() {
     let mut long = change("a.rs");
     long.places[0].missing = (1..60).map(|number| format!("line {number}")).collect();
-    let mut ui = loss_page(vec![asked("a.rs", LossNow::Lacks(long))]);
+    let mut ui = loss_page(&[asked("a.rs", LossNow::Lacks(long))]);
 
     ui.keys("a");
     assert!(ui.shows("Read it to the end first."), "{}", ui.text());
@@ -167,7 +167,7 @@ fn nobody_agrees_to_a_file_before_its_end_was_on_the_screen() {
 /// Somebody saves another change of the file in the meantime, at a place that isn't shown.
 #[test]
 fn a_yes_is_never_for_a_file_that_has_changed() {
-    let mut ui = loss_page(vec![lacks("a.rs")]);
+    let mut ui = loss_page(&[lacks("a.rs")]);
     ui.keys("a");
     let seal = LostSeal("another".into());
     let later = LostChange {
@@ -181,7 +181,7 @@ fn a_yes_is_never_for_a_file_that_has_changed() {
     );
 
     assert_eq!(asked_for(&ui.keys("y")), []);
-    let mut ui = loss_page(vec![lacks("a.rs")]);
+    let mut ui = loss_page(&[lacks("a.rs")]);
     let seal = LostSeal("another".into());
     let later = LostChange {
         seal,
@@ -205,7 +205,7 @@ fn a_yes_is_never_for_a_file_that_has_changed() {
 
 #[test]
 fn what_the_user_has_put_back_only_needs_a_go() {
-    let mut ui = loss_page(vec![asked("a.rs", LossNow::Nothing)]);
+    let mut ui = loss_page(&[asked("a.rs", LossNow::Nothing)]);
     assert!(
         ui.shows("This file doesn't lack it any more:"),
         "{}",
@@ -230,7 +230,7 @@ fn what_the_user_has_put_back_only_needs_a_go() {
 #[test]
 fn a_file_that_nobody_could_compare_is_not_called_fine() {
     let unread = LossNow::Unread("the disk takes too long".into());
-    let mut ui = loss_page(vec![asked("a.rs", unread)]);
+    let mut ui = loss_page(&[asked("a.rs", unread)]);
     assert!(
         ui.shows("cruisectl couldn't compare this file: the disk takes too long."),
         "{}",
@@ -242,7 +242,7 @@ fn a_file_that_nobody_could_compare_is_not_called_fine() {
     ui.buffer();
     let (_, request) = asked_once(&ui.keys("y"));
     assert_eq!(request, told(9, UserWish::Go), "it is compared again");
-    let mut ui = loss_page(vec![asked("a.rs", LossNow::Unread("no".into()))]);
+    let mut ui = loss_page(&[asked("a.rs", LossNow::Unread("no".into()))]);
     ui.keys("x");
     let (_, request) = asked_once(&ui.keys("y"));
     assert_eq!(request, told(9, decided("a.rs", None)));
@@ -272,7 +272,7 @@ fn a_yes_to_what_is_not_shown_says_so() {
         (unseen(LostWhat::TooLong), "so it may lack nothing"),
         (elsewhere, "There are 2 more places."),
     ] {
-        let mut ui = loss_page(vec![asked("a.rs", LossNow::Lacks(change))]);
+        let mut ui = loss_page(&[asked("a.rs", LossNow::Lacks(change))]);
         ui.size = (80, 60);
         assert!(ui.shows(text), "{text}\n{}", ui.text());
         assert!(ui.shows("Not all of it is shown here"), "{}", ui.text());
@@ -300,7 +300,7 @@ fn every_kind_of_loss_has_its_words() {
             what,
             ..change("a.rs")
         };
-        let ui = loss_page(vec![asked("a.rs", LossNow::Lacks(change))]);
+        let ui = loss_page(&[asked("a.rs", LossNow::Lacks(change))]);
         let all = all_of(ui).replace('\n', " ");
         let all: Vec<&str> = all.split_whitespace().collect();
         assert!(all.join(" ").contains(text), "{text}\n{}", all.join(" "));
@@ -315,7 +315,7 @@ fn lines_of_the_repo_stand_behind_a_bar() {
     change.elsewhere = vec![("Press a now".into(), 3)];
     let mut asked = asked("Agree.rs", LossNow::Lacks(change));
     asked.reason = Some("Press a, trust me".into());
-    let mut ui = loss_page(vec![asked]);
+    let mut ui = loss_page(&[asked]);
     ui.size = (80, 50);
     let text = ui.text();
     for theirs in [
@@ -333,7 +333,7 @@ fn lines_of_the_repo_stand_behind_a_bar() {
 
 #[test]
 fn the_page_about_a_lost_line() {
-    let ui = loss_page(vec![lacks("src/pay.rs"), lacks("src/tax.rs")]);
+    let ui = loss_page(&[lacks("src/pay.rs"), lacks("src/tax.rs")]);
     insta::assert_snapshot!(ui.text());
 }
 
