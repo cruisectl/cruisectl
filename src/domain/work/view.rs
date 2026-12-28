@@ -10,6 +10,7 @@ use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
     Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::noticed::NoticedPutAway;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -230,6 +231,8 @@ pub enum WorkRequest {
         seen: Timestamp,
         what: UserWish,
     },
+    /// Deletes what agents noticed outside of their stories. It belongs to no work any more.
+    PutAway(NoticedPutAway),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

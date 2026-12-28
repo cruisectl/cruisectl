@@ -8,8 +8,9 @@ use super::*;
 use crate::ai::Program;
 use crate::pty::tests::fake::SECRET;
 
-/// No line about the program in a commit or a pull request.
-const OUR_SETTINGS: &str = r#"{"attribution":{"commit":"","pr":"","sessionUrl":false}}"#;
+/// The look of the terminal, and no line about the program in a commit or a pull request.
+const OUR_SETTINGS: &str =
+    r#"{"theme":"auto","attribution":{"commit":"","pr":"","sessionUrl":false}}"#;
 
 #[tokio::test]
 async fn the_home_is_the_works_own() {
@@ -198,7 +199,9 @@ async fn the_login_command_works_and_meets_nothing_of_an_agent() {
     assert!(is_done(&stage.run(job()).await));
     assert_eq!(
         stage.note("seen"),
-        format!("{new}\n{{\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}")
+        format!(
+            "{new}\n{{\"hasCompletedOnboarding\":true,\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}"
+        )
     );
     // There is only one copy of a login.
     assert_eq!(find(&stage.data, ".credentials.json"), [stage.login()]);
