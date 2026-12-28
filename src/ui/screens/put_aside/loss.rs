@@ -3,13 +3,15 @@
 use super::rows::{GOING_BY, nobody_looked};
 use crate::domain::put_aside::{AsideCommit, FirstOf, OnlyAside};
 use crate::ui::screens::words::count;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, wrap_path};
 
 /// So many of a kind. The question has to be read to its end.
 const MOST: usize = 5;
+/// Before each name, so that the rest of a long one doesn't look like another one.
+const SIGN: &str = "- ";
 
-/// A paragraph for each row. What nobody looked into comes first.
-pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
+/// A paragraph for each row of so many columns. What nobody looked into comes first.
+pub fn what_is_only_there(only: &OnlyAside, columns: usize) -> Vec<String> {
     let mut lines = nobody_looked(only);
     if only.is_empty() {
         lines.push(format!("Nothing would be lost with it, {GOING_BY}."));
@@ -21,9 +23,9 @@ pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
         } else {
             ""
         };
-        format!("{}{old}", clean(&commit.title))
+        vec![format!("{SIGN}{}{old}", clean(&commit.title))]
     };
-    let name = |name: &String| clean(name);
+    let name = |name: &String| wrap_path(&format!("{SIGN}{}", clean(name)), columns);
     let unknown = [
         some(&only.repos, ("other repo", "other repos"), name),
         some(
@@ -72,13 +74,13 @@ pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
 fn some<T>(
     all: &FirstOf<T>,
     (one, many): (&str, &str),
-    name: impl Fn(&T) -> String,
+    name: impl Fn(&T) -> Vec<String>,
 ) -> Vec<String> {
     if all.is_empty() {
         return Vec::new();
     }
     let shown = all.first.iter().take(MOST);
-    let names = shown.map(|one| format!("- {}", name(one)));
+    let names = shown.flat_map(name);
     let head = format!("{}:", count(all.total, one, many));
     let mut lines: Vec<String> = [head].into_iter().chain(names).collect();
     let more = all.total.saturating_sub(all.first.len().min(MOST));

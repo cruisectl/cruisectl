@@ -8,15 +8,15 @@ expression: ui.text()
      PAY-142  feat/PAY-142-card-form  work folder  until 21 Mar  pay   3d
               fix/refund              commits      while needed  pay   5d
               docs/fees               commits      stays         pay  40d
-
           ┌ Please confirm ──────────────────────────────────────────┐
           │ Put back feat/PAY-142-card-form in shop/pay?             │
           │                                                          │
-          │ This is about                                            │
-          │ /home/me/.local/share/cruisectl/trash/shop/pay/177288480 │
-          │ 0000~feat~PAY-142-card-form.                             │
- feat/PAY-│ The whole work folder goes back to its place. If there   │
- A whole w│ is another one by now, nothing changes.                  │
+          │ This is about /home/me/.local/share/cruisectl/trash/     │
+          │ shop/pay/1772884800000~feat~PAY-142-card-form.           │
+          │ The whole work folder goes back to its place. If there   │
+          │ is another one by now, nothing changes.                  │
+ feat/PAY-│ If an agent has committed something in it, the next      │
+ A whole w│ agent there takes that over.                             │
  It stays │                                                          │ the
  engine st│ y Yes   n No                                             │ide.
  /home/me/└──────────────────────────────────────────────────────────┘-142-card

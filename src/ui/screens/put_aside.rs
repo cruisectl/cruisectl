@@ -41,6 +41,9 @@ const COLUMNS: [Column; 7] = [
 const NOTHING: &str = "Nothing is put aside. When cruisectl replaces a work folder or what an \
     agent has committed, the old one is listed here, so that no work gets lost.";
 const NONE_IN_DEMO: &str = "The demo puts nothing aside.";
+const NOT_THIS: &str = "Nobody could read this, so cruisectl can't put it back or delete it.";
+/// Also while nobody knows yet whether there is any.
+const NONE_CHOSEN: &str = "No saved work is chosen here.";
 const TOO_SMALL: &str = "The window is too small for the rest.";
 /// The list keeps so many rows, however much there is to say.
 const LEAST_ROWS: u16 = 6;
@@ -137,7 +140,12 @@ impl Screen for PutAsideScreen {
         self.update();
         self.notice = None;
         if !self.list.on_cmd(cmd) {
-            self.notice = notice(cmd, self.list.is_filtered());
+            let is_unread = self.list.current().is_some() && self.put_aside().is_none();
+            self.notice = match cmd {
+                Cmd::Rerun | Cmd::Stop if is_unread => Some(NOT_THIS.into()),
+                Cmd::Rerun | Cmd::Stop => Some(NONE_CHOSEN.into()),
+                _ => notice(cmd, self.list.is_filtered()),
+            };
         }
         Vec::new()
     }

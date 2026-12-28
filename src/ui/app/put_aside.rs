@@ -1,7 +1,7 @@
 //! What can be done with work that was put aside: look into it, put it back, or delete it.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, INNER, Question};
 use super::{App, Effect, Engine, Note};
 use crate::domain::Subject;
 use crate::domain::put_aside::{
@@ -11,11 +11,10 @@ use crate::protocol::ToEngine;
 use crate::ui::screens::Screen;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, wrap_path};
 use crate::ui::{Cmd, ScreenId};
 
-const NOTHING_HERE: &str = "there is no saved work";
-const NOT_THIS: &str = "Nobody could read this, so cruisectl can't put it back or delete it.";
+const NOTHING_HERE: &str = "no saved work is chosen";
 const PUTS_BACK: &str = "Putting it back...";
 const LOOKS: &str = "Looking at what would be lost with it, also on GitHub...";
 const DELETES: &str = "Deleting it...";
@@ -73,14 +72,7 @@ impl App {
 
     /// `None` if the command isn't about an entry of this list.
     pub(super) fn run_on_put_aside(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        let list = self.list_of_put_aside()?;
-        let Some(entry) = list.put_aside() else {
-            let is_for_one = matches!(cmd, Cmd::Stop | Cmd::Rerun) && list.name_of(cmd).is_some();
-            return is_for_one.then(|| {
-                self.messages.inform(NOT_THIS);
-                Vec::new()
-            });
-        };
+        let entry = self.list_of_put_aside()?.put_aside()?;
         match cmd {
             Cmd::Open => Some(self.show_form(page::open(entry), None)),
             Cmd::Rerun => {
@@ -191,8 +183,8 @@ impl App {
 }
 
 /// The same branch can be there more than once.
-fn which(entry: &AsideEntry) -> String {
-    format!("This is about {}.", clean(&entry.path))
+fn which(entry: &AsideEntry) -> Vec<String> {
+    wrap_path(&format!("This is about {}.", clean(&entry.path)), INNER)
 }
 
 /// What happens after a yes, for each kind.
@@ -201,13 +193,15 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
         AsideKind::WorkFolder => &[
             "The whole work folder goes back to its place. If there is another one by now, nothing \
              changes.",
+            "If an agent has committed something in it, the next agent there takes that over.",
         ],
         AsideKind::AgentGit => &[
             "The agent gets these commits back. What it has committed since then is put aside for \
              them, and is in this list then.",
             "If an agent works by itself there later, it takes over these commits too, though \
              nobody has looked at them.",
-            "If the work folder is gone, the commits come into a new one.",
+            "If the work folder is gone, the commits come into a new one, and they stay in this \
+             list too.",
         ],
         AsideKind::LeftByAgent => &[
             "The commits come into a new work folder. They are on no branch there, so you decide \
@@ -215,7 +209,7 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
         ],
     };
     let head = [format!("Put back {}?", name(entry)), String::new()];
-    let head = head.into_iter().chain([which(entry)]);
+    let head = head.into_iter().chain(which(entry));
     head.chain(texts.iter().map(|text| (*text).to_owned()))
         .collect()
 }
@@ -224,12 +218,14 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
 fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<String> {
     let mut lines = Vec::new();
     if is_again {
-        let text = "It isn't deleted yet: something in it has changed since you were asked.";
+        let text = "It isn't deleted yet: what would be lost has changed since you were asked, in it or on \
+                    GitHub.";
         lines.extend([text.into(), String::new()]);
     }
     lines.extend([format!("Delete {} for good?", name(entry)), String::new()]);
-    lines.extend([which(entry), String::new()]);
-    lines.extend(what_is_only_there(only));
+    lines.extend(which(entry));
+    lines.push(String::new());
+    lines.extend(what_is_only_there(only, INNER));
     lines.extend([String::new(), "Nothing can bring it back.".into()]);
     lines
 }
@@ -237,11 +233,10 @@ fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<St
 /// Where the user finds it now, and what they have to do themselves. The message line cleans it.
 fn where_it_is(back: &PutBack) -> String {
     match back {
-        PutBack::WorkFolder(path) => format!("The work folder is back in {}.", path),
-        PutBack::AgentGit(path) => format!(
-            "The agent has its commits again, for the work folder {}.",
-            path
-        ),
+        PutBack::WorkFolder(path) => format!("The work folder is back in {path}."),
+        PutBack::AgentGit(path) => {
+            format!("The agent has its commits again, for the work folder {path}.")
+        }
         PutBack::NewFolder(rescued) => in_new_folder(rescued),
     }
 }

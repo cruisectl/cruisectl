@@ -114,7 +114,12 @@ fn it_goes_back_only_after_a_yes() {
 fn before_the_yes_the_user_knows_what_becomes_of_it() {
     let texts = [
         (AsideKind::WorkFolder, "goes back to its place"),
+        (
+            AsideKind::WorkFolder,
+            "the next agent there takes that over",
+        ),
         (AsideKind::AgentGit, "though nobody has looked at them"),
+        (AsideKind::AgentGit, "and they stay in this list too"),
         (AsideKind::LeftByAgent, "They are on no branch there"),
     ];
     for (kind, text) in texts {
@@ -294,6 +299,19 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
     assert!(!ui.shows("part_6"), "{}", ui.text());
     assert_asks(&ui, "say no and press Enter in the list");
 
+    for only in [
+        OnlyAside {
+            own: commits(7),
+            ..nothing()
+        },
+        OnlyAside {
+            agent: commits(7),
+            ..nothing()
+        },
+    ] {
+        assert_asks(&asked_about(only), "say no and press Enter in the list");
+    }
+
     let ui = asked_about(OnlyAside {
         staged: first_of(1),
         ..nothing()
@@ -313,7 +331,10 @@ fn what_has_changed_since_is_asked_again() {
     };
     asks(&mut ui, ask, only, mark("two"));
 
-    assert_asks(&ui, "It isn't deleted yet: something in it has changed");
+    assert_asks(
+        &ui,
+        "what would be lost has changed since you were asked, in it or on GitHub.",
+    );
     assert!(!ui.shows("Deleting it..."), "{}", ui.text());
     assert_asks(&ui, "1 staged file:");
     let (.., agreed) = delete(&ui.keys("y"));
@@ -440,6 +461,64 @@ fn what_nobody_could_read_is_neither_put_back_nor_deleted() {
         assert_eq!(ui.keys(key), []);
         assert_says(&ui, "Nobody could read this, so");
     }
+}
+
+/// Perhaps nobody has read the list yet, so it doesn't say that there is none.
+#[test]
+fn without_an_entry_nobody_says_that_it_could_not_be_read() {
+    let mut filtered = showing(all());
+    filtered.keys("/nowhere");
+    filtered.key(KeyCode::Enter);
+    let unasked = open(":saved", snapshot());
+    for mut ui in [showing(AsideList::default()), filtered, unasked] {
+        for key in ["x", "r"] {
+            assert_eq!(ui.keys(key), []);
+            assert_says(&ui, "No saved work is chosen here.");
+        }
+    }
+}
+
+/// At this size, most of it is below the edge.
+#[test]
+fn a_yes_counts_only_after_all_that_would_be_lost_was_shown() {
+    let mut ui = looked(Ok(nothing()));
+    ui.size = (80, 24);
+    let (ask, ..) = delete(&ui.keys("x"));
+    let only = OnlyAside {
+        own: commits(7),
+        agent: commits(7),
+        staged: first_of(7),
+        ..nothing()
+    };
+    asks(&mut ui, ask, only, mark("one"));
+    assert!(!ui.shows("Nothing can bring it back."), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
+
+    for _ in 0..40 {
+        ui.keys("j");
+        ui.buffer();
+    }
+
+    assert_shows(&ui, &["Nothing can bring it back."]);
+    let (.., agreed) = delete(&ui.keys("y"));
+    assert_eq!(agreed, Some(mark("one")));
+}
+
+#[test]
+fn long_names_in_the_question_break_behind_a_folder() {
+    let name = "services/payment/deep-folder/deep-folder/deep-folder/src/main/File1.java";
+    let ui = asked_about(OnlyAside {
+        staged: FirstOf {
+            first: vec![name.into()],
+            total: 1,
+        },
+        ..nothing()
+    });
+    let rows = [
+        "│ - services/payment/deep-folder/deep-folder/deep-folder/",
+        "│ src/main/File1.java ",
+    ];
+    assert_shows(&ui, &rows);
 }
 
 #[test]
