@@ -1,6 +1,7 @@
 //! What happens to a comment when something goes wrong: the text is never lost,
 //! and it is never sent twice by itself.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
@@ -111,6 +112,56 @@ fn throwing_a_text_away_asks_first() {
     let (_, request) = dropped(&ui.keys("y"));
     assert!(matches!(request, PostRequest::Drop { id: ID, .. }));
     assert!(!ui.shows("Who sees it"));
+}
+
+/// There is nothing to lose, also after the last letter is gone again.
+#[test]
+fn an_empty_form_closes_without_a_question() {
+    for kind in [PostKind::Comment, PostKind::Time] {
+        for typed in [&[][..], &[KeyCode::Char('N'), KeyCode::Backspace]] {
+            let mut ui = form_with(page(kind.clone()));
+            for key in typed {
+                ui.key(*key);
+            }
+            let effects = ui.ctrl('x');
+            assert!(!ui.shows("Throw this text away?"), "{}", ui.text());
+            assert!(!ui.shows("Ctrl+x"), "it is closed: {}", ui.text());
+            let (_, request) = dropped(&effects);
+            assert!(matches!(request, PostRequest::Drop { id: ID, .. }));
+        }
+    }
+}
+
+/// Without any text of its own, there can still be something in Jira.
+#[test]
+fn an_empty_form_still_asks_if_jira_may_have_something() {
+    let mut page = page(PostKind::Comment);
+    page.may_be_there = true;
+    let mut ui = form_with(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("y Yes"), "{}", ui.text());
+}
+
+/// Else the change would be gone without a word, and an empty text is a mistake there.
+#[test]
+fn a_comment_of_jira_whose_text_was_deleted_still_asks() {
+    let mut page = page(PostKind::Edit("10001".into()));
+    page.input.text = "No".into();
+    let mut ui = form_with(page);
+    ui.key(KeyCode::Backspace);
+    ui.key(KeyCode::Backspace);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
+/// One answer settles it.
+#[test]
+fn the_form_behind_a_question_is_not_counted_as_another_one() {
+    let mut ui = form();
+    ui.keys("No");
+    ui.ctrl('x');
+    assert!(ui.shows("Throw this text away?"));
+    assert!(!ui.shows("more)"), "{}", ui.text());
 }
 
 #[test]

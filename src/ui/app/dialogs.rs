@@ -162,10 +162,20 @@ impl Dialog {
         matches!(self, Self::Question(question) if question.is_restart())
     }
 
-    /// Whether it is the form that a question about its sprint lies on top of. It
+    /// Whether it still has to be answered or read. A form that a question lies on top of
     /// is no question of its own.
-    pub fn is_sprint_form(&self) -> bool {
-        matches!(self, Self::Sprint(_))
+    pub fn is_question(&self) -> bool {
+        match self {
+            Self::Question(_) | Self::Choices(_) | Self::Address(_) | Self::Typed(_) => true,
+            Self::Menu(_)
+            | Self::All(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Sprint(_)
+            | Self::Agent(_)
+            | Self::Form(_) => false,
+        }
     }
 
     /// Whether it asks about a text that the user has just pasted.

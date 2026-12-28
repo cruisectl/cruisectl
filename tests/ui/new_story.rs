@@ -349,6 +349,16 @@ fn closing_keeps_a_draft_only_if_there_is_something_to_keep() {
 }
 
 #[test]
+fn a_story_without_a_word_closes_without_a_question() {
+    let mut ui = form();
+    let effects = ui.ctrl('x');
+    assert!(!ui.shows("Throw this story away?"), "{}", ui.text());
+    assert!(!ui.shows("Ctrl+s Create"), "{}", ui.text());
+    let (_, request) = asked(&effects);
+    assert!(matches!(request, StoryRequest::Drop { id: ID, .. }));
+}
+
+#[test]
 fn the_text_outlives_the_engine() {
     let mut ui = filled();
     ui.ctrl('s');

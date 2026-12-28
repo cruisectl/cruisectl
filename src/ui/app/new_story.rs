@@ -391,6 +391,7 @@ impl App {
             Wish::Send => self.send_story(false),
             Wish::Browse(url) => self.open_edited_page(&url),
             Wish::Close => self.leave_story(),
+            Wish::Drop if self.is_untouched() => self.throw_away(),
             Wish::Drop => {
                 let text = self.drop_question();
                 let question = Question::story(&text, Yes::ThrowAway);
