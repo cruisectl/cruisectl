@@ -15,6 +15,8 @@ use jiff::tz::TimeZone;
 use super::lists::{assert_order, cursor_row, go_to, open, receive, story_key};
 use super::support::*;
 
+mod edges;
+
 fn sprint(id: u64) -> ReportOf {
     ReportOf::Sprint(id, Zone::of(&TimeZone::UTC))
 }
