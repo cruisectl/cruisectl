@@ -839,7 +839,7 @@ mod tests {
 
     #[test]
     fn a_narrower_window_cuts_nothing_from_the_text() {
-        let text = format!("{}end.", "A word and one more. ".repeat(4));
+        let text = format!("{}This is the end.", "A word and one more. ".repeat(3));
         let question = Question::new(vec![text], Answer::Leave(Leaving::ForGood));
         let start = Timestamp::UNIX_EPOCH;
         assert!(drawn(&question, 120, start).contains("end."));
