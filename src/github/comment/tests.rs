@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use fastrand::Rng;
 use pulldown_cmark::TagEnd;
 
@@ -67,6 +69,8 @@ fn every_hidden_sign_has_a_name_in_what_is_code_on_github() {
         "> ```\n> a\n\n```",
         "<!--\n```\n-->\n\n```",
         "<pre>",
+        // Each lone return ends a line on GitHub.
+        "a\r```\r```\r```",
     ] {
         let start = if before.starts_with(['-', '1']) {
             "   "
@@ -81,6 +85,10 @@ fn every_hidden_sign_has_a_name_in_what_is_code_on_github() {
     }
     // Without a mark, the spaces make it code.
     assert!(last_has_name("a\n\n    x\u{200b}y"));
+    assert!(last_has_name("a[^1]\n\n[^1]: ```\n    x\u{200b}y"));
+    // The tag can't be told from one that makes code.
+    assert!(last_has_name("a <code>x\u{200b}y</code> b"));
+    assert!(last_has_name("a\r```suggestion\rx\u{200b}y\r```"));
 }
 
 #[test]
@@ -141,11 +149,29 @@ fn a_comment_is_not_too_long_with_its_names() {
     assert!(shown.is_cut);
 }
 
+#[test]
+fn much_code_in_a_comment_takes_no_long_time() {
+    let codes = "`a\u{a0}`".repeat(10_000);
+    let lines = "`a` `\u{200b}` ".repeat(60) + "\n";
+    for text in [
+        format!("\u{202e}{codes}"),
+        format!("\u{202e}{}", "`a` ".repeat(16_000)),
+        lines.repeat(100),
+        format!("\u{202e}{}", "<b>a".repeat(16_000)),
+    ] {
+        let start = Instant::now();
+        assert!(CommentText::of(&text).named.is_some());
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    }
+}
+
 /// The numbers of the lines that GitHub shows as code, in a text whose lines have one.
 fn numbers_in_code(markdown: &str) -> Vec<usize> {
     let mut found = Vec::new();
     let mut is_code = false;
-    for event in Parser::new_ext(markdown, Options::ENABLE_TABLES) {
+    let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES;
+    for event in Parser::new_ext(markdown, options) {
         let text = match event {
             Event::Start(Tag::CodeBlock(_)) => {
                 is_code = true;
@@ -171,7 +197,7 @@ fn numbers_in_code(markdown: &str) -> Vec<usize> {
 fn no_mix_of_marks_hides_a_sign_in_code() {
     const STARTS: &[&str] = &[
         "", "", "", "> ", "- ", "1. ", "  ", "    ", "\t", "\u{200b}", "\u{a0}", "<!--", "-->",
-        "<pre>", "`",
+        "<pre>", "`", "[^1]: ",
     ];
     const MARKS: &[&str] = &["```", "```", "````", "~~~", "```suggestion", "`` `", ""];
     let mut random = Rng::with_seed(0x5eed);

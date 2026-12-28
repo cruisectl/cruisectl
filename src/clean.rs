@@ -222,8 +222,8 @@ pub fn name_misleading(line: &str, is_code: impl Fn(usize) -> bool) -> Option<St
         start += part.len();
         let is_hidden = match fate {
             Fate::Go => instead(at).is_some(),
-            Fate::Stay => is_code(at) && part.contains(is_odd_space),
-            Fate::Space => is_code(at) && part != "\t",
+            Fate::Stay => part.contains(is_odd_space) && is_code(at),
+            Fate::Space => part != "\t" && is_code(at),
         };
         has_names |= is_hidden;
         match fate {

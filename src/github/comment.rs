@@ -42,7 +42,10 @@ fn named(text: &str, safe: &str) -> Option<String> {
     }
     let end = lines.last().map_or(0, |(start, line)| start + line.len());
     let code = code_in(&text[..end]);
-    let is_code = |at: usize| code.iter().any(|range| range.contains(&at));
+    let is_code = |at: usize| {
+        let next = code.partition_point(|place| place.end <= at);
+        code.get(next).is_some_and(|place| place.contains(&at))
+    };
     // One that looks like a mark only without its hidden characters is none on GitHub. With
     // their names, it is none for us either.
     let is_mark: Vec<_> = safe.split('\n').map(is_fence).collect();
@@ -77,14 +80,45 @@ fn lines_of(text: &str) -> Vec<(usize, &str)> {
     lines.collect()
 }
 
-/// Where GitHub shows code, and HTML, which can have some.
-fn code_in(markdown: &str) -> Vec<Range<usize>> {
-    let events = Parser::new_ext(markdown, Options::ENABLE_TABLES).into_offset_iter();
-    let code = events.filter(|(event, _)| {
-        matches!(
-            event,
-            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) | Event::Code(_)
-        )
+/// Where GitHub shows code, and HTML, which can have some. Sorted, and none touches another.
+fn code_in(text: &str) -> Vec<Range<usize>> {
+    let text = with_line_ends(text);
+    let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES;
+    let mut code: Vec<Range<usize>> = Vec::new();
+    // Many tags can stand in one line, and it takes time to find where it ends.
+    let mut line = 0..0;
+    for (event, place) in Parser::new_ext(&text, options).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(_) | Tag::HtmlBlock) | Event::Code(_) => code.push(place),
+            // Such as `<code>`, and what stands behind it is code too.
+            Event::InlineHtml(_) if !line.contains(&place.start) => {
+                let start = text[..place.start].rfind('\n').map_or(0, |at| at + 1);
+                let rest = text[place.end..].find('\n');
+                line = start..rest.map_or(text.len(), |at| place.end + at);
+                code.push(line.clone());
+            }
+            _ => {}
+        }
+    }
+    code.sort_unstable_by_key(|place| place.start);
+    code.dedup_by(|next, last| {
+        let is_together = next.start <= last.end;
+        if is_together {
+            last.end = last.end.max(next.end);
+        }
+        is_together
     });
-    code.map(|(_, range)| range).collect()
+    code
+}
+
+/// For GitHub, a lone return ends a line. The parser reads only some of them like that. All
+/// places in the text stay the same.
+fn with_line_ends(text: &str) -> String {
+    let mut chars = text.chars().peekable();
+    let mut out = String::with_capacity(text.len());
+    while let Some(c) = chars.next() {
+        let is_lone = c == '\r' && chars.peek() != Some(&'\n');
+        out.push(if is_lone { '\n' } else { c });
+    }
+    out
 }
