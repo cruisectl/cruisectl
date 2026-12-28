@@ -106,7 +106,10 @@ impl App {
 
     /// Whether the user has changed nothing in the form, so that nothing would be lost.
     pub(super) fn is_untouched(&mut self) -> bool {
-        let is_changed = |writing: &mut Writing| writing.is_typed || writing.has_new_kind;
+        let is_changed = |writing: &mut Writing| {
+            let kind = writing.form.as_ref().map(|form| form.input().kind);
+            writing.is_typed || kind != writing.first_kind
+        };
         !self.writing().is_some_and(is_changed) && !self.can_older_arrive()
     }
 

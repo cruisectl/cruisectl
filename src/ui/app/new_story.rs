@@ -50,6 +50,8 @@ pub(super) struct Writing {
     edits: Option<StoryKey>,
     /// `None` until Jira has said what it wants.
     form: Option<Form>,
+    /// The work type that the form began with. Another one alone makes no draft.
+    first_kind: Option<String>,
     /// The question whose answer the user has to wait for.
     waits_for: Option<u64>,
     /// The last save on its way.
@@ -62,8 +64,6 @@ pub(super) struct Writing {
     /// Whether there is something new to save, and whether there ever was.
     is_dirty: bool,
     is_typed: bool,
-    /// Whether the user has chosen another work type. That alone makes no draft.
-    has_new_kind: bool,
     /// Whether the user knows what is wrong with the text.
     is_agreed: bool,
     shown: Shown,
@@ -157,6 +157,7 @@ impl Writing {
             account,
             edits,
             form: None,
+            first_kind: None,
             waits_for: Some(ask),
             keeping: None,
             seen: Vec::new(),
@@ -165,7 +166,6 @@ impl Writing {
             kept_at: None,
             is_dirty: false,
             is_typed,
-            has_new_kind: false,
             is_agreed: false,
             shown: Shown::default(),
         }
