@@ -84,6 +84,8 @@ pub struct Row {
     pub about: Option<About>,
     /// The conversation that it is from, if that stands between the code.
     pub said: Option<ThreadId>,
+    /// The hint that it is from, if that stands between the code, as its place in the list.
+    pub hint: Option<usize>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -325,6 +327,7 @@ impl Doc {
             starts_change: false,
             about: None,
             said: None,
+            hint: None,
             part: self.part.clone(),
             links: Vec::new(),
         });

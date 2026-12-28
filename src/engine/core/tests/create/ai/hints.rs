@@ -11,7 +11,7 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrIssues, PrState, ReviewHints, Sha, StoryKey, Subject,
+    PrIssues, PrState, PutAway, ReviewHints, Sha, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
@@ -1228,6 +1228,112 @@ async fn a_story_beside_the_board_is_read_too() {
     a.ai.say(Ok(answer()));
     assert_eq!(a.asks().await, done(LOOKED));
     assert_ne!(a.sent()[0]["story"], Value::Null);
+}
+
+/// Its only hint, put away or brought back.
+async fn put_away(a: &Author, is_away: bool) -> PutAway {
+    let known = a.known().await.expect("hints");
+    PutAway {
+        pr: pr(),
+        head: known.head,
+        place: known.said.places[0].clone(),
+        is_away,
+    }
+}
+
+async fn are_away(a: &Author) -> Vec<bool> {
+    let known = a.known().await.expect("hints");
+    known.said.places.iter().map(|one| one.is_away).collect()
+}
+
+fn turn(wish: PutAway) -> AiRequest {
+    AiRequest::PutAway(Box::new(wish))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hint_that_was_put_away_stays_away_until_the_user_wants_it_back() {
+    let two = json!([
+        {"path": FILE, "line": "65", "words": "Nobody hears when it can't be saved."},
+        {"path": "", "line": "", "words": "The title promises more."},
+    ]);
+    let a = reviewer().await;
+    a.ai.say(Ok(said(&two)));
+    a.asks().await;
+    let before = a.known().await.expect("hints");
+
+    assert_eq!(a.ask(turn(put_away(&a, true).await)).await, done(""));
+
+    assert_eq!(are_away(&a).await, [true, false]);
+    // The same question again costs nothing and brings nothing back.
+    assert_eq!(a.asks().await, done(KNOWN));
+    assert_eq!(are_away(&a).await, [true, false]);
+    let a = a.restarted().await;
+    assert_eq!(are_away(&a).await, [true, false]);
+
+    // Another window still shows it as it was.
+    let place = before.said.places[0].clone();
+    let old = PutAway {
+        place,
+        ..put_away(&a, false).await
+    };
+    assert_eq!(a.ask(turn(old)).await, done(""));
+
+    assert_eq!(a.known().await, Some(before));
+    assert_eq!(a.sent().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn hints_that_have_changed_meanwhile_are_not_put_away() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let wish = put_away(&a, true).await;
+    let mut other_words = wish.clone();
+    other_words.place.words = "Something else.".into();
+    let mut other_place = wish.clone();
+    other_place.place.at = HintPlace::Texts;
+    let of_older = PutAway {
+        head: Sha("0ld".into()),
+        ..wish.clone()
+    };
+    let mut of_another = wish;
+    of_another.pr.number = 1;
+
+    for wish in [other_words, other_place, of_older, of_another] {
+        let why = failed(a.ask(turn(wish)).await);
+        assert_eq!(
+            why,
+            "These hints have changed meanwhile. Look at them again."
+        );
+    }
+
+    assert_eq!(are_away(&a).await, [false]);
+}
+
+/// Putting one away doesn't make the others older.
+#[tokio::test(start_paused = true)]
+async fn hints_stay_as_old_as_they_are() {
+    let a = reviewer().await;
+    a.ai.say(Ok(answer()));
+    a.asks().await;
+    let first = {
+        let state = a.w.t.engine.lock();
+        state.said_about::<ReviewHints>(&pr()).cloned()
+    };
+    let first = first.expect("hints");
+    let keep = |number: u32| {
+        let mut hints = first.clone();
+        hints.told.pr.number = number;
+        a.w.t.engine.change(|state| state.keep_said(hints));
+    };
+    for number in (1..=100).filter(|number| *number != NUMBER) {
+        keep(number);
+    }
+
+    assert_eq!(a.ask(turn(put_away(&a, true).await)).await, done(""));
+    keep(101);
+
+    assert_eq!(a.known().await, None);
 }
 
 /// Issues are named in other ways than stories of Jira, and what a pull request closes too.

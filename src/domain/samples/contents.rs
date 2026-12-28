@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, key, known_hints, known_replies, noticed_page, place, pr_id, report,
-    settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
+    report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -240,7 +240,7 @@ pub fn contents() -> Vec<Content> {
             .map(|page| Content::Work(Box::new(page))),
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
-    .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])

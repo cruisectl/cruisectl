@@ -667,6 +667,56 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "PutAway": {
+                "head": "c0ffee",
+                "is_away": true,
+                "place": {
+                  "at": {
+                    "Line": [
+                      "src/card.rs",
+                      {
+                        "number": 7,
+                        "side": "New"
+                      }
+                    ]
+                  },
+                  "is_away": false,
+                  "line": {
+                    "body": "",
+                    "code": "pay(card);",
+                    "from": null,
+                    "id": "00000000-0000-0000-0000-000000000000",
+                    "line": 7,
+                    "near": {
+                      "after": null,
+                      "before": "fn pay() {",
+                      "is_alone": true
+                    },
+                    "path": "src/card.rs",
+                    "side": "New",
+                    "written_at": null
+                  },
+                  "words": "A second click pays twice."
+                },
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -16100,6 +16150,22 @@
                           }
                         ]
                       },
+                      "is_away": false,
+                      "line": {
+                        "body": "",
+                        "code": "pay(card);",
+                        "from": null,
+                        "id": "00000000-0000-0000-0000-000000000000",
+                        "line": 7,
+                        "near": {
+                          "after": null,
+                          "before": "fn pay() {",
+                          "is_alone": true
+                        },
+                        "path": "src/card.rs",
+                        "side": "New",
+                        "written_at": null
+                      },
                       "words": "A second click pays twice."
                     },
                     {
@@ -16112,22 +16178,8 @@
                           }
                         ]
                       },
-                      "words": "A second click pays twice."
-                    },
-                    {
-                      "at": {
-                        "File": "src/card.rs"
-                      },
-                      "words": "A second click pays twice."
-                    },
-                    {
-                      "at": {
-                        "UnknownLine": "src/card.rs"
-                      },
-                      "words": "A second click pays twice."
-                    },
-                    {
-                      "at": "Texts",
+                      "is_away": true,
+                      "line": null,
                       "words": "A second click pays twice."
                     }
                   ],

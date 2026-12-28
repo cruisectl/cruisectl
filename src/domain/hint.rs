@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{LeftOut, Side, StoryKey};
+use super::{ChangeBody, FileChange, LeftOut, LineRemark, PrId, Row, RowKind, Sha, Side, StoryKey};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewHints {
@@ -45,6 +45,23 @@ pub enum IsThere {
 pub struct RiskyPlace {
     pub at: HintPlace,
     pub words: String,
+    /// Its line as the AI got it, still without a text, to find it again after new commits.
+    /// `None` if it has no line, or if an older version has saved this.
+    #[serde(default)]
+    pub line: Option<Box<LineRemark>>,
+    /// Whether the user has put it away.
+    #[serde(default)]
+    pub is_away: bool,
+}
+
+/// The user puts a hint away, or wants it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PutAway {
+    pub pr: PrId,
+    /// The commit of the hints that the user sees.
+    pub head: Sha,
+    pub place: RiskyPlace,
+    pub is_away: bool,
 }
 
 /// What a hint is about. Paths are as in the changes.
@@ -102,6 +119,47 @@ pub enum NoLines {
     Unread,
     /// The other files took all the room.
     NoRoom,
+}
+
+impl HintLine {
+    /// Where it stands in the file, as the part and its place in there.
+    pub fn find_in(self, file: &FileChange) -> Option<(usize, usize)> {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return None;
+        };
+        let mut hunks = hunks.iter().enumerate();
+        hunks.find_map(|(at, hunk)| {
+            let found = hunk.lines.iter().position(|row| self.is_at(row))?;
+            Some((at, found))
+        })
+    }
+
+    /// A line that didn't change has the name of its new number.
+    pub fn is_at(self, row: &Row) -> bool {
+        let number = match (self.side, row.kind) {
+            (Side::Old, RowKind::Removed) => row.old,
+            (Side::New, RowKind::Added | RowKind::Same) => row.new,
+            _ => None,
+        };
+        number == Some(self.number)
+    }
+
+    /// A note about it, still without a text.
+    pub fn remark(self, file: &FileChange) -> Option<LineRemark> {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return None;
+        };
+        let (hunk, line) = self.find_in(file)?;
+        let row = hunks.get(hunk)?.lines.get(line)?;
+        Some(LineRemark::about(&file.path, &[row], "")?.within(file))
+    }
+}
+
+impl RiskyPlace {
+    /// Whether both say the same about the same place, put away or not.
+    pub fn is_same(&self, other: &Self) -> bool {
+        (&self.at, &self.words) == (&other.at, &other.words)
+    }
 }
 
 impl HintGap {
