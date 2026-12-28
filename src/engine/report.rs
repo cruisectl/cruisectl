@@ -24,7 +24,7 @@ use super::text::one_line;
 use crate::domain::report::{
     Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who,
 };
-use crate::domain::{Link, PrId, SprintState, StoryKey};
+use crate::domain::{Link, PrId, SprintState, StoryKey, StoryService};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
 
 mod board;
@@ -269,7 +269,12 @@ impl Parts {
             board,
         } = self;
         let has_gap = |unread: &[Unread]| !unread.is_empty();
-        let in_jira = in_jira.unwrap_or_else(|why| not_read("Jira", &why, &OF_JIRA));
+        // GitHub has answers in issues and in pull requests.
+        let place = match board.service {
+            StoryService::Jira => "Jira",
+            StoryService::GitHub => "issues",
+        };
+        let in_jira = in_jira.unwrap_or_else(|why| not_read(place, &why, &OF_JIRA));
         if has_gap(&in_jira.unread) {
             unread.extend(logged.unsure_in_jira);
         }

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{Asked, NoQuestion, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
-use crate::domain::pr_text::{code_without_secrets, without_secrets};
+use crate::domain::pr_text::{all_without_secrets, code_without_secrets};
 use crate::domain::replies::{AskedThread, ReplyGap, ThreadGap};
 use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadKind};
 use crate::git::{have_key, is_private};
@@ -58,10 +58,8 @@ impl<'a> Material<'a> {
     pub fn new(about: &ToAnswer<'a>) -> Self {
         let mut gaps = Vec::new();
         let people = People::new(about);
-        let title = people.unnamed(&without_secrets(&clean(about.title)));
-        let (title, is_title_cut) = cut(&title, TITLE);
-        let text = people.unnamed(&without_secrets(&clean_draft(about.text)));
-        let (text, is_text_cut) = cut(&text, TEXT);
+        let (title, is_title_cut) = people.safe_start(clean(about.title), TITLE);
+        let (text, is_text_cut) = people.safe_start(clean_draft(about.text), TEXT);
         gaps.extend(is_title_cut.then_some(ReplyGap::Title));
         gaps.extend(is_text_cut.then_some(ReplyGap::Text));
         gaps.extend(about.talk.is_cut.then_some(ReplyGap::MoreComments));
@@ -171,11 +169,11 @@ impl<'a> Shown<'a> {
             (sent, is_missing || !has_all_lines(thread))
         };
         let texts = thread.remarks.iter().map(|one| {
-            let text = people.unnamed(&without_secrets(&clean_draft(&one.text)));
+            let text = clean_draft(&one.text);
             if one.is_cut {
-                (cut_off(&text, REMARK), true)
+                (cut_off(&people.safe(text).0, REMARK), true)
             } else {
-                cut(&text, REMARK)
+                people.safe_start(text, REMARK)
             }
         });
         let texts: Vec<_> = texts.collect();
@@ -293,6 +291,19 @@ impl<'a> People<'a> {
 
     fn is_waiting_in(&self, thread: &Thread) -> bool {
         thread.remarks.iter().any(|one| self.is_waiting(one))
+    }
+
+    /// The start of a text, without secrets and names, and whether any of it is missing.
+    fn safe_start(&self, text: String, most: usize) -> (String, bool) {
+        let (text, has_more) = self.safe(text);
+        let (text, is_cut) = cut(&text, most);
+        (text, is_cut || has_more)
+    }
+
+    /// The text without secrets and names, and whether other words were hidden with a secret.
+    fn safe(&self, text: String) -> (String, bool) {
+        let (texts, has_more) = all_without_secrets(&[text]);
+        (self.unnamed(&texts.concat()), has_more)
     }
 
     /// The text without the logins of these people after an `@`. Nobody can tell the names of

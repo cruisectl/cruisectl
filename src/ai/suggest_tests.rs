@@ -49,6 +49,17 @@ fn hostile_text_is_only_in_the_data() {
 }
 
 #[test]
+fn a_secret_is_hidden_wherever_it_stands() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let shown = |text: &str| ideas_job(&backlog(text)).data;
+    assert_eq!(shown(&format!("Use {token}")), shown("Use (hidden)"));
+    // Nor the start of one that didn't fit.
+    let long = "x".repeat(TITLE - 20);
+    let whole = shown(&format!("{long} {token}")).to_string();
+    assert!(!whole.contains("ghp_"), "{whole}");
+}
+
+#[test]
 fn keys_that_dont_exist_are_removed() {
     let gap = "PAY-1 has no UTF-8, unlike PAY-99, and (PAY-98).";
     let ideas = read(&[

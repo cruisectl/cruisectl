@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::domain::report::{StoryLine, To};
-use crate::domain::{PrId, StatusId, StoryKey};
+use crate::domain::{PrId, StatusId, StoryKey, StoryService};
 use crate::engine::state::State;
 use crate::engine::text::one_line;
 
@@ -11,6 +11,7 @@ use crate::engine::text::one_line;
 pub struct Board {
     /// The site in Jira, if anybody knows it. Entries of the log are from there or not.
     pub site: Option<String>,
+    pub service: StoryService,
     pub stories: Vec<StoryLine>,
     /// The columns, and then the statuses, by the names that the log has for them. Each
     /// comes with the names of its statuses, or none if not all of them are known.
@@ -26,7 +27,7 @@ impl Board {
         let line = |key: &StoryKey, title: &str| StoryLine {
             key: key.clone(),
             title: Some(title.into()),
-            link: (site.as_ref()).map(|site| format!("https://{site}/browse/{key}")),
+            link: site.as_ref().and_then(|site| key.page_on(site)),
         };
         let stories = board.stories.iter();
         let names: HashMap<&StatusId, &str> = stories
@@ -52,6 +53,7 @@ impl Board {
                 .map(|pr| (pr.id.clone(), (pr.title.clone(), pr.story.clone())))
                 .collect(),
             site,
+            service: state.service(),
         }
     }
 

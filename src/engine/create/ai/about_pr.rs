@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job};
@@ -147,6 +148,8 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let read = || self.known_or_question(account, &logins, wish);
+        // The questions hide them.
+        let none = ShownSecrets::default();
         let choose = async |keys: &[StoryKey]| {
             let projects = keys.iter().filter_map(StoryKey::project);
             let projects = projects.map(String::from).collect();
@@ -154,7 +157,7 @@ impl Engine {
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise(account, pr, keys).await?;
             }
-            ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed)
+            ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
         };
         let question = match unless_stopped(cancel, read()).await? {
