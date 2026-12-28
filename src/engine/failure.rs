@@ -49,6 +49,11 @@ impl Failure {
         matches!(self, Self::NoAnswer | Self::Port(PortError::NoAnswer(_)))
     }
 
+    /// Whether the same would fail each time.
+    pub fn is_final(&self) -> bool {
+        matches!(self, Self::Port(PortError::Never(_)))
+    }
+
     pub fn is_changed(&self) -> bool {
         matches!(self, Self::Port(PortError::Changed { .. }))
     }
