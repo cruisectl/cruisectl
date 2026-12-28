@@ -155,6 +155,7 @@ impl Dialog {
             Self::Address(_)
             | Self::Menu(_)
             | Self::All(_)
+            | Self::Why(_)
             | Self::Story(_)
             | Self::Post(_)
             | Self::Ideas(_)
