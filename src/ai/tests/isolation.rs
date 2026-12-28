@@ -152,6 +152,29 @@ async fn an_old_copilot_gets_nothing() {
     }
 }
 
+/// It would get them for each folder with settings that it can write to, and `~/.opencode` is
+/// one of them.
+#[tokio::test]
+async fn open_code_1_has_no_place_for_packages_from_npm() {
+    let fake = Fake::new(Kind::OpenCode1);
+    fake.put(".opencode/bin/opencode", "");
+
+    crate::ai::status(&fake.host(), &fake.choice()).await;
+    ask(&fake).await.expect("should answer");
+
+    let questions = fake.get("questions");
+    // For its version, it doesn't look for settings.
+    let more = questions.lines().filter(|line| *line != "--version");
+    let expected = "500 0\n".repeat(more.count() + 1);
+    assert_eq!(fake.get("places-for-packages"), expected);
+    let left = fs::read_dir(fake.path("runs")).expect("a folder").count();
+    assert_eq!(left, 0);
+
+    let fake = Fake::new(Kind::OpenCode2);
+    ask(&fake).await.expect("should answer");
+    assert!(!fake.has("places-for-packages"));
+}
+
 #[tokio::test]
 async fn questions_are_asked_like_a_real_run() {
     for kind in Kind::ALL {
@@ -265,8 +288,14 @@ async fn open_code_2_only_gets_the_settings_of_the_chosen_provider() {
     let settings: Value = serde_json::from_str(&settings).expect("JSON");
     // Children and other programs of the user could see it in the environment.
     let key = "{file:../key-1}";
-    let options = json!({"apiKey": key, "headerTimeout": 1_800_000});
-    let provider = json!({"ollama": {"name": "Mine", "options": options}});
+    let address = "http://127.0.0.1:11434/v1";
+    let options = json!({"apiKey": key, "baseURL": address, "headerTimeout": 1_800_000});
+    let provider = json!({"ollama": {
+        "name": "Mine",
+        "npm": "@ai-sdk/openai-compatible",
+        "options": options,
+        "models": {"qwen3:8b": {}},
+    }});
     assert_eq!(settings["provider"], provider);
     assert_eq!(fake.get("keys-1"), "my-key");
     assert_eq!(fake.get("key-modes-1"), "600\n");

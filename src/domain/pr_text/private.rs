@@ -201,6 +201,14 @@ impl Private<'_> {
         self.counts_in(markdown).into_iter().sum()
     }
 
+    /// Whether one can read a login in this Markdown.
+    pub fn tells_login(&self, markdown: &str) -> bool {
+        let texts = ways_to_read(markdown);
+        texts
+            .iter()
+            .any(|text| (self.without_logins)(text) != *text)
+    }
+
     /// Whether a reader of this Markdown finds something private as often as in `other`, in
     /// each way to read them. Less often isn't fine either: a sign of a comment could hide
     /// what is there anyway, and then nobody would see that something else came along.

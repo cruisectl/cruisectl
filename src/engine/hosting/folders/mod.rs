@@ -9,6 +9,7 @@ mod failure;
 mod inspect;
 mod linked;
 mod live;
+mod logins;
 mod prepare;
 mod quiet;
 mod review;
@@ -33,7 +34,7 @@ pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, O
 use self::prepare::{ended, place, variables};
 use self::temp::Temps;
 use super::ReadSettings;
-use crate::agent::{AgentPlace, Runner};
+use crate::agent::{AgentPlace, LoginValues, Runner};
 use crate::clean::clean;
 use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
@@ -46,7 +47,8 @@ use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, Newest, Readied, RepoTemplate, Start, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Taken, WorkFolder, WorkFolders,
+    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
+    WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -191,6 +193,15 @@ impl Folders for GitFolders {
         Ok(tree_of(&tree))
     }
 
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        self.tree_without_login(work, (&folders, &folder)).await
+    }
+
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        self.read_logins(work).await
+    }
+
     async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
@@ -202,8 +213,7 @@ impl Folders for GitFolders {
         // The commit would refuse a rewritten branch too, but only after the tests.
         let checked = folders.check_since(&folder, &commit_of(since)?).await;
         checked.map_err(failed)?;
-        let tree = folders.tree(&folder).await.map_err(failed)?;
-        Ok(tree_of(&tree))
+        self.tree_without_login(work, (&folders, &folder)).await
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
@@ -360,7 +370,12 @@ impl Folders for GitFolders {
         files: &Tree,
         message: &str,
     ) -> Result<Option<Sha>, Failure> {
+        self.check_message(work, message).await?;
         let (folders, folder) = self.open(work).await?;
+        // Only the files that were searched may get into the commit.
+        if self.tree_without_login(work, (&folders, &folder)).await? != *files {
+            return Err(failed(Refused::NotTested.into()));
+        }
         let since = commit_of(since)?;
         let tested = crate::git::Tree::parse(&files.0);
         let agreed = AgreedFiles {
@@ -397,6 +412,8 @@ impl Folders for GitFolders {
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
         let (folders, folder) = self.open(work).await?;
         let commit = commit_of(commit)?;
+        self.check_commits(work, (&folders, &folder), &commit)
+            .await?;
         let pushed = folders.push(&folder, &commit, &[], &[]).await;
         pushed.map_err(failed)
     }

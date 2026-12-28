@@ -1,19 +1,19 @@
-//! Looks whether something holds the login of the agents. Each of them can read
-//! it, so one that was tricked could put it into a result.
+//! What is confidential in the logins of agents, to find it in a text. Each of them can
+//! read its login, so one that was tricked could put it into a result.
 
-use std::collections::{HashMap, HashSet};
-use std::ffi::OsStr;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::io::{self, ErrorKind, Read};
-use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::io::{self, ErrorKind};
+use std::path::Path;
 
 use serde_json::Value;
 
 use super::home::{Folders, LOGIN};
 use super::plain;
-use crate::ai::Program;
+use super::prints::{Print, places};
+use crate::clean::clean_lines;
 use crate::domain::work::WorkId;
+use crate::secrets::starred;
 
 /// The parts of the names under which a login keeps what is confidential.
 const NAMES: [&str; 3] = ["token", "key", "secret"];
@@ -26,118 +26,114 @@ const FEWEST_KINDS: usize = 8;
 /// alone, so many of them would hold up the search.
 const MOST_TEXT: usize = 64 * 1024;
 const MOST_VALUES: usize = 20;
-/// How much of a file is read at once, in bytes.
-const PIECE: usize = 1024 * 1024;
 
-/// Whether one of these texts or files holds one of the values. Folders are
-/// searched with all that is in them, also the names.
-pub(super) fn holds(values: &Values, texts: &[&str], files: &[PathBuf]) -> io::Result<bool> {
-    if texts.iter().any(|text| values.are_in(text.as_bytes())) {
-        return Ok(true);
-    }
-    let mut open = files.to_vec();
-    while let Some(path) = open.pop() {
-        let name = path.file_name().map(OsStr::as_bytes);
-        if name.is_some_and(|name| values.are_in(name)) {
-            return Ok(true);
-        }
-        let kind = path.symlink_metadata()?.file_type();
-        let is_found = if kind.is_symlink() {
-            values.are_in(path.read_link()?.as_os_str().as_bytes())
-        } else if kind.is_dir() {
-            for entry in path.read_dir()? {
-                open.push(entry?.path());
-            }
-            false
-        } else {
-            values.are_in_file(plain::open(&path)?)?
-        };
-        if is_found {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// The confidential parts of logins. Nothing may write them down.
+/// The confidential parts of logins. It knows them again, but it doesn't hold them.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(super) struct Values(HashSet<Vec<u8>>);
+pub struct LoginValues(HashSet<Print>);
 
-impl fmt::Debug for Values {
+impl fmt::Debug for LoginValues {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Values(..)")
+        f.write_str("LoginValues(..)")
     }
 }
 
-impl Values {
-    pub fn and(self, others: Self) -> Self {
+impl LoginValues {
+    pub(super) fn and(self, others: Self) -> Self {
         Self(self.0.into_iter().chain(others.0).collect())
     }
 
-    fn are_in(&self, text: &[u8]) -> bool {
-        let is_in = |value: &Vec<u8>| text.windows(value.len()).any(|part| part == value);
-        self.0.iter().any(is_in)
+    pub(super) fn are_all_among(&self, known: &Self) -> bool {
+        self.0.is_subset(&known.0)
     }
 
-    fn are_in_file(&self, mut file: impl Read) -> io::Result<bool> {
-        let longest = self.0.iter().map(Vec::len).max().unwrap_or_default();
-        let mut text = Vec::new();
-        loop {
-            // The start of a value may be at the end of the last piece.
-            text.drain(..text.len().saturating_sub(longest));
-            let most = u64::try_from(PIECE).unwrap_or(u64::MAX);
-            if file.by_ref().take(most).read_to_end(&mut text)? == 0 {
-                return Ok(false);
-            }
-            if self.are_in(&text) {
-                return Ok(true);
-            }
+    /// Whether one of them is in this text.
+    pub fn are_in(&self, text: &[u8]) -> bool {
+        self.places(text).next().is_some()
+    }
+
+    /// The same for words that somebody gets to read. They are cleaned before that, which can
+    /// bring together what an invisible character has parted.
+    pub fn are_in_words(&self, text: &str) -> bool {
+        self.are_in(text.as_bytes()) || self.are_in(clean_lines(text).as_bytes())
+    }
+
+    /// The text with stars in their place.
+    pub fn without(&self, text: &str) -> String {
+        let mut hidden = vec![false; text.len()];
+        for (start, length) in self.places(text.as_bytes()) {
+            hidden[start..start + length].fill(true);
         }
+        starred(text, &hidden)
+    }
+
+    /// Where one starts, and how long it is.
+    fn places<'a>(&'a self, text: &'a [u8]) -> impl Iterator<Item = (usize, usize)> + 'a {
+        let lengths: BTreeSet<usize> = self.0.iter().map(Print::length).collect();
+        lengths.into_iter().flat_map(move |length| {
+            let alike = self.0.iter().filter(|print| print.length() == length);
+            places(alike.collect(), length, text).map(move |start| (start, length))
+        })
+    }
+
+    /// Those that `known` lacks, as lines for [`LoginValues::parse`].
+    pub(super) fn lines_beside(&self, known: &Self) -> String {
+        self.0.difference(&known.0).map(Print::line).collect()
+    }
+
+    /// `None` if a line isn't ours or isn't whole.
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let prints = text.split_inclusive('\n').map(Print::parse);
+        prints.collect::<Option<_>>().map(Self)
+    }
+
+    /// A made-up one.
+    #[cfg(test)]
+    pub(crate) fn of(value: &str) -> Self {
+        one(value).expect("it looks like a real one")
     }
 }
 
 /// What no result may hold.
 #[derive(Default)]
 pub(super) struct Seen {
-    all: Values,
+    all: LoginValues,
     /// Nobody has confirmed these. They can be harmless words that an agent planted,
     /// so they only count for the work in which they turned up.
-    of_works: HashMap<WorkId, Values>,
+    of_works: HashMap<WorkId, LoginValues>,
 }
 
 impl Seen {
-    pub fn add(&mut self, values: Values) {
+    pub fn add(&mut self, values: LoginValues) {
         add(&mut self.all, values);
     }
 
-    pub fn add_for(&mut self, work: WorkId, values: Values) {
+    pub fn add_for(&mut self, work: WorkId, values: LoginValues) {
         add(self.of_works.entry(work).or_default(), values);
     }
 
     /// Those that count for the results of this work.
-    pub fn of(&self, work: &WorkId) -> Values {
+    pub fn of(&self, work: &WorkId) -> LoginValues {
         let own = self.of_works.get(work).cloned().unwrap_or_default();
         self.all.clone().and(own)
     }
 }
 
-fn add(all: &mut Values, more: Values) {
+fn add(all: &mut LoginValues, more: LoginValues) {
     *all = std::mem::take(all).and(more);
 }
 
 /// This token alone. `None` if it doesn't look like a real one.
-pub(super) fn one(token: &str) -> Option<Values> {
-    is_real(token).then(|| Values(HashSet::from([token.as_bytes().to_vec()])))
+pub(super) fn one(token: &str) -> Option<LoginValues> {
+    is_real(token).then(|| LoginValues(HashSet::from([Print::of(token.as_bytes())])))
 }
 
 /// Those of the login that counts. It is an error if there are none.
-pub(super) fn in_use(data_dir: &Path, program: Program) -> io::Result<Values> {
-    let login = Folders::new(data_dir, program).login.join(LOGIN);
-    in_use_of(&plain::read(&login)?)
+pub(super) fn in_use(folders: &Folders) -> io::Result<LoginValues> {
+    in_use_of(&plain::read(&folders.login.join(LOGIN))?)
 }
 
 /// Those of the login in this file. It is an error if there are none.
-pub(super) fn in_use_of(login: &[u8]) -> io::Result<Values> {
+pub(super) fn in_use_of(login: &[u8]) -> io::Result<LoginValues> {
     let values = values(login)?;
     if values.0.is_empty() {
         return Err(ErrorKind::InvalidData.into());
@@ -146,9 +142,9 @@ pub(super) fn in_use_of(login: &[u8]) -> io::Result<Values> {
 }
 
 /// Those of a new login that waits to be taken over, if there is one.
-pub(super) fn waiting(data_dir: &Path, program: Program) -> io::Result<Values> {
-    match read(&Folders::new(data_dir, program).sign_in) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Values::default()),
+pub(super) fn waiting(folders: &Folders) -> io::Result<LoginValues> {
+    match read(&folders.sign_in) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(LoginValues::default()),
         result => result,
     }
 }
@@ -158,26 +154,26 @@ pub(super) fn is_too_large(folders: &Folders) -> bool {
     read(&folders.login).is_err_and(|error| error.kind() == ErrorKind::FileTooLarge)
 }
 
-fn read(folder: &Path) -> io::Result<Values> {
+fn read(folder: &Path) -> io::Result<LoginValues> {
     values(&plain::read(&folder.join(LOGIN))?)
 }
 
 /// Those of the login in this file.
-fn values(login: &[u8]) -> io::Result<Values> {
+fn values(login: &[u8]) -> io::Result<LoginValues> {
     let mut all = HashSet::new();
     if login.len() <= MOST_TEXT {
         collect(&serde_json::from_slice(login)?, "", &mut all);
         if all.len() <= MOST_VALUES {
-            return Ok(Values(all));
+            return Ok(LoginValues(all));
         }
     }
     Err(ErrorKind::FileTooLarge.into())
 }
 
-fn collect(value: &Value, name: &str, all: &mut HashSet<Vec<u8>>) {
+fn collect(value: &Value, name: &str, all: &mut HashSet<Print>) {
     match value {
         Value::String(text) if is_confidential(name, text) => {
-            all.insert(text.as_bytes().into());
+            all.insert(Print::of(text.as_bytes()));
         }
         Value::Array(parts) => parts.iter().for_each(|part| collect(part, name, all)),
         Value::Object(parts) => {
@@ -203,12 +199,102 @@ fn is_real(text: &str) -> bool {
 mod tests {
     use super::*;
 
+    const LONG: &str = "made-up-value-0123456789";
+    const SHORT: &str = "value-0123456789-and";
+
+    fn both() -> LoginValues {
+        LoginValues::of(LONG).and(LoginValues::of(SHORT))
+    }
+
     #[test]
     fn values_never_show_up_in_a_log() {
-        let value = "made-up-value-0123456789";
-        let values = Values(HashSet::from([value.as_bytes().to_vec()]));
-        for shown in [format!("{values:?}"), format!("{values:#?}")] {
-            assert_eq!(shown, "Values(..)");
+        for shown in [format!("{:?}", both()), format!("{:#?}", both())] {
+            assert_eq!(shown, "LoginValues(..)");
+        }
+    }
+
+    #[test]
+    fn a_value_is_found_wherever_it_is() {
+        for value in [LONG, SHORT] {
+            for text in [
+                value.to_string(),
+                format!("{value} and more"),
+                format!("before {value}"),
+                format!("made-up-{value}{value}"),
+                format!("\u{e4}\u{f6}{value}\u{fc}"),
+                format!("{}{value}\n", "x".repeat(100_000)),
+            ] {
+                assert!(both().are_in(text.as_bytes()), "{value}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_only_looks_like_it_is_not_found() {
+        for text in [
+            "",
+            "made-up",
+            &LONG[1..],
+            &LONG[..LONG.len() - 1],
+            "made-up-value-0123456798",
+            "Made-up-value-0123456789",
+        ] {
+            assert!(!both().are_in(text.as_bytes()), "{text}");
+        }
+        assert!(!LoginValues::default().are_in(LONG.as_bytes()));
+    }
+
+    #[test]
+    fn a_text_gets_stars_in_their_place() {
+        for (text, expected) in [
+            (format!("\u{e4} {LONG}!"), "\u{e4} ***!"),
+            // They lie over each other.
+            (format!("a {LONG}-and b"), "a *** b"),
+            (format!("{LONG} {SHORT}"), "*** ***"),
+            ("nothing".into(), "nothing"),
+        ] {
+            assert_eq!(both().without(&text), expected);
+        }
+    }
+
+    /// Whoever cleans it afterwards would show it whole.
+    #[test]
+    fn an_invisible_sign_hides_nothing_in_words() {
+        let text = LONG.replace("up", "u\u{200b}p");
+        assert!(!both().are_in(text.as_bytes()));
+        assert!(both().are_in_words(&text));
+    }
+
+    #[test]
+    fn what_was_noted_is_known_again_and_tells_nothing() {
+        let noted = both().lines_beside(&LoginValues::of(LONG));
+        assert_eq!(LoginValues::parse(&noted), Some(LoginValues::of(SHORT)));
+        let all = both().lines_beside(&LoginValues::default());
+        assert_eq!(LoginValues::parse(&all), Some(both()));
+        assert!(
+            !all.contains("made") && !all.contains("0123456789"),
+            "{all}"
+        );
+        assert_eq!(both().lines_beside(&both()), "");
+        assert_eq!(LoginValues::parse(""), Some(LoginValues::default()));
+    }
+
+    /// Otherwise the part that is missing would seem to be in no file.
+    #[test]
+    fn half_a_note_is_none() {
+        let all = both().lines_beside(&LoginValues::default());
+        for end in 1..all.len() {
+            let whole = all[..end].ends_with('\n');
+            assert_eq!(LoginValues::parse(&all[..end]).is_some(), whole, "{end}");
+        }
+        for text in [
+            "\n",
+            "0 0 x\n",
+            "24 1\n",
+            &format!("{all}\n"),
+            &format!(" {all}"),
+        ] {
+            assert_eq!(LoginValues::parse(text), None, "{text}");
         }
     }
 }

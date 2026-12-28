@@ -16,11 +16,10 @@ use crate::clean::clean;
 use crate::clock::since_start;
 use crate::config::TokenFrom;
 use crate::domain::{Person, github_host};
-use crate::engine::log::Hidden;
 use crate::http::login::Login;
 use crate::http::web::{Reply, Web};
 use crate::ports::PortError;
-use crate::secrets::{Secret, encoded_forms};
+use crate::secrets::{Hidden, Secret, encoded_forms};
 
 /// What GitHub says with a 403 after too many wrong logins.
 const TOO_MANY: &str = "login attempts";
