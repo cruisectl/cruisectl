@@ -33,7 +33,7 @@ pub struct AgentModel {
     pub download: u64,
     /// In billions, rounded down.
     parameters: u64,
-    /// What llmfit calls it.
+    /// What llmfit calls it, or another one that is built the same.
     in_llmfit: &'static str,
     /// How its numbers are stored, in the words of llmfit.
     format: &'static str,
@@ -147,11 +147,13 @@ const KNOWN: [AgentModel; 13] = [
         "MXFP4",
     ),
     model("qwen3.5:9b", 6_550_825_373, 9, "Qwen/Qwen3.5-9B", "Q4_K_M"),
+    // Built on the one above. Under its own name, llmfit counts four times as much memory for
+    // the context, because it doesn't know that only every fourth layer keeps all of it.
     model(
         "mimo-v2.6:9b",
         6_550_810_853,
         9,
-        "XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B",
+        "Qwen/Qwen3.5-9B",
         "Q4_K_M",
     ),
     model("qwen3.5:4b", 3_324_173_757, 4, "Qwen/Qwen3.5-4B", "Q4_K_M"),

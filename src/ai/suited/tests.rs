@@ -210,11 +210,9 @@ fn the_list_has_each_model_once_and_the_biggest_first() {
     for (at, model) in KNOWN.iter().enumerate() {
         let others = &KNOWN[at + 1..];
         assert!(others.iter().all(|other| other.name != model.name));
-        assert!(
-            others
-                .iter()
-                .all(|other| other.in_llmfit != model.in_llmfit)
-        );
+        let same = |other: &&AgentModel| other.in_llmfit == model.in_llmfit;
+        let mut same = others.iter().filter(same);
+        assert!(same.all(|other| other.parameters == model.parameters));
         // Without a tag, Ollama could mean another one some day.
         let tag = model.name.split_once(':').map(|(_, tag)| tag);
         assert!(tag.is_some_and(|tag| tag != "latest"), "{}", model.name);
