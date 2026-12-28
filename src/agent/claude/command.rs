@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use serde_json::{Map, Value, json};
+
 use crate::agent::home::LOGIN;
 use crate::agent::program::Call;
 use crate::agent::task::task;
@@ -28,6 +30,16 @@ const ALWAYS: [&str; 14] = [
     "--disable-slash-commands",
 ];
 
+/// Plugins that are part of Claude Code and that no step needs. The first one
+/// tells the agent what the repo has in AGENTS.md. Safe mode keeps that out too,
+/// but only as long as it stays so. Others guard the rules of a company, so they
+/// are left alone.
+pub(super) const SWITCHED_OFF: [&str; 3] = [
+    "cc-plugin-agents-md",
+    "cc-plugin-plugin-authoring",
+    "cc-plugin-telemetry",
+];
+
 /// Where Claude Code finds its service, and where it renews its login.
 const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
 
@@ -48,6 +60,7 @@ pub(in crate::agent) fn command(job: &StepJob, home: &Path) -> Call {
     add("--tools", tools.clone());
     add("--allowedTools", tools);
     add("--disallowedTools", denied(home));
+    add("--settings", settings().to_string());
     // Zero could mean that there is no limit.
     add("--max-turns", job.limits.turns.max(1).to_string());
     if let Some(dollars) = job.limits.dollars {
@@ -83,6 +96,19 @@ pub(in crate::agent) fn command(job: &StepJob, home: &Path) -> Call {
         hosts: &HOSTS,
         model: None,
     }
+}
+
+/// What counts besides the settings of the user. A name that a version doesn't know
+/// changes nothing.
+fn settings() -> Value {
+    let off = SWITCHED_OFF.map(|plugin| (built_in(plugin), Value::Bool(false)));
+    json!({"enabledPlugins": Map::from_iter(off)})
+}
+
+/// The full name of a plugin that is part of Claude Code. No marketplace can call
+/// itself like this.
+pub(super) fn built_in(plugin: &str) -> String {
+    format!("{plugin}@builtin")
 }
 
 /// Keeps the tools away from the login, so that it can't get into a result. The

@@ -4,7 +4,7 @@
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
-use super::command::tools;
+use super::command::{SWITCHED_OFF, built_in, tools};
 use super::fault::{Fault, Limit, is_known};
 use super::result::Outcome;
 use super::{Claude, NAME, Rest};
@@ -113,7 +113,7 @@ fn strange(rights: Rights, event: &Value) -> Option<String> {
     let never = |_: &Value| false;
     let mode = &event["permissionMode"];
     let problem = unexpected("MCP server", &event["mcp_servers"], never)
-        .or_else(|| unexpected("plugin", &event["plugins"], never))
+        .or_else(|| unexpected("plugin", &event["plugins"], is_own_plugin))
         .or_else(|| unexpected("tool", &event["tools"], is_known))
         .or_else(|| {
             let is_right = mode == "dontAsk";
@@ -121,6 +121,16 @@ fn strange(rights: Rights, event: &Value) -> Option<String> {
         })?;
     let version = named(&event["claude_code_version"], MOST_VERSION);
     Some(format!("{NAME} {version} {problem}"))
+}
+
+/// Newer versions bring plugins of their own and list them too. One that we don't
+/// know is allowed, or each new version could stop all agents. What it can use
+/// still has to be in the list of tools. One from a repo, a folder or a marketplace
+/// has its real place here.
+fn is_own_plugin(plugin: &Value) -> bool {
+    let name = plugin["name"].as_str().unwrap_or_default();
+    let is_built_in = plugin["path"] == "builtin" && plugin["source"] == built_in(name);
+    is_built_in && !name.is_empty() && !SWITCHED_OFF.contains(&name)
 }
 
 /// The same with what the user can do. A question of the work has no room for

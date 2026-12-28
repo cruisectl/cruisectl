@@ -47,6 +47,23 @@ fn safe_mode_is_always_there() {
 }
 
 #[test]
+fn plugins_that_add_something_are_switched_off() {
+    for job in [job(), reader(), going_on()] {
+        let call = call(&job);
+
+        let settings = after(&call, "--settings").expect("settings");
+        let settings: Value = serde_json::from_str(settings).expect("JSON");
+        // Nothing else, and not the guard of a company.
+        let expected = json!({"enabledPlugins": {
+            "cc-plugin-agents-md@builtin": false,
+            "cc-plugin-plugin-authoring@builtin": false,
+            "cc-plugin-telemetry@builtin": false,
+        }});
+        assert_eq!(settings, expected);
+    }
+}
+
+#[test]
 fn the_reader_gets_no_shell() {
     let call = call(&reader());
 
