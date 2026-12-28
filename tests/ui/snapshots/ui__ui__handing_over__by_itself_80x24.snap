@@ -2,9 +2,7 @@
 source: tests/ui/handing_over.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
  │  Repo     ← shop/billing-api (1 of 2) →                                    │
@@ -23,5 +21,8 @@ expression: ui.text()
  │                                                                            │
  │                                                                            │
  │                                                                            │
+ │                                                                            │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
  └────────────────────────────────────────────────────────────────────────────┘
+
+                                                                synced just now

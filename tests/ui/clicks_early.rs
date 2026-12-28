@@ -67,10 +67,10 @@ fn an_early_click_counts_if_both_frames_show_the_same() {
     let mut ui = backlog();
     let place = ui.place_of("PAY-151");
     early(&mut ui, RIGHT, place, nothing);
-    assert!(ui.shows("Type a command ("), "{}", ui.text());
+    assert!(ui.shows("Menu (Space"), "{}", ui.text());
 
     let mut ui = backlog();
-    let place = ui.place_of("J Rank down");
+    let place = ui.place_of("s Start an agent");
     assert_eq!(early(&mut ui, LEFT, place, nothing).len(), 1);
 }
 
@@ -81,10 +81,9 @@ fn an_early_click_does_nothing_if_something_else_came() {
     let next = |ui: &mut Ui| {
         ui.app.on_key(KeyCode::Char('j').into(), now());
     };
-    let cases: [Between; 8] = [
+    let cases: [Between; 7] = [
         ("another plan", "J Rank down", &next),
-        ("another story to open", "Enter Open", &next),
-        ("another story for the list", "…", &next),
+        ("another story to open", " Enter ", &next),
         ("new data", "PAY-151", &|ui| show(ui, snapshot())),
         ("new data", "Backlog", &|ui| show(ui, snapshot())),
         ("a dialog", "PAY-151", &|ui| ui.app.on_message(asks(1))),
@@ -104,10 +103,7 @@ fn an_early_click_does_nothing_if_something_else_came() {
         for kind in [LEFT, RIGHT] {
             let start = || {
                 let mut ui = backlog();
-                if text == "…" {
-                    ui.size = (80, 45);
-                }
-                // Not the first row, where the header has other hints.
+                // Not the first row, where other keys work.
                 assert_eq!(ui.keys("jjJ").len(), 1);
                 ui
             };

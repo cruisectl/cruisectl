@@ -98,7 +98,7 @@ impl KeyMap {
         }
     }
 
-    /// Every action with its current keys, for the header and the help screen.
+    /// Every action with its current keys, for the hints and the help screen.
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
