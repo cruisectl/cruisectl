@@ -605,14 +605,7 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
     make_repo(&world, "pay");
     let keys = [
         &LOGIN[..],
-        &[
-            token,
-            ENTER,
-            "MADEUPTOKENOFATEST",
-            ENTER,
-            "pay",
-            ENTER,
-        ],
+        &[token, ENTER, "MADEUPTOKENOFATEST", ENTER, "pay", ENTER],
         &[token, ENTER, "~/work", ENTER, DOWN, DOWN, ENTER],
         &[token, ENTER, DOWN, DOWN, ENTER, "~/work", ENTER, ESC],
     ]
@@ -630,15 +623,15 @@ fn what_could_be_a_token_does_not_stay_in_a_field() {
         "Please type the key of a project, such as PAY.",
         "That is not a folder. Try another one.",
     ] {
-        assert!(!after(text).contains("ATATT"), "{}", after(text));
+        assert!(!after(text).contains("MADE-UP"), "{}", after(text));
     }
     let list = shown
         .frames
         .iter()
         .find(|frame| frame.contains("That is not a folder.") && frame.contains("Which repos"));
-    assert!(!list.expect("asked again").contains("ATATT"));
-    assert!(!after("has no board").contains("▌ ATATT"));
+    assert!(!list.expect("asked again").contains("made-up"));
+    assert!(!after("has no board").contains("▌ MADEUP"));
     // Nor does it get to Jira as the name of a project.
     let asked = world.jira.paths().concat().to_uppercase();
-    assert!(!asked.contains("GF0_S3CR3T"), "{asked}");
+    assert!(!asked.contains("MADE-UP"), "{asked}");
 }
