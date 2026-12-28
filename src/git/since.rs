@@ -1,5 +1,7 @@
 //! The commits that were made while a merge of main waited.
 
+use std::fmt::Display;
+
 use super::error::GitError;
 use super::half_merge::HalfMerge;
 use super::repo::Commit;
@@ -24,48 +26,28 @@ impl Since {
         half: &HalfMerge,
         to: &Commit,
     ) -> Result<Self, GitError> {
-        let call = own.call(["for-each-ref", "--format=%(objectname) %(refname)", REMOTES]);
-        let seen = String::from_utf8_lossy(&own.ask(&call).await?).into_owned();
+        let call = own.call([
+            "for-each-ref",
+            "--format=%(objectname) %(refname:lstrip=3)",
+            REMOTES,
+        ]);
+        let seen = own.ask(&call).await?;
+        let seen = String::from_utf8_lossy(&seen);
         let seen: Vec<_> = seen
             .lines()
             .filter_map(|line| line.split_once(' '))
             .collect();
         // The user can have merged a newer main than we did.
-        let main = format!("/{}", own.default_branch());
-        let is_main = |name: &str| {
-            let rest = name
-                .strip_prefix(REMOTES)
-                .and_then(|name| name.strip_prefix('/'));
-            rest.and_then(|name| name.find('/').map(|at| &name[at..])) == Some(&main)
-        };
         let mains = seen
             .iter()
-            .filter(|(_, name)| is_main(name))
-            .map(|(id, _)| *id);
-        let mains = mains
-            .map(ToString::to_string)
-            .chain(own.newest_main().await?);
-        let old = [to, &half.main].map(ToString::to_string);
-        let without: String = old
-            .into_iter()
-            .chain(mains)
-            .map(|id| format!("^{id}\n"))
-            .collect();
+            .filter(|(_, branch)| *branch == own.default_branch());
+        let mains = without(mains.map(|(commit, _)| commit)) + &without(own.newest_main().await?);
         // The branch was there when they were kept.
-        let kept: String = half
-            .kept
-            .iter()
-            .map(|commit| format!("{commit}^1\n"))
-            .collect();
-        let sent = own
-            .sent()
-            .await?
-            .into_iter()
-            .map(|commit| commit.to_string());
-        let sent = sent.chain(seen.iter().map(|(id, _)| (*id).to_string()));
-        let sent: String = sent.map(|id| format!("^{id}\n")).collect();
+        let kept = half.kept.iter().map(|commit| format!("{commit}^1\n"));
+        let list = kept.collect::<String>() + &without([to, &half.main]) + &mains;
+        let sent = without(own.sent().await?) + &without(seen.iter().map(|(commit, _)| commit));
         Ok(Self {
-            list: kept + &without,
+            list,
             sent: own.without_known().await? + &sent,
         })
     }
@@ -81,6 +63,12 @@ impl Since {
         let only_here = format!("{tip}\n{}{}", self.list, self.sent);
         Ok(self.count(own, tip).await? != count(own, &only_here).await?)
     }
+}
+
+/// Lines for Git that leave these out, with all that came before them.
+fn without(commits: impl IntoIterator<Item = impl Display>) -> String {
+    let commits = commits.into_iter();
+    commits.map(|commit| format!("^{commit}\n")).collect()
 }
 
 async fn count(own: &StandIn<'_>, list: &str) -> Result<usize, GitError> {
