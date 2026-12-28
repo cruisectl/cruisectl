@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::repo_check::BranchRules;
 use crate::domain::report::Facts;
 use crate::domain::{
     Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
@@ -176,6 +177,12 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// What this branch asks for before something gets into it. It is an error if GitHub has
+    /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
+    async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// Whether this person may change the files of this repo. An error doesn't mean no:
     /// GitHub tells it only to those who may do so themselves.
     async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
@@ -216,6 +223,12 @@ pub trait GitHub: Send + Sync {
     /// Where the stories of this repo wait for the team, as the settings say at this
     /// moment, or `None` if they say nothing. This can block just as long.
     fn review_column(&self, _repo: &str) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
+
+    /// With more changed lines, a change of this repo is too big, if the settings say so at
+    /// this moment. 0 if the size doesn't matter. This can block just as long.
+    fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
     }
 }

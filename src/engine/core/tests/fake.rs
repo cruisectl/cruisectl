@@ -162,6 +162,7 @@ pub struct Fake {
     pub quick: Mutex<Vec<String>>,
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
+    pub most_lines: Mutex<Result<Option<u32>, PortError>>,
     /// Happens while the settings are read for `review_column`.
     pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
@@ -256,6 +257,7 @@ impl Fake {
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
+            most_lines: Mutex::new(Ok(None)),
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
@@ -1121,6 +1123,10 @@ impl GitHub for Fake {
             happens();
         }
         self.review_column.lock().expect("lock").clone()
+    }
+
+    fn most_lines(&self, _: &str) -> Result<Option<u32>, PortError> {
+        self.most_lines.lock().expect("lock").clone()
     }
 }
 

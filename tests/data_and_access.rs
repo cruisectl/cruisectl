@@ -113,7 +113,7 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
     fs::create_dir_all(home.path().join("work/web")).expect("create");
     let example = PAGE.split("```toml\n").nth(1).expect("an example");
     let example = example.split("```").next().expect("a first part");
-    let config = Config::parse(example, Some(home.path())).expect("valid settings");
+    let mut config = Config::parse(example, Some(home.path())).expect("valid settings");
     let is_local = |model: &Option<String>| {
         let model = model.as_ref();
         model.is_some_and(|model| model.starts_with("ollama/"))
@@ -129,6 +129,11 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
     let agents = &config.repos[0].agents;
     assert!(!agents.is_empty());
     assert!(agents.iter().all(|agent| is_local(&agent.model)));
+
+    // Without the projects of the repo, only `programs` would limit its issues.
+    config.ai.programs = None;
+    let allowed = config.ai.allowed("PAY", &["claude", "copilot", "codex"]);
+    assert_eq!(allowed, []);
 }
 
 #[test]

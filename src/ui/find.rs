@@ -1,7 +1,7 @@
 //! Finds what the user can do by the user's own words.
 
 use super::key::{Key, display, parse_sequence};
-use super::suggest::distance;
+use super::suggest::{distance, has_swapped};
 
 /// What means the same to somebody who searches. Only words that are in the text or
 /// the command of something, and what people call that elsewhere.
@@ -283,21 +283,6 @@ fn is_typo(typed: &str, word: &str) -> bool {
         start
     });
     starts.any(|start| distance(typed, &start) <= most || has_swapped(typed, &start))
-}
-
-/// Whether two letters beside each other changed places, which [`distance`]
-/// counts as two changes.
-fn has_swapped(typed: &str, word: &str) -> bool {
-    let pairs: Vec<_> = typed.chars().zip(word.chars()).collect();
-    let different = |(a, b): &(char, char)| a != b;
-    let Some(at) = pairs.iter().position(different) else {
-        return false;
-    };
-    let rest = pairs.get(at + 1..).unwrap_or_default();
-    let is_swapped = |next: &(char, char)| pairs[at] == (next.1, next.0);
-    typed.chars().count() == word.chars().count()
-        && rest.first().is_some_and(is_swapped)
-        && !rest[1..].iter().any(different)
 }
 
 #[cfg(test)]

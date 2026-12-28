@@ -8,9 +8,9 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::domain::PrId;
 use crate::domain::samples::deeds;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::github::fake::{API, Data, Fake, Reply};
 use crate::github::tests::{no_gh, node, web};
@@ -1010,19 +1010,65 @@ async fn the_place_for_reviews_is_read_anew_and_never_guessed() {
     );
 }
 
+/// The settings of a repo that is in two folders.
+fn in_two(folders: &TempDir, other: &str, lists: [&str; 2]) -> Config {
+    let folder = folders.path().display();
+    let text = format!(
+        "[[repos]]\npath = \"{folder}\"\ngithub = \"shop/pay\"\n{}\n\
+         [[repos]]\npath = \"{folder}/{other}\"\ngithub = \"Shop/Pay\"\n{}\n",
+        lists[0], lists[1]
+    );
+    Config::parse(&text, None).expect("fine")
+}
+
+#[tokio::test]
+async fn the_size_that_is_too_big_is_read_anew() {
+    let world = World::new();
+    world.write("", &["shop/web", "shop/pay"]);
+    world.add("most_lines = 50");
+    let account = world.account();
+    let most = |repo: &str| account.most_lines(repo);
+
+    assert_eq!(most("Shop/Pay"), Ok(Some(50)));
+    assert_eq!(most("shop/web"), Ok(None));
+    assert_eq!(most("shop/other"), Ok(None));
+
+    world.write("", &["shop/pay"]);
+    assert_eq!(most("shop/pay"), Ok(None), "removed");
+
+    world.add("most_lines = \"many\"");
+    assert!(most("shop/pay").is_err(), "settings that can't be read");
+
+    world.write("host = \"example.ghe.com\"", &["shop/pay"]);
+    assert!(most("shop/pay").is_err(), "another repo with the same name");
+}
+
+/// Also if one of the folders is on a disk that isn't plugged in.
+#[test]
+fn of_two_folders_of_a_repo_the_smaller_size_counts() {
+    let folders = TempDir::new().expect("temp dir");
+    fs::create_dir(folders.path().join("second")).expect("create");
+    for other in ["second", "missing"] {
+        for (lists, expected) in [
+            (["", ""], None),
+            (["most_lines = 900", ""], Some(900)),
+            (["", "most_lines = 900"], Some(900)),
+            (["most_lines = 900", "most_lines = 70"], Some(70)),
+            (["most_lines = 0", ""], Some(0)),
+            (["most_lines = 0", "most_lines = 900"], Some(900)),
+        ] {
+            let config = in_two(&folders, other, lists);
+            assert_eq!(most_lines(&config, "shop/pay"), expected, "{lists:?}");
+        }
+    }
+}
+
 /// Also if one of the folders is on a disk that isn't plugged in.
 #[test]
 fn two_folders_of_a_repo_can_not_name_two_places_for_reviews() {
     let folders = TempDir::new().expect("temp dir");
-    let place = |other: &str, lists: [&str; 2]| {
-        let folder = folders.path().display();
-        let text = format!(
-            "[[repos]]\npath = \"{folder}\"\ngithub = \"shop/pay\"\n{}\n\
-             [[repos]]\npath = \"{folder}/{other}\"\ngithub = \"Shop/Pay\"\n{}\n",
-            lists[0], lists[1]
-        );
-        review_column(&Config::parse(&text, None).expect("fine"), "shop/pay")
-    };
+    let place =
+        |other: &str, lists: [&str; 2]| review_column(&in_two(&folders, other, lists), "shop/pay");
     fs::create_dir(folders.path().join("second")).expect("create");
     let (qa, done) = ("review_column = \"QA\"", "review_column = \"Checked\"");
 

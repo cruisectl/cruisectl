@@ -12,12 +12,12 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Mutex;
 
-use super::blocking::NoAnswer;
-use super::log::Hidden;
 use super::settings_file::{Look, SettingsFile, too_slow};
+use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, RepoConfig, TokenFrom};
+use crate::domain::repo_check::BranchRules;
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
@@ -25,7 +25,7 @@ use crate::ports::{
     PrTexts, Sent,
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
-use crate::secrets::{Reading, Secret, SecretError, SecretStore, or_variable};
+use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
 
 const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
@@ -126,6 +126,20 @@ fn review_column(config: &Config, repo: &str) -> Result<Option<String>, PortErro
         )));
     }
     Ok(first.cloned())
+}
+
+/// With more changed lines, a change of this repo is too big. If two folders have the same
+/// repo, the smaller number counts, and 0 only if none has another one.
+fn most_lines(config: &Config, repo: &str) -> Option<u32> {
+    let folders = config.repos.iter();
+    let folders = folders.filter_map(|of| Some((of.github.as_ref()?, of.most_lines?)));
+    let missing = config.missing_repos.iter();
+    let missing = missing.filter_map(|of| Some((&of.github, of.most_lines?)));
+    folders
+        .chain(missing)
+        .filter(|(name, _)| name.eq_ignore_ascii_case(repo))
+        .map(|(_, most)| most)
+        .min_by_key(|most| (*most == 0, *most))
 }
 
 impl GitHubAccess {
@@ -442,6 +456,18 @@ impl Login {
     }
 }
 
+impl GitHubAccount {
+    /// Read again each time: whoever corrects them wants that to count at once.
+    fn newest_settings(&self) -> Result<Config, PortError> {
+        let login = self.login().clone();
+        let new = self.access.config(Look::Strict).map_err(too_slow)??;
+        if !is_same_login(&new.github, &login.settings()?.github) {
+            return Err(PortError::Refused(OTHER_SETTINGS.into()));
+        }
+        Ok(new)
+    }
+}
+
 #[async_trait]
 impl GitHub for GitHubAccount {
     async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError> {
@@ -469,6 +495,13 @@ impl GitHub for GitHubAccount {
     async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         let login = self.login_now();
         login.read(async |cloud| cloud.about_repo(repo).await).await
+    }
+
+    async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {
+        let login = self.login_now();
+        login
+            .read(async |cloud| cloud.branch_rules(repo, branch).await)
+            .await
     }
 
     async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
@@ -533,14 +566,12 @@ impl GitHub for GitHubAccount {
         quick_environments(&new, repo)
     }
 
-    /// Read again for the same reason: whoever corrects it wants the next story to go there.
     fn review_column(&self, repo: &str) -> Result<Option<String>, PortError> {
-        let login = self.login().clone();
-        let new = self.access.config(Look::Strict).map_err(too_slow)??;
-        if !is_same_login(&new.github, &login.settings()?.github) {
-            return Err(PortError::Refused(OTHER_SETTINGS.into()));
-        }
-        review_column(&new, repo)
+        review_column(&self.newest_settings()?, repo)
+    }
+
+    fn most_lines(&self, repo: &str) -> Result<Option<u32>, PortError> {
+        Ok(most_lines(&self.newest_settings()?, repo))
     }
 }
 

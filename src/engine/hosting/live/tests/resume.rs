@@ -278,11 +278,13 @@ async fn an_agent_goes_on_only_as_the_settings_allow_it_now() {
     for (settings, why) in [
         (
             "[[repos]]\npath = \"~/billing\"\ngithub = \"shop/billing-api\"\nagents = []\n",
-            "Your settings don't name claude for shop/billing-api any more, so it can't go on.",
+            "Your settings don't name claude for shop/billing-api any more, so it can't go on. Add \
+             it to \"agents\" of the repo there, or start another agent for the story.",
         ),
         (
             "",
-            "Your settings don't name claude for shop/billing-api any more, so it can't go on.",
+            "Your settings don't name claude for shop/billing-api any more, so it can't go on. Add \
+             it to \"agents\" of the repo there, or start another agent for the story.",
         ),
     ] {
         set(settings);
