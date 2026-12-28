@@ -35,6 +35,7 @@ pub fn verify(proposal: &Proposal, facts: &ProofFacts) -> ProofState {
 
 fn test(path: &str, name: &str, facts: &ProofFacts) -> Result<Seen, Why> {
     let tests = facts.tests.as_ref().ok_or(Why::NotRead)?;
+    let name = tests.own_name(path, name);
     if is_unread(path, name, tests) || tests.commit != facts.head {
         return Err(Why::NotRead);
     }

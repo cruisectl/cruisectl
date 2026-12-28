@@ -52,7 +52,7 @@ async fn people_read_what_the_reviewer_has_found() {
 
 The acceptance criterion has no proof at this commit.
 
-* `Visa works`: no proof. The commit doesn't have the test `pays` in `src/pay.rs`.
+* `Visa works`: no proof. cruisectl can't find the test `pays` in `src/pay.rs` at this commit.
 
 ### What the reviewing agent says
 
@@ -89,7 +89,7 @@ async fn a_public_repo_gets_no_words_of_a_review() {
         "It should take the cards that the story names",
     ] {
         let part = told(true, [small(words)]).await;
-        let proof = "* Criterion 1: no proof. The commit doesn't have the test that the reviewing \
+        let proof = "* Criterion 1: no proof. cruisectl can't find the test that the reviewing \
             agent names.\n";
         assert!(part.contains(proof), "{part}");
         assert!(part.contains("* `src/pay.rs`, line 2. Open.\n"), "{part}");
@@ -153,8 +153,7 @@ async fn words_that_still_show_something_private_are_left_out() {
     assert!(!part.contains("Hunt"), "{part}");
     assert!(part.contains("found 1 point: 1 open."), "{part}");
     assert!(part.contains("cruisectl left their words out"), "{part}");
-    let proof =
-        "* Criterion 1: no proof. The commit doesn't have the test that the reviewing agent";
+    let proof = "* Criterion 1: no proof. cruisectl can't find the test that the reviewing agent";
     assert!(part.contains(proof), "{part}");
 }
 

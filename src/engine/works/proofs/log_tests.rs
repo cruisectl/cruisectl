@@ -23,6 +23,7 @@ fn judged(path: &str, name: &str, log: &str) -> ProofState {
         }],
         unread: Vec::new(),
         confused: Vec::new(),
+        nested: Vec::new(),
     };
     judged_in(tests, path, name, log)
 }

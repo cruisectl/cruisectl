@@ -374,11 +374,12 @@ fn lacks_run(proof: &Proof, facts: &ProofFacts) -> bool {
         proof.state,
         ProofState::Missing(Why::NotSeen | Why::NotRead | Why::SeveralTests | Why::Skipped)
     );
-    let found = facts.tests.iter().flat_map(|tests| &tests.found);
-    let mut found = found.filter(|test| !test.is_skipped);
-    is_open
-        && matches!(&proof.target, Some(Target::Test { path, name })
-            if found.any(|test| test.path == *path && test.name == *name))
+    let (Some(tests), Some(Target::Test { path, name })) = (&facts.tests, &proof.target) else {
+        return false;
+    };
+    let name = tests.own_name(path, name);
+    let mut found = tests.found.iter().filter(|test| !test.is_skipped);
+    is_open && found.any(|test| test.path == *path && test.name == name)
 }
 
 /// All that can be told about these proofs now, for a text that nobody reads again soon. So it
@@ -820,14 +821,16 @@ fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<Strin
             if let Some(why) = &problems.commit {
                 return Some(why.clone());
             }
+            let tests = facts.tests.as_ref();
+            let name = tests.map_or(name.as_str(), |tests| tests.own_name(path, name));
             let unread = facts.tests.iter().flat_map(|tests| &tests.unread);
-            let mut unread = unread.filter(|it| it.name == *name);
+            let mut unread = unread.filter(|it| it.name == name);
             if let Some(it) = unread.clone().find(|it| it.path == *path) {
                 return Some(format!("In {}: {}.", clean(path), clean(it.why)));
             }
             if proof.state == ProofState::Missing(Why::SeveralTests) {
                 let found = facts.tests.iter().flat_map(|tests| &tests.found);
-                let mut found = found.filter(|it| it.name == *name && it.path != *path);
+                let mut found = found.filter(|it| it.name == name && it.path != *path);
                 let other = found.next().map(|it| &it.path);
                 let other = other.or_else(|| unread.next().map(|it| &it.path))?;
                 return Some(format!("{} may have it too.", clean(other)));
@@ -995,13 +998,12 @@ fn settlement(finding: &AiFinding) -> SeenDispute {
 fn file(proposal: &Proposal, text: &str) -> Option<ProofFile> {
     let (path, line) = match proposal.target.as_ref()? {
         Target::Change { path, line } => (path, Some(*line)),
-        Target::Test { path, .. } => {
+        Target::Test { path, name } => {
             let paths = [path.clone()];
             let proposals = std::slice::from_ref(proposal);
             let mut wanted = WantedFiles::new(&proposal.commit, proposals, &paths);
             wanted.read(path, &Text::Whole(text.into()));
-            let tests = wanted.done().found;
-            (path, tests.first().map(|test| test.line))
+            (path, wanted.done().line_of(path, name))
         }
         Target::Check { .. } => return None,
     };

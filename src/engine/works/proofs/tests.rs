@@ -320,6 +320,7 @@ fn our_own_run_tells_whether_unittest_only_wrote_dots() {
                     found: Vec::new(),
                     unread: Vec::new(),
                     confused: Vec::new(),
+                    nested: Vec::new(),
                 },
             }),
             ..Known::default()

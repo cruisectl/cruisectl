@@ -286,7 +286,7 @@ fn every_missing_proof_says_why() {
         (
             test(),
             Why::NotThere,
-            "The commit doesn't have the test \"refunds_a_part\"",
+            "cruisectl can't find the test \"refunds_a_part\"",
         ),
         (
             change(),

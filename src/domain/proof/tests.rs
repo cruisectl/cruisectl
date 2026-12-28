@@ -39,6 +39,7 @@ fn found(tests: &[HeadTest]) -> HeadTests {
         found: tests.to_vec(),
         unread: Vec::new(),
         confused: Vec::new(),
+        nested: Vec::new(),
     }
 }
 
@@ -266,6 +267,7 @@ fn a_file_that_could_not_be_read_is_not_called_empty() {
     let unread = HeadTests {
         unread: vec![maybe_in(PAY)],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[])
     };
     let with = |tests| ProofFacts { tests, ..facts() };
@@ -274,6 +276,7 @@ fn a_file_that_could_not_be_read_is_not_called_empty() {
     let partly = HeadTests {
         unread: vec![maybe_in(PAY)],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let of_before = HeadTests {
@@ -303,6 +306,7 @@ fn a_doubt_about_another_name_says_nothing() {
         let tests = HeadTests {
             unread: vec![other(path)],
             confused: Vec::new(),
+            nested: Vec::new(),
             ..found(&[head_test(PAY, "takes_visa")])
         };
         let facts = ProofFacts {
@@ -397,6 +401,7 @@ fn a_test_of_the_same_name_elsewhere_is_no_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let twice = found(&[head_test(PAY, "takes_visa"), head_test(PAY, "takes_visa")]);
@@ -447,6 +452,7 @@ fn a_failure_that_may_be_of_the_test_stops_the_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&namesake[..1])
     };
     let failed_in = |path| result_in(path, TestEnd::Failed);
@@ -490,6 +496,7 @@ fn a_skip_that_may_be_of_the_test_stops_the_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[one])
     };
 
@@ -520,6 +527,7 @@ fn what_is_surely_of_another_test_says_nothing() {
     let tests = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[
             head_test(PAY, "takes_visa"),
             head_test("src/card.rs", "takes_visa"),

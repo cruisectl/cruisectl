@@ -261,7 +261,7 @@ impl Unproven {
                 Why::NotMet => "the reviewing agent says that it isn't met",
                 Why::Unsure => "the reviewing agent can't tell whether it is met",
                 Why::NoTarget => "the reviewing agent names nothing that shows it",
-                Why::NotThere => "what should show it isn't in this commit",
+                Why::NotThere => "cruisectl can't find what should show it in this commit",
                 Why::Skipped => "what should show it was skipped",
                 Why::Failed => "what should show it failed",
                 Why::NotSeen => "nobody has seen it pass on this commit",

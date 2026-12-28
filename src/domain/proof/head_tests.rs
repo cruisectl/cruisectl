@@ -272,3 +272,60 @@ fn without_a_test_to_look_for_nothing_is_read() {
         assert_eq!(wanted.done().unread, []);
     }
 }
+
+/// Programs name a test of a class with this class, and so do agents.
+#[test]
+fn a_test_can_be_named_with_its_class() {
+    const PATH: &str = "tests/test_calc.py";
+    let calc = "\
+class TestNegate(unittest.TestCase):
+    def test_four(self):
+        self.assertEqual(negate(4), -4)
+
+class TestAdd(unittest.TestCase):
+    def test_two(self):
+        self.assertEqual(add(1, 1), 2)
+";
+    let state = |name: &str, text: &Text| {
+        let proposal = proposal(PATH, name);
+        let tests = search(std::slice::from_ref(&proposal), &[(PATH, text.clone())]);
+        prove(&proposal, tests, &["test_four"])
+    };
+    let where_seen = Seen::Test {
+        line: 2,
+        by: RunBy::Us,
+    };
+    for name in [
+        "test_four",
+        "TestNegate.test_four",
+        "TestNegate::test_four",
+        "tests/test_calc.py::TestNegate::test_four",
+        "test_four (tests.test_calc.TestNegate.test_four)",
+    ] {
+        let where_seen = where_seen.clone();
+        assert_eq!(
+            state(name, &whole(calc)),
+            ProofState::Holds { where_seen },
+            "{name}"
+        );
+    }
+    // Another class says something else.
+    for name in [
+        "TestAdd.test_four",
+        "TestSub.test_four",
+        "TestAdd.test_two.test_four",
+    ] {
+        let not_there = ProofState::Missing(Why::NotThere);
+        assert_eq!(state(name, &whole(calc)), not_there, "{name}");
+    }
+    let unread = Text::TooLarge(String::new());
+    assert_eq!(
+        state("TestNegate.test_four", &unread),
+        ProofState::Missing(Why::NotRead)
+    );
+    let twice = format!("{calc}\n    def test_four(self):\n        self.fail()\n");
+    assert_eq!(
+        state("TestNegate.test_four", &whole(&twice)),
+        ProofState::Missing(Why::SeveralTests)
+    );
+}

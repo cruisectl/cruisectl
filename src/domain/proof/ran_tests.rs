@@ -17,6 +17,7 @@ fn found(files: &[(&str, &str)]) -> HeadTests {
         found: files.iter().map(test).collect(),
         unread: Vec::new(),
         confused: Vec::new(),
+        nested: Vec::new(),
     }
 }
 
