@@ -610,7 +610,13 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
-    let later = later.chain([told_fix()]);
+    let later = later.chain([
+        told_fix(),
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+    ]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

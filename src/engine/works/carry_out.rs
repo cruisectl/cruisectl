@@ -602,6 +602,10 @@ impl Task {
                 let notes = checks.into_iter().map(|note| (NoteKind::Proof, note));
                 (StepEnd::Done(Yield::Plan(text)), notes.collect())
             }
+            Reading::NothingToTidy(why) => {
+                let end = StepEnd::Done(Yield::NothingToTidy(why));
+                (end, nothing)
+            }
             Reading::Built(built) => match outside.folders.tree(place).await {
                 Ok(tree) => {
                     let result = Yield::Files {

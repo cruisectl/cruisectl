@@ -41,6 +41,7 @@ mod test_run;
 #[cfg(test)]
 pub(super) mod tests;
 mod texts;
+mod tidy_up;
 mod wake;
 mod words;
 
@@ -69,6 +70,7 @@ use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::PrMeans;
+pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;

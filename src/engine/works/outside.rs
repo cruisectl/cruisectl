@@ -329,6 +329,8 @@ pub enum Reading {
         /// The checks that it names, which are saved together with the end of the step.
         checks: Option<Note>,
     },
+    /// Nothing is worth tidying up, and why.
+    NothingToTidy(String),
     Built(Built),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.

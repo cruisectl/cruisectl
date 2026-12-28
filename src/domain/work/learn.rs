@@ -9,7 +9,7 @@ use super::{
     Tree, Work, Yield,
 };
 use crate::clean::clean;
-use crate::domain::Sha;
+use crate::domain::{OwnTaskKind, Sha};
 
 /// What the newest commit has in it. The user may have the folder by now, so
 /// that is what was there when the commit began.
@@ -128,6 +128,12 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             copilot: work.copilot.was_refused(record, why, *refusal),
             ..work
         },
+        // Whoever has written a story wants what is in it.
+        (Step::Plan, Yield::NothingToTidy(_))
+            if work.story.own_task() == Some(OwnTaskKind::TidyUp) =>
+        {
+            work
+        }
         (Step::Readiness, Yield::Judged(_) | Yield::NotJudged(_))
         | (Step::Plan, Yield::Plan(_) | Yield::Outdated)
         | (Step::Fix, Yield::OnlyWords { .. })

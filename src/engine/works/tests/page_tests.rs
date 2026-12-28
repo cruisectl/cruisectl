@@ -389,6 +389,10 @@ fn a_check_of_the_story_says_how_it_ended() {
             HowEnded::Failed("no answer".into()),
         ),
         (
+            Yield::NothingToTidy("Each file\u{1b} is short".into()),
+            found("nothing is worth a change: Each file is short"),
+        ),
+        (
             Yield::Outdated,
             found("the story has changed since its check"),
         ),

@@ -20,7 +20,7 @@ use super::outside::{
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::PrMeans;
-use super::{fix, plan, review, test_run};
+use super::{fix, plan, review, test_run, tidy_up};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
@@ -497,7 +497,9 @@ impl Script for Words {
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria)
             .await?;
+        let is_tidy_up = tidy_up::is_tidy_up(&saved.work.story);
         let (mut task, shape) = match &fix {
+            _ if step == Step::Plan && is_tidy_up => tidy_up::plan(plan::order(checks)),
             _ if step == Step::Plan => plan::order(checks),
             None => (build::task(&wanted.undo), build::shape()),
             Some(fix) => {
@@ -505,6 +507,9 @@ impl Script for Words {
                 (fix::task(fix, &wanted.undo), fix::shape())
             }
         };
+        if is_tidy_up && step != Step::Plan {
+            task = tidy_up::change(task);
+        }
         // That task says it already.
         let is_said = fix.as_ref().is_some_and(|fix| fix.is_left_over);
         if has_begun && !is_said {
@@ -580,6 +585,11 @@ impl Script for Words {
         };
         match record.step {
             Step::Plan => {
+                if tidy_up::is_tidy_up(&saved.work.story)
+                    && let Some(why) = tidy_up::nothing(answer)
+                {
+                    return Reading::NothingToTidy(why);
+                }
                 let asked = match given {
                     Some(Given::Plan(asked)) => Some(asked),
                     _ => None,

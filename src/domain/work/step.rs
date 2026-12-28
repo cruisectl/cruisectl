@@ -142,6 +142,8 @@ pub enum Yield {
     NotJudged(String),
     /// The text of the plan.
     Plan(String),
+    /// Nothing in the repo is worth tidying up, and why the agent thinks so.
+    NothingToTidy(String),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the

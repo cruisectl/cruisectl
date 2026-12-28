@@ -289,6 +289,9 @@ impl Turn<'_> {
                 None => self.go_to(work, Step::Plan),
             },
             (_, Yield::NotJudged(why)) => self.ask(work, Need::NotChecked(why.clone())),
+            (_, Yield::NothingToTidy(_)) if later.is_empty() => self.finish(work, Phase::Dropped),
+            // The user has said something meanwhile that the agent didn't know.
+            (_, Yield::NothingToTidy(_)) => self.go_to(work, Step::Plan),
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),
             (Step::Push | Step::Open, _) => self.go_to(work, Step::AskCopilot),

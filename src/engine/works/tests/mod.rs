@@ -38,6 +38,7 @@ mod start_tests;
 mod story_tests;
 pub(in crate::engine) mod team;
 mod text_tests;
+mod tidy_up_tests;
 mod title_tests;
 mod together_tests;
 mod tried_tests;
