@@ -34,11 +34,11 @@ fn page_with(change: impl Fn(&mut RepoPage)) -> Ui {
     ui
 }
 
-fn runs_since(minutes: i64, repo: &str) -> Option<RunsNow> {
-    Some(RunsNow {
+fn runs_since(minutes: i64, repo: &str) -> RunsNow {
+    RunsNow {
         repo: repo.into(),
         since: now() - SignedDuration::from_mins(minutes),
-    })
+    }
 }
 
 /// Goes down to this row of the page.
@@ -224,7 +224,7 @@ fn the_tests_run_once_from_the_list_and_from_the_page() {
 
 #[test]
 fn the_run_can_be_stopped() {
-    let mut ui = changed(|page| page.runs.now = runs_since(3, BILLING));
+    let mut ui = changed(|page| page.runs.now = Some(runs_since(3, BILLING)));
     assert_shows(&ui, &["Tests run", "3m", "x Stop the tests"]);
     assert!(!ui.hints().contains("Run the tests"), "{}", ui.hints());
 
@@ -239,7 +239,7 @@ fn the_run_can_be_stopped() {
 /// Only one repo is tested at a time, and each page says which.
 #[test]
 fn the_run_of_another_repo_is_not_the_one_of_this() {
-    let mut ui = changed(|page| page.runs.now = runs_since(3, BILLING));
+    let mut ui = changed(|page| page.runs.now = Some(runs_since(3, BILLING)));
     ui.keys("j");
     assert!(!ui.hints().contains("Stop"), "{}", ui.hints());
     assert_eq!(ui.keys("x"), []);
@@ -323,7 +323,7 @@ fn a_page_is_read_again_once_a_minute_and_more_often_during_a_run() {
         2
     );
 
-    let mut ui = changed(|page| page.runs.now = runs_since(3, BILLING));
+    let mut ui = changed(|page| page.runs.now = Some(runs_since(3, BILLING)));
     assert!(!all_questions(&mut ui, after(3)).iter().any(is_repo));
     assert!(all_questions(&mut ui, after(6)).iter().any(is_repo));
 }

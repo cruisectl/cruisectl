@@ -232,14 +232,12 @@ impl Server {
                 }
                 Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
-                    for feed in self.engine.login_changed(service) {
-                        self.logged_in(*feed);
-                    }
+                    let feeds = self.engine.login_changed(service).iter();
+                    feeds.for_each(|feed| self.logged_in(*feed));
                 }
                 Some(ToEngine::LoggedOut(service)) => {
-                    for feed in self.engine.logged_out(service) {
-                        self.logged_in(*feed);
-                    }
+                    let feeds = self.engine.logged_out(service).iter();
+                    feeds.for_each(|feed| self.logged_in(*feed));
                 }
                 Some(ToEngine::Shutdown) => self.stop.cancel(),
                 Some(message) => looking.take(message, &outcomes, &self.actions).await?,

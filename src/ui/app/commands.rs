@@ -174,9 +174,7 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        let effects = self.run_on_works(cmd);
-        let effects = effects.or_else(|| self.run_on_report(cmd));
-        if let Some(effects) = effects.or_else(|| self.run_on_repos(cmd)) {
+        if let Some(effects) = self.run_on_page(cmd) {
             return effects;
         }
         // Below what was said about a pull request, a comment is for that one, and on its
@@ -268,6 +266,13 @@ impl App {
             self.messages.inform_with(&text, offer);
         }
         self.dispatch(effects)
+    }
+
+    /// `None` if the open page has no way of its own to do it.
+    fn run_on_page(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let effects = self.run_on_works(cmd);
+        let effects = effects.or_else(|| self.run_on_report(cmd));
+        effects.or_else(|| self.run_on_repos(cmd))
     }
 
     /// For the way to another pane, and for a pane whose story isn't there yet.
