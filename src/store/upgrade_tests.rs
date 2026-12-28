@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use super::noticed::tests::{noticed, noticed_gaps, of_step};
 use super::numbers::tests::work_records;
 use super::sample_tests::saved_hints;
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
@@ -82,7 +83,7 @@ fn links_drafts_and_works_survive_the_migration() {
     let notes = [finding.clone()];
     let record = work_records().remove(0);
     store
-        .save_work_with(&work, &lines, &notes, Some(&record))
+        .save_work_with(&work, &lines, &notes, Some(&record), &of_step())
         .expect("work");
     let ready = saved_ready().remove(0);
     store.save_ready(&ready).expect("ready");
@@ -111,6 +112,9 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.ready_records().expect("ready").items, [ready]);
     assert_eq!(store.queue().expect("queue").items, [id]);
     assert_eq!(store.work_records().expect("records").items, [record]);
+    assert_eq!(store.noticed().expect("noticed").items, noticed());
+    let gaps = store.noticed_gaps().expect("gaps").items;
+    assert_eq!(gaps, noticed_gaps()[..1]);
 }
 
 #[test]

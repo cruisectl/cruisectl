@@ -54,6 +54,7 @@ mod session;
 mod size;
 pub mod slides;
 mod snapshot;
+mod split;
 mod spot;
 pub mod sprint_name;
 mod sprints;
@@ -148,6 +149,7 @@ pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
     Snapshot, Sprint, Stage, list_name,
 };
+pub use split::{PartLines, ProposedPart, ProposedSplit, SplitFile};
 pub use spot::{Spot, ranked};
 pub use sprints::{
     SprintAnswer, SprintContents, SprintFacts, SprintItem, SprintReport, SprintRequest,

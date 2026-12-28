@@ -7,6 +7,7 @@ use super::consent::consent;
 use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::{
     BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
     PrState, Sha, StoryKey, Subject,
@@ -144,7 +145,10 @@ impl Author {
         saved.beside.account = None;
         change(&mut saved);
         let mut store = open_store(&self.w.t.dir);
-        store.save_work_with(&saved, &[], &[], None).expect("save");
+        let nothing = StepNoticed::default();
+        store
+            .save_work_with(&saved, &[], &[], None, &nothing)
+            .expect("save");
     }
 
     fn sent(&self) -> Vec<Value> {

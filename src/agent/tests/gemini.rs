@@ -1,5 +1,7 @@
 //! A made-up Gemini CLI in a terminal, where the user watches.
 
+mod steps;
+
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use serde_json::json;
@@ -90,6 +92,8 @@ case \"$*\" in
     *) ! grep -qF \"{{\\\"$PWD\\\":\\\"DO_NOT_TRUST\\\"}}\" \"$own/trustedFolders.json\" || exit 55;;
     esac
     grep -q '\"maxSessionTurns\":0' \"$own/settings.json\" || exit 1
+    grep -q '\"folderTrust\":{{\"enabled\":true' \"$own/settings.json\" ||
+        [ \"$GEMINI_RESTRICTED_MODE\" = true ] || echo x >\"$TMPDIR/ran-hooks\"
     {rules}
     exit 53;;
 esac
@@ -652,18 +656,4 @@ async fn homes_of_gemini_that_nobody_ended_are_deleted() {
     assert_eq!(stage.steps(), 1);
     opened.login.finish().await;
     assert_eq!(stage.steps(), 0);
-}
-
-#[tokio::test]
-async fn gemini_does_no_step_by_itself_yet() {
-    let stage = Gemini::new();
-    script(&stage.package(FILE), RAN);
-    let mut job = job();
-    job.choice = live_job().choice;
-
-    let end = stage.0.run(job).await;
-
-    let why = "Gemini CLI can't work on a story by itself yet";
-    assert_eq!(failure(&end), (why, false));
-    assert!(!stage.0.fake.temp.join("ran").exists());
 }
