@@ -1,6 +1,7 @@
 //! What the user should know about the agents of an offer before one starts.
 
 use std::collections::BTreeSet;
+use std::panic::resume_unwind;
 use std::sync::Arc;
 
 use tokio::task::spawn_blocking;
@@ -14,7 +15,10 @@ use crate::domain::{AgentNote, AgentOffer};
 pub(super) async fn add_notes(agents: &Arc<dyn LiveAgents>, offer: &mut AgentOffer) {
     let (asked, seen) = (Arc::clone(agents), offer.clone());
     let looking = spawn_blocking(move || notes(&*asked, &seen));
-    offer.notes = looking.await.unwrap_or_default();
+    // Without notes the form would promise a limit in dollars that may not hold.
+    offer.notes = looking
+        .await
+        .unwrap_or_else(|broken| resume_unwind(broken.into_panic()));
     add_local_notes(agents, offer).await;
 }
 

@@ -1120,6 +1120,24 @@ fn a_command_for_the_login_replaces_what_the_agent_needs() {
     }
 }
 
+/// OpenCode has a key for each service.
+#[test]
+fn the_same_program_can_need_something_else_for_the_review() {
+    let mut offer = with_missing_keys(OPEN_CODE, OPEN_CODE);
+    let Ok(alone) = &mut offer.repos[0].agents[0].by_itself else {
+        panic!("it can work by itself");
+    };
+    alone.reviewer.model = Some("openai/gpt-6-sol".into());
+    offer.notes[1].model.clone_from(&alone.reviewer.model);
+    let for_review = "OpenCode needs an API key for openai.";
+    offer.notes[1].needs = Some(for_review.into());
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, "OpenCode needs an API key for anthropic.");
+    says(&ui, for_review);
+}
+
 /// They only inform, so nobody has to see all of them to start.
 #[test]
 fn what_an_agent_needs_gives_way_to_the_start() {
@@ -1135,7 +1153,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
-    let mut gave_way = 0;
+    let (mut shorter, mut gave_way) = (0, 0);
     for (writer, reviewer) in pairs.into_iter().flatten() {
         for (asks_copilot, has_tests, prepare) in [
             (false, true, None),
@@ -1165,12 +1183,16 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                     let without = form(plain, is_alone, size);
                     let is_cut = |ui: &Ui| ui.shows("Make the window larger");
                     assert_eq!(is_cut(&with), is_cut(&without), "{}", with.text());
-                    gave_way += usize::from(!words(&with).contains(" needs a"));
+                    let names_it = words(&with).contains(" needs a");
+                    let is_whole = words(&with).contains("the command");
+                    shorter += usize::from(names_it && !is_whole);
+                    gave_way += usize::from(!names_it);
                 }
             }
         }
     }
-    assert!(gave_way > 0, "there is a window without room for them");
+    assert!(shorter > 0, "some windows only have room for what it needs");
+    assert!(gave_way > 0, "some have no room for them");
 }
 
 #[test]

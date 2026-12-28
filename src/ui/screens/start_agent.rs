@@ -96,8 +96,8 @@ pub(in crate::ui) struct AgentSheet {
 #[derive(Debug)]
 struct Command {
     text: String,
-    /// The agent whose login it is for, as in [`AgentKind::id`].
-    agent: Option<String>,
+    /// What the agent needs, as in [`AgentNote::needs`].
+    gets: Option<String>,
 }
 
 #[derive(Debug)]
@@ -240,11 +240,14 @@ impl AgentSheet {
 
     /// The user has to run this first.
     pub fn say_login(&mut self, why: &str, command: String, notes: &[String]) {
+        let agent = self.agent();
+        let note = agent.and_then(|agent| self.offer.note(&agent.id, agent.model.as_deref()));
+        let gets = note.and_then(|note| note.needs.clone());
         self.problem = Some(Problem {
             why: format!("{why} Run this in a terminal, then start the agent again:"),
             command: Some(Command {
                 text: command,
-                agent: self.agent().map(|agent| agent.id.clone()),
+                gets,
             }),
             fresh: None,
             more: notes.join(" "),

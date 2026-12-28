@@ -64,15 +64,15 @@ impl AgentSheet {
         let both = self.notes();
         let mut texts: Vec<String> = Vec::new();
         for (at, noted) in both.iter().enumerate() {
-            // The second one can be the same program.
-            let is_told = both[..at]
-                .iter()
-                .any(|other| other.note.agent == noted.note.agent);
-            let Some(needs) = noted.note.needs.as_deref().filter(|_| !is_told) else {
+            let Some(needs) = noted.note.needs.as_ref() else {
                 continue;
             };
+            // Both can need the same.
+            let is_told = both[..at]
+                .iter()
+                .any(|other| other.note.needs.as_ref() == Some(needs));
             // Its command is below, and the user may have run it already.
-            if self.has_command_for(&noted.note.agent) {
+            if is_told || self.has_command_for(needs) {
                 continue;
             }
             let needs = clean(needs);
@@ -94,10 +94,10 @@ impl AgentSheet {
         texts
     }
 
-    /// Whether the form shows how the user logs in for this agent.
-    fn has_command_for(&self, agent: &str) -> bool {
+    /// Whether the form shows the command that gets the user what an agent needs.
+    fn has_command_for(&self, needs: &str) -> bool {
         let command = self.problem.as_ref().and_then(|x| x.command.as_ref());
-        command.is_some_and(|command| command.agent.as_deref() == Some(agent))
+        command.is_some_and(|command| command.gets.as_deref() == Some(needs))
     }
 
     /// About the agent and, if it works by itself, the one that reviews.
