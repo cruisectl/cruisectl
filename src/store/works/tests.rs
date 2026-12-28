@@ -117,6 +117,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -240,6 +241,16 @@ fn from_the_form() -> SavedWork {
             kind: Some("Bug".into()),
             words: Some(own_words()),
             ..beside()
+        },
+    }
+}
+
+fn with_known_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(405),
+        beside: Beside {
+            known_secrets: vec![".env.test".into()],
+            ..Beside::default()
         },
     }
 }
@@ -559,6 +570,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     let works = works.chain(last).chain(works_about_checks());
     works
         .chain([without_lost_lines(), with_refused_notes()])
+        .chain([with_known_secrets()])
         .collect()
 }
 
@@ -629,6 +641,15 @@ fn noted_fix() -> (Step, Yield) {
         to_know: None,
     };
     (Step::Fix, files)
+}
+
+/// A setup after which the user has to know something.
+fn told_setup() -> (Step, Yield) {
+    let prepared = Yield::Prepared {
+        tree: Tree("t1".into()),
+        to_know: Some("All changes in a.rs are gone.".into()),
+    };
+    (Step::Prepare, prepared)
 }
 
 /// The beginning and the end of each kind of step.
@@ -709,7 +730,7 @@ pub fn step_lines() -> Vec<StepLine> {
         main: sha(),
     };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
-    let later = later.chain([(Step::Commit, lacks), noted_fix()]);
+    let later = later.chain([(Step::Commit, lacks), noted_fix(), told_setup()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -865,7 +886,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
     "me",
     "earlier",
     "account",
@@ -879,6 +900,7 @@ const PARTS: [&str; 13] = [
     "kind",
     "words",
     "only_here",
+    "known_secrets",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -901,6 +923,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then it asks once more.
+        "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -914,6 +938,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     for part in PARTS {

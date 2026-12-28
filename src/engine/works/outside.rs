@@ -175,6 +175,9 @@ pub struct Readied {
     pub lost: Option<String>,
     /// About the copied files, in the same way.
     pub notes: Vec<String>,
+    /// Files that may hold secrets, which the user has to hear first. `how` asks them, and
+    /// nothing was copied.
+    pub new_secrets: Vec<String>,
 }
 
 /// Without what the command wrote.
@@ -292,6 +295,11 @@ pub trait Folders: Send + Sync {
     /// [`Folders::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
@@ -328,8 +336,17 @@ pub trait Folders: Send + Sync {
 
     /// Before an agent starts in the folder: copies the files that the settings name, and
     /// runs their setup unless it has worked there already. What it changes may only be
-    /// what Git ignores, the rest is a question.
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
+    /// what Git ignores, the rest is a question. So is a file that may hold secrets and isn't
+    /// one of `known_secrets`.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure>;
+
+    /// The user knows now which changes are gone, see [`Readied::lost`].
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
 
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
