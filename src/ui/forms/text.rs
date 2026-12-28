@@ -397,6 +397,7 @@ pub(super) fn draw_text(
     area: Rect,
     text: &Area,
     empty: &'static str,
+    has_focus: bool,
     view: &View,
 ) {
     // The cursor behind the last letter needs a column too.
@@ -415,6 +416,9 @@ pub(super) fn draw_text(
     for (at, line) in visible.clone().zip(area.rows()) {
         frame.render_widget(Line::raw(text.shown(&rows[at])), line);
         view.hits.add(line, row_at(at));
+    }
+    if !has_focus {
+        return;
     }
     let place = text.place();
     let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
@@ -436,7 +440,7 @@ impl Form for TextForm {
             To::Remark { .. } => "Say why it is wrong.",
             To::PullRequest | To::Thread(_) => "Markdown.",
         };
-        draw_text(frame, area, &self.text, empty, view);
+        draw_text(frame, area, &self.text, empty, true, view);
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {

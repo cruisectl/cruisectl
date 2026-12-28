@@ -5,6 +5,7 @@ use super::super::home::prepare;
 use super::super::keeper::Keeper;
 use super::super::verdict::Verdict;
 use super::*;
+use crate::agent::agents::Care;
 use crate::ai::Program;
 use crate::pty::tests::fake::wait_until;
 
@@ -16,7 +17,7 @@ impl Stage {
     }
 
     /// Whether what can be checked of this one has come back.
-    fn has_taken(&self, name: &str) -> bool {
+    pub(super) fn has_taken(&self, name: &str) -> bool {
         self.counts() == half_renewed(name) && self.copies() == 0
     }
 }
@@ -40,10 +41,7 @@ async fn a_renewed_login_of_the_same_account_is_taken_back() {
     assert!(stage.has_taken("renewed"));
     // And no result may hold the old or the new one.
     for name in ["the first login", "renewed"] {
-        let found = stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, &[&a_token(name)], &[]);
-        assert!(found.expect("can be read"), "{name}");
+        assert!(stage.holds(WORK, &a_token(name)), "{name}");
     }
 }
 
@@ -381,6 +379,6 @@ async fn an_agent_can_not_flood_the_service_with_questions() {
             assert_eq!(keeper.look(false).await, verdict);
         }
     }
-    assert_eq!(keeper.finish().await.verdict, Verdict::Restless);
+    assert_eq!(Box::new(keeper).finish().await.verdict, Verdict::Restless);
     assert_eq!(stage.people.asked().len(), 20);
 }

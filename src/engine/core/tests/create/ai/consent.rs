@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ai::{Login, Place, Service};
-use crate::domain::AiTarget;
+use crate::domain::{AiTarget, ManyStories, StoryKey};
 
 const WAITS: &str = "You haven't agreed yet that an AI program gets this note.";
 
@@ -315,6 +315,39 @@ async fn the_question_names_where_a_cloud_model_runs() {
     );
     assert!(a.ai.runs().is_empty());
     assert!(ended(a.ask(agreeing(request, asked)).await).is_ok);
+}
+
+/// It costs nothing, but it can take much longer.
+#[tokio::test(start_paused = true)]
+async fn before_a_check_the_user_reads_what_the_model_costs_and_how_long_it_takes() {
+    let a = author_with(LOCAL).await;
+    let story = StoryKey("PAY-155".into());
+    let one = AiRequest::Check {
+        id: Uuid::from_u128(9),
+        story: story.clone(),
+        agreed: None,
+    };
+    let many = AiRequest::CountChecks {
+        id: Uuid::from_u128(19),
+        of: ManyStories::Selected(vec![story]),
+    };
+    for (place, is_paid, minutes) in [
+        (here(), false, 30),
+        (elsewhere(), true, 3),
+        (unknown(), true, 3),
+    ] {
+        now(&a, place);
+        let (single, _) = consent(a.ask(one.clone()).await);
+        let StoryAnswer::NeedsChecks { question, .. } = a.ask(many.clone()).await else {
+            panic!("should ask");
+        };
+        for text in [&single, &question] {
+            assert_eq!(text.contains("usage"), is_paid, "{text}");
+        }
+        let longest = format!("That starts 1 check. It takes {minutes} minutes at most");
+        assert!(question.contains(&longest), "{question}");
+        assert!(question.ends_with(":ready stop ends it."), "{question}");
+    }
 }
 
 /// Such as if Ollama took too long the first time.

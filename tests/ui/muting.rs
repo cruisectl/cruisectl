@@ -28,10 +28,25 @@ fn a_key_mutes_and_ends_it_again() {
 
     ui.app.on_message(ToUi::Snapshot(Box::new(with_mute(true))));
     let top = ui.lines()[0].clone();
-    assert!(top.contains("muted   "), "{top}");
+    assert!(top.contains("muted  "), "{top}");
     assert_eq!(ui.keys("Q"), mutes(false));
     let expected = "Notifications aren't muted any more.";
     assert!(ui.bottom().contains(expected), "{}", ui.bottom());
+}
+
+#[test]
+fn in_a_small_window_the_word_at_the_top_takes_room_from_the_sprint_only() {
+    let mut ui = Ui::showing(with_mute(true));
+    ui.size = (160, 45);
+    let top = ui.lines()[0].clone();
+    assert!(
+        top.ends_with("muted   DEMO   Sprint 42, 4 days left"),
+        "{top}"
+    );
+
+    ui.size = (80, 24);
+    let top = ui.lines()[0].clone();
+    assert!(top.ends_with("  muted   DEMO   Sprint 42"), "{top}");
 }
 
 #[test]

@@ -12,11 +12,14 @@ use crate::domain::{
 };
 use crate::ports::no_connection;
 use crate::ui::Cmd;
-use crate::ui::forms::NOT_YET;
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
+/// What `Back` is called while there is something to clear.
+pub const CLEAR_FILTER: &str = "Clear the filter";
+pub const CLEAR_SELECTION: &str = "Clear the selection";
+pub const CLEAR_SEARCH: &str = "Clear the search";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
@@ -67,20 +70,28 @@ pub fn link_text(pr: &Pr) -> String {
     let story = pr.story.as_ref().map(|key| clean(&key.0));
     match (pr.link, story) {
         (Link::Manual, None) => "None, as you said".into(),
+        (Link::Unread, None) => "None found, but GitHub didn't tell what it closes".into(),
         (_, None) => "None that it names".into(),
         (Link::Manual, Some(key)) => format!("{key}, linked by you"),
+        (Link::Closes, Some(key)) => format!("{key}, which it closes"),
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
-        (Link::Guess | Link::None, Some(key)) => {
+        (Link::Number, Some(key)) => {
+            format!(
+                "{key} {}   only the number in its branch fits",
+                signs::UNSURE
+            )
+        }
+        (Link::Guess | Link::Unread | Link::None, Some(key)) => {
             format!("{key} {}   only its text names it", signs::UNSURE)
         }
     }
 }
 
-/// Behind the story of a pull request, if nothing but its text names it.
+/// Behind the story of a pull request, if that is only a guess.
 pub fn link_mark(pr: &Pr) -> String {
     match pr.link {
-        Link::Guess => format!(" {}", signs::UNSURE),
+        Link::Number | Link::Guess => format!(" {}", signs::UNSURE),
         _ => String::new(),
     }
 }
@@ -356,7 +367,9 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
+            "Use this in :board."
+        }
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
@@ -380,7 +393,6 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        cmd if cmd.is_later() => NOT_YET,
         Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
         _ => return None,
     };

@@ -278,11 +278,13 @@ async fn an_agent_goes_on_only_as_the_settings_allow_it_now() {
     for (settings, why) in [
         (
             "[[repos]]\npath = \"~/billing\"\ngithub = \"shop/billing-api\"\nagents = []\n",
-            "Your settings don't name claude for shop/billing-api any more, so it can't go on.",
+            "Your settings don't name claude for shop/billing-api any more, so it can't go on. Add \
+             it to \"agents\" of the repo there, or start another agent for the story.",
         ),
         (
             "",
-            "Your settings don't name claude for shop/billing-api any more, so it can't go on.",
+            "Your settings don't name claude for shop/billing-api any more, so it can't go on. Add \
+             it to \"agents\" of the repo there, or start another agent for the story.",
         ),
     ] {
         set(settings);
@@ -496,6 +498,33 @@ async fn an_agent_goes_on_with_the_model_that_the_settings_name_now() {
     *stage.settings.lock().expect("no panic") = settings;
     started(stage.resume(id).await);
     assert_eq!(stage.fake.job().choice.model.as_deref(), Some("opus"));
+}
+
+#[tokio::test]
+async fn everybody_sees_that_an_agent_is_about_to_go_on() {
+    for minutes in [None, Some(7)] {
+        let stage = Stage::new().await;
+        let session = stage.ended().await;
+        stage.until_free().await;
+        let request = match minutes {
+            None => AgentRequest::Resume(session),
+            Some(minutes) => {
+                let settings = of_repo("setup = \"npm ci\"\nsetup_minutes = 7\n");
+                *stage.settings.lock().expect("no panic") = settings;
+                stage.fake.now().had = Ok(Had::RunsAgain);
+                AgentRequest::ResumeAfterSetup { session, minutes }
+            }
+        };
+        stage.fake.now().opens_slowly = true;
+        let mut going_on = std::pin::pin!(stage.ask(request));
+        let is_early = timeout(Duration::from_millis(100), &mut going_on).await;
+        assert!(is_early.is_err(), "it didn't wait");
+        assert!(stage.snapshot().is_at_work, "{minutes:?}");
+
+        stage.fake.go_on.notify_one();
+        started(going_on.await);
+        assert!(!stage.snapshot().is_at_work, "{minutes:?}");
+    }
 }
 
 /// Otherwise its folder and its login would be left behind.

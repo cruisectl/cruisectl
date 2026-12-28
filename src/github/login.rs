@@ -16,11 +16,10 @@ use crate::clean::clean;
 use crate::clock::since_start;
 use crate::config::TokenFrom;
 use crate::domain::{Person, github_host};
-use crate::engine::log::Hidden;
 use crate::http::login::Login;
 use crate::http::web::{Reply, Web};
 use crate::ports::PortError;
-use crate::secrets::{Secret, encoded_forms};
+use crate::secrets::{Hidden, Secret, encoded_forms};
 
 /// What GitHub says with a 403 after too many wrong logins.
 const TOO_MANY: &str = "login attempts";
@@ -40,7 +39,8 @@ const FOR_TEAMS: [&str; 5] = [
 pub enum Token {
     /// `gh` is asked for it. `user` is who has to be logged in there.
     Gh { host: String, user: Option<String> },
-    /// The user made it for cruisectl.
+    /// The user made it for cruisectl. The program has it in [`Wanted::own`].
+    #[cfg(test)]
     Own(Secret),
 }
 
@@ -285,6 +285,7 @@ async fn with_token(
     old: Option<&Connected>,
 ) -> Result<Connected, Failed> {
     match token {
+        #[cfg(test)]
         Token::Own(token) => with_own(line, token, Terms::new(None, old)).await,
         Token::Gh { host, user } if host.eq_ignore_ascii_case(&line.host) => {
             let terms = Terms::new(user.as_deref(), old);

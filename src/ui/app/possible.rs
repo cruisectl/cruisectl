@@ -116,7 +116,7 @@ fn no_sprint(cmd: SprintCmd) -> &'static str {
     }
 }
 
-fn cmd_of(target: &Target) -> Option<Cmd> {
+pub(super) fn cmd_of(target: &Target) -> Option<Cmd> {
     match target {
         Target::Cmd(cmd) | Target::Change(cmd, _) => Some(*cmd),
         Target::Undo(_) => Some(Cmd::Undo),
@@ -138,7 +138,7 @@ impl App {
                 names.push((cmd, hint.what.to_string()));
             }
         }
-        let entries = self.link_entry().into_iter();
+        let entries = self.column_entry().into_iter().chain(self.link_entry());
         let entries = entries
             .chain(self.run_entries())
             .chain(self.pr_entries())
@@ -341,7 +341,7 @@ impl App {
         let is_in_pane = self.panes.open().is_some();
         match cmd {
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
                 if !self.is_on(ScreenId::Board) =>
             {
                 ON_BOARD

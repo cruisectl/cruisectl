@@ -1,6 +1,7 @@
 //! Asks an AI program that the user already has for one answer as JSON. There
 //! is no conversation, and the program gets no tools.
 
+mod about;
 mod address;
 mod claude;
 mod codex;
@@ -44,7 +45,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-pub use environment::Environment;
+pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
@@ -62,6 +63,7 @@ pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_jo
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 pub(crate) use version::Version;
 
+use about::About;
 use place::Wanted;
 
 /// An AI program that cruisectl can ask, the default first.
@@ -73,38 +75,74 @@ pub enum Program {
     Codex,
 }
 
+/// Outside of `impl`, so that already `cargo check` says if it has another length.
+const ALL: [Program; 4] = {
+    let mut all = [Program::Claude; 4];
+    let mut last = 0;
+    while let Some(next) = all[last].next() {
+        last += 1;
+        all[last] = next;
+    }
+    assert!(last + 1 == all.len(), "one is missing");
+    all
+};
+
 impl Program {
-    pub const ALL: [Self; 4] = [Self::Claude, Self::Copilot, Self::OpenCode, Self::Codex];
-    /// Those that write stories if the settings name none. A newer one has to be named,
-    /// since it may be there for something else.
-    pub const USUAL: [Self; 3] = [Self::Claude, Self::Copilot, Self::OpenCode];
+    /// In the order of [`Program::next`], so that none is forgotten.
+    pub const ALL: [Self; 4] = ALL;
+
+    /// The one after it. Only the last one has none.
+    const fn next(self) -> Option<Self> {
+        match self {
+            Self::Claude => Some(Self::Copilot),
+            Self::Copilot => Some(Self::OpenCode),
+            Self::OpenCode => Some(Self::Codex),
+            Self::Codex => None,
+        }
+    }
+
+    fn about(self) -> &'static About {
+        match self {
+            Self::Claude => &claude::ABOUT,
+            Self::Copilot => &copilot::ABOUT,
+            Self::OpenCode => &open_code::ABOUT,
+            Self::Codex => &codex::ABOUT,
+        }
+    }
+
+    /// The one that is called this in a terminal and in the settings.
+    pub fn named(command: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|program| program.command() == command)
+    }
+
+    /// Those that write stories if the settings name none.
+    pub fn usual() -> impl Iterator<Item = Self> {
+        let all = Self::ALL.into_iter();
+        all.filter(|program| program.about().is_usual)
+    }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude Code",
-            Self::Copilot => "GitHub Copilot CLI",
-            Self::OpenCode => "OpenCode",
-            Self::Codex => "Codex",
-        }
+        self.about().name
     }
 
     /// What it is called in a terminal.
     pub fn command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Copilot => "copilot",
-            Self::OpenCode => "opencode",
-            Self::Codex => "codex",
-        }
+        self.about().command
     }
 
     pub fn login_command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude auth login",
-            Self::Copilot => "copilot login",
-            Self::OpenCode => "opencode auth login",
-            Self::Codex => "codex login",
-        }
+        self.about().login_command
+    }
+
+    /// Who gets a text if nobody has set another service, in words for the user.
+    pub fn receiver(self) -> &'static str {
+        self.about().receiver
+    }
+
+    /// Whether the name of a model begins with the provider that gets the text.
+    pub fn has_providers(self) -> bool {
+        self.about().has_providers
     }
 
     /// Which program to offer if this one doesn't work. Whoever asks for it
@@ -152,13 +190,18 @@ pub struct Host {
     pub models: Arc<dyn Models>,
 }
 
-/// The most time that one answer takes, with everything before it.
+/// The most time that one answer of a service takes, with everything before it.
 pub const LONGEST_ANSWER: Duration = Duration::from_secs(3 * 60);
+/// The same for a model on this computer. Without a graphics card, it can think about a
+/// story for many minutes.
+pub const LONGEST_HERE: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// For everything until the answer is there, with the second try.
     pub answer: Duration,
+    /// The same if the model runs on this computer.
+    pub here: Duration,
     /// For each question about the program itself, such as its version.
     pub status: Duration,
     /// Between SIGINT and SIGTERM.
@@ -171,6 +214,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             answer: LONGEST_ANSWER,
+            here: LONGEST_HERE,
             status: Duration::from_secs(10),
             interrupt: Duration::from_secs(5),
             terminate: Duration::from_secs(2),
@@ -228,6 +272,8 @@ enum RunFile {
     /// Nothing yet.
     New,
     EmptyFolder,
+    /// A folder with only this one in it, which can't be written to.
+    ClosedFolder(&'static str),
     /// A file that only this user can read.
     Text(String),
 }

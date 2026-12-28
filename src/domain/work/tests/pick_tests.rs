@@ -212,3 +212,20 @@ fn an_agent_gets_what_the_user_could_read() {
     assert_eq!(tidy.clone().tidy(), tidy);
     assert_eq!(comment("a").tidy(), comment("a"));
 }
+
+/// Or an agent takes a comment for whole that goes on.
+#[test]
+fn a_comment_is_only_marked_as_cut_if_something_is_missing() {
+    let tidy = |length| {
+        let text = "é".repeat(length);
+        Picked {
+            text,
+            ..comment("a")
+        }
+        .tidy()
+    };
+    let whole = tidy(4_000);
+    assert_eq!((whole.text, whole.is_cut), ("é".repeat(4_000), false));
+    let cut = tidy(4_001);
+    assert_eq!((cut.text, cut.is_cut), ("é".repeat(4_000) + "…", true));
+}

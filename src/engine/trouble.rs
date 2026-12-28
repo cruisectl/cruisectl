@@ -38,6 +38,8 @@ pub enum Source {
     SavedLooks,
     /// Whether notifications are muted.
     SavedMute,
+    /// What an AI said about pull requests.
+    SavedHints,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

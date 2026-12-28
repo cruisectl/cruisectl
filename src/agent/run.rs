@@ -1,7 +1,6 @@
 //! Runs a real agent for one step, in the sandbox and with nobody watching.
 
 use std::ffi::OsString;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -11,19 +10,16 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use super::about::About;
-use super::claude::Claude;
-use super::codex::Codex;
+use super::agents::{Step, agent_of};
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
-use super::leak::{self, Seen};
+use super::leak::Seen;
 use super::lines::Lines;
-use super::opencode::OpenCode;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::refusal::Refusal;
-use super::start::Agent;
 use super::watch::{Limit, Watch};
 use super::words::Words;
 use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
@@ -90,47 +86,6 @@ impl Runner {
             ollama: OLLAMA_PORT,
             ollama_wait: Duration::from_secs(30),
         }
-    }
-
-    /// Whether one of these texts or files of a work holds a value of a login of the
-    /// agents. Folders are searched with all that is in them, also the names. Ask before
-    /// anything that an agent made is shown, committed or sent.
-    ///
-    /// It is an error if something can't be read, also the login itself. Then
-    /// nobody knows, so treat it like a yes. The answer says nothing else on purpose: don't
-    /// tell where it was found together with the text there.
-    ///
-    /// With `only_local`, there may be no login at all. Say so only if every step of the work
-    /// had a model on this computer. Otherwise a key can be in a result that the user has
-    /// taken away since, and nobody knows it any more.
-    ///
-    /// It knows the login of now, those with which steps of this runner began, and
-    /// those that they renewed, so it helps an agent nothing to replace it. What an
-    /// agent put there and nobody confirmed counts only for its own work. Keep one
-    /// runner for all steps: a new one knows only the login of now.
-    ///
-    /// This is a net and no wall. It doesn't find a value that was split or encoded,
-    /// nor one that came and went within moments. It reads files, so it may not be
-    /// called where others wait.
-    pub fn holds_login(
-        &self,
-        program: ai::Program,
-        only_local: bool,
-        work: &WorkId,
-        texts: &[&str],
-        files: &[PathBuf],
-    ) -> io::Result<bool> {
-        let now = match leak::in_use(&self.data_dir, program) {
-            Err(error) if only_local && error.kind() == io::ErrorKind::NotFound => {
-                leak::Values::default()
-            }
-            now => now?,
-        };
-        let now = now.and(leak::waiting(&self.data_dir, program)?);
-        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let values = seen.of(work).and(now);
-        drop(seen);
-        leak::holds(&values, texts, files)
     }
 
     pub(super) fn launch(
@@ -225,16 +180,16 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
-        let mut agent = match agent_for(&job, place) {
-            Ok(agent) => agent,
+        let step = match step_for(&job, place) {
+            Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
         };
-        let started = self.start_agent(work, place, &job, &agent, &stop).await;
-        let (piped, mut care) = match started {
+        let started = self.start_agent(work, place, &job, step, &stop).await;
+        let (piped, mut running) = match started {
             Ok(started) => started,
             Err(refusal) => return self.refused(&refusal, &job),
         };
-        let program = agent.program();
+        let (program, care) = running.parts();
         // The start can wait for the service, which is no work of the agent either.
         let begun = Instant::now();
         let mut watch = self.watch(place, job.limits.time, Some(job.limits.quiet));
@@ -278,10 +233,9 @@ impl StepRunner for Runner {
             // Nobody wanted it but we, and the program tells the limit.
             followed.cut = None;
         }
-        self.count(&mut agent, &mut care, place, &followed, &stop)
-            .await;
+        running.count(self, place, &followed, &stop).await;
+        let (program, care) = running.split();
         let login = care.finish().await;
-        let program = agent.program();
         let end = program.end(followed.code, took);
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
@@ -309,10 +263,11 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = matches!(end.end, StepEnd::Failed { .. });
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        AgentEnd {
+        let end = AgentEnd {
             is_conversation_lost: is_lost,
             ..explain(end, &errors)
-        }
+        };
+        self.without_login(work, end).await
     }
 }
 
@@ -370,7 +325,7 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 
 /// Checks what can be known before a start. The reason has the form of the one in
 /// [`StepEnd::Failed`].
-fn agent_for(job: &StepJob, place: &AgentPlace) -> Result<Agent, String> {
+fn step_for(job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
     let choice = &job.choice;
     let name = choice.program.name();
     if !choice.allowed.contains(&choice.program) {
@@ -383,12 +338,9 @@ fn agent_for(job: &StepJob, place: &AgentPlace) -> Result<Agent, String> {
     {
         return Err("The name of the model in the settings isn't valid".into());
     }
-    match choice.program {
-        ai::Program::Claude => Ok(Agent::Claude(Box::new(Claude::new(job)))),
-        ai::Program::OpenCode => Ok(Agent::OpenCode(Box::new(OpenCode::new(job)?))),
-        ai::Program::Codex => Ok(Agent::Codex(Box::new(Codex::new(job, place)))),
-        ai::Program::Copilot => Err(format!("{name} can't work on a story by itself yet")),
-    }
+    let agent = agent_of(choice.program);
+    let agent = agent.map_err(|_| format!("{name} can't work on a story by itself yet"))?;
+    agent.step(job, place)
 }
 
 /// Adds what only the errors of the program tell. There is no answer if the step

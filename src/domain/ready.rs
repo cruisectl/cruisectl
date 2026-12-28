@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::plain::comparable;
-use super::{Linked, Missing, Readiness, RichComment, Story, StoryDetails};
+use super::{Linked, Missing, Readiness, RichComment, StoryDetails};
 use crate::clean::clean;
 
 mod mark;
@@ -44,13 +44,14 @@ impl Fingerprint {
     /// counts.
     pub const COMMENTS: usize = 100;
 
-    /// Take the details as a whole. If the comments could not be read, this can
-    /// be another one than before, although nobody changed the story.
-    pub fn of(story: &Story, details: &StoryDetails) -> Self {
+    /// Like [`Fingerprint::of_details`], with the title of the story.
+    #[cfg(test)]
+    pub fn of(story: &super::Story, details: &StoryDetails) -> Self {
         Self::with_title(&story.title, details)
     }
 
-    /// The same for somebody who has only the details.
+    /// Take the details as a whole. If the comments could not be read, this can
+    /// be another one than before, although nobody changed the story.
     pub fn of_details(details: &StoryDetails) -> Self {
         Self::with_title(&details.title, details)
     }

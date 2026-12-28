@@ -34,15 +34,19 @@ pub mod numbers;
 mod plain;
 mod post;
 mod pr;
+mod pr_issues;
 pub mod pr_text;
+mod private_key;
 pub mod proof;
 mod quote;
 mod ready;
 mod repo;
+pub mod repo_check;
 pub mod report;
 pub mod review;
 pub mod review_column;
 mod rich;
+pub mod rule;
 mod run;
 mod run_index;
 mod running;
@@ -53,6 +57,7 @@ mod spot;
 pub mod sprint_name;
 mod sprints;
 mod story;
+pub mod stuck;
 mod subject;
 pub mod tidy_up;
 mod to_review;
@@ -104,7 +109,8 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, NoLines, ReviewHints,
+    RiskyPlace,
 };
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
@@ -122,6 +128,8 @@ pub use post::{
     PostPage, PostRequest, PostStage, TypedPost, UnsentPost, WorkDay, readers,
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
+pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
+pub(crate) use private_key::{is_long_line, key_edges, start_of_rest};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
@@ -132,7 +140,7 @@ pub use rich::{
     short_address,
 };
 pub use run::{Job, Run, RunState, StepState};
-pub use run_index::RunIndex;
+pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,

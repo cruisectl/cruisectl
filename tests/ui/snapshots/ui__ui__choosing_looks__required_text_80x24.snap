@@ -2,9 +2,7 @@
 source: tests/ui/choosing_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]  In Progress 3   In Review 3   Done 1
 
@@ -12,10 +10,19 @@ expression: ui.text()
               ready
 
    ! PAY-157  Improve errors                                              5 pts
+              unclear
           ┌ Fill in (1 of 2) ────────────────────────────────────────┐
-          │ Jira needs this field: Reason                            │
-   ○ PAY-1│                                                          │    2 pts
+   ○ PAY-1│ Jira needs this field: Reason                            │    2 pts
+          │                                                          │
           │ > Only names changed                                     │
           │                                                          │
           │ Enter Go on   Esc Cancel                                 │
           └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+                                                                synced just now
