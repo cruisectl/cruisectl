@@ -9,8 +9,7 @@ use crate::ui::text::{clean, fit};
 const LONGEST_HINT: usize = 40;
 
 /// Otherwise the first setup fails, and with it each run of the tests.
-const NO_SERVERS: &str = "It can't download anything until you name the servers for that as \
-     \"package_servers\" in your settings.";
+const NO_SERVERS: &str = ". Add \"package_servers\" there too, or it can't download";
 
 /// What the user wants with the suggestion.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,14 +82,8 @@ impl AgentSheet {
                         format!("{now}, but {file} suggests: {command}")
                     }
                     SetupChoice::Use => {
-                        let text = format!(
-                            "as {file} suggests, and saved in your settings for all stories"
-                        );
-                        if repo.has_servers {
-                            text
-                        } else {
-                            format!("{text}. {NO_SERVERS}")
-                        }
+                        let servers = if repo.has_servers { "" } else { NO_SERVERS };
+                        format!("as {file} suggests, and saved in your settings{servers}")
                     }
                     SetupChoice::Never => format!("{now}, and suggest none for this repo again"),
                 }

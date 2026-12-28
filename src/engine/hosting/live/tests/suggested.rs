@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::stage::*;
+use crate::agent::live::NotOpened;
 use crate::config::Prepare;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
@@ -223,6 +224,10 @@ async fn a_command_that_cannot_be_shown_is_never_saved() {
                 setup,
                 instead_of: None,
             }),
+            prepare: Preparing {
+                setup: Some(command.into()),
+                ..offer.repos[0].prepare.clone()
+            },
             ..yes_to(&offer)
         };
         let answer = stage.begin_with(start).await;
@@ -417,6 +422,18 @@ async fn after_a_failed_setup_the_user_knows_that_it_is_saved() {
     );
     assert!(settings(&stage).contains("setup = \"npm ci\"\n"));
     stage.fake.now().not_ready = None;
+    // The same after anything else that comes later.
+    stage.fake.now().login_opens = Err(NotOpened::NeedsLogin {
+        why: "Log in first.".into(),
+        command: "claude".into(),
+    });
+    let answer = stage.begin_with(start.clone()).await;
+    let AgentAnswer::NeedsLogin { notes, .. } = answer else {
+        panic!("{answer:?}");
+    };
+    let is_said = |note: &String| note.contains("the setup of the repo now");
+    assert!(notes.iter().any(is_said), "{notes:?}");
+    stage.fake.now().login_opens = Ok(());
     runs(&stage, start).await;
 }
 

@@ -16378,6 +16378,7 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Command": {
@@ -16413,6 +16414,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Unread": "You're offline."
@@ -16435,6 +16437,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Unfit": {
@@ -16505,6 +16508,7 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Command": {
@@ -16540,6 +16544,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Unread": "You're offline."
@@ -16562,6 +16567,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "has_servers": true,
                   "has_tests": true,
                   "idea": {
                     "Unfit": {
